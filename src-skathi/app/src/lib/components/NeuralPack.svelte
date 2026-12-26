@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
-   * AnimeJaNai in the picture panel, under its row: while it is not here, a
-   * card in one piece with the row (`.up-group` in ContextRows.svelte) that says so first, then the button, then whose it is; once it is, the
-   * way to delete it. The license stands beside the button: it is the author's,
+   * AnimeJaNai in the picture panel, under its row: while it is not here, a card in one piece with the row (`.up-group`
+   * in ContextRows.svelte); once it is, the way to delete it. The license stands beside the button: it is the author's,
    * not the player's, and forbids commercial use.
    */
   import { openUrl } from '$host/app';
@@ -57,14 +56,14 @@
 
 <style>
   .card {
-    /* On the line of the row's words, whose own 8px stand above. No wider than the menu's own least
-       (300px less its 5px a side): the menu would grow as the row is chosen. */
+    /* On the line of the row's words. No wider than the menu's own least (300px less its 5px a side): the menu would grow
+       as the row is chosen. */
     max-width: 290px;
     padding: 2px 11px 12px 37px;
     color: var(--fg2);
     font-size: 12.5px;
-    /* Whole pixels, here and below: a level of the menu in a window of its own whose height ends in half a
-       pixel is drawn empty (KNOWN-ISSUES 126). */
+    /* Whole pixels, here and below: a level of the menu in a window of its own whose height ends in half a pixel is drawn
+       empty (KNOWN-ISSUES 126). */
     line-height: 18px;
   }
 

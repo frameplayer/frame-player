@@ -1,10 +1,7 @@
 <script lang="ts">
-  /// The control bar: the menus that open above it, the seekbar and the
-  /// control row, under one scrim. The page decides whether it exists at all
-  /// (not on the start screen) and when it has faded far enough to leave
-  /// (`gone`, from `faded`, which has to outlive this component); the mini
-  /// player's tighter padding reads the page's root (`.player.mini`), so that
-  /// one rule is written against the ancestor with `:global`.
+  /// The control bar: the menus that open above it, the seekbar and the control row, under one scrim. The page decides
+  /// whether it exists at all (not on the start screen) and when it has faded far enough to leave (`gone`, from
+  /// `faded`, which has to outlive this component).
   import { onDestroy } from 'svelte';
   import CastMenu from '$lib/components/CastMenu.svelte';
   import ChapterMenu from '$lib/components/ChapterMenu.svelte';
@@ -30,7 +27,7 @@
   import { mini } from '$lib/window-prefs.svelte';
 
   interface Props {
-    /// Faded out and taken off the page — see `faded`.
+    /// Faded out and taken off the page (`faded`).
     gone: boolean;
   }
 
@@ -44,13 +41,8 @@
   onDestroy(barDragCancel);
 </script>
 
-<!-- The click handler is a guard, not an affordance: it stops a click on the
-     bar reaching the video's play/pause. There is nothing here to activate
-     from the keyboard — every control inside is a real button, reachable on
-     its own — so a keydown handler would add a focus stop that leads nowhere.
-     `role="toolbar"` already says what this is. The directive has to be a
-     comment of its own and start with the word: prose in front of it and it
-     is not seen at all. -->
+<!-- The click handler is a guard, not an affordance: it stops a click on the bar reaching the video's play/pause, so
+     it has no keydown twin. The directive has to be a comment of its own and start with the word. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   class="osc"
@@ -77,9 +69,8 @@
   onpointerup={barPointerUp}
   onpointercancel={barPointerUp}
   onlostpointercapture={() => {
-    // a bar taken out of the page mid-drag (Ctrl+W back to the start) loses the capture and gets
-    // no pointerup; a capture lost on release comes after the pointerup, when nothing is left to cancel
-    // (the bar's own element, not the event's: that one is null when the seekbar's capture bubbles here)
+    // A bar taken out of the page mid-drag (Ctrl+W back to the start) loses the capture and gets no pointerup. The
+    // bar's own element is asked: the event's target is null when the seekbar's capture bubbles here.
     if (!bars.oscEl?.isConnected) barDragCancel();
   }}
   onmouseenter={() => (chrome.oscHover = true)}
@@ -147,18 +138,14 @@
     left: 0;
     right: 0;
     bottom: 0;
-    /* No top padding: those 44px were pure gradient with no controls, yet they
-       caught clicks (see .topbar). The gradient moved into .oscscrim, which
-       reaches 64px over the bar and receives no events.
-       20px at the sides is the window's one edge — see `.controls` in
-       Controls.svelte, which is what else sits on it. */
+    /* No top padding: it would catch clicks. The gradient is .oscscrim's, which reaches 64px over the bar and receives
+       no events. 20px at the sides is the window's one edge (`.controls` in Controls.svelte). */
     padding: 0 20px 12px;
-    /* Its own stacking context, so that z-index: -1 on .oscscrim lowers the
-       gradient under the controls without dropping it behind the whole bar. */
+    /* Its own stacking context, so that z-index: -1 on .oscscrim puts the gradient under the controls and not behind
+       the whole bar. */
     isolation: isolate;
-    /* `--chrome-fade`: see `.topbar`, and `chrome.unsteady` for why. */
-    /* The slide is a spring: the bar shown and hidden by a pointer that comes and goes turns round
-       where it is instead of starting again from a standstill. */
+    /* `--chrome-fade`: `chrome.unsteady`. The slide is a spring, so a bar shown and hidden by a pointer that comes and
+       goes turns round where it is. */
     transition: opacity var(--chrome-fade, 0.25s) ease, transform var(--chrome-fade, 0.25s) spring();
   }
 
@@ -182,10 +169,8 @@
     right: 0;
     bottom: 0;
     top: -64px;
-    /* Held for its first 30 %, then one S-curve up to nothing, in 16 steps (the owner's choice by eye).
-       52 % at the line of times, where the bar begins: the six stops this replaces had 61 % there for
-       4.5:1 over a white picture and this gives about 4.2:1. They changed slope at each stop, and every
-       change read as an edge. */
+    /* Held for its first 30 %, then one S-curve up to nothing, in 16 steps: with few stops every change of slope reads
+       as an edge. 52 % at the line of times, about 4.2:1 over a white picture. */
     background: linear-gradient(
       to top,
       rgba(0, 0, 0, 0.760) 0%,
@@ -208,18 +193,12 @@
     );
     pointer-events: none;
     transform-origin: 50% 100%;
-    /* MANDATORY. By the painting rules an absolutely positioned box lands
-       ABOVE ordinary in-flow children (.seekrow, .controls), and the gradient
-       darkened the buttons — they looked disabled. This did not happen before,
-       because the gradient was the bar's own background and backgrounds are
-       painted first. The same scheme works on .topbar without z-index only
-       because its children are themselves absolutely positioned and come after
-       the scrim in DOM order. */
+    /* MANDATORY: an absolutely positioned box is painted ABOVE ordinary in-flow children (.seekrow, .controls), and the
+       gradient would darken the buttons. .topbar does without it because its children are positioned too. */
     z-index: -1;
   }
 
-  /* An HDR picture on a display showing it as HDR (hdr-picture.svelte.ts): from 0.88, and held for
-     45 % (the owner's choice by eye on a MacBook's display). */
+  /* An HDR picture on a display showing it as HDR (hdr-picture.svelte.ts): from 0.88, and held for 45 %. */
   @media (dynamic-range: high) {
     .oscscrim.hdr {
       background: linear-gradient(
@@ -282,8 +261,7 @@
     pointer-events: none;
   }
 
-  /* Faded out and taken off the page: the seekbar under a transparent bar is
-     still written on every video frame, and still painted. See `faded`. */
+  /* The seekbar under a transparent bar is still written on every video frame, and still painted. */
   .osc.gone {
     visibility: hidden;
   }

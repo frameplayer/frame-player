@@ -1,14 +1,10 @@
 <script lang="ts">
-  /// The picture of a card: the frame it was left at and how far that is, or
-  /// what stands for a frame there is none of — a link's tile, a file that is
-  /// gone, the plain ground a frame will arrive on.
+  /// The picture of a card: the frame it was left at, or what stands for a frame there is none of: a link's tile, a file
+  /// that is gone, the plain ground a frame will arrive on. Its box is its width by 16:9 whatever it holds, so a picture
+  /// arriving moves nothing.
   ///
-  /// Its box is its width by 16:9 whatever it holds, so that a picture arriving
-  /// moves nothing.
-  ///
-  /// A card the cover lookup found a title for has that title's poster in its top-left corner
-  /// (`cover`), over the frame. How far it was watched is not drawn here: it is a line under the frame
-  /// (`StillBar`), clear of the picture.
+  /// A title found by the cover lookup has its poster in the top-left corner (`cover`). How far it was watched is a line
+  /// under the frame (`StillBar`).
   import { locale } from '$lib/i18n.svelte';
   import { isNetworkSource } from '$lib/player.svelte';
   import { notePosterFailed, notePosterOk, proxiedImage } from '$lib/catalog.svelte';
@@ -23,29 +19,25 @@
 
   interface Props {
     item: RecentItem;
-    /// The poster in the corner: its address, its width in px, and whether it is only a question
-    /// (shown fainter until the viewer says yes).
+    /// The poster in the corner. `ask`: only a question, shown fainter until the viewer says yes.
     cover?: { src: string; width: number; ask: boolean } | null;
   }
 
   let { item, cover = null }: Props = $props();
 
   const torrent = $derived(parseTorrentUrl(item.path) !== null);
-  /// A plugin's film (its card is filed under a reference, not an address): the plugin it is from,
-  /// when that plugin is still installed.
+  /// A plugin's film (its card is filed under a reference, not an address), when that plugin is still installed.
   const film = $derived(parsePluginRef(item.path));
   const plugin = $derived(film ? pluginById(film.plugin) : undefined);
 
-  /// The corner poster again through the proxy after its CDN address failed (`proxiedImage`), as the
-  /// torrent card's picture is; its loading is the catalog's evidence about the CDN.
+  /// The CDN address that failed, asked again through the proxy (`proxiedImage`). Its loading is the catalog's evidence
+  /// about the CDN.
   let failedCover = $state<string | null>(null);
   const coverSrc = $derived(cover ? (failedCover === cover.src ? (proxiedImage(cover.src) ?? cover.src) : cover.src) : null);
 
-  /// Each picture's own shape, once it has loaded, by its address: a frame of a film fills the 16:9
-  /// box; an upright one (a phone's video) stands whole in the middle of it, over a blurred copy of
-  /// itself, as a torrent's upright poster does (TorrentCard); `cover` cut it to a strip as wide as the
-  /// card. Its width is written as a share of the box, so no engine's `contain` is relied on. By
-  /// address because two pictures can be drawn at once while one replaces the other (`HeldPicture`).
+  /// Each picture's own shape, once it has loaded. A frame of a film fills the 16:9 box; an upright one (a phone's video)
+  /// stands whole in the middle of it, over a blurred copy of itself. Its width is written as a share of the box, so no
+  /// engine's `contain` is relied on. By address, because two are drawn while one replaces the other (`HeldPicture`).
   let shapes = $state<Record<string, { w: number; h: number }>>({});
 
   function uprightShare(src: string): number | null {
@@ -142,12 +134,9 @@
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
-  /* Under the pointer (or the keyboard's focus) on the card, the frame comes closer (and the progress
-     line under it thickens, `StillBar`), as version 1's rail did. Never quite at scale 1: a picture on fractional
-     coordinates is snapped at an exact identity and not while scaled, which was a one-pixel jump at
-     the end of the zoom back. */
-  /* Every picture stands over the whole box, so one held while its replacement is drawn
-     (`HeldPicture`) is under it, not beside it. */
+  /* Never quite at scale 1: a picture on fractional coordinates is snapped at an exact identity and not while scaled, a
+     one-pixel jump at the end of the zoom back. */
+  /* Every picture stands over the whole box, so one held while its replacement is drawn is under it, not beside it. */
   .still img {
     position: absolute;
     top: 0;
@@ -157,8 +146,7 @@
     height: 100%;
     object-fit: cover;
     transform: scale(1.001);
-    /* A spring keeps its speed when the pointer leaves half-way, so a card brushed past turns round
-       instead of starting back from a standstill (Skathi 0.15; it arrives without passing the target). */
+    /* A spring keeps its speed when the pointer leaves half-way, so a card brushed past turns round. */
     transition: transform 280ms spring();
   }
 
@@ -199,8 +187,7 @@
     line-height: 17px;
   }
 
-  /* The title's poster in the frame's corner: upright, small, with a dark edge and shadow so it holds
-     on a bright frame. Its size is the card's (`cover.width`), so it scales with the card. */
+  /* The dark edge and the shadow hold it on a bright frame. */
   .still-cover {
     position: absolute;
     left: 8px;

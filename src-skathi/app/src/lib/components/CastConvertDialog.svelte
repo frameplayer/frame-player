@@ -1,21 +1,11 @@
 <script lang="ts">
-  /// "Convert for the TV?" — offered when the television cannot decode the picture (the Cast
-  /// ladder refused it for its video codec, or a DLNA renderer took the file and could not open
-  /// it). It leads with why, then says what is converted and what it costs: a burst of full load
-  /// while the whole film is encoded, a temporary copy the size of the film, and the computer
-  /// serving the television for as long as it plays. The player stays as it was until the answer;
-  /// Escape is "no".
+  /// "Convert for the TV?", offered when the television cannot decode the picture. It leads with why, then says what it
+  /// costs: a burst of full load, a temporary copy the size of the film, and the computer serving the television for as
+  /// long as it plays. Escape is "no", and neither answer is the default button: a keystroke meant for something else must
+  /// not start a conversion.
   ///
-  /// **Neither answer is the default button**: converting loads the machine and fills its disk,
-  /// and a keystroke meant for something else must not start it.
-  ///
-  /// "Convert without asking" is a segmented choice of how far the yes reaches on this television —
-  /// no further than this file (the default each time the dialog opens, as the VPN question's
-  /// "remember" is off), files like this one, or every file — named values, so pills and not a list.
-  /// A season cast to one television is asked about at its first episode only when the viewer says
-  /// so, never silently; the line under the pills says what the pick covers, with the codec and size
-  /// of the file open now. It is about the yes alone — a cancel is not remembered, so nothing ever
-  /// stops a cast without a word.
+  /// "Convert without asking" is how far the yes reaches on this television: this file (the default each time), files like
+  /// it, or every file. A cancel is not remembered, so nothing ever stops a cast without a word.
   import Dialog from '$lib/components/Dialog.svelte';
   import Parts from '$lib/components/Parts.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
@@ -24,21 +14,18 @@
   import type { Track } from '$lib/player.svelte';
 
   interface Props {
-    /// The television's name, as its row says it.
     device: string;
     /// Why it cannot play the file as it is.
     reason: string;
     /// A subtitle is on in the player, and a converted picture carries none.
     subtitles: boolean;
-    /// The film's own sound tracks, offered while the selected one is a dub from a separate file —
-    /// which a conversion cannot carry, and which the dialog would otherwise leave no way to change,
-    /// since it holds the player's own track menu out of reach. Empty when no choice is needed.
+    /// The film's own sound tracks, offered while the selected one is a dub from a separate file, which a conversion cannot
+    /// carry: the dialog holds the player's own track menu out of reach. Empty when no choice is needed.
     ownAudio: readonly Track[];
     onPickAudio: (track: Track) => void;
     onAnswer: (convert: boolean, remember: ConvertScope | null) => void;
-    /// This file's kind as a remembered yes would hold it ("MPEG-4 up to 720p"), or `null` when mpv
-    /// gave no picture size, which such a yes is bounded by (`convert-memory.ts`) — then "files like
-    /// this" is not offered rather than offered and ignored; "all files" needs no size.
+    /// This file's kind as a remembered yes would hold it ("MPEG-4 up to 720p"), or `null` when mpv gave no picture size,
+    /// which bounds such a yes (`convert-memory.ts`): "files like this" is then not offered.
     kind: string | null;
   }
 
@@ -47,8 +34,7 @@
   let remember = $state<ConvertScope | null>(null);
   let group = $state<HTMLElement | null>(null);
 
-  /// The arrows move the choice along the pills and focus with it, as a radio group's do — and stop
-  /// there, or the player's seek on the same keys would act behind the dialog.
+  /// As a radio group's arrows. They stop here, or the player's seek on the same keys would act behind the dialog.
   function onScopeKey(e: KeyboardEvent) {
     const by = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.code];
     const values = scopes.map(([value]) => value);

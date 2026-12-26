@@ -1,9 +1,6 @@
 <script lang="ts">
-  /// Everything that opens over the player: the context menu, then the
-  /// dialogs, in the order they stack — later in this file paints on top,
-  /// which several of the notes below depend on (and `closeTopmost` in
-  /// overlays.svelte.ts unwinds in the same order). No wrapper element: the
-  /// page's DOM is what it was before this left it.
+  /// Everything that opens over the player: the context menu, then the dialogs, in the order they stack. Later in this
+  /// file paints on top, and `closeTopmost` in overlays.svelte.ts unwinds in the same order.
   import CastConvertDialog from '$lib/components/CastConvertDialog.svelte';
   import CatalogDialog from '$lib/components/CatalogDialog.svelte';
   import PluginAskDialog from '$lib/components/PluginAskDialog.svelte';
@@ -102,8 +99,7 @@
 </script>
 
 {#if overlays.ctxAt}
-  <!-- In windows of its own where that is switched on and the host can (popup-menu.svelte.ts);
-       inside the player's window otherwise. The same rows either way (ContextRows). -->
+  <!-- The same rows either way (ContextRows); popup-menu.svelte.ts says which. -->
   {#if popupMenu.on}
     <PopupContextMenu at={overlays.ctxAt} fullscreen={chrome.fullscreen} close={(reason) => closeContextMenu(reason ?? 'row chosen')} actions={ctxActions} />
   {:else}
@@ -145,10 +141,6 @@
   />
 {/if}
 
-<!-- The dialog leads with the *reason*, not the request. "Update" over an
-     input box is mysterious; "BitTorrent cannot add a file to a torrent" is
-     the fact that makes the whole errand make sense, and it is why the
-     player cannot do this by itself. -->
 {#if opening.updateFor}
   {@const known = opening.updateFor}
   <TorrentUpdateDialog
@@ -166,11 +158,7 @@
   />
 {/if}
 
-<!-- A torrent holding more than one video is a question only the viewer can
-     answer. The rest still become queue entries, which is free: nothing is
-     downloaded until mpv reads one (see torrent/mod.rs). -->
-<!-- A feed holding more than one release. Picking one resolves it into an
-     ordinary torrent, whose own file picker may follow. -->
+<!-- Picking a release resolves it into an ordinary torrent, whose own file picker may follow. -->
 {#if opening.feedPick}
   {@const pick = opening.feedPick}
   <FeedPickDialog
@@ -192,9 +180,7 @@
   />
 {/if}
 
-<!-- Above the start screen and below everything a chosen release raises:
-     `playRelease` shuts this before handing the magnet over, so the torrent
-     picker that follows never has to sit on top of it. -->
+<!-- Below everything a chosen release raises: `playRelease` shuts this before handing the magnet over. -->
 {#if catalog.open}
   <CatalogDialog
     onclose={closeCatalog}
@@ -205,10 +191,8 @@
   />
 {/if}
 
-<!-- A plugin's section, over the start screen like the catalog. The catalog raised from a page of
-     the plugin's (`fp.catalog.open`) stands in the section's place, not over it: two sheets of one
-     shape, one dimmed behind the other, would make going back look like leaving. The section's
-     pages are kept (`pluginSection.stack`), and the sheet comes back scrolled to where it was. -->
+<!-- The catalog raised from a page of the plugin's (`fp.catalog.open`) stands in the section's place, not over it: two
+     sheets of one shape would make going back look like leaving. The section's pages are kept (`pluginSection.stack`). -->
 {#if pluginSection.open && !catalog.open}
   <PluginSection />
 {/if}
@@ -229,13 +213,10 @@
   <RoomPanel onclose={() => (overlays.room = false)} />
 {/if}
 
-<!-- What the settings raise over themselves. A snippet, because it is drawn where
-     the settings are: in the player's window after everything else, or inside
-     the settings' own window (`SettingsHost`). -->
+<!-- What the settings raise over themselves, drawn where the settings are: in the player's window after everything
+     else, or inside the settings' own window (`SettingsHost`). -->
 {#snippet settingsLayers()}
-  <!-- Above the settings sheet rather than instead of it: closing the notices
-       has to give the settings back, which is what the order in `closeTopmost`
-       encodes. Rendered after, so it also paints on top. -->
+  <!-- Above the settings sheet, not instead of it: closing the notices gives the settings back (`closeTopmost`). -->
   {#if overlays.licenses}
     <LicensesDialog onclose={() => (overlays.licenses = false)} />
   {/if}
@@ -244,8 +225,7 @@
     <ReportDialog onclose={closeReport} />
   {/if}
 
-  <!-- A question about a plugin, asked from the settings (an installation, a switch, an address its
-       own settings asked for): where the settings are. -->
+  <!-- A question about a plugin, asked from the settings: where the settings are. -->
   {#if plugins.ask && overlays.settings}
     {@render pluginQuestion(plugins.ask)}
   {:else if overlays.settings}
@@ -253,17 +233,15 @@
   {/if}
 {/snippet}
 
-<!-- A plugin link's package on its way, between "Look at it" and the sheet; or a catalog link's card being
-     read: where its question was, so in the settings' own window while the settings are open. -->
+<!-- A plugin link's package on its way, or a catalog link's card being read: where its question was. -->
 {#snippet pluginFetching()}
   {#if linkInstall.fetching !== null || linkInstall.reading}
     <PluginFetching host={linkInstall.fetching ?? ''} reading={linkInstall.reading} />
   {/if}
 {/snippet}
 
-<!-- A plugin's question: a link's own two and developer mode's (`PluginLinkDialog`) or the consent sheet. Made anew for each
-     question (`#key`): a sheet kept from the last one would keep its focused button, and an Enter or a Space
-     meant for that answer would answer the next question. -->
+<!-- A plugin's question. Made anew for each one (`#key`): a sheet kept from the last would keep its focused button, and
+     an Enter or a Space meant for that answer would answer the next question. -->
 {#snippet pluginQuestion(ask: NonNullable<typeof plugins.ask>)}
   {#key ask}
     {#if ask.kind === 'link' || ask.kind === 'notice' || ask.kind === 'dev'}
@@ -299,8 +277,7 @@
   </SettingsHost>
 {/if}
 
-<!-- What the settings raise, in the player's window: over the sheet, and under the two questions
-     below, which wait on an answer and which Escape (`closeTopmost`) takes before them. -->
+<!-- Over the sheet, and under the questions below, which Escape (`closeTopmost`) takes first. -->
 {#if !overlays.settingsApart}{@render settingsLayers()}{/if}
 
 <!-- The room's film sent from player to player: the sender's question, or a guest's. -->
@@ -308,8 +285,7 @@
   <ShareDialog side={share.dialog} />
 {/if}
 
-<!-- "Convert for the TV?": raised by a cast that could not play the picture, answered before
-     anything else is done with the player. -->
+<!-- "Convert for the TV?": raised by a cast that could not play the picture. -->
 {#if cast.offer}
   <CastConvertDialog
     device={cast.offer.device.name}
@@ -322,17 +298,15 @@
   />
 {/if}
 
-<!-- The one dialog an open *waits on*: `addTorrent` holds the resolve until
-     it is answered, so it sits above everything, including the link box
-     that may have raised it and the conversion offer above. Painted last because Escape
-     (`closeTopmost`) answers it first. -->
-<!-- A plugin asks to reach an address the viewer gave it, from its section: it waits on the answer. -->
+<!-- A plugin asks to reach an address the viewer gave it, from its section. -->
 {#if plugins.ask && !overlays.settings}
   {@render pluginQuestion(plugins.ask)}
 {:else if !plugins.ask && !overlays.settings}
   {@render pluginFetching()}
 {/if}
 
+<!-- An open *waits on* this one: `addTorrent` holds the resolve until it is answered. Painted last because Escape
+     (`closeTopmost`) answers it first. -->
 {#if net.ask}
   <VpnRouteDialog
     via={net.ask.via}

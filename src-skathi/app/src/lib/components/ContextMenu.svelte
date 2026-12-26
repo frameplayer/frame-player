@@ -1,17 +1,8 @@
 <script lang="ts">
   import { menuEnds } from '$lib/menu-ends';
-  /// The right-click menu.
-  ///
-  /// Grouped rather than listed: anything with more than two related entries
-  /// (file, frame, playback, geometry, picture, window) is a submenu, which took
-  /// it from ~19 rows to 12 — a menu that had to scroll in an ordinary window
-  /// was the sign it had outgrown a flat list. What stays at the top level is what has
-  /// no group and is reached often.
-  ///
-  /// The submenu machinery lives here because nothing outside needs it: which
-  /// panel is open, where it lands, and the hover bridge that keeps it open
-  /// across the gap are all this menu's business. What the menu cannot do for
-  /// itself arrives in `actions` — every one of those reaches into the player.
+  /// The right-click menu inside the player's window. Anything with more than two related entries is a
+  /// submenu; the top level holds what has no group and is reached often. What reaches into the player
+  /// arrives in `actions`.
   import { filmBehind } from '$lib/start-screen.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
   import ContextRows, { type CtxSub, type MenuActions } from '$lib/components/ContextRows.svelte';
@@ -26,12 +17,11 @@
   import { firstMenuOfSession, menuLog, menuLogOn } from '$lib/menu-log';
 
   interface Props {
-    /// Where the right-click landed. The menu places itself from it. `sub`
-    /// opens with a submenu already out (the picture panel's key).
+    /// Where the right-click landed. `sub` opens with a submenu already out (the picture panel's key).
     at: { x: number; y: number; sub?: 'picture' };
     fullscreen: boolean;
     close: () => void;
-    /// Everything the menu cannot do by itself (ContextRows.svelte has the list).
+    /// ContextRows.svelte has the list.
     actions: MenuActions;
   }
 
@@ -40,20 +30,12 @@
   /// The menu's own root, measured to place both the menu and its submenus.
   let ctxEl = $state<HTMLDivElement | undefined>();
 
-  /// The correction applied once the menu has a size to measure, or null before
-  /// that. Placed from the menu's real height rather than an estimate —
-  /// eyeballed ones go stale as items are added — so it is render → measure →
-  /// correct, all before paint. The height cap is the part a clamp alone cannot
-  /// do: in the mini window the menu is taller than the whole player, so no
-  /// position shows all of it and it has to scroll instead.
+  /// The place counted from the menu's real size: render, measure, correct, all before paint. With a height
+  /// cap, since in the mini window the menu is taller than the whole player and has to scroll.
   let placed = $state<{ x: number; y: number; maxH: number } | null>(null);
 
-  /// Falls back to the raw click point for the one frame before the
-  /// measurement, which is what the page did before this moved into a
-  /// component. Derived rather than captured: right-clicking while the menu is
-  /// already up hands it a new point, and Svelte may reuse this component
-  /// rather than remount it — read once at creation, the menu would stay where
-  /// the previous click put it.
+  /// The raw click point for the one frame before the measurement. Derived: right-clicking while the menu is
+  /// up hands this component a new point rather than remounting it.
   const at_ = $derived(placed ?? { x: at.x, y: at.y, maxH: window.innerHeight });
 
   $effect(() => {
@@ -71,10 +53,9 @@
     });
   });
 
-  /// The keyboard goes into the menu, to the menu itself (no ring), and back
-  /// where it was when the menu leaves: Tab is then the menu's rows.
+  /// The keyboard goes to the menu itself (no ring), and back where it was when the menu leaves.
   onMount(() => {
-    // The verbose log (menu-log.ts, issue #140): the menu inside the player's window.
+    // The verbose log (menu-log.ts).
     if (menuLogOn()) {
       if (firstMenuOfSession()) menuLog(`session: menu inside the player's window, fullscreen ${fullscreen}`);
       menuLog('level top shown in the page');
@@ -92,35 +73,20 @@
     ctxSubEl?.querySelector<HTMLElement>('button:not(:disabled), input')?.focus();
   }
 
-  /// Which submenu of the context menu is open. An id rather than a boolean
-  /// since there are two of them, and only ever one at a time — so the panel
-  /// itself still needs a single ref, while the ANCHORS need one each: every
-  /// head is always in the DOM, and sharing a ref would leave it pointing at
-  /// whichever rendered last rather than at the open one.
+  /// Which submenu is open, one at a time, so the panel needs a single ref. The anchors need one each: every
+  /// head is always in the DOM.
   let ctxSubmenu = $state<CtxSub | null>(null);
   let ctxSubEl = $state<HTMLDivElement | undefined>();
-  /// One anchor per head, keyed by submenu. A plain object rather than $state:
-  /// it is read imperatively by placeSubmenu after a tick, never rendered.
+  /// A plain object: read by placeSubmenu after a tick, never rendered.
   const ctxWraps: Partial<Record<CtxSub, HTMLDivElement>> = {};
-  /// Submenu offset from its parent item, in pixels. Computed after render
-  /// from the actual size: eyeballed estimates go stale as items are added —
-  /// the same scheme as the clamping of the context menu itself.
+  /// Counted after render from the actual size, as the menu's own place.
   let ctxSubPos = $state<{ left: number; top: number; maxH: number } | null>(null);
 
-  /// Below this window width a menu and its submenu cannot stand side by side
-  /// (two 256px menus plus their margins, with room for content that pushes
-  /// one of them wider), so the submenu covers the parent instead.
+  /// Below this window width a menu and its submenu cannot stand side by side.
   const SIDE_BY_SIDE_MIN = 600;
 
-  /// Drill-down mode: the submenu takes the parent's place instead of standing
-  /// beside it. Decided once, when the menu opens, because it governs how
-  /// submenus are *opened* and not only where they land — and a window resized
-  /// underneath an open menu is not a case worth chasing.
-  ///
-  /// `const`, not `$state`: this component is rendered inside `{#if ctxAt}`, so
-  /// it mounts afresh on every right-click and the initializer is what re-reads
-  /// the width. Nothing assigns it after that, and saying `$state` would claim
-  /// otherwise.
+  /// Drill-down mode: the submenu takes the parent's place instead of standing beside it. Decided once: the
+  /// component mounts afresh on every right-click.
   const ctxDrill = window.innerWidth < SIDE_BY_SIDE_MIN;
 
   let ctxSubTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,34 +98,25 @@
     void placeSubmenu();
   }
 
-  /// Delayed close — otherwise the submenu collapses right under the cursor.
-  /// The path from the item to the submenu is diagonal and briefly crosses the
-  /// gap between them, which belongs to neither, so mouseleave concludes the
-  /// cursor left entirely. The delay is enough for the cursor to arrive;
-  /// entering either area cancels it.
+  /// The path from the item to the submenu is diagonal and crosses the gap between them, which belongs to
+  /// neither. Entering either area cancels the close.
   function closeSubmenuSoon() {
     clearTimeout(ctxSubTimer);
     ctxSubTimer = setTimeout(() => (ctxSubmenu = null), 220);
   }
 
-  /// Hover opens a submenu only when there is room for it beside the menu.
-  /// In the mini player the submenu covers the parent, so opening on hover
-  /// means the parent is unusable: every pointer move across it lands on
-  /// another submenu head, and the menu cannot even be scrolled. There the
-  /// submenu is a place you go to deliberately and come back from.
+  /// In drill-down a submenu that opens on hover covers the parent at every pointer move across it.
   function hoverSubmenu(which: CtxSub) {
     if (!ctxDrill) openSubmenu(which);
   }
 
   function hoverLeaveSubmenu() {
-    // A slider drag routinely leaves the panel, and closing it under the drag
-    // would take the slider away mid-gesture.
+    // A slider drag routinely leaves the panel, and closing it would take the slider away mid-gesture.
     if (!ctxDrill && !peeking) closeSubmenuSoon();
   }
 
-  /// The picture slider being dragged. While one is, both menus go almost
-  /// transparent except for that slider's own row, so the adjustment is judged
-  /// against the whole frame and not against the part the menu leaves showing.
+  /// The picture slider being dragged. While one is, both menus go almost transparent except for its own row,
+  /// so the adjustment is judged against the whole frame.
   let peeking = $state<AdjustParam | null>(null);
 
   function startPeek(k: AdjustParam, e: PointerEvent) {
@@ -172,10 +129,8 @@
     holdSlider(e, () => (peeking = null));
   }
 
-  /// The bars stay away from the first touch of a slider until the picture
-  /// panel closes, rather than for the length of each drag: between drags the
-  /// pointer moves too, and bars bobbing up in the pauses were the complaint.
-  /// A question the panel asked is dropped with it.
+  /// The bars stay away from the first touch of a slider until the picture panel closes: between drags the
+  /// pointer moves too. A question the panel asked is dropped with it.
   $effect(() => {
     if (ctxSubmenu === 'picture') return;
     chrome.tuning = false;
@@ -199,41 +154,32 @@
     const sub = ctxSubEl.getBoundingClientRect();
     const wrap = wrapEl.getBoundingClientRect();
 
-    // Viewport coordinates, not the wrapper's: the parent menu scrolls when it
-    // is taller than the window, and `overflow` clips descendants — an
-    // absolutely positioned submenu inside it would be cut off at the parent's
-    // own edge. Fixed positioning takes it out of that box, and the parent
-    // closes it on scroll rather than dragging it along.
+    // Viewport coordinates and fixed positioning: the parent menu scrolls, and `overflow` would clip a
+    // submenu inside it. The parent closes it on scroll rather than dragging it along.
     const h = flipAxis({
       near: wrap.left,
       far: wrap.right,
       size: sub.width,
       limit: window.innerWidth,
-      // From the item: the parent's padding and border, and 3px between the two
-      // plates. The bridge (`.submenu::before`) is wider than that.
+      // The parent's padding and border, and 3px between the two plates. The bridge (`.submenu::before`)
+      // is wider than that.
       gap: 9,
       preferBefore: false,
     });
-    // Neither side had room — which is the normal case in the mini player,
-    // where the window is narrower than two menus side by side. Half-overlapping
-    // the parent there reads as a menu growing out of its own middle and being
-    // clipped by it; so the submenu covers the parent instead, aligned to it,
-    // which is the drill-down every small-screen menu uses. `room` is what the
-    // chosen side could actually give.
+    // Neither side had room (the mini player): the submenu covers the parent, aligned to it, rather than
+    // overlap it by half. `room` is what the chosen side could give.
     const menu = ctxEl?.getBoundingClientRect();
     const cramped = (ctxDrill || h.room < sub.width) && !!menu;
     ctxSubPos = {
       left: cramped ? shiftAxis(menu.left, sub.width, window.innerWidth) : h.pos,
-      // Level with the item, slid up only as far as it takes to fit — or with
-      // the parent's own top when it is standing in for the parent.
+      // Level with the item, or with the parent's own top when standing in for it, slid up to fit.
       top: shiftAxis(cramped ? menu.top : wrap.top - 6, sub.height, window.innerHeight),
       maxH: window.innerHeight - 16,
     };
   }
 
-  /// A panel that grew while it is open (a note under the row chosen, the color sliders unfolded)
-  /// slides up as far as it takes to stay in the window. It never slides back: the rows would move
-  /// from under the pointer.
+  /// A panel that grew while it is open slides up to stay in the window. It never slides back: the rows would
+  /// move from under the pointer.
   $effect(() => {
     const el = ctxSubEl;
     if (!el) return;
@@ -247,9 +193,8 @@
   });
 </script>
 
-<!-- `stopPropagation`, so a click inside the menu does not reach the handler
-     that closes it (see the note in docs/rules/ui-surfaces.md about hoisted panels losing their
-     parent's guards). Nothing to activate: the rows are buttons. -->
+<!-- `stopPropagation`, so a click inside the menu does not reach the handler that closes it. Nothing to
+     activate: the rows are buttons. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   class="ctxmenu scrollable afloat"
@@ -269,12 +214,7 @@
   <ContextRows part="top" {close} {actions} head={submenuHead} {peeking} onpeek={startPeek} closeSubmenu={closeSubmenuNow} />
   <ScrollFade />
 </div>
-<!-- The panels are rendered OUTSIDE the menu, not inside the item that
-     opens them. The menu scrolls when it is taller than the window, and a
-     scroll container is a clip: a panel inside it can only be as wide as
-     what is left of the menu. Placement is in viewport coordinates either
-     way (placeSubmenu), so nothing but the clip depended on the nesting —
-     and the hover bridge is geometric, so it does not either. -->
+<!-- OUTSIDE the menu: it scrolls when it is taller than the window, and a scroll container is a clip. -->
 {@render submenuPanel('file')}
 {@render submenuPanel('frame')}
 {@render submenuPanel('playback')}
@@ -283,9 +223,8 @@
 {@render submenuPanel('window')}
 
 {#snippet submenuHead(key: CtxSub, glyph: GlyphName, label: string, disabled: boolean)}
-  <!-- Opens on hover and on click — the click is for keyboard and for
-       trackpads without hover, and it is the ONLY way in when the window is
-       too narrow for a panel beside the menu (see hoverSubmenu). -->
+  <!-- The click is for the keyboard and for trackpads without hover, and the ONLY way in when the window is too
+       narrow for a panel beside the menu (see hoverSubmenu). -->
   <div
     class="submenu-wrap"
     role="presentation"
@@ -300,7 +239,7 @@
       onclick={(e) => {
         if (ctxSubmenu === key) closeSubmenuNow();
         else openSubmenu(key);
-        // A press of Enter is a click with no presses of the button in it.
+        // Enter: a click with no presses of the button in it.
         if (e.detail === 0 && e.currentTarget === document.activeElement && ctxSubmenu === key) void enterSubmenu();
       }}
     >
@@ -348,8 +287,7 @@
 {/snippet}
 
 {#snippet submenuBack()}
-  <!-- Only in drill-down: the parent is hidden behind this panel, so without
-       a way back the only exit is closing the menu and opening it again. -->
+  <!-- Only in drill-down, where the parent is hidden behind this panel. -->
   {#if ctxDrill}
     <button class="menu-item back" onclick={closeSubmenuNow}>
       <svg class="caret" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -364,21 +302,11 @@
 <style>  .ctxmenu {
     position: fixed;
     z-index: 60;
-    /* One minimum for every menu in the app; content widens them from there.
-       Wide enough for the five-option speed row, which at 230px gave each
-       option 37px and let "1.25×" fill it edge to edge. */
+    /* One minimum for every menu in the app, wide enough for the five-option speed row. */
     min-width: 256px;
-    /* Taller than the window in the mini player, and on a short screen with a
-       long chapter list. The cap comes from the placement (floating.ts), which
-       computes it from the room on screen and therefore means the whole box —
-       the global border-box reset is what makes the `max-height` it hands over
-       mean the same thing. Before the reset this menu rendered 14px taller than
-       it was told (6+6 padding, 1+1 border) and ate the 8px margin it was
-       meant to keep from the window edge.
-       `overflow-x` must be set too: leaving it `visible` next to a scrolling
-       axis computes it to `auto`, and a row a fraction of a pixel too wide then
-       raises a horizontal bar that eats a row's worth of height. Nothing here
-       is meant to scroll sideways. */
+    /* The cap comes from the placement (floating.ts) and means the whole box. `overflow-x` must be set too: left
+       `visible` beside a scrolling axis it computes to `auto`, and a row a fraction of a pixel too wide raises a
+       horizontal bar that eats a row's height. */
     overflow-y: auto;
     overflow-x: hidden;
     background: var(--plate);
@@ -389,20 +317,11 @@
     padding: 5px;
   }
 
-  /* Nested menu. Opens to the right; with no room there it flips left (the
-     browser clamps to the window edge itself through right: 100% on .flip). */
   .submenu-wrap {
     position: relative;
   }
 
-  /* Mantine style: the item is a flex row, the chevron pushed to the right by
-     space-between and centered on the line. `margin-left: auto` alone would
-     not work — .menu-item is display: block unless a rule lays it out
-     otherwise (as the one for a row with a key hint does, further down).
-     The selector must use two classes: the rule `.menu-item { display: block }`
-     is declared LOWER in the file, and at equal specificity it would win — flex
-     silently did not apply, the chevron stayed right after the text and sat on
-     the baseline, i.e. above the center of the line. */
+  /* Two classes: `.menu-item` is `display: block`, and at equal weight the order would decide. */
   .menu-item.back {
     display: flex;
     align-items: center;
@@ -440,29 +359,20 @@
     background: var(--fill);
   }
 
-  /* Drill-down: the submenu stands in for the parent rather than beside it, so
-     the parent gets out of the way. `visibility` and not `display`, because the
-     placement still measures it — and it works only because the submenu is no
-     longer one of its descendants. */
+  /* Drill-down. `visibility` and not `display`, because the placement still measures it. */
   .ctxmenu.masked {
     visibility: hidden;
   }
 
   .ctxmenu.submenu {
-    /* Fixed, not absolute: the parent scrolls, and a scroll container clips
-       what sticks out of it. Placed in viewport coordinates by placeSubmenu. */
+    /* Fixed: a scroll container clips what sticks out of it. */
     position: fixed;
-    /* left/top come from JS, computed from the actual size (placeSubmenu). Wide
-       enough for three named scopes in one row of cells. */
+    /* Wide enough for three named scopes in one row of cells. */
     min-width: 300px;
   }
 
-  /* An invisible bridge across the gap between the item and the submenu:
-     extends the hover area by 10px on both sides, so ordinary cursor movement
-     never leaves the submenu and the close delay is not even needed. It goes
-     under the block itself (z-index: -1) so it does not intercept clicks on the
-     items. Works both ways — the submenu can also open to the left when there
-     is no room on the right. */
+  /* An invisible bridge across the gap, on both sides since the submenu may open to the left, so ordinary pointer
+     movement never leaves the submenu. Under the block itself, so it does not intercept clicks on the items. */
   .ctxmenu.submenu::before {
     content: '';
     position: absolute;
@@ -470,10 +380,8 @@
     z-index: -1;
   }
 
-  /* See-through while a picture slider is dragged (`peeking`). Everything but
-     the slider in hand fades out, and the menus' own fill with it, so the frame
-     is judged whole. The live row keeps a backing of its own: over a bright
-     frame a white track on nothing would be lost. */
+  /* See-through while a picture slider is dragged (`peeking`). The live row keeps a backing of its own: over a
+     bright frame a white track on nothing would be lost. */
   .ctxmenu {
     transition: background-color 0.15s ease, border-color 0.15s ease;
   }
@@ -506,6 +414,4 @@
     }
   }
 
-  /* `.speedopt` itself lives in app.css: the delay stepper in the track menus
-     is a sibling component using the same class, and a scoped copy here left
-     that one unstyled. */</style>
+  </style>

@@ -1,13 +1,7 @@
 <script lang="ts">
-  /// The play queue: the chapter list's markup plus a remove button and
-  /// drag-to-reorder.
-  ///
-  /// The reorder lives here because nothing outside needs it — a grab offset,
-  /// a hovered index and the flag that tells a drag's trailing click from a
-  /// real one are as local as state gets.
-  ///
-  /// A long queue (a plugin's season of a thousand episodes, of which mpv holds a part: `playlist.all`) has a field to
-  /// find an entry by, and draws the rows in sight alone, each of one height.
+  /// The play queue: the chapter list's markup plus a remove button and drag-to-reorder. A long queue (a plugin's
+  /// season of a thousand episodes, of which mpv holds a part: `playlist.all`) has a field to find an entry by, and
+  /// draws the rows in sight alone, each of one height.
   import { tick, untrack } from 'svelte';
 
   import { FINISHED_FRACTION, positionsLoad } from '$lib/history.svelte';
@@ -38,8 +32,8 @@
 
   let el = $state<HTMLDivElement | undefined>();
 
-  /// The foot as tall as its actions while one line stands in for them: the panel stands on its lower edge, and a shorter
-  /// one would leave a drop at its top outside (`overQueue`), to be opened instead of added.
+  /// The foot as tall as its actions while one line stands in for them: the panel stands on its lower edge, and a
+  /// shorter one would leave a drop at its top outside (`overQueue`).
   let foot = $state<HTMLDivElement | undefined>();
   let footH = $state(0);
   $effect.pre(() => {
@@ -182,9 +176,7 @@
     openEntry(entry);
   }
 
-  /// A film has dozens of entries and the list opens scrolled to the top, so
-  /// the one playing is usually out of sight — the only row the viewer has a
-  /// reference point for. `nearest`, so a row already visible scrolls nothing.
+  /// Opens scrolled to the entry that plays. `nearest`, so a row already visible scrolls nothing.
   $effect(() => {
     if (long) return;
     void tick().then(() =>
@@ -195,19 +187,15 @@
 const DRAG_SLOP = 4;
 
 let dragFrom = $state<number | null>(null);
-/// Where it would land if released now. Same number as `dragFrom` until the
-/// pointer crosses a neighboring row.
+/// Where it would land if released now.
 let dragTo = $state<number | null>(null);
 let dragStartY = 0;
 let dragRowHeight = 0;
 /// Read from the markup, so it has to be state — the row's lifted styling
 /// and the shift of its neighbors both key off it.
 let dragArmed = $state(false);
-/// The click a drag ends with. `onQueueUp` clears `dragArmed` before the
-/// browser sends that click, so the row's handler cannot ask the drag itself —
-/// it read a finished drag as a press and opened the entry that was moved.
-/// Cleared in the next task: the click is dispatched in the same one as the
-/// release, and a later keyboard activation must not be swallowed.
+/// The click a drag ends with: `onQueueUp` clears `dragArmed` before the browser sends it. Cleared in the next task:
+/// the click comes in the same one as the release, and a later keyboard activation must not be swallowed.
 let swallowClick = false;
 
 function onQueueDown(event: PointerEvent, index: number) {
@@ -251,14 +239,12 @@ async function onQueueUp(event: PointerEvent) {
   } catch {
     // The capture is gone already — nothing to release.
   }
-  // A press that never traveled is a click, and the click handler on the row
-  // does the rest.
+  // A press that never traveled is a click, which the row's own handler takes.
   if (!wasDrag || from === null || to === null || from === to) return;
   await moveInQueue(from, to);
 }
 
-/// How far a row is displaced while a drag is in flight. The dragged row
-/// follows the pointer in whole rows; the ones it passes step aside by one.
+/// How far a row is displaced during a drag: the dragged row by whole rows, the ones it passes by one.
 function queueRowShift(index: number): number {
   if (dragFrom === null || dragTo === null || !dragArmed) return 0;
   if (index === dragFrom) return (dragTo - dragFrom) * dragRowHeight;
@@ -305,10 +291,7 @@ function queueRowShift(index: number): number {
     {/if}
     {#each drawn as at, i (at)}
       {@const entry = playlist.all[at]}
-      <!-- A row and its remove button, not a button inside a button: nested
-           interactive elements are invalid and the inner one stops being
-           reachable. Same shape as the recents card and its × on the start
-           screen. -->
+      <!-- Not a button inside a button: the inner one would not be reachable. -->
       <div
         class="queue-row"
         class:dragging={dragArmed && dragFrom === at}
@@ -401,10 +384,7 @@ function queueRowShift(index: number): number {
 </div>
 
 <style>
-  /* `.queue-row` and `.queue-remove` live in app.css: the subtitle list in the
-     track menu is a sibling component using the same markup, and a scoped copy
-     here left its rows unstyled. Only the drag, which is this menu's alone,
-     stays. */
+  /* `.queue-row` and `.queue-remove` are in app.css: the track menu uses the same markup. Only the drag is here. */
   .queue-row.dragging {
     position: relative;
     z-index: 1;
@@ -413,9 +393,7 @@ function queueRowShift(index: number): number {
     border-radius: calc(var(--r2) - 5px);
   }
 
-  /* The whole row is what is dragged; this says that it can be. The row
-     itself keeps the pointer — a click on it plays the entry — and the grip,
-     the one part that only means "move", is where the hand appears. */
+  /* The whole row is what is dragged; the grip says that it can be. The row keeps the pointer, since a click plays it. */
   .queue-grip {
     flex: none;
     width: 8px;
@@ -424,16 +402,13 @@ function queueRowShift(index: number): number {
     cursor: grab;
   }
 
-  /* Over the whole panel while a drag is in flight: the pointer leaves the
-     grip at once, and the rows it crosses would each put back their own. */
+  /* Over the whole panel while a drag is in flight, or the rows it crosses would each put back their own. */
   .menu.queue.grabbing,
   .menu.queue.grabbing :global(*) {
     cursor: grabbing;
   }
 
-  /* Wider than the chapter list it shares its markup with: those are sentences,
-     these are release names, and the panel grows with them until the window
-     says no. */
+  /* Wider than the chapter list it shares its markup with: these are release names. */
   .menu.queue {
     /* The usual height and the rows of actions under the list, which do not scroll with it. */
     --menu-cap: 440px;

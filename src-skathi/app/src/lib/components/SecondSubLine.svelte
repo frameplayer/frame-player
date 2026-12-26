@@ -1,14 +1,8 @@
 <script lang="ts">
-  /// The second subtitle's place, and the handle that moves it. mpv draws the
-  /// line on its OSD (sublines.lua, see second-line.ts), so what is here is
-  /// the place sent to it and an invisible box over the line to drag it by.
-  /// mpv decides *what* is on screen and when (`secondary-sub-text`, delay and
-  /// speed included). Mounted by the page exactly while there is a picture for
-  /// the line to be over, and unmounting hides it.
-  ///
-  /// The line moves at once when the bars come and go, where the web view's
-  /// line followed their 0.25 s fade: mpv has no animation for an overlay, the
-  /// same reason the main line's lift (sub-shift.svelte.ts) jumps.
+  /// The second subtitle's place, and the handle that moves it. mpv draws the line on its OSD (sublines.lua, see
+  /// second-line.ts) and decides *what* is on screen and when (`secondary-sub-text`); here is the place sent to it and an
+  /// invisible box over the line to drag it by. Mounted while there is a picture for the line to be over; unmounting
+  /// hides it. The line jumps when the bars come and go: mpv has no animation for an overlay.
   import { command } from '$host/mpv';
 
   import { chrome } from '$lib/chrome.svelte';
@@ -28,8 +22,7 @@
   import { secondSub, secondTrack, setSecondPlace } from '$lib/tracks.svelte';
   import SubHandle from './SubHandle.svelte';
 
-  /// Not while a television plays: the local decoder is parked and its text
-  /// would be a frozen line from wherever the handover happened.
+  /// Not while a television plays: the local decoder is parked, and its text would be a frozen line.
   const shown = $derived(secondSub.shown && !playback.remote && secondTrack() !== undefined);
   const windowH = $derived(bars.windowPx || window.innerHeight);
 
@@ -62,11 +55,8 @@
     ),
   );
 
-  /// The pointer is over the line. The bars come up with the pointer, and the
-  /// line would then step out of their way — out from under the pointer, which
-  /// would leave the box, the bars would go, the line come back under it. So
-  /// while the pointer is over it, and while it is dragged, the line holds the
-  /// place it had when the pointer arrived.
+  /// The place the line had when the pointer arrived, held while the pointer is over it: the bars come up with the
+  /// pointer, and the line stepping out of their way would leave from under it, and come back as they go.
   let held = $state<LinePlace | null>(null);
   let drag = $state<{ start: LinePlace; box: Box } | null>(null);
   let draft = $state<LinePlace | null>(null);
@@ -74,14 +64,11 @@
 
   const place = $derived(draft ?? held ?? inForce);
   const drawn = $derived(parseBox(player.secondBox));
-  /// What the handle covers: the line as drawn, or — while it is being dragged
-  /// across the gap between two cues — where it was when the drag began, so
-  /// the handle and its pointer capture outlive the line.
+  /// What the handle covers: the line as drawn, or, dragged across the gap between two cues, where it was when the drag
+  /// began, so the handle and its pointer capture outlive the line.
   const box = $derived(drawn ?? drag?.box ?? null);
-  /// The handle exists only while the bars are up — the pointer is moving — or
-  /// while it is in use: the rest of the time it would be a box re-laid out at
-  /// every cue for a pointer that is not there, and a page that repaints is
-  /// what the line left the web view to avoid.
+  /// Only while the bars are up or the handle is in use: otherwise it would be a box laid out again at every cue for a
+  /// pointer that is not there.
   const handle = $derived(
     drag !== null || (shown && drawn !== null && (!chrome.idle || held !== null)),
   );
@@ -101,8 +88,7 @@
     send(placeArgs(shown, place));
   });
 
-  // A cue that ends under a resting pointer takes the handle away without a
-  // `pointerleave`; nothing is over the line any more.
+  // A cue that ends under a resting pointer takes the handle away without a `pointerleave`.
   $effect(() => {
     if (!handle) held = null;
   });

@@ -1,13 +1,11 @@
 <script lang="ts">
   /// The linked choices of the look (appearance.ts) and what goes with them, in three forms:
   /// - `settings`: the Appearance tab, each a settings row under one picture of them all (`LookPicture`);
-  /// - `short`: onboarding's step, the four that change the most: the theme, the bar's width, its
-  ///   density, the accent. The player behind the panel is the picture, and the theme has cards;
-  /// - `live`: all of them in the same panel over the player (the look's live editor, look-live.svelte.ts).
+  /// - `short`: onboarding's step, the four that change the most; the player behind the panel is the picture;
+  /// - `live`: all of them in the same panel over the player (look-live.svelte.ts).
   ///
-  /// A choice that nobody picked follows (`appearance.ts`) and says so with an "auto" mark; one that was
-  /// picked carries a way back. Every value can be pressed: what stands in its way steps aside, and the
-  /// row says what it will come back to (the owner, 2026-12-21; such a value was disabled until then).
+  /// A choice that nobody picked follows and says so with an "auto" mark; one that was picked carries a way back. Every
+  /// value can be pressed: what stands in its way steps aside, and the row says what it will come back to.
   import Glyph from '$lib/components/start/Glyph.svelte';
   import {
     BAR_STYLES,
@@ -125,9 +123,7 @@
   </div>
 {/snippet}
 
-<!-- A card's picture is the window in small: the demo's sun, one still that is
-     already in memory, under the choice as a few plain boxes. `bar` is the
-     bar's style. -->
+<!-- A card's picture is the window in small: the demo's sun, under the choice as a few plain boxes. -->
 {#snippet themePic(theme: string)}
   <span class="pic">
     <img class="pic-sun" src={DEMO_FRAME} alt="" />
@@ -440,10 +436,9 @@
     box-shadow: 0 0 0 1px var(--accent-hi);
   }
 
-  /* The disc's face, edge to edge of the card: the frame at three times the card's width, its part
-     inside the disc (from 23 to 57 % across, from 22 % down), so no sky and no edge of the frame is
-     ever in the card, whatever its width or height (the owner, 2026-12-02: the dark sky over the limb
-     read as a black edge along the card's top). `translateY` is of the picture's own height. */
+  /* The disc's face, edge to edge of the card: the frame at three times the card's width, its part inside the disc (from
+     23 to 57 % across, from 22 % down), so no sky and no edge of the frame is ever in the card. `translateY` is of the
+     picture's own height. */
   .pic-sun {
     position: absolute;
     top: 0;

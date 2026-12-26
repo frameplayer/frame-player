@@ -1,17 +1,15 @@
 <script lang="ts">
-  /// What a click and a double click on the picture do: two rows of named actions, the same component
-  /// and the same state in onboarding's Habits step (`tight`) and in Settings, General. The model and
-  /// why telling a click from a double click never waits: `video-click.ts`.
+  /// What a click and a double click on the picture do, in onboarding's Habits step (`tight`) and in Settings, General. The
+  /// model and why telling a click from a double click never waits: `video-click.ts`.
   ///
-  /// A double click cannot go fullscreen beside a click that does (the click went already): that choice
-  /// is there, disabled, with the reason as its tooltip, and the stored choice comes back with another
-  /// click, so the row never changes its shape.
+  /// A double click cannot go fullscreen beside a click that does (the click went already): that choice is disabled, with
+  /// the reason as its tooltip, and the stored choice comes back with another click, so the row never changes its shape.
   import { t } from '$lib/i18n.svelte';
   import { CLICK_CHOICES, DOUBLE_CHOICES, doubleInForce, doubleOffered } from '$lib/video-click';
   import { setVideoClicks, windowPrefs } from '$lib/window-prefs.svelte';
 
   interface Props {
-    /// Onboarding's panel: narrower, each choice as wide as its name.
+    /// Onboarding's panel: narrower.
     tight?: boolean;
   }
 

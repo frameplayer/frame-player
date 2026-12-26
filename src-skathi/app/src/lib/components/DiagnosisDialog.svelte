@@ -1,12 +1,7 @@
 <script lang="ts">
-  /// What a given television answers to the questions a cast already asks and
-  /// throws away: our address on its subnet, the Chromecast port and handshake,
-  /// the renderer's description and accepted formats, whether it offers Seek.
-  ///
-  /// A sheet rather than a panel inside the picker: the picker is 280px wide and
-  /// scrolls, and eight lines of prose in there is a column of two-word
-  /// fragments. It deliberately stops short of LAUNCH — answering a diagnostic
-  /// question by starting an app on somebody's TV is a surprise.
+  /// What a given television answers to the questions a cast asks: our address on its subnet, the Chromecast port and
+  /// handshake, the renderer's description and accepted formats, whether it offers Seek. It stops short of LAUNCH:
+  /// starting an app on somebody's TV to answer a diagnostic question is a surprise.
   import Dialog from '$lib/components/Dialog.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { t } from '$lib/i18n.svelte';
@@ -132,8 +127,7 @@
     font-weight: 500;
   }
 
-  /* Three strengths: the label, the sentence that explains it, and the raw
-     answer from the device — which is data and reads as data. */
+  /* Three strengths: the label, the sentence that explains it, and the raw answer from the device. */
   .diag-note-line {
     color: var(--fg2);
   }

@@ -1,9 +1,7 @@
 <script lang="ts">
-  /// A plugin at a glance: its mark, name, state and switch. A row of Settings → Plugins, which opens
-  /// the plugin's page wherever it is pressed but on the switch, or the top of that page (`page`).
-  ///
-  /// What it says comes from the manifest and the host's record, read without running any of the
-  /// plugin's code.
+  /// A plugin at a glance: its mark, name, state and switch. A row of Settings → Plugins, which opens the plugin's page
+  /// wherever it is pressed but on the switch, or the top of that page (`page`). What it says comes from the manifest and
+  /// the host's record, read without running any of the plugin's code.
   import PluginMark from '$lib/components/plugins/PluginMark.svelte';
   import { locale, t } from '$lib/i18n.svelte';
   import { endWords } from '$lib/plugins/end-words';

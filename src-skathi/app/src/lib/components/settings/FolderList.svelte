@@ -1,11 +1,11 @@
 <script lang="ts">
-  /// A list of folders in the settings: the ones the history is kept for, the ones it is not, and the
-  /// ones the start screen shows (HistoryTab, LookTab). One look and one behavior for all three.
+  /// A list of folders in the settings: the ones the history is kept for, the ones it is not, and the ones the start screen
+  /// shows (HistoryTab, LookTab).
   import Glyph from '$lib/components/start/Glyph.svelte';
 
   type Props = {
     dirs: string[];
-    /// What stands in place of the list while it is empty: what no folder means.
+    /// In place of an empty list: what no folder means.
     empty: string;
     removeLabel: string;
     addLabel: string;
@@ -20,11 +20,7 @@
   {#each dirs as dir (dir)}
     <div class="folder-row">
       <span class="folder-ico"><Glyph name="folder" size={15} /></span>
-      <!-- bdi isolates the text direction: the container is rtl (so
-           the ellipsis lands on the left, since the meaningful part
-           of a path is its tail), and without isolation the slashes,
-           being neutral characters, move about and "/Users/…" is
-           drawn as "Users/…/". -->
+      <!-- `title` has the path whole. -->
       <span class="folder-path" title={dir}><bdi>{dir}</bdi></span>
       <button
         class="folder-remove"
@@ -33,9 +29,7 @@
         {disabled}
         onclick={() => void remove(dir)}
       >
-        <!-- Same coordinates as the card's cross: round-capped ends
-             must stay inside the viewBox, or they get clipped at
-             the edge. -->
+        <!-- Round-capped ends must stay inside the viewBox, or they are clipped. -->
         <svg viewBox="0 0 10 10" aria-hidden="true">
           <path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M1.2 1.2l7.6 7.6M8.8 1.2l-7.6 7.6" />
         </svg>
@@ -76,8 +70,7 @@
   .folder-path {
     flex: 1;
     min-width: 0;
-    /* The tail is cut: Skathi has no `direction`, which version 1 used to cut
-       the start and keep a path's last components. */
+    /* The tail is cut: Skathi has no `direction` to cut the start with. */
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;

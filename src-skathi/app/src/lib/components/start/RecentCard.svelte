@@ -1,11 +1,6 @@
 <script lang="ts">
-  /// One card of "continue watching": the frame, the name, what is left, and the "…" of what can be
-  /// done with it, which a right click opens too.
-  ///
-  /// A card is called by the film the catalog named (`recentFilm`), else by the title the cover lookup
-  /// accepted (`covers.svelte.ts`), in the interface's language, with the file's own name in the
-  /// tooltip (`groupTitle` holds the order); a title the lookup is unsure of is asked
-  /// about under the name instead of the line ("Is this «Title», 2019? Yes / No").
+  /// One card of "continue watching": the frame, the name, what is left, and the "…" of what can be done with it, which a
+  /// right click opens too. A title the cover lookup is unsure of is asked about under the name instead of the line.
   import { posterAt } from '$lib/catalog.svelte';
   import { confirmCover, coverOfItem, declineCover, segmentsOf } from '$lib/covers/covers.svelte';
   import { t } from '$lib/i18n.svelte';
@@ -32,7 +27,7 @@
   let { group, width, query = '', open, onOpen, onLocate, onMenu }: Props = $props();
 
   const cover = $derived(coverOfItem(group.head));
-  /// The catalog's film, then the cover lookup's accepted title, then the file's (`groupTitle`).
+  /// The catalog's film, then the cover lookup's accepted title, then the file's.
   const name = $derived(groupTitle(group));
   const line = $derived(leftLine(group));
   const segments = $derived(group.series ? segmentsOf(group) : null);
@@ -62,8 +57,7 @@
   >
     <Still item={group.head} cover={coverSrc && cover ? { src: coverSrc, width: coverW, ask: cover.ask } : null} />
     <StillBar item={group.head} {segments} />
-    <!-- The tip is on the caption: it answers "which one is this", asked by
-         reading a name that was cut — and, under a title the lookup found, by the file's own name. -->
+    <!-- The tip is on the caption: it answers "which one is this" for a name that was cut, by the file's own name. -->
     <span class="rcard-text" data-tip={tip} data-tip-below>
       <span class="rcard-name">
         {#if group.pinned}<span class="rcard-pin"><Glyph name="pin" size={12} /></span>{/if}
@@ -87,8 +81,7 @@
     </span>
   </button>
   {#if cover?.ask && !group.missing}
-    <!-- Beside the card's button, not in it: a button inside a button is not one. It stands where the
-         line is, which it hides while it asks. -->
+    <!-- Beside the card's button, not in it: a button inside a button is not one. It hides the line while it asks. -->
     <span class="rcard-ask">
       <span class="rcard-ask-q">{cover.year ? t('covers.is_it', { title: cover.title, year: cover.year }) : t('covers.is_it_plain', { title: cover.title })}</span>
       <button class="rcard-ask-yes" onclick={() => confirmCover(cover.scope)}>{t('covers.yes')}</button>
@@ -201,7 +194,7 @@
     visibility: hidden;
   }
 
-  /* The question, where the line is: the caption's second row, clear of the "…". */
+  /* The caption's second row, clear of the "…". */
   .rcard-ask {
     position: absolute;
     left: 0;

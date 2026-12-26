@@ -1,9 +1,5 @@
 <script lang="ts">
-  /// Subtitle search and download against OpenSubtitles.
-  ///
-  /// Markup only — the state, the API calls and the reasoning behind them are in
-  /// `$lib/subs.svelte.ts`, because two other places reach into them: the track
-  /// menu removes a downloaded subtitle, and the page opens this panel.
+  /// Subtitle search and download against OpenSubtitles. Markup only: the state and the calls are in `$lib/subs.svelte.ts`.
   import { isGuestWindow } from '$lib/new-window.svelte';
   import { tick } from 'svelte';
   import Dialog from '$lib/components/Dialog.svelte';
@@ -57,10 +53,8 @@
     </button>
   </div>
 
-  <!-- Asked rather than applied: the rate is what the uploader typed, and
-       acting on a wrong one would make a subtitle that was in sync drift.
-       Up here, under the field, because the download that raised it may have
-       been clicked far down a scrolled list. -->
+  <!-- Asked rather than applied: the rate is what the uploader typed, and acting on a wrong one makes a subtitle that was
+       in sync drift. Up here because the download that raised it may be far down a scrolled list. -->
   {#if subs.fpsOffer}
     <div class="subs-fps-offer">
       <div>
@@ -80,8 +74,7 @@
     </div>
   {/if}
 
-  <!-- Said out loud: without it, a list of episodes coming back for a
-       two-word query reads as the search guessing. -->
+  <!-- Without it a list of episodes for a two-word query reads as the search guessing. -->
   {#if subs.episode}
     <div class="setting-hint">
       {t('subs.episode_from_name', {
@@ -91,8 +84,6 @@
     </div>
   {/if}
 
-  <!-- A pill picks one of several named values, which is exactly what a
-       language filter is. -->
   <div class="segmented">
     {#each subs.languages as option (option.value)}
       <button
@@ -105,11 +96,8 @@
     {/each}
   </div>
 
-  <!-- Which of the two searches produced this list is the single most
-       load-bearing sentence in the panel: an exact match drops in
-       already in sync, a title match may be a different release. The
-       "hash matched nothing" case is stated on its own, because that is
-       a fact about the file rather than about the search. -->
+  <!-- Which search produced this list: an exact match drops in already in sync, a title match may be a different
+       release. "Hash matched nothing" is a fact about the file, so it is said on its own. -->
   {#if subs.hashBlocked}
     <div class="note wait subs-said"><Glyph name="warn" />{t('subs.hash_blocked')}</div>
   {:else if subs.hits?.length && subs.matchKind === 'hash'}
@@ -141,8 +129,7 @@
                 {#if hit.hearing_impaired}<span class="tag">{t('subs.badge_hi')}</span>{/if}
                 {#if hit.ai_translated}<span class="tag wait">{t('subs.badge_ai')}</span>{/if}
                 <span class="subs-lang">{hit.language.toUpperCase()}</span>
-                <!-- An episode's own title is usually "Episode 3", so
-                     the series and the number are what identify it. -->
+                <!-- An episode's own title is usually "Episode 3": the series and the number identify it. -->
                 {#if hit.parent && hit.season !== null && hit.episode !== null}
                   <span class="subs-movie">
                     <Parts line={[hit.parent, `S${hit.season}E${hit.episode}`]} />
@@ -177,8 +164,7 @@
     {/if}
   {/if}
 
-  <!-- The account, folded away until asked for: downloading works
-       without one, and signing in only raises the daily ceiling. -->
+  <!-- Folded away until asked for: downloading works without an account, which only raises the daily ceiling. -->
   {#if subs.account?.signed_in || subs.authOpen}
   <div class="subs-account">
     {#if subs.account?.signed_in}
@@ -200,8 +186,7 @@
           {t('subs.sign_out')}
         </button>
       </div>
-      <!-- A window opened by another keeps no account: said for as long as it is signed in, and
-           as what it is, not as a failure of the keychain. -->
+      <!-- A window opened by another keeps no account: said as what it is, not as a failure of the keychain. -->
       {#if isGuestWindow}
         <div class="setting-hint">{t('subs.guest_session')}</div>
       {:else if subs.account.keychain_failed}
@@ -235,11 +220,7 @@
             onAuthKey(e);
           }}
         />
-        <!-- A boolean is a switch in this UI, never a pill. Labeled
-             the way the settings rows are: the text is a sibling and
-             the switch carries its own `aria-label`, because a `<label>`
-             around a `<button>` labels nothing and does not forward
-             clicks either. -->
+        <!-- The switch carries its own `aria-label`: a `<label>` around a `<button>` labels nothing and forwards no clicks. -->
         <!-- A window opened by another keeps nothing: the switch would promise what it cannot do. -->
         {#if isGuestWindow}
           <div class="setting-hint">{t('subs.guest_session')}</div>
@@ -257,8 +238,6 @@
           </div>
           <div class="setting-hint">{t('subs.remember_hint')}</div>
         {/if}
-        <!-- A link, not a button: this genuinely navigates — it opens
-             the registration page in the browser. -->
         <div class="setting-hint">
           {t('subs.no_account')}
           <button class="settings-link" onclick={() => void openUrl(OPENSUBTITLES_SIGNUP)}>
@@ -307,10 +286,8 @@
 </Dialog>
 
 <style>
-  /* The row owns the vertical spacing, not the field inside it: `.link-input`
-     carries `margin: 4px 0 8px` for the link dialog, where it is the only
-     thing in its row, and an asymmetric margin on a centered flex item tilts
-     the pair — the field sat 2px high and the button looked dropped. */
+  /* The row owns the vertical spacing: `.link-input`'s own margin is asymmetric, and on a centered flex item it tilts
+     the pair by 2px. */
   .subs-query {
     display: flex;
     align-items: center;
@@ -349,8 +326,7 @@
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
-  /* min-width: 0 on the column AND on the label below it, or the flex row
-     grows to the longest release name instead of ellipsizing it. */
+  /* min-width: 0 on the column AND on the label below it, or the row grows to the longest release name. */
   .subs-main {
     flex: 1;
     min-width: 0;
@@ -387,9 +363,8 @@
     white-space: nowrap;
   }
 
-  /* The one answer available to "will this fit": OpenSubtitles carries no
-     duration for a subtitle, and a frame-rate mismatch is the failure that
-     drifts further out the longer you watch. */
+  /* The one answer available to "will this fit": OpenSubtitles carries no duration for a subtitle, and a wrong frame
+     rate drifts further out the longer you watch. */
   .subs-fps {
     flex: none;
   }

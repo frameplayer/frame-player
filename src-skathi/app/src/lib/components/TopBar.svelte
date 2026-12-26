@@ -1,17 +1,10 @@
 <script lang="ts">
-  /// The title bar: window buttons, the centered video title, the update button,
-  /// and the torrent readout that hangs below it.
+  /// The title bar: window buttons, the centered video title, the update button, and the torrent readout
+  /// that hangs below it.
   ///
-  /// With a panel for a control bar (glass or matte) its parts are **islands**: pieces of the bar's own
-  /// material, 32 high and 10px in from the window's edges, so there is no shade over the picture
-  /// (issue 417). The classic bar keeps the shade. On the start screen the parts stand in the same
-  /// places with nothing under them.
-  ///
-  /// Two of its states used to be written as `.player.mini .topbar` and
-  /// `.player.no-video .topbar::before` — an ancestor on the page's own root.
-  /// Svelte scopes a selector to the component that wrote it, so neither could
-  /// have reached this element from there; they arrive as props and are written
-  /// on the bar itself.
+  /// With a panel for a control bar (glass or matte) its parts are islands: pieces of the bar's own
+  /// material, so there is no shade over the picture. The classic bar keeps the shade. On the start
+  /// screen the parts stand in the same places with nothing under them.
   import { onDestroy, type Snippet } from 'svelte';
   import AppMark from './AppMark.svelte';
   import Parts from './Parts.svelte';
@@ -49,8 +42,7 @@
     /// No file open, so the scrim has nothing to darken.
     noVideo: boolean;
     fullscreen: boolean;
-    /// How much room the centered title may take before it would run into the
-    /// window buttons — measured by the page, which owns both ends.
+    /// How much room the centered title may take before it would run into the window buttons.
     barSide: number;
     /// What the right cluster takes: all a title that starts at the left has to clear.
     rightSide: number;
@@ -77,15 +69,12 @@
     onToggleFullscreen: () => void;
     onExitFullscreen: () => void;
     onBarHover: (over: boolean) => void;
-    /// Raise the room panel. The chip is the only thing that names the room, so
-    /// it is also where you press to see who is in it.
+    /// Raise the room panel.
     onOpenRoom: () => void;
-    /// The panel is up: it stands where the chip is and says all of it.
+    /// The panel is up: it stands where the chip is.
     roomOpen: boolean;
-    /// Hold the chrome up while the pointer is on the chip — the same thing the
-    /// bar itself reports, and needed for the same reason now that this is a
-    /// control: a button that fades out under a resting cursor cannot be
-    /// pressed.
+    /// Hold the chrome up while the pointer is on the chip: a button that fades out under a resting cursor
+    /// cannot be pressed.
     onChipHover: (over: boolean) => void;
     /// The announcement's button (announce.svelte.ts), beside the update button; null: none.
     /// `folded`: the mark alone, the film's title comes first. `accent`: the feed's emphasis,
@@ -124,13 +113,10 @@
     onChipHover,
   }: Props = $props();
 
-  /// The download's fill, glided from one reading to the next. The page reads the host's percent
-  /// every 250 ms (`POLL_MS` in updater.svelte.ts) plus the call, so a fill that took each reading
-  /// as it came moves in steps of a few percent four times a second. A CSS transition of
-  /// `background-size` was meant to smooth that, and the fill was still seen moving in steps (the
-  /// owner, 2026-12-17): the script writes the width on every frame instead. A linear glide a little longer than the poll's period meets
-  /// the next reading still moving, so the fill runs at the download's own pace instead of
-  /// stopping between readings. A new download starts from 0 at once, not by gliding back down.
+  /// The download's fill, glided from one reading to the next: linear and a little longer than the poll
+  /// (250 ms, `POLL_MS` in updater.svelte.ts), so that it is still moving when the next one comes. By the
+  /// script on every frame: a CSS transition of `background-size` is drawn in steps. A new download
+  /// starts from 0 at once.
   const FILL_GLIDE_MS = 320;
   const fill = new Tween(0, { easing: linear });
   $effect(() => {
@@ -139,9 +125,7 @@
     else void fill.set(pct, { duration: reducedMotion() ? 0 : FILL_GLIDE_MS });
   });
 
-  /// What the waiting release changed, on hover: the summary and the headlines
-  /// (see release-notes.ts). No notes, no tip — the label already says which
-  /// version it is.
+  /// What the waiting release changed, on hover (release-notes.ts). No notes, no tip.
   const updateTip = $derived.by(() => {
     if (!updateAvail) return undefined;
     const notes = parseReleaseNotes(updateAvail.body);
@@ -154,13 +138,13 @@
   /// three buttons end at 81px.
   const side = $derived(isles ? Math.max(barSide + EDGE_GAP, IS_MAC ? 97 : 0) : barSide);
   /// The title starts at the left (title-align.svelte.ts): on macOS after the system's buttons, or at the
-  /// window's edge in fullscreen, which has none; on Windows after the mark, in the player's name's place.
+  /// window's edge in fullscreen; on Windows after the mark, in the player's name's place.
   const atLeft = $derived(titleAlign.side === 'left' && barTitleText !== '' && !noVideo);
   const start = $derived(fullscreen ? (isles ? EDGE_GAP : 18) : isles ? 91 : 97);
   /// What the right side takes from the window's edge, with the gap before it.
   const end = $derived(rightSide + (isles ? 2 * EDGE_GAP : 16));
   /// The title at the top: unless the viewer moved it into the control bar, and while there is room for
-  /// more than a word of it between the two sides, or on its own side alone.
+  /// more than a word of it.
   const titleUp = $derived(
     !isles ||
       (barTitleText !== '' &&
@@ -172,12 +156,9 @@
 
   // ---- the room indicator ----
 
-  /// How long an arrival or a departure stays on the chip before it goes back
-  /// to the roster. Long enough to read at a glance while a film is playing,
-  /// short enough not to hide who is in the room.
+  /// How long an arrival or a departure stays on the chip before it goes back to the roster.
   const EVENT_MS = 4500;
-  /// Names shown before the rest become "+N". Four fits the chip's width at the
-  /// lengths people actually type; the panel lists everybody.
+  /// Names shown before the rest become "+N"; the panel lists everybody.
   const ROSTER_MAX = 4;
 
   let shownEvent = $state<RoomEvent | null>(null);
@@ -187,8 +168,7 @@
     if (!next) return;
     shownEvent = next;
     const timer = setTimeout(() => {
-      // Only if it is still the one being shown: a second arrival replaces it,
-      // and clearing then would take the newer notification away early.
+      // Only if it is still the one shown: a second arrival replaces it.
       if (shownEvent === next) shownEvent = null;
     }, EVENT_MS);
     return () => clearTimeout(timer);
@@ -196,13 +176,10 @@
 
   const roster = $derived(wire.members.slice(0, ROSTER_MAX));
 
-  /// The connection to the room went and is being got back: the chip stays, and says so — from the
-  /// moment the socket goes (or the watchdog gives up on it), not half a minute later.
+  /// The connection to the room went and is being got back: the chip stays, and says so at once.
   const roomLost = $derived(wire.phase === 'connecting' && wire.room !== '');
 
-  /// The chip stays up through the idle fade for anything the viewer needs to
-  /// see without touching the keyboard — which is precisely when a room goes
-  /// quiet, somebody leaves, or a torrent runs dry.
+  /// The chip stays up through the idle fade for what the viewer needs to see without touching anything.
   const alert = $derived(
     roomLost || wire.waiting.length > 0 || sync.opening || sync.failed || sync.asking || shownEvent !== null,
   );
@@ -226,8 +203,8 @@
     return e.me ? t('sync.ev_host_you') : t('sync.ev_host', { name });
   }
 
-  /// The mark under the pointer turns into a house (mark-home.ts). Held here and not in the mark: going
-  /// to the start screen takes the button away, and the mark left in its place turns back from there.
+  /// The mark under the pointer turns into a house (mark-home.ts). Held here and not in the mark: going to
+  /// the start screen takes the button away, and the mark left in its place turns back from there.
   let overHome = $state(false);
   let markShape = $state.raw<MarkShape | null>(null);
   const mark = markMorph((shape) => (markShape = shape), reducedMotion);
@@ -240,9 +217,8 @@
 </script>
 
 {#snippet brandMark()}
-  <!-- With a file open the mark is the way home: the start screen was reachable
-       only from the context menu and the File menu. Without one it stays inert,
-       so pressing it keeps dragging the window as the rest of the bar does. -->
+  <!-- With a file open the mark is the way home. Without one it stays inert, so pressing it drags the
+       window as the rest of the bar does. -->
   {#if player.hasFile}
     <button
       class="home"
@@ -335,8 +311,7 @@
     <div class="brand isle isle-brand" data-isle="brand" class:named class:noted={!!news || !!updateAvail} bind:this={brandEl}>
       {@render brandMark()}
       {#if named}{@render filmTitle()}{/if}
-      <!-- With the window buttons each on a glass of its own there is no island at the right to hold
-           these, and beside the mark they stand where macOS has them. -->
+      <!-- With the window buttons each on a glass of its own there is no island at the right to hold these. -->
       {#if isles && (news || updateAvail)}<span class="notes">{@render notices()}</span>{/if}
     </div>
   {/if}
@@ -347,13 +322,10 @@
   {/if}
   <div class="chrome" data-isle="chrome" class:isle={IS_MAC} class:isle-brand={IS_MAC} class:noted={!!news || !!updateAvail} bind:this={chromeEl}>
   {#if IS_MAC || !isles}{@render notices()}{/if}
-  <!-- macOS: minimize/close/fullscreen are the system traffic lights on the
-       left, and fullscreen is left with the OSC button (bottom right), Esc or
-       F — there are no title-bar buttons of our own there at all. -->
+  <!-- On macOS these are the system's traffic lights. -->
   {#if !IS_MAC}
     <div class="winbtns" data-isle="buttons" class:round={isles && windowLook.buttons === 'round'} class:isle={isles && windowLook.buttons === 'island'} class:isle-buttons={isles && windowLook.buttons === 'island'}>
-      <!-- The minimize line on a whole pixel row (5 to 6) at 100 %: at y=5 it straddled two rows at half
-           strength, 2:1 over a white picture. -->
+      <!-- The line on a whole pixel row (5 to 6) at 100 %: at y=5 it is spread over two at half strength. -->
       <button class="winbtn" data-tip={t('bar.minimize')} aria-label={t('bar.minimize')} onclick={onMinimize}>
         <span class="disc isle-disc" data-isle="min"><svg viewBox="0 0 10 10"><path stroke="currentColor" d="M0 5.5h10"/></svg></span>
       </button>
@@ -377,16 +349,9 @@
   </div>
 </div>
 
-<!-- Live torrent readout, and it closes a real gap rather than decorating:
-     `opening` is cleared on `file-loaded`, so a torrent that runs out of
-     pieces *mid-playback* used to freeze the picture with nothing on screen
-     to say why. Deliberately OUTSIDE `.topbar` — like the skip button and for
-     the same reason, it has to survive the UI going idle, which is exactly
-     when a stall happens. It follows the chrome the rest of the time, so the
-     picture stays clean while the swarm is keeping up.
-
-     Top-right, because top-left is where `.osd` appears — the popup for every
-     volume change and seek — and it would cover this outright. -->
+<!-- The torrent readout. OUTSIDE `.topbar`: it has to survive the UI going idle, which is when a torrent
+     runs out of pieces and the picture freezes. Top-right, because top-left is where `.osd` appears and
+     would cover it. -->
 {#if torrentChip}
   <div
     class="torchip afloat"
@@ -405,11 +370,7 @@
           stroke-linejoin="round"
         />
       </svg>
-      <!-- The same sentence the loading overlay uses, not a second copy of
-           the logic: it already separates "no peers at all" from "connecting"
-           from a rate, and those distinctions are worth exactly as much here.
-           Stalling outranks it, because that is what the viewer is looking
-           at the chip to find out. -->
+      <!-- Stalling outranks the loading overlay's sentence: it is what the viewer looks at the chip for. -->
       {#if player.stalled || typeof torrentLabel === 'string' || !torrentLabel}
         <span>{player.stalled ? t('load.stalled') : (torrentLabel ?? '')}</span>
       {:else}
@@ -424,12 +385,9 @@
   </div>
 {/if}
 
-<!-- A stream's stall: the torrent chip's place and look, because it answers the
-     same question — "why has the film stopped, and is it coming back" — for a
-     link that is not a torrent. Up only while the stall lasts, so it needs no
-     idle rule of its own: the moment it exists is the moment to read it. The
-     bar is the refill towards `cache-pause-wait`, the rate how fast it is
-     arriving. A torrent keeps its own chip, which knows about peers. -->
+<!-- A stream's stall, in the torrent chip's place and look; a torrent keeps its own chip, which knows
+     about peers. Up only while the stall lasts, so it has no idle rule. The bar is the refill towards
+     `cache-pause-wait`, the rate how fast it is arriving. -->
 {#if streamStall && !torrentChip}
   <div class="torchip afloat waiting">
     <div class="torchip-line">
@@ -460,27 +418,11 @@
   </div>
 {/if}
 
-<!-- Watching together, and the one thing about it that must survive the UI
-     going idle: whether the room is waiting for somebody. That is exactly when
-     it happens — a torrent runs out of pieces while nobody is touching the
-     keyboard — and it is the difference between "the film stopped" and "the
-     film is waiting for Anna". Outside `.topbar` for the same reason the
-     torrent readout and the skip button are.
-
-     Stacked below the torrent chip rather than beside it: both are top-right
-     (top-left is where `.osd` appears, and it would cover either outright), and
-     when a torrent is feeding a shared room both are legitimately up. -->
+<!-- Watching together. OUTSIDE `.topbar`, as the torrent readout is: that the room is waiting for
+     somebody has to survive the UI going idle. Below the torrent chip: both may be up. -->
 {#if (wire.on || roomLost) && !roomOpen}
-  <!-- A control, unlike the torrent readout beside it, and that is a deliberate
-       exception to the rule those two share. The rule is that a *readout* over
-       the video must not eat clicks — the top bar's gradient taught it once, and
-       what it looks like is the player ignoring you. A button is the opposite
-       case: this is the only thing on screen that names the room, so it is also
-       the obvious thing to press to see who is in it.
-
-       What the rule still costs is the faded state. While idle this is at zero
-       opacity and would otherwise be an invisible button swallowing a click on
-       the picture, so `pointer-events` goes with the opacity. -->
+  <!-- A control, unlike the readouts beside it, so it takes clicks; while faded it must not, and
+       `pointer-events` goes with the opacity. -->
   <button
     class="roomchip afloat"
     class:below={!!torrentChip || !!streamStall}
@@ -507,11 +449,8 @@
       <span class="roomchip-code">{formatCode(wire.room)}</span>
     </div>
 
-    <!-- One line under the code, and what it says is whichever of three things
-         matters most right now: something the room is waiting for, something
-         that just happened to its membership, or — the ordinary case — who is
-         here. They are ranked rather than stacked, because a chip that grows a
-         line reflows the corner of the picture. -->
+    <!-- One line under the code: what the room is waiting for, what just happened to its membership, or who
+         is here. Ranked rather than stacked: a chip that grows a line reflows the corner of the picture. -->
     <div class="roomchip-line roomchip-second">
       {#if roomLost}
         <span>{t('sync.reconnecting')}</span>
@@ -528,13 +467,10 @@
       {:else if shownEvent}
         <span class="roomchip-event">{eventText(shownEvent)}</span>
       {:else if sync.own}
-        <!-- Their own film: said for as long as it is true, in place of the
-             roster, and the panel behind the chip has the way back. -->
         <span>{t('sync.elsewhere_chip')}</span>
       {:else}
-        <!-- The roster. A dot per member: everybody listed is connected, since
-             the relay drops a member the moment their socket goes — so the dot
-             is not "online", it is whether they are ready to be played to. -->
+        <!-- Everybody listed is connected: the relay drops a member the moment their socket goes. The dot is
+             whether they are ready to be played to. -->
         {#each roster as member (member.id)}
           <span class="roomchip-who" class:me={member.id === wire.me}>
             <i class="roomchip-dot" class:loading={!member.ready || member.away} {@attach !member.ready || member.away ? chipPulse : null}></i>
@@ -555,33 +491,23 @@
     top: 0;
     left: 0;
     right: 0;
-    /* Three layers: brand on the left, video title centered, window buttons in
-       the corner. The height is exactly the 48px of content, and that is the
-       HIT AREA: the gradient tail lives in .topscrim, which catches no events.
-       The bar used to occupy all 76px and swallowed clicks in the bottom 28px
-       (nothing but a faint shadow there) — to the user that looked like
-       clicking the video and the player ignoring it. The children
-       (.brand/.titlecenter/.chrome) are absolutely positioned within 48px
-       anyway, so they do not depend on the bar's height. */
+    /* The HIT AREA: the gradient tail lives in .topscrim, which catches no events, or clicks on a faint shadow
+       would be lost to the player. */
     height: 48px;
-    /* `--chrome-fade` is the page's: the viewer's speed (`chrome-fade.ts`),
-       none while the window changes into the mini player, and a short one
-       while it moves under the bars, which have to be gone before the next
-       frame. */
+    /* `--chrome-fade` is the page's (`chrome-fade.ts`): the viewer's speed, none while the window changes into
+       the mini player, and a short one while it moves under the bars. */
     transition: opacity var(--chrome-fade, 0.25s) ease;
   }
 
-  /* An element and not `.topbar::before`: Skathi paints a color on a pseudo-element but not a gradient
-     (measured on 0.10: nothing was drawn, and the window's buttons were white on a white frame). */
+  /* An element and not `.topbar::before`: Skathi paints a color on a pseudo-element but not a gradient. */
   .topscrim {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
     height: 84px;
-    /* Held for its first 8 %, then one S-curve down to nothing, in 16 steps: 0.57 at the title's line
-       (4.5:1 over a white picture, with its shadow). The five stops this replaces changed slope at each
-       one, and every change read as an edge: a dark band ending and a fading shadow beginning. */
+    /* Held for its first 8 %, then one S-curve down to nothing, in 16 steps: 0.57 at the title's line (4.5:1 over
+       a white picture, with its shadow). With fewer stops every change of slope reads as an edge. */
     background: linear-gradient(
       to bottom,
       rgba(0, 0, 0, 0.660) 0%,
@@ -605,9 +531,8 @@
     pointer-events: none;
   }
 
-  /* An HDR picture on a display showing it as HDR: its highlights are several times the interface's
-     white (2.6 times on a MacBook's own display, 4.3 on the Windows test monitor, measured), and a
-     third of that through the scrim is as bright as the title or brighter. The same curve from 0.9. */
+  /* An HDR picture shown as HDR: its highlights are several times the interface's white, and a third of that
+     through the scrim is as bright as the title. The same curve from 0.9. */
   @media (dynamic-range: high) {
     .topscrim.hdr {
       background: linear-gradient(
@@ -632,8 +557,8 @@
       );
     }
 
-    /* Windows, the window in half float for the brighter text (shell/hdr-text.svelte.ts): the alpha that
-       lets through what the stops above do in the 8-bit window, each through `halfFloatAlpha`. */
+    /* Windows, the window in half float (shell/hdr-text.svelte.ts): the alpha that lets through what the stops
+       above do in the 8-bit window, each through `halfFloatAlpha`. */
     :global(html[data-hdr-window]) .topscrim.hdr {
       background: linear-gradient(
         to bottom,
@@ -669,25 +594,23 @@
     pointer-events: none;
   }
 
-  /* macOS: the window buttons are the system ones on the left, so the brand
-     moves to the right corner and flips: caption first, then the mark. */
+  /* macOS: the window buttons are the system's, on the left, so the brand is at the right: caption, then mark. */
   .brand.brand-right {
     position: static;
-    /* Skathi lays out `static` as `relative`, so the base rule's `left: 18px`
-       would still push the brand 18px past the window's edge there. */
+    /* Skathi lays out `static` as `relative`, so the base rule's `left: 18px` would push the brand past the
+       window's edge. */
     left: auto;
     height: auto;
     flex-direction: row-reverse;
     padding-right: 18px;
   }
-  /* `.home` is its own flex row (Skathi does not resolve `flex-direction: inherit`), so it follows
-     `.brand` here, or the mark and the name swap sides once `.home` exists (a file open). */
+  /* Its own flex row (Skathi does not resolve `flex-direction: inherit`), so it follows `.brand` here. */
   .brand.brand-right .home {
     flex-direction: row-reverse;
   }
 
-  /* Only the mark and the name take the pointer; the rest of `.brand` lets a
-     press through to the bar, which drags the window. */
+  /* Only the mark and the name take the pointer; the rest of `.brand` lets a press through to the bar, which
+     drags the window. */
   .brand .home {
     display: flex;
     align-items: center;
@@ -711,16 +634,14 @@
   }
 
   .brand .appname {
-    /* The same color as the video title: the muted #b9b9c3 read as
-       semi-transparent and disappeared on a bright frame. */
+    /* A muted gray reads as semi-transparent and disappears on a bright frame. */
     color: #e8e8ec;
     font-size: 13px;
     font-weight: 500;
     letter-spacing: 0.02em;
     text-shadow: var(--ui-shadow);
-    /* One word as far as layout goes. Its box is shrink-to-fit (`.chrome` is
-       absolute with only `right`), and a width measured against the wrong font
-       is kept after the right one arrives — see +layout.ts. */
+    /* The box is shrink-to-fit, and a width measured against the wrong font is kept after the right one
+       arrives: see +layout.ts. */
     white-space: nowrap;
   }
 
@@ -741,38 +662,26 @@
     pointer-events: none;
   }
 
-  /* Faded out and taken off the page: a transparent layer is still painted,
-     and the title and the chips under it change while it is. See `faded`. */
+  /* A transparent layer is still painted, and the title and the chips under it change while it is. */
   .topbar.gone,
   .torchip.gone,
   .roomchip.gone {
     visibility: hidden;
   }
 
-  /* **Right**, and that is not a preference: `.osd` — the popup every volume
-     change, seek and speed change raises — is `top: 60px; left: 20px`, which is
-     within two pixels of where this sat. A status readout that the next volume
-     nudge covers completely is worse than no readout, because it is there right
-     up until the moment you look. Nothing else occupies this corner: the window
-     buttons and the macOS logo end at the bar's 48px, and the skip button is
-     bottom-right.
-
-     Never interactive — it reports, it does not offer anything, and a readout
-     that eats clicks over video is the gotcha the top bar's own gradient
-     already taught once. */
+  /* At the right, because `.osd` stands within two pixels of this place at the left and would cover it. Never
+     interactive: a readout that eats clicks over the video reads as the player ignoring them. */
   .torchip {
     position: absolute;
     /* 10px under the title bar (`--top-reach`, bars.svelte.ts). */
     top: calc(var(--top-reach, 48px) + 10px);
-    /* The window's edge line — see `.controls` in Controls.svelte — or clear of
-       the room's panel (`--side-reach`, bars.svelte.ts). */
+    /* The window's edge line (see `.controls` in Controls.svelte), or clear of the room's panel
+       (`--side-reach`, bars.svelte.ts). */
     right: max(20px, var(--side-reach, 0px));
     display: flex;
     flex-direction: column;
     gap: 5px;
-    /* Outer, like every size here: 148 of content plus 22 of padding and 2 of
-       border. Wide enough that the rate and the peer count changing width does
-       not make the chip breathe. */
+    /* Wide enough that the rate and the peer count changing width does not make the chip breathe. */
     min-width: 172px;
     padding: 7px 11px 8px;
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -789,9 +698,7 @@
     opacity: 0;
   }
 
-  /* Stalled is the one state that stays up through idle, so it says so in more
-     than words: the accent is what the rest of the UI uses for "this is the
-     thing to look at". */
+  /* Stalled is the one state that stays up through idle, so it has the accent. */
   .torchip.waiting {
     color: #e8e8ec;
     border-color: rgba(var(--accent-hi-rgb), 0.45);
@@ -805,9 +712,7 @@
   }
 
   .torchip-icon {
-    /* An SVG has no border, so the box-sizing reset is a no-op here — but
-       `flex: none` still matters, or a long label squashes the arrow into an
-       oval. */
+    /* Or a long label squashes the arrow. */
     flex: none;
     width: 12px;
     height: 12px;
@@ -816,8 +721,7 @@
 
   .torchip.waiting .torchip-icon {
     color: var(--accent-hi);
-    /* The arrow stops meaning "downloading" when nothing is arriving: it pulses
-       (`chipPulse`, a Web Animation — see `$lib/loop`). */
+    /* The arrow pulses (`chipPulse`): nothing is arriving. */
   }
 
   .torchip-bar {
@@ -831,15 +735,12 @@
     display: block;
     height: 100%;
     border-radius: 1px;
-    /* White, not the accent: this reports a value rather than offering one —
-       the same reason `.seekfill` is white. */
+    /* White, not the accent: this reports a value, as `.seekfill` does. */
     background: rgba(255, 255, 255, 0.75);
     transition: width 0.3s ease;
   }
 
-  /* Same box as `.torchip` and deliberately so — two readouts in one corner
-     that did not match would read as two unrelated bugs. Only the position and
-     the "why it stays up" rule differ. */
+  /* The same box as `.torchip`. */
   .roomchip {
     position: absolute;
     /* 10px under the title bar (`--top-reach`, bars.svelte.ts). */
@@ -869,23 +770,18 @@
     border-color: rgba(255, 255, 255, 0.2);
   }
 
-  /* The torrent chip's own height plus the gap between them. A fixed number
-     rather than a flex column, because the two are siblings of the page root
-     and only one of them is ever conditional on the other. */
+  /* The torrent chip's own height plus the gap between them. */
   .roomchip.below {
     top: calc(var(--top-reach, 48px) + 58px);
   }
 
-  /* The opacity and the hit area move together: a button at zero opacity is an
-     invisible thing swallowing clicks on the picture, which is the readout
-     gotcha wearing the other hat. */
+  /* The opacity and the hit area move together: an invisible button would swallow clicks on the picture. */
   .roomchip.hidden {
     opacity: 0;
     pointer-events: none;
   }
 
-  /* Waiting is the state that outlives idle, and it says so in more than words:
-     the accent is what the rest of the player uses for "look here". */
+  /* Waiting is the state that outlives idle, so it has the accent. */
   .roomchip.waiting {
     color: #e8e8ec;
     border-color: rgba(var(--accent-hi-rgb), 0.45);
@@ -911,10 +807,8 @@
     color: #e8e8ec;
   }
 
-  /* The roster wraps rather than overflowing: names are whatever people type,
-     and a chip that grows sideways would run off the window before it ran out
-     of names. `column-gap` larger than `row-gap` keeps a wrapped second line
-     reading as the same group. */
+  /* The roster wraps: a chip that grows sideways would run off the window. A `column-gap` larger than the
+     `row-gap` keeps a wrapped second line reading as the same group. */
   .roomchip-second {
     flex-wrap: wrap;
     row-gap: 3px;
@@ -939,10 +833,7 @@
     color: #d6d6de;
   }
 
-  /* Not "online": everybody in the list is connected, because the relay drops a
-     member the moment their socket goes. Green is ready to be played to, the
-     accent is still opening or buffering — which is the one thing about another
-     viewer that changes what happens on this screen. */
+  /* Green is ready to be played to, the accent is still opening or buffering. */
   .roomchip-dot {
     flex: none;
     width: 6px;
@@ -969,8 +860,7 @@
       transform 0.25s ease;
   }
 
-  /* Slide: "next" sends the old title left and brings the new one in from the
-     right; "prev" is mirrored */
+  /* "Next" sends the old title left and brings the new one in from the right; "prev" is mirrored. */
   .topbar .title.slide-out-next {
     opacity: 0;
     transform: translateX(-28px);
@@ -1009,30 +899,22 @@
   }
 
   .topbar .title {
-    /* Bounded by what is actually free: the window minus the wider of the two
-       side clusters on BOTH sides (the title is centered in the window, so the
-       reservation has to be symmetric), minus a gap so it never arrives flush
-       against the logo. `--bar-side` is measured in JS and already carries that
-       gap — see the comment there for why a constant does not survive an update
-       button or a translation. A calc() that goes negative is clamped to 0, so
-       a window too narrow for both clusters hides the title rather than
-       dropping the bound and letting it overlap them. */
+    /* The window minus the wider of the two side clusters on BOTH sides, since the title is centered in the
+       window. `--bar-side` is measured in JS, with the gap in it. A calc() that goes negative is clamped to 0, so
+       a window too narrow for both clusters hides the title rather than letting it overlap them. */
     max-width: min(calc(var(--win-w) * 0.46), calc(var(--win-w) - 2 * var(--bar-side, 0px)));
     color: #e8e8ec;
     font-size: 14px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    /* overflow: hidden is needed for the ellipsis, but it also clipped the
-       shadow at the ends of the line. Vertical padding gives it room inside the
-       block; the element is centered vertically by flex, so the text does not
-       shift. */
+    /* overflow: hidden is for the ellipsis and clips the shadow too; the padding gives it room. */
     padding: 8px 0;
     text-shadow: var(--ui-shadow);
   }
 
-  /* A title that starts at the left is bounded by its own side alone, up to the right cluster
-     (`--bar-end`), and is no longer than half the window, or 320px of a narrow one. */
+  /* A title that starts at the left is bounded by its own side alone (`--bar-end`), and is no longer than half
+     the window, or 320px of a narrow one. */
   .titlecenter.left {
     left: var(--bar-start, 0px);
     right: var(--bar-end, 0px);
@@ -1071,24 +953,20 @@
     align-items: center;
   }
 
-  /* Full-height title-bar buttons (Spotify style) */
   .winbtns {
     display: flex;
     height: 100%;
   }
 
-  /* Fills as the download lands. The percentage is in the label already; the
-     fill is what makes it readable at a glance on a bar the eye passes over. Its
-     width is written by the script on every frame of the glide (`fill`), not
-     transitioned here: a transition of `background-size` was seen moving in steps. */
+  /* Fills as the download lands; the script writes the width (`fill`). */
   .updbtn.progressing {
     background-image: linear-gradient(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.28));
     background-repeat: no-repeat;
     background-size: 0% 100%;
   }
 
-  /* The announcement: a near-opaque fill, so it reads over a bright frame. Neutral unless the feed
-     asks for the accent; the update button keeps the accent's fill to itself either way. */
+  /* The announcement: a near-opaque fill, so it reads over a bright frame. Neutral unless the feed asks for the
+     accent; the accent's fill is the update button's alone. */
   .newsbtn {
     align-self: center;
     display: flex;
@@ -1149,9 +1027,8 @@
     white-space: nowrap;
   }
 
-  /* While it downloads the badge is not a button yet, but it stays one the pointer can rest on:
-     `aria-disabled` rather than `disabled`, which would also take the notes' tooltip away (a
-     disabled control gets no pointer events). A press then does nothing (`installUpdate`). */
+  /* `aria-disabled` rather than `disabled`, which would also take the notes' tooltip away: a disabled control
+     gets no pointer events. A press then does nothing (`installUpdate`). */
   .updbtn:hover:not([aria-disabled='true']) {
     background: var(--accent-hover);
   }
@@ -1169,8 +1046,8 @@
     place-items: center;
     background: transparent;
     border: none;
-    /* White, and nothing around the glyph: the top shade is 0.6 black here, which leaves white at 5.7:1
-       over a white picture. A dark outline of the glyph's own read as a gray, dirty edge. */
+    /* White: the top shade is 0.6 black here, which leaves it at 5.7:1 over a white picture. No dark outline: it
+       reads as a gray, dirty edge. */
     color: #fff;
     padding: 0;
   }
@@ -1182,8 +1059,7 @@
     overflow: visible;
   }
 
-  /* The enter/exit fullscreen glyphs fill ~60% of their viewBox — compensate
-     with size so they match their neighbors optically */
+  /* These glyphs fill about 60 % of their viewBox: the size makes them match their neighbors. */
   .winbtn.fsx svg {
     width: 17px;
     height: 17px;
@@ -1204,14 +1080,14 @@
 
   /* ---- The islands. Their material is in Overrides.svelte, with the control bar's. ---- */
 
-  /* The bar is as tall as an island and the gap on both its sides, so what hangs under it (`--top-reach`)
-     and the drag of the window reach past it evenly. */
+  /* As tall as an island and the gap on both its sides, so that what hangs under it (`--top-reach`) and the drag
+     of the window reach past it evenly. */
   .topbar.isles {
     height: 52px;
   }
 
-  /* Each island fades by itself: a parent at less than full opacity is a layer of its own, and glass in
-     it would have that layer for its backdrop and not the picture. */
+  /* Each island fades by itself: a parent at less than full opacity is a layer of its own, and glass in it
+     would have that layer for its backdrop and not the picture. */
   .topbar.isles.hidden {
     opacity: 1;
   }
@@ -1316,8 +1192,8 @@
     margin: 0 0 0 5px;
   }
 
-  /* The window buttons. Whatever is drawn, what takes the press reaches the window's top edge, and the
-     cross its corner: in a maximized window a press at the very corner closes. */
+  /* Whatever is drawn, what takes the press reaches the window's top edge, and the cross its corner: in a
+     maximized window a press at the very corner closes. */
   .topbar.isles .winbtns {
     height: 32px;
   }
@@ -1347,9 +1223,8 @@
     border: 1px solid transparent;
     border-radius: var(--isl-r, 16px);
   }
-  /* One island of three, lit as the full-height buttons of a wide title bar are: the whole third under
-     the pointer, cut by the island's corners. A box of its own and not `overflow`, which would cut the
-     press's reach to the window's edge as well. */
+  /* One island of three: the whole third under the pointer is lit, cut by the island's corners. By the disc's
+     own corners and not `overflow`, which would cut the press's reach to the window's edge as well. */
   .topbar.isles .isle-buttons {
     padding: 0;
   }
@@ -1378,9 +1253,9 @@
   .topbar.isles.bare .winbtn:hover .disc {
     background: rgba(255, 255, 255, 0.16);
   }
-  /* A round one is an island itself and its material is its background (Overrides.svelte), which a
-     background here loses to: the light is an inset shadow. Not an image: Skathi paints a `:hover`
-     rule's image at rest (KNOWN-ISSUES 67). */
+  /* A round one is an island itself and its material is its background (Overrides.svelte), which a background
+     here loses to: the light is an inset shadow. Not an image: Skathi paints a `:hover` rule's image at rest
+     (KNOWN-ISSUES 67). */
   .topbar.isles:not(.bare) .winbtns.round .winbtn:hover .disc {
     box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.16);
   }
@@ -1391,13 +1266,8 @@
     box-shadow: none;
   }
 
-  /* Mini: a 420px window is mostly picture, so the chrome has to earn its
-     pixels. The title bar goes entirely (its own drag region goes with it, but
-     an always-on-top window in a corner is moved by dragging the video, which
-     already works), the bar keeps play/pause and the seek row, and everything
-     that belongs to a full-sized session — clusters of toggles, menus,
-     timecodes — stands down. Nothing is hidden that cannot be reached another
-     way: the context menu is untouched. */
+  /* Mini: a 420px window is mostly picture, and is moved by dragging the video. Nothing is hidden that cannot be
+     reached another way: the context menu is untouched. */
   .topbar.mini {
     display: none;
   }

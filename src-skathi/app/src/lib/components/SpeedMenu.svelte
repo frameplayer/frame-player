@@ -5,11 +5,10 @@
 
 <script lang="ts">
   import { menuEnds } from '$lib/menu-ends';
-  /// The speed's menu: the main speeds over the speed on the control bar, the one in force marked.
-  /// Up while the pointer is over the button or over it, as the volume's popup (`Controls.svelte`
-  /// owns when); a click sets a speed and leaves it up. From the keyboard: the arrows walk the rows
-  /// (the speed button hands them over), Enter or Space sets, Escape gives the focus back to the
-  /// button and closes, Tab closes. The player's keys are not the menu's: they stop here.
+  /// The speed's menu: the main speeds over the speed on the control bar, the one in force marked. `Controls.svelte` owns
+  /// when it is up; a click sets a speed and leaves it up. From the keyboard: the arrows walk the rows (the speed button
+  /// hands them over), Enter or Space sets, Escape gives the focus back to the button and closes, Tab closes. Every other
+  /// key stops here, so none of them is the player's.
   import { t } from '$lib/i18n.svelte';
 
   interface Props {
@@ -65,8 +64,8 @@
   }
 </script>
 
-<!-- The button's tooltip (the wheel steps, a click is 1×) is the menu's: on the button it stood over
-     the menu's lowest rows, the moment the menu came up. -->
+<!-- The button's tooltip (the wheel steps, a click is 1×) is the menu's: on the button it would stand over the menu's
+     lowest rows. -->
 <div class="speedpop" class:closing role="presentation" data-tip={t('osc.speed_ctl')}>
   <div
     class="speedplate"

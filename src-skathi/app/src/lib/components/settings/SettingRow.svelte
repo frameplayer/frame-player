@@ -1,10 +1,7 @@
 <script lang="ts">
-  /// One row of a settings page: what it is on the left, its control on the
-  /// right, and under both whatever needs the card's whole width.
-  ///
-  /// The row is named by its label's dictionary key, which is what the search
-  /// finds it by (`sections.ts`) and scrolls to (`data-set`). A control that
-  /// does not fit beside the text goes under it by itself: the row wraps.
+  /// One row of a settings page: what it is on the left, its control on the right, and under both whatever needs the
+  /// card's whole width. Named by its label's dictionary key, which is what the search finds it by (`sections.ts`) and
+  /// scrolls to (`data-set`).
   import type { Snippet } from 'svelte';
   import { t, type MessageKey } from '$lib/i18n.svelte';
   import { mark } from '$lib/settings/mark.svelte';
@@ -14,31 +11,26 @@
     /// What the label says when it is not the key's own text.
     label?: string;
     hint?: string;
-    /// A tooltip on the label (`data-tip`): what the control does that its
-    /// text does not say, such as a slider's double-click.
+    /// A tooltip on the label: what the control does that its text does not say, such as a slider's double-click.
     tip?: string;
     /// Has lost its meaning under the current settings: there, but dimmed.
     muted?: boolean;
     /// Its slider is being dragged and the sheet is see-through (`peek`).
     live?: boolean;
-    /// The control is taller than a line (a list of choices): the label stands at its top, on the
-    /// middle of its first choice, rather than at the middle of the whole list.
+    /// The control is taller than a line (a list of choices): the label stands on the middle of its first choice.
     top?: boolean;
     /// Beside the label, quieter: a mark, or a small way back.
     aside?: Snippet;
     /// More lines under the hint: a readout, a warning.
     more?: Snippet;
-    /// `more` is a card of its own just now: the label takes the first line, and the card and the
-    /// control share the second, on one middle.
+    /// `more` is a card of its own just now: it shares the line under the label with the control, on one middle.
     noted?: boolean;
     /// Across the card, under the label and the control.
     below?: Snippet;
     children?: Snippet;
   }
 
-  /// A hint of this many characters would stand beside a wide control as a
-  /// narrow column, so its text asks for more of the row and the control goes
-  /// under it.
+  /// Characters. A longer hint would stand beside a wide control as a narrow column, so the control goes under it.
   const LONG = 170;
 
   let { id, label, hint, tip, muted = false, live = false, top = false, aside, more, noted = false, below, children }: Props = $props();
@@ -106,8 +98,7 @@
     flex-basis: 330px;
   }
 
-  /* The label's line is whole, so the card and the control are the next one's two items, and the
-     row's own centering puts them on one middle. Too narrow for both, the control wraps under. */
+  /* The label's line is whole, so the card and the control are the next one's two items. */
   .srow.noted .srow-text {
     flex: 1 0 100%;
   }

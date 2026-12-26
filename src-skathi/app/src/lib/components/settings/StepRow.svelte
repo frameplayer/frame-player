@@ -1,8 +1,7 @@
 <script lang="ts">
-  /// A seek step: the common answers as pills, and a field beside them that takes any other whole
-  /// number of seconds and shows the value when it is not a pill. It commits on Enter or on leaving
-  /// it (a text field has no `change` here), so typing "45" does not pass through a 4-second step on
-  /// the way. The keys' steps are on the Playback tab, the wheel's on the Controls tab.
+  /// A seek step: the common answers as pills, and a field beside them that takes any other whole number of seconds. It
+  /// commits on Enter or on leaving it (a text field has no `change` here), so typing "45" does not pass through a 4-second
+  /// step on the way.
   import { t } from '$lib/i18n.svelte';
   import { STEP_MAX, STEP_MIN, seekSteps, setSeekStep, type StepKind } from '$lib/seek-steps.svelte';
 
@@ -58,8 +57,7 @@
     gap: 6px;
   }
 
-  /* The pill row's own track, holding a field: selected when the value in force
-     is the one typed here, as a pill is. */
+  /* Selected when the value in force is the one typed here, as a pill is. */
   .step-custom {
     display: flex;
     align-items: center;

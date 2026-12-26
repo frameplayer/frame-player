@@ -1,15 +1,10 @@
 <script lang="ts">
-  /// Watching together: a panel beside the film. Nothing is dimmed and nothing
-  /// is modal: the picture outside plays and pauses as it does without it, the
-  /// control bar stays in reach, and Escape or the cross puts it away.
+  /// Watching together: a panel beside the film, not modal: the picture plays and pauses as it does without it.
+  /// Two faces: getting into a room (RoomEntry), and the room. Where it stands is `roomFit`, what it says is
+  /// `sync/panel.ts`.
   ///
-  /// One panel with two faces, because to the viewer it is one thing, "watch
-  /// together": getting into a room (RoomEntry), and the room they are in. Where
-  /// it stands is `roomFit`, what it says is `sync/panel.ts`.
-  ///
-  /// The room *server* is deliberately not here: a field with one answer in front
-  /// of the two controls that matter. It is in the settings, and this only points
-  /// there when the address turns out to be wrong.
+  /// The room *server* is not here on purpose: it is in the settings, and this only points there when the address
+  /// turns out to be wrong.
   import { onMount } from 'svelte';
   import RoomEntry from '$lib/components/RoomEntry.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
@@ -62,13 +57,11 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  /// A panel bar across the window stands 10px in, and the room's panel keeps that edge. A floating bar
-  /// stands much further in, which is no edge for anything else to line up with.
+  /// A panel bar across the window stands 10px in, and the room's panel keeps that edge, not a floating bar's.
   const PANEL_INSET = EDGE_GAP;
 
-  /// The panel ends over what the bar takes from the bottom (`floor`: nothing for a bar dragged up the
-  /// window). While the skip button shows it ends over the button, wherever that stands: on the bar's top
-  /// edge, or with a floating bar in the window's corner.
+  /// The panel ends over what the bar takes from the bottom (`floor`), and over the skip button while it shows,
+  /// wherever that stands.
   const fit = $derived.by(() => {
     const skip = endOfFile.hint !== null || skipNotice.on !== null;
     return roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, bars.floor, Math.min(bars.insetX, PANEL_INSET), skip ? (corner.at(0)?.bottom ?? bars.reach + 10) - 10 : null);
@@ -85,8 +78,7 @@
     overlays.roomCovers = fit.sheet;
   });
   onMount(() => {
-    // A press outside gives the keyboard back to the player: a field of the
-    // panel would go on taking its keys.
+    // A press outside gives the keyboard back to the player: a field would go on taking its keys.
     const onPress = (e: PointerEvent) => {
       // The menu of one of its fields is drawn over the panel, outside it in the page.
       if ((e.target as HTMLElement | null)?.closest('.cardmenu')) return;
@@ -114,8 +106,7 @@
     try {
       await navigator.clipboard.writeText(text);
       copied = what;
-      // Only if it is still this one: pressing the other button in the meantime
-      // moves the label there.
+      // Pressing the other button in the meantime moves the label there.
       setTimeout(() => {
         if (copied === what) copied = null;
       }, 1600);
@@ -171,8 +162,7 @@
   /// The film here is a plugin's and the room is not told what it is: asked, or said with a way to change it.
   const unshown = $derived(wire.mayDrive && sync.shownPlugin?.answer !== true ? sync.shownPlugin : null);
 
-  /// Deliberately not the raw title for a hidden file: that is the whole point
-  /// of hiding it.
+  /// Not the raw title for a hidden file: that is the point of hiding it.
   const watching = $derived.by(() => {
     const content = wire.timeline.content;
     if (!content) return null;
@@ -202,8 +192,7 @@
   /// The room's film by name, for the lines that set it against this viewer's.
   const roomTitle = $derived(watching?.title ?? t('sync.nothing'));
 
-  /// "Back to the room's film": a local film nobody can send is picked by the
-  /// viewer, as on joining.
+  /// A local film nobody can send is picked by the viewer, as on joining.
   async function goBack() {
     if (!(await backToRoom())) void openFileDialog();
   }
@@ -229,8 +218,7 @@
         return t('sync.why_loading');
     }
   }
-  /// The same length under the same name is not worth a word: it is this
-  /// viewer's own file, or as good as.
+  /// The same length under the same name is not worth a word: it is this viewer's own file, or as good as.
   const verdict = $derived.by(() => {
     const c = wire.timeline.content;
     if (!c || c.kind === 'hidden' || sync.match === 'unknown' || otherFile) return '';
@@ -239,8 +227,8 @@
   });
 
   const twoLengths = $derived(lengths(wire.timeline.content, player.duration));
-  /// The room is on a film that cannot be sent, and there is nothing open here; or what is open is the film
-  /// before it, and this viewer's plugin has the new one (the old one may be of the same length).
+  /// The room is on a film that cannot be sent, and nothing is open here; or what is open is the film before it,
+  /// and this viewer's plugin has the new one (the old one may be of the same length).
   const noCopy = $derived(sync.unopenable !== null && (!player.hasFile || (!!through && sync.match !== 'exact' && !sync.copyOpen)));
 
   // ---- the film sent from player to player ----
@@ -270,9 +258,8 @@
 
   // ---- the members ----
 
-  /// Our own row reads the verdict from here rather than from the relay's echo.
-  /// Nothing while alone: a figure about keeping in step with nobody reads as a
-  /// warning.
+  /// Our own row reads the verdict from here, not from the relay's echo. Nothing while alone: a figure about
+  /// keeping in step with nobody reads as a warning.
   function linkOf(m: Member): LinkWord | null {
     if (wire.members.length < 2) return null;
     return m.id === wire.me ? wire.link : parseLink(m.link);
@@ -292,8 +279,7 @@
     return ['version' in app ? t('sync.app_version', { version: app.version }) : app.other];
   }
 
-  /// What holds a member up, as the end of their second line: none for a member who is ready, or
-  /// coming back (that is their bars' to say).
+  /// What holds a member up. None for one who is ready, or coming back (their bars say that).
   function statusOf(state: MemberState): { text: string; tone: 'wait' | 'bad'; tip?: string } | null {
     if (state.late) return { text: t('sync.badge_late'), tone: 'bad', tip: t('sync.late_hint') };
     if (!state.tag || state.tag === 'away') return null;
@@ -303,8 +289,8 @@
   /// How many of the three bars a level lights.
   const BARS = { good: 3, fair: 2, poor: 1 } as const;
 
-  /// The bars of a member coming back, lit one after another and round again. Three loops of one
-  /// length, each bright at its own moment (`loop` has no delay).
+  /// The bars of a member coming back, lit one after another: three loops of one length, each bright at its own
+  /// moment (`loop` has no delay).
   const SWEEP = [0, 1, 2].map((k) =>
     loop(
       [
@@ -343,10 +329,8 @@
     else keepWaiting(id);
   }
 
-  /// The menu's keys are the menu's, never the player's: Space and Enter press
-  /// the focused item (Space is pause to the window), the arrows move between
-  /// items (volume to the window), Escape closes it and gives the focus back to
-  /// its button, before the panel hears it.
+  /// The menu's keys never reach the player: Space (pause to the window) and Enter press the focused item, the arrows
+  /// (volume) move between items, Escape closes it and gives the focus back to its button.
   function menuKey(e: KeyboardEvent, id: string) {
     if (e.key === ' ' || e.key === 'Enter') {
       e.stopPropagation();
@@ -373,8 +357,8 @@
     [...document.querySelectorAll<HTMLButtonElement>('.who-more')].find((el) => el.dataset.member === id)?.focus();
   }
 
-  /// The first row takes the focus when the menu opens, so the keys reach it; with none that can take
-  /// it (a guest's rules, every switch disabled) the box itself does, so its Escape is still its own.
+  /// The first row takes the focus, so the keys reach the menu; with none that can take it (a guest's rules, every
+  /// switch disabled) the box itself does, for its Escape.
   function focusFirst(node: HTMLElement) {
     const first = node.querySelector<HTMLButtonElement>('button:not(:disabled)');
     if (first) first.focus();
@@ -445,10 +429,8 @@
 
     <div class="room-scroll" class:more>
       <div class="room-body">
-        <!-- First under the head, whatever the room is doing: what the room watches does not move when a
-             note comes or goes, since every note stands under it. Nothing playing is a plain line, not a
-             card: on a card with its tile it looked like a button that did nothing (the owner, beta.67).
-             Both are one box, so neither its height nor its text's place changes when a film arrives. -->
+        <!-- First under the head, and every note under it, so it does not move when a note comes or goes. With nothing
+             playing it is the same box without a fill: on a card it would look like a button. -->
         <div class="room-now" class:idle={!watching}>
           <span class="room-now-mark"><Glyph name="film" size={22} /></span>
           <div class="room-now-text">
@@ -475,9 +457,8 @@
             </div>
           </div>
         {:else}
-          <!-- This viewer's own film, which the room is not watching: first the
-               question, for somebody who may change the room's film, then the
-               standing line with the way back. -->
+          <!-- This viewer's own film, which the room is not watching: first the question, for somebody who may change the
+               room's film, then the standing line with the way back. -->
           {#if sync.own && sync.asking}
             <div class="note wait" role="status">
               <Glyph name="film" size={18} />
@@ -507,8 +488,7 @@
                 </div>
               </div>
             </div>
-          <!-- A failure stands rather than fades: the window is empty while the
-               room plays on, and nothing retries it by itself (`retryOpen`). -->
+          <!-- A failure stands rather than fades: the window is empty, and nothing retries it by itself (`retryOpen`). -->
           {:else if sync.failed}
             <div class="note bad" role="status">
               <Glyph name="warn" size={18} />
@@ -614,8 +594,7 @@
               </div>
             </div>
           {/if}
-          <!-- The room went on without somebody (`Member.late`): said, with why,
-               and the host may ask it to wait again. -->
+          <!-- The room went on without somebody (`Member.late`); the host may ask it to wait again. -->
           {#each late as m (m.id)}
             <div class="note wait" role="status">
               <Glyph name="clock" size={18} />
@@ -639,8 +618,8 @@
           {/if}
         {/if}
 
-        <!-- The film itself, from player to player: offered by whoever has the file, and what it comes to
-             for this viewer. Member by member it is in the rows below. -->
+        <!-- The film sent from player to player, and what it comes to for this viewer. Member by member it is in the
+             rows below. -->
         {#if face === 'room'}
           {#if share.role === 'sender'}
             <div class="room-share">
@@ -687,9 +666,7 @@
               {@const marks = parts(member.id === wire.host && t('sync.host_badge'), member.id === wire.me && t('sync.you'))}
               {@const status = statusOf(state)}
               {@const app = appText(member).join('\n')}
-              <!-- The name alone on its line, then what they are and what holds them up; at the right edge
-                   their connection as bars, then the "⋯" of what the host may do about them (the owner's
-                   variant B): never hidden, only quiet until the row is pointed at. -->
+              <!-- The "⋯" of what the host may do is never hidden, only quiet until the row is pointed at. -->
               <li class="room-person" class:away={member.away === true} data-tip={app || undefined}>
                 <span class="who" style="background: var(--who-{whoColor(member.id)})" aria-hidden="true">
                   {#if initialOf(member.name)}{initialOf(member.name)}{:else}<Glyph name="people" size={18} />{/if}
@@ -832,8 +809,7 @@
   </button>
 {/snippet}
 
-<!-- All three the host's. A guest sees them read-only: they describe the room the guest is in. A
-     switch's hint is its tooltip: in the list they took a third of the panel. -->
+<!-- A guest sees them read-only: they describe the room the guest is in. -->
 {#snippet rules()}
   <div class="rules-pop" role="dialog" aria-label={t('sync.rules')} tabindex="-1" {@attach focusFirst} onkeydown={rulesKey}>
     <div class="room-h"><span>{t('sync.rules')}</span></div>
@@ -869,15 +845,11 @@
 
 <style>
   .roompanel {
-    /* What the panel holds changes its height by a glide, never a jump: a note coming, a film arriving,
-       the entry becoming the room. The engine's own (Skathi 0.15): the layout is final at once and the box
-       is drawn on its way, and while the window is resized, and for 150 ms after, it follows the window
-       directly (KNOWN-ISSUES 75); none under reduced motion. It replaced a ResizeObserver that animated the
-       height from script. */
+    /* What the panel holds changes its height by a glide. The layout is final at once and the box is drawn on its way;
+       while the window is resized it follows the window directly (KNOWN-ISSUES 75). */
     layout-transition: 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
     position: absolute;
-    /* Over the control bar's scrim and everything that stands on the picture,
-       under the context menu and the dialogs. */
+    /* Over the control bar's scrim and everything on the picture, under the context menu and the dialogs. */
     z-index: 21;
     display: flex;
     flex-direction: column;
@@ -894,9 +866,8 @@
     animation: room-in 0.16s ease;
   }
 
-  /* A panel of the control bar opens over this one, and the bar has no z-index
-     of its own: later in the page, it is over what has none. One of the two
-     blurs is enough. */
+  /* A panel of the control bar opens over this one, and the bar has no z-index of its own: later in the page, it is
+     over what has none. One of the two blurs is enough. */
   .roompanel.under {
     z-index: auto;
     backdrop-filter: none;
@@ -997,8 +968,7 @@
     flex-direction: column;
   }
 
-  /* A mask and not the sheet's color: the panel is see-through, and paint on it
-     is a darker band over a bright picture. */
+  /* A mask: paint on the see-through panel is a darker band over a bright picture. */
   .more .room-body {
     mask-image: linear-gradient(to top, transparent 12px, #000 56px);
   }
@@ -1067,8 +1037,7 @@
     line-height: 20px;
   }
 
-  /* Two that fit share the row; two that do not stand one over the other, each the full width, so
-     neither is left alone on a line of its own at the left. */
+  /* Two that do not fit side by side stand one over the other, each the full width. */
   .note-acts {
     display: flex;
     flex-wrap: wrap;
@@ -1114,7 +1083,7 @@
     background: var(--card);
   }
 
-  /* Nothing playing: the same box as a remark, with no fill; the mark and the text where a film's are. */
+  /* The same box with no fill; the mark and the text where a film's are. */
   .room-now.idle {
     background: transparent;
   }
@@ -1158,7 +1127,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* The words over the button: beside it they were a column of four ragged lines. */
   .room-share {
     display: flex;
     flex-direction: column;
@@ -1210,7 +1178,6 @@
     font-weight: 400;
   }
 
-  /* A heading over a list, not a control: the quiet small words of a settings group. */
   .room-h.quiet {
     color: var(--fg3);
     font-size: 12.5px;
@@ -1304,8 +1271,7 @@
     color: var(--error);
   }
 
-  /* Their connection, three bars: as many lit as it is good, in its color, so the level reads without
-     the color. Its words are the tooltip. */
+  /* As many lit as the connection is good, so the level reads without the color. */
   .link-bars {
     flex: none;
     display: flex;
@@ -1375,7 +1341,7 @@
     color: var(--ok);
   }
 
-  /* Quiet, never gone: the place stays, so every row's status stands in the same column. */
+  /* The place stays, so every row's status stands in the same column. */
   .who-more {
     margin-left: -6px;
     opacity: 0.35;
@@ -1388,7 +1354,6 @@
     opacity: 1;
   }
 
-  /* No pointer to point with: the button stays at its full strength. */
   @media (hover: none) {
     .who-more {
       opacity: 1;
@@ -1411,8 +1376,7 @@
     min-width: 180px;
     padding: 5px;
     border-radius: var(--r2);
-    /* --plate is translucent in the glass themes, and the row under the menu
-       read through it; the sheet color under it keeps its tint and stops that. */
+    /* --plate is translucent in the glass themes: the sheet color under it stops the row from reading through. */
     background: linear-gradient(var(--plate), var(--plate)), rgb(var(--sheet-rgb));
     border: 1px solid var(--plate-line);
     box-shadow: var(--shade);
@@ -1429,8 +1393,7 @@
     }
   }
 
-  /* The rules over the foot, at its right end, under the gear. Opaque as a member's menu is: the
-     panel is see-through already. */
+  /* Over the foot, under the gear. Opaque as a member's menu is. */
   .rules-pop {
     position: absolute;
     right: 12px;
@@ -1501,7 +1464,7 @@
     position: relative;
   }
 
-  /* The room is the host's to drive: a guest is told so on the gear too, for the low panel. */
+  /* For the low panel, where the line beside the code is not drawn. */
   .gear-mark {
     position: absolute;
     top: 5px;

@@ -1,9 +1,6 @@
 <script lang="ts">
-  /// One plugin's own page in Settings → Plugins: its settings, what it may do, where it runs, the
-  /// addresses it was given, its log and its removal. The way back is in the settings' head.
-  ///
-  /// Only a plugin that is on is asked for its own settings (`PluginSettings`); the rest comes from the
-  /// manifest and the host's record.
+  /// One plugin's own page in Settings → Plugins. Only a plugin that is on is asked for its own settings
+  /// (`PluginSettings`); the rest comes from the manifest and the host's record. The way back is in the settings' head.
   import { onDestroy } from 'svelte';
 
   import ErrorLine from '$lib/components/ErrorLine.svelte';
@@ -65,8 +62,8 @@
     if (logShown) void logRefusals(id).then(() => logShown && (log = pluginLog(id)));
   }
 
-  /// The control that was refused may be a screen away from the words about it. The middle: at an edge
-  /// they would stand under the page's fade.
+  /// The control that was refused may be a screen away from the words about it. The middle: at an edge they would stand
+  /// under the page's fade.
   const intoView = (el: HTMLElement) => el.scrollIntoView({ block: 'center' });
 
   async function copyLog() {
@@ -260,8 +257,7 @@
     line-height: 17px;
   }
 
-  /* An address and the button that takes it back: the address on the row's first line, level
-     with the label, whatever the button's height. */
+  /* The address on the row's first line, level with the label, whatever the button's height. */
   .plug-origin {
     display: flex;
     align-items: center;

@@ -1,17 +1,11 @@
 <script lang="ts">
-  /// Previous / replay / next over the dimmed last frame, with a cancelable
-  /// countdown on next.
+  /// Previous / replay / next over the dimmed last frame, with a cancelable countdown on next. `keep-open=always` parks
+  /// mpv on the last frame of *every* entry, so advancing is the player's job. Clicking the backdrop cancels the
+  /// countdown: the largest possible target for "wait".
   ///
-  /// `keep-open=always` parks mpv on the last frame of *every* entry rather than
-  /// only the last one, so this is the end of an episode as much as the end of a
-  /// film — advancing is the player's job, not mpv's. Clicking the backdrop
-  /// cancels the countdown: it is the largest possible target for "wait".
-  ///
-  /// The row is centered between the title bar and the control bar, as they are
-  /// laid out: it keeps its place while they are away. How large it is comes
-  /// from the room there (`endSize`), so a low window, the mini player among
-  /// them, gets smaller frames, then no names, then glyphs, and never a button
-  /// under the bar. No grid and no px track: KNOWN-ISSUES 54.
+  /// The row is centered between the title bar and the control bar as they are laid out, so it keeps its place while
+  /// they are away. How large it is comes from the room there (`endSize`): a low window gets smaller frames, then no
+  /// names, then glyphs, and never a button under the bar. No grid and no px track: KNOWN-ISSUES 54.
   import { GLYPHS } from '$lib/bar-icons';
   import { bars } from '$lib/bars.svelte';
   import { chrome } from '$lib/chrome.svelte';
@@ -26,12 +20,10 @@
   interface Props {
     prev: PlaylistEntry | null;
     next: PlaylistEntry | null;
-    /// The countdown to the next entry is running, with this many whole seconds
-    /// left.
+    /// The countdown to the next entry is running, with this many whole seconds left.
     counting: boolean;
     left: number;
-    /// Bumped each time a countdown starts. It keys the progress line so a fresh
-    /// countdown replays the animation instead of inheriting a finished one.
+    /// Bumped each time a countdown starts: it keys the progress line, so a fresh one replays the animation.
     seq: number;
     /// The seekbar's preview is up, and stands where the row may be.
     away: boolean;
@@ -45,11 +37,9 @@
   let { prev, next, counting, left, seq, away, oncancel, onopen, onreplay, onhide }: Props = $props();
 
   const size = $derived(endSize(bars.windowW - Math.max(0, bars.side - END_MARGIN_X), bars.windowPx, chrome.topBarPx, bars.floor));
-  // Escape is reserved rather than bindable, so the key is spelled out here
-  // instead of coming from `hint()`.
+  // Escape is reserved rather than bindable, so it does not come from `hint()`.
   const hideTip = $derived(t('osc.with_key', { label: t('end.hide_tip'), key: keyLabel('Escape') }));
-  // The small card is narrower than the sentence, and what would be cut is the
-  // number.
+  // The small card is narrower than the sentence, and what would be cut is the number.
   const nextLabel = $derived(
     counting
       ? t(size.nameLines ? 'end.next_in' : 'end.next_in_short', { seconds: left })
@@ -63,21 +53,18 @@
   role="presentation"
   data-drag-surface
   onclick={() => {
-    // The backdrop moves the window as the picture under it would, and the
-    // click a drag ends with is not a "wait".
+    // The backdrop moves the window as the picture under it would, and the click a drag ends with is not a "wait".
     if (!clickEndsDrag()) oncancel();
   }}
 >
   <div class="endbody" class:away data-drag-surface>
-    <!-- The two sides are equal whatever is in them, so the replay button is in
-         the middle with two cards, with one and with none: a queue has a first
-         and a last entry, and the middle control must not jump between them. -->
+    <!-- The two sides are equal whatever is in them: a queue has a first and a last entry, and the replay button must not
+         jump between them. -->
     <div class="endrow" data-drag-surface>
       <div class="endside prev" data-drag-surface>
         {#if prev}{@render card(prev, 'prev')}{/if}
       </div>
-      <!-- As tall as the frames, so that the button is level with them rather
-           than with the frame and its caption. -->
+      <!-- As tall as the frames, so that the button is level with them and not with the frame and its caption. -->
       <div class="endmid" class:cards={size.card > 0} data-drag-surface>
         <button
           class="replay"
@@ -93,8 +80,6 @@
       </div>
     </div>
     {#if size.actions}
-      <!-- Hiding is always on offer, not only while counting: the last frame is
-           worth seeing whether or not anything is about to replace it. -->
       <div class="endactions" data-drag-surface>
         {#if counting}
           <!-- Without a card there is nowhere else for the seconds. -->
@@ -136,13 +121,11 @@
         {#if playlist.posters[entry.path]}
           <img src={playlist.posters[entry.path]} alt="" />
         {:else if isNetworkSource(entry.path)}
-          <!-- No frame is coming: a poster is decoded from the file, and this
-               entry is a URL. An empty box reads as a preview that failed, so
-               the card says what it is instead. -->
+          <!-- No frame is coming (a poster is decoded from the file, and this entry is a URL), and an empty box reads as a
+               preview that failed. -->
           <Glyph name="link" size={28} />
         {/if}
-        <!-- The countdown, keyed so that a restarted one replays its animation.
-             The accent, because it lies over an arbitrary frame. -->
+        <!-- Keyed so that a restarted countdown replays its animation. -->
         {#if side === 'next' && counting}
           {#key seq}
             <span class="endline"><i style="animation-duration: {ADVANCE_MS}ms"></i></span>
@@ -188,9 +171,8 @@
     transition: opacity 0.15s ease;
   }
 
-  /* The seekbar's preview is drawn over the lower half of this. A moment late:
-     the pointer on its way to the bar's buttons crosses the seekbar and is not
-     asking for a frame. */
+  /* The seekbar's preview is drawn over the lower half of this. A moment late: the pointer on its way to the bar's
+     buttons crosses the seekbar and is not asking for a frame. */
   .endbody.away {
     opacity: 0;
     pointer-events: none;
@@ -300,8 +282,7 @@
     height: 100%;
     object-fit: cover;
     display: block;
-    /* Never quite at scale 1, for the one-pixel jump at the end of the zoom
-       back. */
+    /* Never quite at scale 1, for the one-pixel jump at the end of the zoom back. */
     transform: scale(1.001);
     /* As the start screen's cards (Still.svelte): a spring turns round where the pointer leaves. */
     transition: transform 280ms spring();
@@ -312,8 +293,7 @@
     transform: scale(1.06);
   }
 
-  /* The frame's own edge, drawn over the picture: a dark frame has none on the
-     dimmed one behind it. */
+  /* The frame's own edge, drawn over the picture: a dark frame has none on the dimmed one behind it. */
   .endstill::after {
     content: '';
     position: absolute;
@@ -349,9 +329,8 @@
   }
 
   .endname.two {
-    /* One text and no span in it: an inline element is a box of its own to
-       Skathi, the text after it starts a new line, and the clamp counts only
-       that text. */
+    /* One text and no span in it: to Skathi an inline element is a box of its own, the text after it starts a new line,
+       and the clamp counts only that text. */
     white-space: normal;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -398,8 +377,8 @@
     line-height: 18px;
   }
 
-  /* Drained rather than filled: what it reports is the time left. A transform,
-     because a percentage width is not animated (KNOWN-ISSUES 54). */
+  /* Drained rather than filled: it reports the time left. A transform, because a percentage width is not animated
+     (KNOWN-ISSUES 54). */
   .endline {
     position: absolute;
     left: 0;

@@ -1,11 +1,7 @@
 <script lang="ts">
-  /// A plugin's section, open over the start screen: a sheet of the catalog's shape with the plugin's
-  /// surface in it.
-  ///
-  /// The sheet and its head are the player's: the title, under it the line that says whose page this
-  /// is, and beside it the search field. The line is always there, outside what scrolls: a page in the
-  /// player's own look that asks for a password must not be taken for the player asking, and the title
-  /// over it is the plugin's.
+  /// A plugin's section, open over the start screen: a sheet of the catalog's shape with the plugin's surface in it. The
+  /// sheet and its head are the player's. The line that says whose page this is always stands outside what scrolls: a page
+  /// in the player's own look that asks for a password must not be taken for the player asking.
   import { untrack } from 'svelte';
   import Dialog from '$lib/components/Dialog.svelte';
   import SurfaceSlot from '$lib/components/plugins/SurfaceSlot.svelte';
@@ -24,8 +20,7 @@
   const shown = $derived(pluginSection.shown);
   const name = $derived(plugin ? pluginName(plugin, locale()) : '');
 
-  /// The sheet through the time between two pages. It stands on what it was, so it is kept beside the derived
-  /// value, per opening: a page found by the search, or drawn by another isolate, comes into the same sheet.
+  /// The sheet through the time between two pages stands on what it was, kept beside the derived value, per opening.
   let last: { at: typeof at; frame: Frame } = { at: null, frame: CLOSED };
   const frame = $derived.by(() => {
     const from = last.at === at ? last.frame : CLOSED;
@@ -52,8 +47,7 @@
   const searchable = $derived(plugin?.manifest.sections?.some((s) => s.id === at?.section && s.search) ?? false);
   const busy = $derived(shown?.busy || pluginSection.next !== null);
 
-  /// How long a page is waited for to say how wide it is before its sheet is shown anyway: a plugin that is slow
-  /// to start, or draws nothing. A page's first batch usually comes well before.
+  /// How long a page is waited for to say how wide it is before its sheet is shown anyway.
   const SHAPE_WAIT_MS = 400;
   let late = $state<Surface | null>(null);
   $effect(() => {
@@ -62,16 +56,15 @@
     const timer = setTimeout(() => (late = surface), SHAPE_WAIT_MS);
     return () => clearTimeout(timer);
   });
-  /// The sheet is not shown at a width the first batch would change at once: a page of cards opened as an empty
-  /// narrow sheet, then turned wide. Only as it opens: once shown, a search's new page turns it as it must.
+  /// The sheet is not shown at a width the first batch would change at once. Only as it opens: once shown, a search's new
+  /// page turns it as it must.
   let shownFor = $state<object | null>(null);
   const shaping = $derived(!!shown && shownFor !== at && !shown.shaped && !shown.drawn && !shown.error && late !== shown);
   $effect(() => {
     if (at && shown && !shaping) shownFor = at;
   });
 
-  /// Each page comes back scrolled to where it was left: the section behind a film, the section
-  /// behind a search.
+  /// Each page comes back scrolled to where it was left.
   function kept(surface: Surface) {
     return (node: HTMLElement) => {
       const box = node.closest<HTMLElement>('.settings-body');
@@ -89,7 +82,7 @@
     };
   }
 
-  /// Space on the way back is its press, and not the player's pause (as on the page itself, `SurfaceView`).
+  /// Space on the way back is its press, and not the player's pause.
   function keepKeys(e: KeyboardEvent) {
     if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
   }
@@ -103,7 +96,7 @@
 </script>
 
 {#snippet wayBack()}
-  <!-- Between two pages it keeps its place, so that the title keeps its own, and has nothing to go back from. -->
+  <!-- Between two pages it keeps its place, so that the title keeps its own. -->
   <button class="ps-back" data-tip={frame.back} aria-label={frame.back} aria-disabled={frame.waiting}
     onclick={() => shown && goBackIn(shown, true)} onkeydown={keepKeys}>
     <Glyph name="back" size={18} />
@@ -159,8 +152,7 @@
     }
   }
 
-  /* A round button, as a title's own (`TitleActions`) and larger: a bare arrow is narrow to hit and does not read
-     as a press. Its edge, not its arrow, stands on the text's edge. */
+  /* Larger than a title's own (`TitleActions`). Its edge, not its arrow, stands on the text's edge. */
   .ps-back {
     flex: none;
     display: grid;
@@ -186,7 +178,7 @@
     cursor: default;
   }
 
-  /* The name is never cut: it is what tells the viewer whose page this is, so a long one wraps instead. */
+  /* Never cut: it tells the viewer whose page this is. */
   .ps-whose {
     display: flex;
     align-items: flex-start;
