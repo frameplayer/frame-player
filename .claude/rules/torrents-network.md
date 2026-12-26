@@ -5,10 +5,11 @@ paths:
   - "src-tauri/src/upnp.rs"
   - "vendor/**"
   - "src/lib/components/VpnRouteDialog.svelte"
-  - "src/lib/torrent/prefs.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/torrent/prefs.svelte.ts"
   - "src-skathi/src/net_route.rs"
   - "src-skathi/src/upnp.rs"
-  - "src-skathi/app/src/lib/torrent/prefs.svelte.ts"
+  - "src-skathi/src/torrent/**"
+  - "src-skathi/app/src/lib/components/VpnRouteDialog.svelte"
 ---
 
 # torrents-network — the short form

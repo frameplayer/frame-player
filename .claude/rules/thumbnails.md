@@ -1,15 +1,16 @@
 ---
 paths:
-  - "src/lib/thumbs.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/thumbs.svelte.ts"
   - "src-tauri/src/thumb_service.rs"
   - "src-tauri/src/color.rs"
   - "src-tauri/src/step_engine.rs"
   - "src-tauri/src/crop.rs"
-  - "src-skathi/app/src/lib/thumbs.svelte.ts"
   - "src-skathi/src/thumbs.rs"
   - "src-skathi/src/stream_cells.rs"
   - "src-skathi/src/color.rs"
   - "src-skathi/src/crop.rs"
+  - "src-skathi/src/intro.rs"
+  - "src-skathi/app/src/lib/intro.svelte.ts"
 ---
 
 # thumbnails — the short form

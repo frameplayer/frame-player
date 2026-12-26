@@ -8,7 +8,8 @@ identifiers, the measurements, and the failure the rule was written against.
 [`CLAUDE.md`](../../CLAUDE.md) in the repository root is the index, and holds
 in full only the rules that apply whatever is being changed. It is sent with
 every request an agent makes in this repository; a short form is loaded with
-the files its `paths:` cover, or read by hand before changing them.
+the files its `paths:` cover, or read by hand before changing them. The short
+form of `ui-surfaces.md` is several files there, one per surface (`ui-*.md`).
 
 These chapters answer **what**. The documents one level up in [`docs/`](../)
 answer **why**: what was tried, what was measured, and which approaches are not
