@@ -43,7 +43,8 @@ import { type Attempt, latest } from './latest';
 import { isAudioPath, isNetworkSource, isSong, player, skipKind, type TrackWish } from './player.svelte';
 import { FORGOTTEN_KEY, noteCleared, noteForgotten, parseForgotten, unnoteForgotten } from './import-v1/forgotten';
 import { forgetInPending } from './import-v1/pending';
-import { neighbors, type RecentItem } from './recents';
+import { home, setHomeFolders, shownOnHome } from './home.svelte';
+import { neighbors, newestOfEach, shownFrom, type RecentItem } from './recents';
 import { creditsOf } from './skip-detect.svelte';
 import type { SeriesSkip } from './skip-rules';
 import { closingCreditsStart } from './closing-credits';
@@ -889,7 +890,8 @@ export function setPinned(items: readonly RecentItem[], on: boolean) {
 //
 // Every file played past the start, finished ones included, as the list
 // "Recently watched" shows it: one record per source id, the newest
-// `seenLimit` of them and no more. The positions cannot be that list — a
+// `seenLimit` of them and no more (with folders chosen for the start screen, that
+// many of what it shows and that many of the rest). The positions cannot be that list — a
 // finished film's is deleted, which is the point of them. It names what was
 // watched as plainly as a position does, so it is one of `IDENTIFIED_STORES`
 // and nothing private is written to it.
@@ -912,7 +914,35 @@ export function seenLimit(): number {
 export function setSeenLimit(n: number) {
   history.prefs.seenLimit = n;
   saveHistoryPrefs();
-  entriesSave(SEEN_KEY, seenLoad(), seenLimit());
+  seenSave(seenLoad());
+  void loadRecent();
+}
+
+/// What the limit leaves of the list: counted apart for what the start screen shows and for what
+/// its folders hide, so that a run of hidden clips does not push the films out (`newestOfEach`).
+function seenKept(map: Record<string, Seen>): Record<string, Seen> {
+  const pins = home.folders.length ? Object.entries(pinsLoad()).map(([id, pin]) => ({ id, path: pin.src ?? id })) : [];
+  const shown = shownFrom(home.folders, pins);
+  return newestOfEach(map, seenLimit(), (id, v) => shown({ id, path: v.src ?? id }));
+}
+
+function seenSave(map: Record<string, Seen>) {
+  entriesSave(SEEN_KEY, seenKept(map), Infinity);
+}
+
+// ---- The folders the start screen shows ------------------------------------
+// A filter on what is shown and not one of the privacy rules: nothing here purges, tells the host
+// or changes what is recorded. `shownFrom` (recents.ts) is the whole decision.
+
+export async function addHomeFolder() {
+  const dir = await open({ directory: true, multiple: false }).catch(() => null);
+  if (typeof dir !== 'string' || dir.trim() === '' || home.folders.includes(dir)) return;
+  setHomeFolders([...home.folders, dir]);
+  void loadRecent();
+}
+
+export function removeHomeFolder(dir: string) {
+  setHomeFolders(home.folders.filter((d) => d !== dir));
   void loadRecent();
 }
 
@@ -1297,7 +1327,7 @@ function noteSeen(id: string, path: string, src: string, pos: number, dur: numbe
   if (!(id in map) || !enteredThisRun.has(id)) for (const hook of enteredHooks) hook(src, dur);
   enteredThisRun.add(id);
   map[id] = { ts: Date.now(), pos, dur, title: title || map[id]?.title, src, done };
-  entriesSave(SEEN_KEY, map, seenLimit());
+  seenSave(map);
 }
 
 export function persistPosition(
@@ -1530,9 +1560,7 @@ async function readRecent(): Promise<void> {
   const positions = positionsLoad();
   const pins = pinsLoad();
   const upNext = upNextLoad();
-  const seen = Object.entries(seenLoad())
-    .sort(([, a], [, b]) => b.ts - a.ts)
-    .slice(0, seenLimit());
+  const seen = Object.entries(seenKept(seenLoad())).sort(([, a], [, b]) => b.ts - a.ts);
   // A plugin's films are shown only while their plugin is on, and whether it is on is known a
   // moment after the start: waited for, briefly, so the screen's first list is its last one.
   if ([...Object.keys(positions), ...Object.keys(pins), ...seen.map(([id]) => id)].some(isPluginRef)) {
@@ -1582,23 +1610,26 @@ async function readRecent(): Promise<void> {
   // that turns gray a moment after it appeared is a screen that moves. Only
   // local files can be asked about, and only they need it: a URL does not rot
   // the way a renamed file does.
-  // "Continue watching" is looked for first: it is what the screen opens on.
-  const locals = next.filter((r) => isLocalFile(r.path)).sort((a, b) => Number(!!a.seenOnly) - Number(!!b.seenOnly));
+  // "Continue watching" is looked for first: it is what the screen opens on. Last, what the
+  // folders chosen for the screen hide.
+  const shown = new Set(shownOnHome(next));
+  const turn = (r: RecentItem) => (shown.has(r) ? 0 : 2) + (r.seenOnly ? 1 : 0);
+  const locals = next.filter((r) => isLocalFile(r.path)).sort((a, b) => turn(a) - turn(b));
   await markMissing(locals.slice(0, CHECK_FIRST));
   if (run.stale) return;
   // Pictures already decoded stay on screen: the list is rebuilt on every
   // return to the start screen, and nothing about most of it has changed. Read
   // here, not before the wait: one may have arrived during it.
-  const shown = new Map(history.recent.map((r) => [r.id, r]));
+  const onScreen = new Map(history.recent.map((r) => [r.id, r]));
   for (const r of next) {
-    const old = shown.get(r.id);
+    const old = onScreen.get(r.id);
     if (!old) continue;
     r.poster = old.poster;
-    shown.delete(r.id);
+    onScreen.delete(r.id);
     // Another moment of it: the picture stays until the new one is decoded.
     if (Math.abs(posterAt(old) - posterAt(r)) >= 1) posterDone.delete(r.id);
   }
-  for (const [id, gone] of shown) {
+  for (const [id, gone] of onScreen) {
     posterInvalidated(id);
     posterDone.delete(id);
     if (gone.poster) URL.revokeObjectURL(gone.poster);

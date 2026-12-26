@@ -21,7 +21,9 @@ import {
   seriesOf,
   type RecentItem,
   nextWorthOffering,
+  newestOfEach,
   seenCards,
+  shownFrom,
 } from './recents';
 
 const HASH = 'a'.repeat(40);
@@ -275,5 +277,41 @@ describe('torrentFrame', () => {
     items[1].poster = 'blob:x';
     expect(torrentFrame(items, HASH)?.id).toBe(`torrent:${HASH}/2`);
     expect(torrentFrame(items, null)).toBeNull();
+  });
+});
+
+describe('the folders chosen for the start screen', () => {
+  const at = (path: string, id = path) => ({ id, path });
+
+  it('show everything while there are none', () => {
+    for (const folders of [[], ['  ']]) expect(shownFrom(folders, [])(at('/Desktop/a.mkv'))).toBe(true);
+  });
+
+  it('judge a file by its own path, on a component boundary and in any spelling', () => {
+    const shown = shownFrom(['/Movies', 'E:\\Films'], []);
+    expect(shown(at('/Movies/Show/a.mkv'))).toBe(true);
+    expect(shown(at('/Movies2/a.mkv'))).toBe(false);
+    expect(shown(at('e:/films/a.mkv'))).toBe(true);
+    expect(shown(at('E:\\Films2\\a.mkv'))).toBe(false);
+    expect(shownFrom(['/'], [])(at('/Desktop/a.mkv'))).toBe(true);
+  });
+
+  it('leave what is in no folder: a torrent, a link, a film of a plugin', () => {
+    const shown = shownFrom(['/Movies'], []);
+    expect(shown(at(`http://127.0.0.1:5000/t/${HASH}/0/a.mkv`, `torrent:${HASH}/0`))).toBe(true);
+    expect(shown(at('https://example.com/v.mp4'))).toBe(true);
+    expect(shown(at('plugin://shelf/main/42'))).toBe(true);
+  });
+
+  it('keep the whole card of a pinned series, the episodes watched since too', () => {
+    const shown = shownFrom(['/Movies'], [at('/Desktop/Show/Show S01E01.mkv')]);
+    expect(shown(at('/Desktop/Show/Show S01E02.mkv'))).toBe(true);
+    expect(shown(at('/Desktop/Show/Other S01E02.mkv'))).toBe(false);
+  });
+
+  it('count the limit apart for what is shown and for the rest', () => {
+    const map = Object.fromEntries(['a1', 'b1', 'b2', 'a2', 'b3', 'a3'].map((id, ts) => [id, { ts }]));
+    expect(Object.keys(newestOfEach(map, 2, (id) => id.startsWith('a')))).toEqual(['b2', 'a2', 'b3', 'a3']);
+    expect(Object.keys(newestOfEach(map, 2, () => true))).toEqual(['b3', 'a3']);
   });
 });

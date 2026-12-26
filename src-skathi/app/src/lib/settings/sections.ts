@@ -129,6 +129,7 @@ export const ROWS: readonly RowDef[] = [
     ['set.home_layout', ['set.home_layout_hint', 'set.home_layout_center', 'set.home_layout_columns', 'set.home_layout_classic']],
     ['set.black_ground', ['set.black_ground_hint']],
     ['set.seen_limit', ['set.seen_limit_hint']],
+    ['set.home_folders', ['set.home_folders_hint', 'set.home_folders_add']],
     ['covers.setting', ['covers.setting_hint'], 'catalog'],
     ['set.holiday_hat', ['set.holiday_hat_hint'], 'holiday'],
   ]),

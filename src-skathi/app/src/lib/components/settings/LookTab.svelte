@@ -28,7 +28,9 @@
     type WindowSwitch,
   } from '$lib/window-prefs.svelte';
   import { CHROME_FADE_CHOICES } from '$lib/chrome-fade';
-  import { SEEN_LIMITS, history, seenLimit, setSeenLimit } from '$lib/history.svelte';
+  import { SEEN_LIMITS, addHomeFolder, history, removeHomeFolder, seenLimit, setSeenLimit } from '$lib/history.svelte';
+  import { home } from '$lib/home.svelte';
+  import FolderList from '$lib/components/settings/FolderList.svelte';
   import { catalog, setCoverLookup } from '$lib/catalog.svelte';
   import { backfillCovers } from '$lib/covers/covers.svelte';
   import {
@@ -203,6 +205,21 @@
         <button class="segopt" class:sel={seenLimit() === n} disabled={!history.prefs.enabled} onclick={() => setSeenLimit(n)}>{n}</button>
       {/each}
     </div>
+  </SettingRow>
+  <!-- What the lists show, not what is kept: the folders that decide that are on the History tab,
+       and each hint names the other row. -->
+  <SettingRow id="set.home_folders" hint={t('set.home_folders_hint')} muted={!history.prefs.enabled}>
+    {#snippet below()}
+      <FolderList
+        dirs={home.folders}
+        empty={t('set.home_folders_empty')}
+        removeLabel={t('set.home_folders_remove')}
+        addLabel={t('set.home_folders_add')}
+        disabled={!history.prefs.enabled}
+        add={addHomeFolder}
+        remove={removeHomeFolder}
+      />
+    {/snippet}
   </SettingRow>
   <!-- Only while the catalog is on (Settings → Torrents): without it nothing is looked up whatever this
        says. Its hint says what is sent, as the catalog's does. Turned on here, what the start screen

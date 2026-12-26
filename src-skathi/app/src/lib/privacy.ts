@@ -59,7 +59,7 @@ export function sourceKind(src: string): SourceKind {
 }
 
 /** `/` (or `\\`): the root of the file system, which the comparison reads as no folder at all. */
-function isFsRoot(root: string): boolean {
+export function isFsRoot(root: string): boolean {
   return /^[\\/]+$/.test(root.trim());
 }
 
