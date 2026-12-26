@@ -21,8 +21,6 @@ class FilmVariants {
   offKept = $state(false);
   /** The subtitle variant left for this stream by Off. */
   left: string | null = null;
-  /** The viewer's request for another variant under way: the end of the film turns to no other meanwhile. */
-  asked: object | null = null;
   /** The film they are of, by its reference: another may be on its way to mpv while they are still shown. */
   of: string | null = null;
 }
@@ -36,9 +34,24 @@ export function showVariants(film: (FilmId & Partial<Pick<PluginSource, 'variant
   filmVariants.files = film?.subtitles?.map((file) => file.url) ?? [];
   filmVariants.offKept = film?.picked?.sub === 'no';
   filmVariants.left = film?.left ?? null;
-  const of = film ? pluginRef(film) : null;
-  if (of !== filmVariants.of) filmVariants.asked = null;
-  filmVariants.of = of;
+  filmVariants.of = film ? pluginRef(film) : null;
+}
+
+/** How `playback.svelte.ts` knows of a stream on its way; asked and never kept, so that nothing is held for good. */
+let pending: () => boolean = () => false;
+export const setSwitchPending = (ask: () => boolean): void => void (pending = ask);
+
+/**
+ * Another stream of the film was asked for and does not play yet. Whatever would act on the film by itself waits: the
+ * countdown at its end, the credits that lead to the next one, a kept Off.
+ */
+export const switchPending = (): boolean => pending();
+
+const waiting: (() => void)[] = [];
+/** What waited hears that nothing is on its way any more and the film it had goes on. A stream that came loads as any file does. */
+export const onSwitchOver = (hear: () => void): void => void waiting.push(hear);
+export function switchOver(): void {
+  if (!switchPending()) for (const hear of waiting) hear();
 }
 
 /**

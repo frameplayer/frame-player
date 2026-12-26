@@ -21,7 +21,7 @@
  * card, or to follow a film of its own that has just ended; never by itself over what is watched.
  */
 import { onBeforeQuit } from '$lib/before-quit';
-import { cancelAdvance } from '$lib/endscreen.svelte';
+import { holdAdvance } from '$lib/endscreen.svelte';
 import { ownRecordOf } from '$lib/history.svelte';
 import { locale, t } from '$lib/i18n.svelte';
 import { opening } from '$lib/open.svelte';
@@ -47,7 +47,7 @@ import { leaveForAnotherFilm, parkPluginSection } from './section.svelte';
 import { seam } from './seam';
 import { addPluginSource, addressOfOpening, isPluginRef, setFilmReader, type FilmToRead, carriedSecrets, lastSeasonOf, noteCarried, noteQueuedTitle, queuedTitleOf, rememberSeason, onPluginTrackPicked, parsePluginRef, pluginRef, pluginSourceOf, setPluginOpener, type CarriedTracks, type PickedTrack, type PluginSource, type RefOpened, type TrackWords } from './sources';
 import type { PluginRecord } from './types';
-import { filmVariants, mayHandOver, showVariants } from './variants.svelte';
+import { filmVariants, mayHandOver, setSwitchPending, showVariants, switchOver } from './variants.svelte';
 import { pluginName } from './words';
 
 /** How often the plugin is told where its film is while it plays. */
@@ -596,6 +596,9 @@ function incoming(): PluginSource | null {
   return source === playing ? null : source;
 }
 
+/** The viewer's request for another variant, while its plugin is asked: stale once anything is opened. */
+let asking: Attempt | null = null;
+
 /** Whether another stream of the film is past calling off and not loaded yet. */
 export const streamIncoming = (): boolean => incoming() !== null;
 
@@ -685,6 +688,7 @@ async function handOver(from: PluginSource, answer: OpenRequest, chosen: string 
     if (handing === mine) handing = null;
     // Chosen while this one was handed over: asked for now, from whichever of the two it has come to.
     if (mine.next !== null && !run.stale) void chooseVariant(mine.next.id, mine.next.off);
+    if (!run.stale) switchOver();
   }
   return { session: source.session };
 }
@@ -732,11 +736,15 @@ export const comingVariant = (): string | null => (handing ? handing.to : ((awai
 /** Whatever was asked for in the place of the stream that plays is not wanted any more. */
 function callOff(): void {
   switches.begin();
-  filmVariants.asked = null;
+  const request = asking;
+  asking = null;
+  if (request && !request.stale) switchOver();
 }
 
 /** The viewer chose something else in the subtitle menu: subtitles in another stream, still asked for, are not wanted. */
 export function dropSubtitleSwitch(): void {
+  // An Off kept from before is older than this choice.
+  filmVariants.offKept = false;
   if (subtitleSwitch && !subtitleSwitch.stale && !handing) callOff();
   subtitleSwitch = null;
   if (handing?.next?.subtitles) handing.next = null;
@@ -759,6 +767,7 @@ export async function chooseVariant(variant: string, off = false): Promise<void>
   if (variant === from.variant) {
     // On its way still, and chosen again: over the track picked since.
     if (from === awaiting && from.picked) delete from.picked[subtitles ? 'sub' : 'audio'];
+    if (subtitles) filmVariants.offKept = false;
     return callOff();
   }
   const plugin = from.orphan ? undefined : pluginById(from.plugin);
@@ -768,8 +777,8 @@ export async function chooseVariant(variant: string, off = false): Promise<void>
   const still = switching(from, subtitles);
   dropPluginNotice();
   // The next episode is not to begin while the viewer waits for this one in another voice or with other subtitles.
-  cancelAdvance();
-  const request = (filmVariants.asked = {});
+  holdAdvance();
+  const request = (asking = watchOpens());
   noteGesture(from.plugin);
   showOsd(t('plugin.switching'), { sub: off ? t('osd.subs_off') : label });
   try {
@@ -793,7 +802,10 @@ export async function chooseVariant(variant: string, off = false): Promise<void>
     logLine(from.plugin, 'error', `another variant of its film did not open: ${e instanceof Error ? e.message : String(e)}`);
     showOsd(t('plugin.switch_failed', { name }));
   } finally {
-    if (filmVariants.asked === request) filmVariants.asked = null;
+    if (asking === request) {
+      asking = null;
+      if (!request.stale) switchOver();
+    }
   }
 }
 
@@ -892,6 +904,7 @@ export function initPluginPlayback(): void {
   setPluginOpener(openFilm);
   setFilmReader(readQueued);
   onPluginTrackPicked(trackPicked, dropSubtitleSwitch);
+  setSwitchPending(() => (!!asking && !asking.stale) || streamIncoming() || (!!goingBack && !goingBack.stale));
   // The player is closing: the film's last position reaches its plugin before the window goes.
   onBeforeQuit(async () => {
     // An opening still on its way is overtaken: loaded during the wait below, it would end with no `stopped`.

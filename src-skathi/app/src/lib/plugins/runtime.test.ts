@@ -48,13 +48,13 @@ import { open as openDialog } from '$host/dialogs';
 import { APP_NAME } from '$lib/app-name';
 import { beforeQuit } from '$lib/before-quit';
 import { catalog } from '$lib/catalog.svelte';
-import { endOfFile, onReachedEnd, resetEnd } from '$lib/endscreen.svelte';
+import { dismissEnd, endOfFile, noteLocalPosition, onReachedEnd, resetEnd, resetSkipGuard } from '$lib/endscreen.svelte';
 import { ownRecordOf, persistPosition } from '$lib/history.svelte';
 import { t } from '$lib/i18n.svelte';
 import { opening } from '$lib/open.svelte';
 import { playlist } from '$lib/playlist.svelte';
 import { wire } from '$lib/sync/wire.svelte';
-import { viewerAttaches } from '$lib/tracks.svelte';
+import { restoreTrackChoice, viewerAttaches } from '$lib/tracks.svelte';
 import { closeTopmost, overlays } from '$lib/overlays.svelte';
 import { beginOpen, player, type Track } from '$lib/player.svelte';
 import { cycleSubtitles, pickSubtitle, pickSubtitleVariant, settleOff, subtitles, toggleSubtitles } from '$lib/subtitle-choice.svelte';
@@ -67,7 +67,7 @@ import { connectPlugins, type FilmCookies, type PluginHost, type SurfaceOptions 
 import { dropPluginNotice, keepPluginNotice, pluginNotice } from './notice.svelte';
 import { closePluginSection, initPluginSection, openPluginSection, parkPluginSection, pluginSection, setQuery, unparkPluginSection, unwindPluginSection } from './section.svelte';
 import { filmToRead, noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf, type FilmVariant } from './sources';
-import { filmVariants, offeredVariants } from './variants.svelte';
+import { filmVariants, offeredVariants, switchPending } from './variants.svelte';
 import { closeSurface, initPluginSurfaces, openSurface } from './surfaces.svelte';
 import type { Choice } from './grants';
 import { linkInstall, offerPluginLink } from './link-install.svelte';
@@ -2736,6 +2736,37 @@ describe('another stream of the film that plays', () => {
       expect(filmVariants.offKept).toBe(false);
     });
 
+    it('keeps an Off older than the next choice from calling that off, and carries it out when nothing comes of it', async () => {
+      for (const comes of [true, false]) {
+        await watching({ variants: subs, variant: 'raw' });
+        pickSubtitleVariant(subs[2]);
+        await settle();
+        answers[0](film({ url: OTHER, variants: subs, variant: 'tv' }));
+        await settle();
+        pickSubtitle(null);
+        pickSubtitleVariant(subs[3]);
+        await settle();
+        expect(asked().slice(-2)).toEqual(['tv', 'bd']);
+        // The first one loads meanwhile, with its subtitles in the picture.
+        await playerTurns(500);
+        player.tracksOf = latest();
+        settleOff();
+        await settle();
+        expect(asked().at(-1)).toBe('bd');
+        answers[1](comes ? film({ url: OTHER, variants: subs, variant: 'bd' }) : {});
+        await settle();
+        if (comes) {
+          expect(pluginSourceOf(latest())).toMatchObject({ variant: 'bd' });
+          await playerTurns(500);
+          player.tracksOf = latest();
+          settleOff();
+          await settle();
+          expect(asked().at(-1)).toBe('bd');
+          expect(ticked()).toBe('bd');
+        } else expect(asked().at(-1)).toBe('raw');
+      }
+    });
+
     it('asks for no clean stream for Off when the one on its way has a track, nor when it is chosen again', async () => {
       for (const again of [false, true]) {
         // From subtitles in the picture too: they go with their stream.
@@ -2787,6 +2818,25 @@ describe('another stream of the film that plays', () => {
       const outside = (id: number, path: string) => track(id, { external: true, path });
       player.subTracks = [track(1), outside(2, files[0]), outside(3, '/films/mine.srt'), outside(4, files[1])];
       expect(subtitles().track?.id).toBe(4);
+    });
+
+    it('is chosen again before its named file is there: that is waited for, and the first track is not taken for it', async () => {
+      await watching({ variants: subs, variant: 'tv', subtitle: 2, subtitles: [{ url: 'https://media.example.org/subs/1.srt' }] });
+      player.subTracks = [track(1)];
+      restoreTrackChoice();
+      pickSubtitle(null);
+      await settle();
+      said.length = 0;
+      pickSubtitleVariant(subs[2]);
+      await settle();
+      expect(words()).toEqual(['TV release']);
+      // Nothing is on its way any more: what there is of the stream is what it has.
+      await vi.advanceTimersByTimeAsync(16_000);
+      // Read again meanwhile, from an mpv that has no tracks here.
+      player.subTracks = [track(1)];
+      pickSubtitleVariant(subs[2]);
+      await settle();
+      expect(words().at(-1)).toBe('track 1');
     });
 
     it('is not waited for once the viewer attached a subtitle file, and is after one of sound', async () => {
@@ -2892,22 +2942,129 @@ describe('another stream of the film that plays', () => {
     expect(opened).toHaveLength(1);
   });
 
-  it('holds the next film’s countdown while it is asked for, and no longer', async () => {
-    playlist.autoAdvance = true;
-    await watching();
-    playlist.entries = [latest(), 'plugin://org.example.shelf/s/2'].map((path, index) => ({ index, path, title: path, named: true }));
-    player.playlistPos = 0;
-    player.playlistCount = 2;
-    void chooseVariant('b');
-    await settle();
-    onReachedEnd();
-    expect(endOfFile.advancing).toBe(false);
-    resetEnd();
-    // Called off: the end is an end again.
-    void chooseVariant('a');
-    onReachedEnd();
-    expect(endOfFile.advancing).toBe(true);
-    resetEnd();
+  describe('asked for at the end of the film', () => {
+    /** As the bridge has it: the mirror, the plugin's film, the end. */
+    const ends = () => {
+      player.eofReached = true;
+      pluginPropertyChanged('eof-reached');
+      onReachedEnd();
+    };
+    const near = async (over: Record<string, unknown> = {}) => {
+      await watching(over);
+      playlist.autoAdvance = true;
+      playlist.entries = [latest(), 'plugin://org.example.shelf/s/2'].map((path, index) => ({ index, path, title: path, named: true }));
+      player.playlistPos = 0;
+      player.playlistCount = 2;
+    };
+    beforeEach(() => {
+      player.eofReached = false;
+      resetEnd();
+    });
+    afterEach(() => resetEnd());
+
+    it('holds the next film back, and lets it go on when nothing comes of it', async () => {
+      const outcomes: [string, () => unknown][] = [
+        ['refused', () => answers[0]({ refused: { reason: 'unavailable' } })],
+        ['no film', () => answers[0]({})],
+        ['called off', () => chooseVariant('a')],
+        ['no answer', () => vi.advanceTimersByTimeAsync(30_500)],
+        ['a room', () => ((wire.phase = 'joined'), answers[0](film({ url: OTHER, variant: 'b' })))],
+      ];
+      for (const [name, outcome] of outcomes) {
+        for (const before of [true, false]) {
+          player.eofReached = false;
+          resetEnd();
+          await near();
+          if (!before) {
+            ends();
+            expect(endOfFile.advancing).toBe(true);
+          }
+          void chooseVariant('b');
+          await settle();
+          if (before) ends();
+          expect([name, before, endOfFile.advancing]).toEqual([name, before, false]);
+          await outcome();
+          await settle();
+          expect([name, before, endOfFile.advancing]).toEqual([name, before, true]);
+          wire.phase = 'off';
+        }
+      }
+    });
+
+    it('starts nothing after the viewer put the end away, or opened something else', async () => {
+      await near();
+      void chooseVariant('b');
+      await settle();
+      ends();
+      dismissEnd();
+      answers[0]({});
+      await settle();
+      expect(endOfFile.advancing).toBe(false);
+      player.eofReached = false;
+      resetEnd();
+      await near();
+      void chooseVariant('b');
+      await settle();
+      ends();
+      beginOpen();
+      answers[0]({});
+      await settle();
+      expect(endOfFile.advancing).toBe(false);
+    });
+
+    it('holds it until the stream has loaded', async () => {
+      await near();
+      void chooseVariant('b');
+      await settle();
+      ends();
+      answers[0](film({ url: OTHER, variant: 'b' }));
+      await settle();
+      expect(switchPending()).toBe(true);
+      expect(endOfFile.advancing).toBe(false);
+      player.eofReached = false;
+      resetEnd();
+      await playerTurns(3599);
+      expect(switchPending()).toBe(false);
+      // The season is around the new stream by then.
+      playlist.entries = [latest(), 'plugin://org.example.shelf/s/2'].map((path, index) => ({ index, path, title: path, named: true }));
+      ends();
+      expect(endOfFile.advancing).toBe(true);
+    });
+
+    it('holds the credits that lead to the next film, and lets them go on after', async () => {
+      for (const wait of [0, 5]) {
+        player.eofReached = false;
+        resetEnd();
+        await near();
+        playlist.skipCredits = wait;
+        player.filename = '1.mkv';
+        player.duration = 3600;
+        player.chapters = [{ index: 0, time: 0, title: 'Part A' }, { index: 1, time: 3500, title: 'Credits' }] as typeof player.chapters;
+        player.chaptersOf = player.filePath;
+        resetSkipGuard();
+        void chooseVariant('b');
+        await settle();
+        const requests = asked().length;
+        const plays = async (from: number, to: number) => {
+          for (let at = from; at <= to; at++) {
+            await vi.advanceTimersByTimeAsync(1000);
+            player.timePos = at;
+            noteLocalPosition();
+          }
+        };
+        await plays(3495, 3510);
+        expect(endOfFile.hint?.entry).toBeTruthy();
+        expect(endOfFile.auto).toBeNull();
+        expect(asked()).toHaveLength(requests);
+        answers[0]({});
+        await settle();
+        await plays(3511, 3517);
+        // The next film is asked of its plugin.
+        expect(callsOf(now(), 'fpOpen').at(-1)).toMatchObject({ key: '2' });
+        player.chapters = [];
+        player.chaptersOf = null;
+      }
+    });
   });
 
   it('is not followed as an end: the place a second before the end, and no turn of the next film', async () => {

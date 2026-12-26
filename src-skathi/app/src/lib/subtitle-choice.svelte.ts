@@ -13,9 +13,12 @@ import { matchTrack, player, type Track } from './player.svelte';
 import { chooseVariant, comingVariant, dropSubtitleSwitch, streamIncoming } from './plugins/playback.svelte';
 import type { FilmVariant } from './plugins/sources';
 import { subtitleMenu, type SubtitleMenu } from './plugins/subtitle-menu';
-import { filmVariants, mayHandOver } from './plugins/variants.svelte';
+import { filmVariants, mayHandOver, onSwitchOver, switchPending } from './plugins/variants.svelte';
 import { isLocalFile } from './source';
-import { cycleSubs, selectTrack, toggleSubs, wishOfPlugin } from './tracks.svelte';
+import { cycleSubs, namedAgain, selectTrack, toggleSubs, wishOfPlugin } from './tracks.svelte';
+
+/** The track came with the stream: it is no file of the viewer's. */
+const isOwn = (track: Track): boolean => !(track.external && track.path && isLocalFile(track.path));
 
 function named(own: readonly Track[]): Track | undefined {
   const choice = filmVariants.subtitle;
@@ -32,7 +35,7 @@ function named(own: readonly Track[]): Track | undefined {
 export const subtitles = (): SubtitleMenu<Track> =>
   subtitleMenu({ variants: filmVariants.list, now: filmVariants.now, subtitle: filmVariants.subtitle, files: filmVariants.files.length > 0 }, player.subTracks, {
     may: mayHandOver(),
-    own: (track) => !(track.external && track.path && isLocalFile(track.path)),
+    own: isOwn,
     named,
   });
 
@@ -55,10 +58,14 @@ function turnOff(menu: SubtitleMenu<Track>): void {
 /** Off, chosen while the stream that now plays was on its way: carried out in its picture too, once its tracks are read. */
 export function settleOff(): void {
   if (!filmVariants.offKept || !player.filePath || player.tracksOf !== player.filePath) return;
+  // Something newer was asked for: it is waited for, and only without it is this Off still the last word.
+  if (switchPending()) return;
   filmVariants.offKept = false;
   const menu = subtitles();
   if (menu.inPicture) turnOff(menu);
 }
+
+onSwitchOver(settleOff);
 
 /** Start the standing look for it. From a component's initialization. */
 export function initSubtitleChoice(): void {
@@ -78,11 +85,13 @@ export function pickSubtitle(track: Track | null): void {
 /** A variant of the subtitle menu. The one that plays is chosen again by its track, or by none over its picture. */
 export function pickSubtitleVariant(variant: FilmVariant): void {
   const menu = subtitles();
-  filmVariants.offKept = false;
   const stays = variant.id === menu.playing?.id && comingVariant() === variant.id;
   // Of the one that plays, this calls off what was on its way.
   void chooseVariant(variant.id);
   if (!stays) return;
+  // Its named track may be a file still on its way: the first track is not taken for it.
+  const unnamed = filmVariants.subtitle === null ? !menu.track : filmVariants.subtitle !== false && !named(player.subTracks.filter(isOwn));
+  if (unnamed && namedAgain()) return showOsd(variant.label);
   if (menu.track) {
     if (!menu.track.selected) selectTrack('sub', menu.track);
   } else if (menu.inPicture && menu.chosen !== 'off' && 'track' in menu.chosen) {
