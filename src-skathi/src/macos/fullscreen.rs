@@ -158,7 +158,7 @@ extern "C" fn request() {
     }
 }
 
-/// The page's wanted state (the stub's `setFullscreen`), applied now or after the transition under way
+/// The page's wanted state, applied now or after the transition under way
 /// (fullscreen.m `fpui_fs_want`). Main thread, asynchronously.
 pub fn want(on: bool) {
     on_main(Duration::ZERO, move || unsafe { fpui_fs_want(c_int::from(on)) });

@@ -29,7 +29,7 @@ const CANCELED: usize = 1 << 4;
 /// Fingers resting on the trackpad, nothing scrolled yet.
 const MAY_BEGIN: usize = 1 << 5;
 
-/// What a scroll event came from, in the words the page reads (`ScrollSource`, wheel.ts).
+/// What a scroll event came from, in the words the page reads (`scrollSource`, `host/input.ts`).
 const SOURCES: [&str; 6] = ["began", "moved", "ended", "momentum", "smooth", "notch"];
 /// An index into `SOURCES`; past its end until the first scroll event.
 static LAST: AtomicU8 = AtomicU8::new(u8::MAX);

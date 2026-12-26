@@ -144,7 +144,7 @@ pub fn native() -> bool {
     std::env::var("FPUI_PINCH").map_or(true, |v| v != "page")
 }
 
-/// What a pinch does (`window_pinch_mode`): the window's size, or whatever the page makes of it (the
+/// What a pinch does (`pinch_mode`, app.rs): the window's size, or whatever the page makes of it (the
 /// zoom); the most of the screen's visible area the window may take each way (0 for none); and
 /// whether the edges a gesture begins at are kept (`hold`, the mini player's corner). `false` when
 /// the page has to see to it itself. Any thread.

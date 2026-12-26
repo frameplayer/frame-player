@@ -659,7 +659,7 @@ impl MpvModule {
         commands::data_dir().to_string_lossy().into_owned()
     }
 
-    ///     /// Always false here: the backdrop is already pinned by the host, so the page need not ask for it.
+    /// Always false here: the backdrop is already pinned by the host, so the page need not ask for it.
     pub fn layer_route(&self) -> bool {
         false
     }
