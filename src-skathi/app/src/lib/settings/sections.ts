@@ -6,7 +6,8 @@
  * translated: the keys are, at the moment of searching.
  */
 
-import type { MessageKey } from '$lib/i18n.svelte';
+import type { Locale, MessageKey } from '$lib/i18n.svelte';
+import { SEARCH_WORDS } from './search-words';
 
 export type SectionId =
   | 'general'
@@ -278,12 +279,15 @@ export interface RowText {
   section: string;
   group: string;
   also: string;
+  /// Its other names, folded (search-words.ts).
+  names: readonly string[];
 }
 
 export function rowTexts(
   rows: readonly RowDef[],
   t: (key: MessageKey) => string,
   has: (need: Need) => boolean,
+  locale: Locale,
 ): RowText[] {
   return rows
     .filter((def) => !def.needs || has(def.needs))
@@ -293,7 +297,14 @@ export function rowTexts(
       section: t(SECTION_LABEL[def.section]),
       group: t(def.group),
       also: (def.also ?? []).map(t).join(' '),
+      names: namesOf(def.id, locale),
     }));
+}
+
+function namesOf(id: MessageKey, locale: Locale): string[] {
+  const words = SEARCH_WORDS[id];
+  const all = locale === 'en' ? [words?.en] : [words?.en, words?.[locale]];
+  return fold(all.filter(Boolean).join(' ')).split(/\s+/).filter(Boolean);
 }
 
 /// Case and the two letters Russian writes as one.
@@ -301,14 +312,21 @@ function fold(s: string): string {
   return s.toLowerCase().replaceAll('ё', 'е');
 }
 
+/// Chinese puts no spaces between words, so there a word is found inside another too.
+function begins(name: string, word: string): boolean {
+  return name.startsWith(word) || (/\p{Script=Han}/u.test(word) && name.includes(word));
+}
+
 /// How well one word of the query is answered by a row: the label's beginning,
-/// the beginning of a word in it, anywhere in it, the heading or the section's
-/// name, the rest. 0 is not at all.
+/// the beginning of a word in it, anywhere in it or the beginning of
+/// another name, the heading or the section's name, the rest. 0 is not at all.
 function score(row: RowText, word: string): number {
   const label = fold(row.label);
   if (label.startsWith(word)) return 5;
+  // The first of its names is the row's own: "gpu" is the card before it is what decodes.
+  if (row.names[0] === word) return 4;
   if (label.split(/[\s«“"(/]+/).some((w) => w.startsWith(word))) return 4;
-  if (label.includes(word)) return 3;
+  if (label.includes(word) || row.names.some((name) => begins(name, word))) return 3;
   if (fold(row.group).includes(word) || fold(row.section).includes(word)) return 2;
   return fold(row.also).includes(word) ? 1 : 0;
 }
