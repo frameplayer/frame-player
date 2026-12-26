@@ -29,6 +29,8 @@ vi.mock('../osd.svelte', async (orig) => ({ ...(await orig<typeof import('../osd
 import { demo } from '../demo.svelte';
 import type { Attempt } from '../latest';
 import { player } from '../player.svelte';
+import { playlist } from '../playlist.svelte';
+import { queuedRef } from '../queue-ref';
 import { setRoomAnswer } from '../plugins/room-share.svelte';
 import { addPluginSource, setActivePlugins, setPluginOpener, type PluginSource } from '../plugins/sources';
 import { initSync, openRoomFilm, showOwnToRoom, sync, syncNoteFileLoaded, syncNoteLoadFailed } from './apply.svelte';
@@ -173,5 +175,37 @@ describe('what the viewer lets a room be told', () => {
     setRoomAnswer(ID, false);
     await showOwnToRoom();
     expect(published.map((p) => p.content)).toEqual([{ kind: 'hidden' }]);
+  });
+});
+
+describe('a queue of the driver’s, of two torrents', () => {
+  const [A, B] = ['a'.repeat(40), 'b'.repeat(40)];
+  const url = (hash: string) => `http://127.0.0.1:5000/t/${hash}/0/film.mkv`;
+  const entry = (path: string, index: number) => ({ index, path, title: path, named: false });
+  async function plays(hash: string, before: string[], after: string[]) {
+    Object.assign(player, { filename: 'film.mkv', filePath: url(hash), duration: 1400 });
+    playlist.before = before.map((h, i) => entry(queuedRef(h, 0), -2 - i));
+    playlist.entries = [entry(url(hash), 0)];
+    playlist.after = after.map((h, i) => entry(queuedRef(h, 0), -9 - i));
+    await syncNoteFileLoaded();
+    await settle();
+  }
+  const last = () => published.at(-1)?.content as { infoHash?: string } | undefined;
+
+  it('takes the room along to the next one, and asks about one further on', async () => {
+    const C = 'c'.repeat(40);
+    await plays(A, [], [B, C]);
+    expect(last()?.infoHash).toBe(A);
+    await says(published.at(-1)!.content);
+    await plays(B, [A], [C]);
+    expect(last()?.infoHash).toBe(B);
+    expect(sync.asking).toBe(false);
+    await says(published.at(-1)!.content);
+    await plays(A, [], [B, C]);
+    await says(published.at(-1)!.content);
+    published.length = 0;
+    await plays(C, [A, B], []);
+    expect(published).toEqual([]);
+    expect(sync.asking).toBe(true);
   });
 });

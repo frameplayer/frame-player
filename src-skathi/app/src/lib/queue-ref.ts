@@ -87,6 +87,17 @@ export function queuedNameOf(ref: string): string | null {
   return isQueuedRef(ref) ? (titles.get(ref) ?? null) : null;
 }
 
+/** What each torrent queued whole became when it was opened, by the key it was queued under and by its hash. */
+const wholes = new Map<string, { hash: string; files: readonly number[] }>();
+
+export function noteWhole(key: string, hash: string, files: readonly number[]): void {
+  for (const k of [key, hash]) wholes.set(k.toLowerCase(), { hash: hash.toLowerCase(), files });
+}
+
+export function wholeOf(key: string): { hash: string; files: readonly number[] } | null {
+  return wholes.get(key.toLowerCase()) ?? null;
+}
+
 // ---- Opening one: `queue-mix.svelte.ts` does it, which imports the queue ----
 
 /** 1 or -1: the way the queue was going; null: this very entry was picked. */
@@ -97,9 +108,16 @@ export interface QueuePlace {
 }
 type Opener = (entry: QueuePlace, step: QueueStep) => Promise<boolean>;
 let opener: Opener | null = null;
+let taken: () => void = () => {};
 
-export function setQueueOpener(open: Opener): void {
+/** `overtaken`: called when mpv is told to go to an entry it holds, which is newer than any open still preparing. */
+export function setQueueOpener(open: Opener, overtaken: () => void): void {
   opener = open;
+  taken = overtaken;
+}
+
+export function preparationOvertaken(): void {
+  taken();
 }
 
 /** Opens the entry and puts the queue around it again. False: nothing was opened (it was said on screen), or something newer was. */

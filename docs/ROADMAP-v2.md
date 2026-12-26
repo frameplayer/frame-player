@@ -2848,13 +2848,25 @@ magnet nobody has opened yet is one entry until then and its videos after it.
 Nothing is resolved when it is added: a swarm is not asked about a film that may
 never be watched.
 
+**What an entry is** does not depend on where it plays from: a torrent's file is
+its hash and index (`waitingPath`), never the loopback address of the moment.
+The failures remembered, undo, a room's "next in the queue" and a list's place
+all compare by that. **A preparation is a claim on the player and nothing more**:
+going to any other entry, one mpv holds included, is a newer claim and calls it
+off (`claimQueue`), and when it succeeds it goes into the queue as it stands then,
+since a swarm may take a minute and a half and the viewer adds, removes and moves
+meanwhile. An entry taken out by then is not opened. The end screen's countdown is
+no such claim: it does not go on while something the viewer opened is on its way.
+
 **A dead entry** (a file that is gone, a torrent nobody answers for) is named on
 screen and passed over in the direction the viewer was going. Each entry is
 tried once in such a run, round the ends of a repeating queue too, so it ends
 (`nextTry`). When the viewer picked that entry over a film still playing, the
 film stays. mpv itself moves on, forward only, from what it cannot open; that is
 said too, and where it holds nothing more the player goes on from there
-(`queueLoadFailed`). A link mpv has moved onto shows the loading plate until it
+(`queueLoadFailed`). Going back onto a link is therefore opened by the player,
+with nothing after it in mpv's list until it is up (`opensBack`, `fillQueue`): a
+dead one would otherwise send the viewer forward to where they came from. A link mpv has moved onto shows the loading plate until it
 is open: yt-dlp may take ten seconds to say that a page is gone.
 
 **Adding** goes to the end and interrupts nothing: files from the queue's panel
@@ -2866,7 +2878,7 @@ folder's is the viewer's own from then on and no longer grows with the folder.
 additional window hands home the lists it changed and not the whole store:
 
 ```json
-{ "<id>": { "v": 1, "name": "Evening", "ts": 0, "at": 2, "items": [
+{ "<id>": { "v": 1, "name": "Evening", "ts": 0, "items": [
   { "src": "/films/a.mkv", "title": "A" },
   { "src": "https://example.org/b.mp4" },
   { "src": "magnet:?xt=urn:btih:…", "hash": "…", "file": 3, "title": "C" } ] } }
@@ -2874,14 +2886,26 @@ additional window hands home the lists it changed and not the whole store:
 
 `src` is always what survives a restart: a path, a link, a magnet, or the path
 of a `.torrent` nobody has opened yet; never a loopback address. An entry of a
-later `v` is left in the store and not shown. `at` is the item that was playing,
-moved as the list plays; the place inside the film is the history's, as for any
-film. Saving over a list keeps its id. The lists open from the queue's panel and
+later `v` is left in the store and not shown.
+
+**Where a list was left** is not in the list but in `frameplayer.playlistPlaces`,
+`{ "<film>\n<list id>": { "at": 2, "ts": 0 } }`, moved as the list plays; the place
+inside the film is the history's, as for any film. Apart for two reasons. A list
+played in a second window would send the whole list home with its progress, and
+undo a rename, a reorder or a deletion made in the first one. And a key that
+begins with the film makes the place an entry like a position, so the receiving
+player judges it by its own history rules with the code it judges positions with,
+in the page and in the host. The place is looked up by its film when the list is
+opened, since the list may have been changed. A torrent saved whole becomes its
+files when it is opened; the queue is still that list (`placeInList`), and its
+place names the file.
+
+Saving over a list keeps its id. The lists open from the queue's panel and
 from a button of the start screen that is there once a list is.
 
 **Privacy.** Saving is the viewer's own act and works with the history off and
-for private files; `at` is not, and is not written for them. Clearing the
-history keeps the lists and forgets every `at`. See
+for private files; the place is not, and is not written for them. Clearing the
+history keeps the lists and forgets every place. See
 [sources-and-privacy](rules/sources-and-privacy.md).
 
 **Rooms and television.** The queue is this player's own, in a room as today;

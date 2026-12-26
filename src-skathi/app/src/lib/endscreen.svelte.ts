@@ -27,6 +27,7 @@ import { secondsLeft } from './end-layout';
 import { samePath } from './format';
 import { frameStep } from './frame-step.svelte';
 import { t } from './i18n.svelte';
+import { opening } from './open.svelte';
 import { osd, showOsd } from './osd.svelte';
 import { creditsOf, introOf, type FoundSpan } from './skip-detect.svelte';
 import { listedOf } from './skip-listed.svelte';
@@ -39,6 +40,7 @@ import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './play
 import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbor, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
 import { sourceId } from './source';
 import { step } from './step-engine.svelte';
+import { torrent } from './torrent/state.svelte';
 import { wire } from './sync/wire.svelte';
 
 /// Fetch the poster this many seconds before the end, so the card is not blank
@@ -637,6 +639,9 @@ export function onReachedEnd() {
     // frames, and the queue can be edited from the panel while it runs.
     const target = neighbor(1);
     if (!target || roomHolds()) return;
+    // The viewer waits for something they opened meanwhile, a torrent still being looked for: going on by itself
+    // would be the newer open and call it off (`claimQueue`).
+    if (opening.busy || torrent.resolvingOpen) return;
     const from = player.filePath;
     openEntry(target, 1);
     void announceNext(from, target.path, target.title);

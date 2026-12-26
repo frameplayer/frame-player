@@ -872,6 +872,14 @@ describe('a sound track switched while the television plays a prepared copy', ()
 describe('the queue handing the next file to a live session', () => {
   const entry = { index: 1, path: '/f/next.avi', title: 'Next' } as unknown as Parameters<typeof castFollow>[0];
 
+  // The queue mpv has: an entry it does not hold is not gone to.
+  beforeEach(() => {
+    playlist.entries = ['film', 'next', 'third'].map((n, index) => ({ index, path: `/f/${n}.avi`, title: n, named: false }));
+  });
+  afterEach(() => {
+    playlist.entries = [];
+  });
+
   async function casting() {
     expect(await castCurrentFile(renderer)).toBe(true);
     vi.clearAllMocks();
@@ -1041,6 +1049,7 @@ describe('the queue onto a file of another kind', () => {
     player.tracksOf = '/f/film.avi';
     vi.mocked(hostCast.dlnaLoad).mockClear();
     const again = { index: 0, path: '/f/film.avi', title: 'Film' } as unknown as Parameters<typeof castFollow>[0];
+    playlist.entries = [again];
     vi.useFakeTimers();
     const following = castFollow(again);
     await vi.advanceTimersByTimeAsync(300);
@@ -1057,6 +1066,7 @@ describe('the queue onto a file of another kind', () => {
     player.tracksOf = '/f/film.avi';
     vi.mocked(hostCast.dlnaLoad).mockClear();
     const again = { index: 0, path: '/f/film.avi', title: 'Film' } as unknown as Parameters<typeof castFollow>[0];
+    playlist.entries = [again];
     vi.useFakeTimers();
     const following = castFollow(again);
     await vi.advanceTimersByTimeAsync(300);

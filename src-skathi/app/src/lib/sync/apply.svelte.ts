@@ -44,7 +44,7 @@ import { latest, type Attempt } from '../latest';
 import { showOsd } from '../osd.svelte';
 import { overlays } from '../overlays.svelte';
 import { beginOpen, ensureYtdlpPath, hasYtdlp, isNetworkSource, loadFiles, player, positionNow, startPlayer } from '../player.svelte';
-import { playlist, queueTorrent } from '../playlist.svelte';
+import { playlist, queueSettled, queueTorrent } from '../playlist.svelte';
 import { roomAnswer } from '../plugins/room-share.svelte';
 import { groupOf, openPluginRef, parsePluginRef, pluginIsOn, pluginRef, pluginSourceOf, refOf } from '../plugins/sources';
 import { provideRoomRows } from '../report.svelte';
@@ -1339,6 +1339,8 @@ async function identify(openAt: number, mark: number, restore = false): Promise<
     duration: player.duration,
     torrent: torrent.info,
   });
+  // A film of the viewer's queue is up before the queue is written around it, which says what its neighbors are.
+  await queueSettled();
   // The file changed again while the hash was being read.
   if (!wire.on || player.filePath !== src || mark !== shareRun) return;
   openedHash = src && ref?.kind === 'file' && ref.hash ? { src, hash: ref.hash } : null;
@@ -1420,12 +1422,13 @@ async function identify(openAt: number, mark: number, restore = false): Promise<
   // on for the room as the next file of its torrent does. Only the
   // neighboring entry: a jump elsewhere in the queue is a choice, and asked
   // about like any other.
+  // All of the queue, not the part mpv holds: the neighbor may be another torrent.
   // A plugin's queue holds every film but the one playing by its reference.
   const at = (path: string | null) => {
     const named = refOf(path);
     // And a torrent's file that is not the one playing may be back at its reference.
     const id = path && parseTorrentUrl(path) ? sourceId(path) : null;
-    return playlist.entries.findIndex((e) => e.path === path || (id !== null && sourceId(e.path) === id) || (named !== null && (refOf(e.path) ?? e.path) === named));
+    return playlist.all.findIndex((e) => e.path === path || (id !== null && sourceId(e.path) === id) || (named !== null && (refOf(e.path) ?? e.path) === named));
   };
   // And only from the film the room is still on: after the room moved to
   // something else, the old copy's neighbor is a new choice.

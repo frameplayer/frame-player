@@ -20,28 +20,47 @@ export interface SavedPlaylist {
   id: string;
   name: string;
   items: QueueItem[];
-  /** The item that was playing, as the list was last played. */
+  /** When it was saved. */
+  ts: number;
+}
+
+/** Where a list was left: a record the player makes by itself, kept apart from the list (`PLACES_KEY`). */
+export interface PlaylistPlace {
+  /** The film that played, by its identity (`sourceId`). */
+  film: string;
+  /** Its item's place then. The list may have been changed since, so it is held against the film (`placeOf`). */
   at: number;
-  /** When it was saved or last played. */
   ts: number;
 }
 
 export const PLAYLISTS_KEY = 'frameplayer.playlists';
+/**
+ * The places, a map of `<film>\n<list id>` to `{ at, ts }`. By the film first, so that the history's stores and rules
+ * judge an entry as they judge a position: one of `IDENTIFIED_STORES`, for a window's changes too (`guest-save.ts`).
+ */
+export const PLACES_KEY = 'frameplayer.playlistPlaces';
 /** The format of one entry of the store. An entry of a later one is kept as it is and not shown. */
 export const PLAYLIST_FORMAT = 1;
 /** A name is one line of a menu. */
 export const MAX_NAME = 120;
-/** More than any list made by hand, and what one read of the storage may cost. */
-export const MAX_ITEMS = 5000;
 
 /** The same film, however it is named: the title is no part of it, nor is the magnet two copies of a torrent came by. */
 export function itemKey(item: QueueItem): string {
   return item.hash ? `torrent:${item.hash.toLowerCase()}/${item.file ?? 'all'}` : item.src;
 }
 
-/** The two lists hold the same films in the same order. */
-export function sameItems(a: readonly QueueItem[], b: readonly QueueItem[]): boolean {
-  return a.length === b.length && a.every((item, i) => itemKey(item) === itemKey(b[i]));
+/**
+ * The item of `list` that the one at `at` of `queue` is; null when the queue does not hold the list's films in the
+ * list's order. A torrent saved whole is its files once it has been opened: `filesOf` gives the files it became, as
+ * keys, or null for an item that stands for itself.
+ */
+export function placeInList(queue: readonly QueueItem[], at: number, list: readonly QueueItem[], filesOf: (item: QueueItem) => readonly string[] | null): number | null {
+  const spread = (items: readonly QueueItem[]) => items.flatMap((item, i) => (filesOf(item) ?? [itemKey(item)]).map((key) => ({ key, i })));
+  const films = spread(queue);
+  const saved = spread(list);
+  if (films.length !== saved.length || films.some((f, i) => f.key !== saved[i].key)) return null;
+  const here = films.findIndex((f) => f.i === at);
+  return here < 0 ? null : saved[here].i;
 }
 
 function readItem(raw: unknown): QueueItem | null {
@@ -59,19 +78,15 @@ function readItem(raw: unknown): QueueItem | null {
 
 function readList(id: string, raw: unknown): SavedPlaylist | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { v, name, items, at, ts } = raw as Record<string, unknown>;
+  const { v, name, items, ts } = raw as Record<string, unknown>;
   if (v !== PLAYLIST_FORMAT || typeof name !== 'string' || !Array.isArray(items)) return null;
-  const read = items.slice(0, MAX_ITEMS).map(readItem);
-  const kept = read.filter((item): item is QueueItem => item !== null);
+  // All of them, however many: what is not read here is gone from the storage at the next rename.
+  const kept = items.map(readItem).filter((item): item is QueueItem => item !== null);
   if (!kept.length) return null;
-  // An item that could not be read is gone from before the one that was playing: its place moves with it.
-  const was = Number.isInteger(at) ? Math.max(0, at as number) : 0;
-  const place = read.slice(0, was).filter(Boolean).length;
   return {
     id,
     name: cleanName(name) || id,
     items: kept,
-    at: Math.min(place, kept.length - 1),
     ts: typeof ts === 'number' && Number.isFinite(ts) ? ts : 0,
   };
 }
@@ -86,7 +101,7 @@ function storeOf(raw: string | null): Record<string, unknown> {
   }
 }
 
-/** The lists in the store, the last used first. */
+/** The lists in the store, the last saved first. */
 export function readPlaylists(raw: string | null): SavedPlaylist[] {
   return Object.entries(storeOf(raw))
     .map(([id, entry]) => readList(id, entry))
@@ -96,8 +111,8 @@ export function readPlaylists(raw: string | null): SavedPlaylist[] {
 
 /** The store with `list` in it, every other entry as it stands, those of a later format too. */
 export function withPlaylist(raw: string | null, list: SavedPlaylist): string {
-  const { id, name, items, at, ts } = list;
-  return JSON.stringify({ ...storeOf(raw), [id]: { v: PLAYLIST_FORMAT, name, ts, at, items } });
+  const { id, name, items, ts } = list;
+  return JSON.stringify({ ...storeOf(raw), [id]: { v: PLAYLIST_FORMAT, name, ts, items } });
 }
 
 export function withoutPlaylist(raw: string | null, id: string): string {
@@ -105,16 +120,32 @@ export function withoutPlaylist(raw: string | null, id: string): string {
   return JSON.stringify(rest);
 }
 
-/**
- * The store with the place each list was left at forgotten where `matches` says so of the film there: the
- * history was cleared, or that film was taken out of it. The lists stay. Null when nothing changes.
- */
-export function withoutPlaces(raw: string | null, matches: (item: QueueItem) => boolean): string | null {
-  let next: string | null = null;
-  for (const list of readPlaylists(raw)) {
-    if (list.at > 0 && matches(list.items[list.at])) next = withPlaylist(next ?? raw, { ...list, at: 0 });
+/** The film an entry of the places is about: everything before the list's id, which has no line break in it. */
+export function placeFilm(key: string): string {
+  const cut = key.lastIndexOf('\n');
+  return cut < 0 ? key : key.slice(0, cut);
+}
+
+const placeList = (key: string) => key.slice(key.lastIndexOf('\n') + 1);
+
+/** The place each list was left at, the newest where two windows wrote one each. */
+export function readPlaces(raw: string | null): Map<string, PlaylistPlace> {
+  const places = new Map<string, PlaylistPlace>();
+  for (const [key, entry] of Object.entries(storeOf(raw))) {
+    const { at, ts } = (entry ?? {}) as Record<string, unknown>;
+    if (!Number.isInteger(at) || (at as number) < 0 || typeof ts !== 'number' || !Number.isFinite(ts)) continue;
+    const had = places.get(placeList(key));
+    if (!had || had.ts < ts) places.set(placeList(key), { film: placeFilm(key), at: at as number, ts });
   }
-  return next;
+  return places;
+}
+
+/** The places with the list `id` left at `place` (null: nowhere). Those of lists not in `lists`, the store of them, go. */
+export function withPlace(raw: string | null, id: string, place: PlaylistPlace | null, lists: string | null): string {
+  const known = storeOf(lists);
+  const next = Object.fromEntries(Object.entries(storeOf(raw)).filter(([key]) => placeList(key) !== id && placeList(key) in known));
+  if (place) next[`${place.film}\n${id}`] = { at: place.at, ts: place.ts };
+  return JSON.stringify(next);
 }
 
 /** One line, without what draws nothing, no longer than a menu shows. */

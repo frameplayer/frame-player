@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mpv = vi.hoisted(() => ({ list: [] as string[], at: -1, opening: false, dead: new Set<string>(), gone: new Set<string>(), given: [] as string[], tried: [] as string[], up: (_: string) => {}, failed: (_: string) => {}, sync: () => {} }));
-const swarm = vi.hoisted(() => ({ files: {} as Record<string, string[]>, asked: [] as string[], port: 5000 }));
+const swarm = vi.hoisted(() => ({ files: {} as Record<string, string[]>, asked: [] as string[], port: 5000, held: {} as Record<string, Promise<void>> }));
+const trash = vi.hoisted(() => ({ calls: [] as { path: string; playing: string | null }[] }));
 
 /** mpv opens the entry it stands at, or goes on from it. */
 function run() {
@@ -34,8 +35,11 @@ vi.mock('$host/mpv', async (orig) => ({
       mpv.list = [mpv.list[mpv.at]];
       mpv.at = 0;
     } else if (name === 'playlist-remove') {
-      mpv.list.splice(Number(a), 1);
-      if (Number(a) < mpv.at) mpv.at--;
+      const at = a === 'current' ? mpv.at : Number(a);
+      mpv.list.splice(at, 1);
+      if (at < mpv.at) mpv.at--;
+      // The playing one taken out: the one after it is opened, or mpv idles.
+      else if (at === mpv.at) run();
     } else if (name === 'playlist-play-index' || name === 'playlist-next' || name === 'playlist-prev') {
       mpv.at = name === 'playlist-play-index' ? Number(a) : mpv.at + (name === 'playlist-next' ? 1 : -1);
       run();
@@ -44,6 +48,7 @@ vi.mock('$host/mpv', async (orig) => ({
   }),
   getProperty: vi.fn(async (name: string) => {
     if (name === 'idle-active') return mpv.at < 0;
+    if (name === 'path') return mpv.list[mpv.at] ?? null;
     if (name === 'seekable') {
       if (mpv.opening) throw new Error('unavailable');
       return true;
@@ -57,13 +62,14 @@ vi.mock('$host/mpv', async (orig) => ({
 vi.mock('$host/files', async (orig) => ({
   ...(await orig<typeof import('$host/files')>()),
   pathsExist: vi.fn(async ({ paths }: { paths: string[] }) => paths.map((p) => !mpv.gone.has(p))),
+  trashFile: vi.fn(async ({ path }: { path: string }) => void trash.calls.push({ path, playing: mpv.list[mpv.at] ?? null })),
 }));
 vi.mock('$lib/player.svelte', async (orig) => ({
   ...(await orig<typeof import('$lib/player.svelte')>()),
   loadFiles: vi.fn(async ([path]: string[], claim: { stale: boolean }) => {
     if (claim.stale) return false;
     queueOpening();
-    forgetFolder();
+    forgetFolder(false, claim);
     mpv.given.push(path);
     mpv.list = [path];
     mpv.at = 0;
@@ -76,7 +82,7 @@ vi.mock('$lib/torrent/session', async (orig) => ({
   addTorrent: vi.fn(async (source: string, opts: { claim?: { stale: boolean } }) => {
     swarm.asked.push(source);
     const hash = /btih:([0-9a-f]{40})/.exec(source)?.[1] ?? 'c'.repeat(40);
-    await Promise.resolve();
+    await (swarm.held[hash] ?? Promise.resolve());
     if (opts.claim?.stale) throw new Error('superseded');
     const files = swarm.files[hash];
     if (!files) throw new Error('resolve_timeout');
@@ -95,6 +101,10 @@ import { opening } from './open.svelte';
 import { addToQueue, changedList, initQueueMix, playPlaylist, queueAsItems, queueFileLoaded, queueLoadFailed, queueOpening, queuePathMoved, saveQueueAs, saveQueueChanges } from './queue-mix.svelte';
 import { createPlaylist, savedPlaylist, savedPlaylists } from './saved-playlists.svelte';
 import { parseTorrentUrl } from './source';
+import { trashCurrentFile } from './trash';
+import { noteFilmLeaving, noteFilmOpened, noteFilmUp, undoStack } from './undo-log';
+import { beginOpen } from './player.svelte';
+import { reopenSource } from './open.svelte';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -119,7 +129,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
   localStorage.clear();
   Object.assign(mpv, { list: [], at: -1, opening: false, dead: new Set(), gone: new Set(), given: [], tried: [] });
-  Object.assign(swarm, { files: { [A]: ['s01e01.mkv', 's01e02.mkv'], [B]: ['film.mkv'] }, asked: [] });
+  Object.assign(swarm, { files: { [A]: ['s01e01.mkv', 's01e02.mkv'], [B]: ['film.mkv'] }, asked: [], held: {} });
+  trash.calls = [];
   osd.said = [];
   mpv.sync = () => {
     player.playlistPos = mpv.at;
@@ -129,6 +140,7 @@ beforeEach(() => {
     player.filePath = path;
     player.filename = 'film';
     player.fileLoads++;
+    opening.busy = false;
     queueFileLoaded();
   };
   mpv.failed = (path) => {
@@ -137,6 +149,7 @@ beforeEach(() => {
   };
   player.filePath = '';
   player.filename = null;
+  opening.busy = false;
 });
 afterEach(() => {
   player.loopMode = 'off';
@@ -357,4 +370,211 @@ describe('saved', () => {
     expect(now()).toBe('2');
     expect(queueAsItems().items).toHaveLength(2);
   });
+});
+
+describe('while a torrent is being looked for', () => {
+  /** Metadata that comes when it is let. */
+  const hold = (hash: string) => {
+    let come!: () => void;
+    swarm.held[hash] = new Promise((r) => (come = r));
+    return async () => {
+      come();
+      await settle();
+    };
+  };
+
+  it('gives way to another film chosen meanwhile, by a row, by Next or by the queue itself', async () => {
+    for (const choose of [() => openEntry(playlist.all[1]), () => advance(1)]) {
+      await start(file(1), file(2), { src: magnet(A) });
+      const found = hold(A);
+      openEntry(playlist.all[2]);
+      await settle();
+      expect(opening.busy).toBe(true);
+      choose();
+      await settle();
+      expect([now(), opening.busy]).toEqual(['2', false]);
+      await found();
+      expect([now(), queue()]).toEqual(['2', '1 2 aall*']);
+      forgetFolder();
+      Object.assign(mpv, { list: [], at: -1 });
+      Object.assign(player, { filePath: '', filename: null });
+    }
+  });
+
+  it('goes into the queue as it is by then', async () => {
+    await start(file(1), file(2), { src: magnet(A) }, file(3), file(4));
+    const found = hold(A);
+    openEntry(playlist.all[2]);
+    await settle();
+    await addToQueue([file(5)]);
+    await removeFromQueue(playlist.all[1].index);
+    // The last over the torrent that is being looked for.
+    await moveInQueue(4, 1);
+    await settle();
+    expect(queue()).toBe('1 5 aall* 3 4');
+    await found();
+    expect([now(), queue()]).toEqual(['a0', '1 5 a0 a1 3 4']);
+  });
+
+  it('is not opened once it was taken out, and Next goes on without it', async () => {
+    await start(file(1), { src: magnet(A) }, file(2));
+    let found = hold(A);
+    openEntry(playlist.all[1]);
+    await settle();
+    await removeFromQueue(playlist.all[1].index);
+    await found();
+    expect([now(), queue(), opening.busy]).toEqual(['1', '1 2', false]);
+    await addToQueue([{ src: magnet(B) }, file(3)]);
+    openEntry(playlist.all[1]);
+    await settle();
+    found = hold(B);
+    advance(1);
+    await settle();
+    await removeFromQueue(playlist.all[2].index);
+    await found();
+    expect([now(), queue()]).toEqual(['3', '1 2 3']);
+  });
+
+  it('takes what is added to a queue that is not on screen yet', async () => {
+    const found = hold(A);
+    void addToQueue([{ src: magnet(A) }]);
+    void addToQueue([file(2)]);
+    await settle();
+    expect(now()).toBeNull();
+    await found();
+    expect([now(), queue()]).toEqual(['a0', 'a0 a1 2']);
+  });
+});
+
+it('keeps two quick presses of Next two steps', async () => {
+  await start(file(1), file(2), file(3), file(4));
+  advance(1);
+  advance(1);
+  await settle();
+  expect(now()).toBe('3');
+});
+
+it('has the whole queue though Next is pressed while it is written', async () => {
+  const many = Array.from({ length: 40 }, (_, i) => file(i + 1));
+  void addToQueue(many);
+  while (mpv.list.length < 5) await Promise.resolve();
+  advance(1);
+  await settle();
+  expect(playlist.all).toHaveLength(40);
+  expect(now()).toBe('2');
+});
+
+it('ends a repeating queue whose torrents are found and do not play', async () => {
+  swarm.files = { [A]: ['a.mkv'], [B]: ['b.mkv'] };
+  for (const hash of [A, B]) mpv.dead.add(`http://127.0.0.1:${swarm.port}/t/${hash}/0/${hash[0]}.mkv`);
+  player.loopMode = 'all';
+  await start({ src: magnet(A) }, { src: magnet(B) });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(now()).toBeNull();
+  expect(mpv.tried.map(short)).toEqual(['a0', 'b0']);
+});
+
+describe('back onto a link', () => {
+  it('goes on back past a dead one, not forward again', async () => {
+    mpv.dead.add(link.src);
+    await start(file(1), file(2), link, file(3));
+    openEntry(playlist.all[3]);
+    await settle();
+    advance(-1);
+    await settle();
+    expect(now()).toBe('2');
+    expect(osd.said).toContain(t('queue.skipped', { title: 'clip' }));
+  });
+
+  it('comes back where it was when nothing before opens', async () => {
+    mpv.dead.add(link.src);
+    await start(file(1));
+    await start(file(2));
+    mpv.list[0] = link.src;
+    playlist.entries = playlist.entries.map((e, i) => (i ? e : { ...e, path: link.src }));
+    openEntry(playlist.all[1]);
+    await settle();
+    advance(-1);
+    await settle();
+    expect(now()).toBe('2');
+  });
+
+  it('gives mpv the rest of the queue once it is up', async () => {
+    await start(file(1), link, file(2));
+    openEntry(playlist.all[2]);
+    await settle();
+    advance(-1);
+    await settle();
+    expect([now(), queue()]).toEqual(['clip', '1 clip 2']);
+    expect(mpv.list.map(short)).toEqual(['1', 'clip', '2']);
+  });
+});
+
+it('remembers where a list with a torrent saved whole was left, and starts there', async () => {
+  const id = createPlaylist('Season', [file(1), { src: magnet(A), hash: A }, file(2)], 0, null)!;
+  await playPlaylist(id);
+  await settle();
+  advance(1);
+  await settle();
+  expect([now(), savedPlaylist(id)?.at, changedList()]).toEqual(['a0', 1, null]);
+  advance(1);
+  await settle();
+  expect(savedPlaylist(id)).toMatchObject({ at: 1, file: 1 });
+  advance(1);
+  await settle();
+  expect([now(), savedPlaylist(id)?.at]).toEqual(['2', 2]);
+  advance(-1);
+  await settle();
+  await playPlaylist(id);
+  await settle();
+  expect([now(), queue()]).toEqual(['a1', '1 a0 a1 2']);
+});
+
+it('names a magnet that has no name by its hash, never by its trackers', async () => {
+  await start(file(1), { src: `magnet:?xt=urn:btih:${A}&tr=${encodeURIComponent(KEY)}` }, { src: `magnet:?xt=urn:btih:${'A'.repeat(32)}&tr=${encodeURIComponent(KEY)}` });
+  delete swarm.files[A];
+  advance(1);
+  await settle();
+  const shown = JSON.stringify([playlist.all, osd.said, saveQueueAs('x') && savedPlaylists()[0].name]);
+  expect(shown).not.toContain('0123456789abcdef0123456789abcdef');
+  expect(shown).toContain(`btih:${A}`);
+});
+
+it('trashes the film that plays once the torrent after it is up, and goes on with that', async () => {
+  await start(file(1), { src: magnet(B) }, file(2));
+  const done = trashCurrentFile();
+  await settle();
+  await done;
+  expect(trash.calls.map(({ path, playing }) => [path, playing && short(playing)])).toEqual([['/films/1.mkv', 'b0']]);
+  expect(queue()).toBe('b0 2');
+});
+
+it('trashes it all the same when nothing after it opens', async () => {
+  delete swarm.files[B];
+  await start(file(1), { src: magnet(B) });
+  void trashCurrentFile();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(trash.calls).toEqual([{ path: '/films/1.mkv', playing: null }]);
+});
+
+it('brings back the whole mixed queue with undo, though none of its torrents waits', async () => {
+  await start(file(1), { src: magnet(A) }, file(2));
+  advance(1);
+  await settle();
+  expect(queue()).toBe('1 a0 a1 2');
+  player.filename = 'film';
+  noteFilmUp();
+  const run = beginOpen();
+  noteFilmLeaving(run);
+  noteFilmOpened(['/films/9.mkv'], run);
+  const film = undoStack.films()[0];
+  expect(film.queue?.map(short)).toEqual(['1', 'a0*', 'a1*', '2']);
+  swarm.port = 7000;
+  expect(await reopenSource({ path: film.path, queue: film.queue, magnet: magnet(A) }, beginOpen())).toBe('opened');
+  await settle();
+  expect([now(), queue()]).toEqual(['a0', '1 a0 a1* 2']);
+  // Its other file waits like any torrent's, and opens at its turn.
+  advance(1);
+  await settle();
+  expect([now(), queue()]).toEqual(['a1', '1 a0 a1 2']);
 });

@@ -125,7 +125,7 @@ export const playerHooks: PlayerHooks = {
     dropPluginNotice();
     // Whatever opens now replaces mpv's playlist: the queued folder's look
     // must not write into the new one (`filesOpened` watches again for one file).
-    forgetFolder();
+    forgetFolder(false, run);
     // Opening another file while casting ends the session first: mpv is
     // about to start playing locally, and two playbacks at once — one
     // here, one on the TV — is never what a viewer meant. The exception

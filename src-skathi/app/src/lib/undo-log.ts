@@ -16,7 +16,7 @@ import { isDemoSource } from './demo.svelte';
 import { displayName } from './format';
 import type { Attempt } from './latest';
 import { player, positionNow } from './player.svelte';
-import { playlist, queueFrom, waitingPath } from './playlist.svelte';
+import { playlist, queueFrom, queueIsOwn, waitingPath } from './playlist.svelte';
 import { isQueuedRef } from './queue-ref';
 import { isPluginSource, refOf } from './plugins/sources';
 import { isLocalFile, magnetFor, parseTorrentUrl, sourceId } from './source';
@@ -176,9 +176,10 @@ function filmNow(): Film | null {
   // Left at its end, it comes back a second before it: opened on the end itself it would count
   // down to the next file.
   const pos = here && dur > 0 ? Math.max(0, Math.min(here.pos, dur - 1)) : null;
-  // With torrents in it, the queue is kept by what stands for them: their addresses may not outlive this film.
+  // With torrents in it, the viewer's own queue is kept by what stands for them: their addresses may not outlive this
+  // film. Asked of the queue and not of a reference still waiting in it: once every torrent has been opened none is.
   const entries = playlist.all;
-  const mixed = entries.some((e) => isQueuedRef(e.path));
+  const mixed = entries.some((e) => isQueuedRef(e.path) || (queueIsOwn() && parseTorrentUrl(e.path)));
   return {
     id: sourceId(path),
     path: stored,

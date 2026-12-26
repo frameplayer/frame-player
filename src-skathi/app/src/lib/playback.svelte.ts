@@ -86,7 +86,7 @@ import {
   toggleMute as mpvToggleMute,
   unmute as mpvUnmute,
 } from './player.svelte';
-import { entryApart, goneFromChosen, neighbor, type PlaylistEntry, playEntry, queueAim, queueFrom } from './playlist.svelte';
+import { claimStep, entryApart, goneFromChosen, neighbor, opensBack, type PlaylistEntry, playEntry, queueAim, queueFrom } from './playlist.svelte';
 import { isPluginRef } from './plugins/sources';
 import type { QueueStep } from './queue-ref';
 import { endKeyScrub, holdSeek, relativeLanding, seek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
@@ -419,15 +419,21 @@ export function advance(dir: 1 | -1) {
   // being left is taken meanwhile (before-close.ts).
   // A plugin's episode is queued by reference: its plugin is asked for it (`playEntry`), mpv could not open it.
   const target = neighbor(dir);
-  // Nor what it does not hold (a torrent waiting its turn), and one that is gone it would pass over without a word.
-  if (target && (isPluginRef(target.path) || entryApart(target))) {
+  // Nor what it does not hold (a torrent waiting its turn), one that is gone it would pass over without a word, and a
+  // link gone back onto, which it would go on from forward.
+  if (target && (isPluginRef(target.path) || entryApart(target) || opensBack(target.path, dir))) {
     void playEntry(target, dir);
     return;
   }
-  const step = () => void Promise.all([raiseCurtain(), beforeClose()]).then(() => command(dir === 1 ? 'playlist-next' : 'playlist-prev', []));
+  const wanted = target ? claimStep() : () => true;
+  const step = () => void Promise.all([raiseCurtain(), beforeClose()]).then(() => (wanted() ? command(dir === 1 ? 'playlist-next' : 'playlist-prev', []) : undefined));
   if (!target || queueFrom() !== 'chosen') return step();
   queueAim.path = target.path;
-  void goneFromChosen(target.path).then((gone) => (gone ? void playEntry(target, dir) : step()));
+  void goneFromChosen(target.path).then((gone) => {
+    if (!wanted()) return;
+    if (gone) void playEntry(target, dir);
+    else step();
+  });
 }
 
 /// Open a specific queue entry — the panel's rows, and Enter on the end screen.

@@ -9,9 +9,10 @@
   import { player } from '$lib/player.svelte';
   import { playlist } from '$lib/playlist.svelte';
   import { refusedByRoom } from '$lib/playback.svelte';
-  import { MAX_NAME, type SavedPlaylist } from '$lib/queue-items';
+  import { showOsd } from '$lib/osd.svelte';
+  import { MAX_NAME } from '$lib/queue-items';
   import { playPlaylist } from '$lib/queue-mix.svelte';
-  import { deletePlaylist, refreshPlaylists, renamePlaylist, savedPlaylists } from '$lib/saved-playlists.svelte';
+  import { type LeftPlaylist, deletePlaylist, refreshPlaylists, renamePlaylist, savedPlaylists } from '$lib/saved-playlists.svelte';
   import { tick } from 'svelte';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -25,21 +26,28 @@
   /// The list whose deletion is being asked about.
   let sure = $state<string | null>(null);
 
-  function open(list: SavedPlaylist) {
+  function open(list: LeftPlaylist) {
     if (refusedByRoom()) return;
     onclose();
     void playPlaylist(list.id);
   }
 
-  function rename(list: SavedPlaylist) {
+  function rename(list: LeftPlaylist) {
     sure = null;
     renaming = { id: list.id, name: list.name };
     void tick().then(() => field?.select());
   }
 
+  /// Refused, the storage being full: said, and the name typed stays in its field.
   function commit() {
-    if (renaming) renamePlaylist(renaming.id, renaming.name);
-    renaming = null;
+    if (!renaming) return;
+    if (renamePlaylist(renaming.id, renaming.name)) renaming = null;
+    else showOsd(t('playlists.not_saved'));
+  }
+
+  function remove(id: string) {
+    if (deletePlaylist(id)) sure = null;
+    else showOsd(t('playlists.not_saved'));
   }
 
   function onKey(e: KeyboardEvent) {
@@ -56,9 +64,9 @@
   }
 
   /// Of a film that is open: the queue's list outlives it on the way back to the start screen.
-  const plays = (list: SavedPlaylist) => player.hasFile && playlist.list === list.id;
+  const plays = (list: LeftPlaylist) => player.hasFile && playlist.list === list.id;
 
-  const about = (list: SavedPlaylist) =>
+  const about = (list: LeftPlaylist) =>
     [
       t('playlists.count', { n: list.items.length }),
       plays(list) ? t('playlists.playing') : list.at > 0 ? t('playlists.place', { n: list.at + 1, total: list.items.length }) : null,
@@ -93,7 +101,7 @@
               </span>
             </button>
             {#if sure === list.id}
-              <button class="btn-danger btn-sm" onclick={() => { deletePlaylist(list.id); sure = null; }}>{t('playlists.delete_sure')}</button>
+              <button class="btn-danger btn-sm" onclick={() => remove(list.id)}>{t('playlists.delete_sure')}</button>
               <button class="iconbtn sm" data-tip={t('subs.cancel')} aria-label={t('subs.cancel')} onclick={() => (sure = null)}><Glyph name="cross" size={14} /></button>
             {:else}
               <button class="iconbtn sm" data-tip={t('playlists.rename')} aria-label={t('playlists.rename')} onclick={() => rename(list)}><Glyph name="pencil" size={15} /></button>
