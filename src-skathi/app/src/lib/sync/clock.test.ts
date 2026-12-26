@@ -9,11 +9,6 @@ import {
   sampleOf,
 } from './clock';
 
-// The clock offset is the number the whole shared timeline is stated in, and
-// being wrong about it is silent: every viewer sits at the wrong position while
-// drift correction dutifully holds them there, because as far as it can tell
-// they are exactly where they should be. Hence a test.
-
 describe('sampleOf', () => {
   it('measures the round trip and splits it', () => {
     // Sent at 1000, the relay answered saying 5500, back at 1200. The trip took
@@ -26,8 +21,7 @@ describe('sampleOf', () => {
   });
 
   it('refuses a round trip that cannot have happened', () => {
-    // A clock stepped mid-flight — NTP, or a laptop waking — produces this, and
-    // believing it would poison the window with an offset that is pure artifact.
+    // A clock stepped mid-flight produces this.
     expect(sampleOf(2000, 5000, 1000)).toBeNull();
     expect(sampleOf(NaN, 5000, 1000)).toBeNull();
   });
@@ -40,8 +34,7 @@ describe('pushSample', () => {
       samples = pushSample(samples, { rtt: i, offset: i });
     }
     expect(samples).toHaveLength(SAMPLE_WINDOW);
-    // The window has to follow a route that changes — a laptop moving from
-    // Wi-Fi to a hotspot mid-film — so the oldest go, not the slowest.
+    // The oldest go, not the slowest: the window has to follow a change of network.
     expect(samples[0].rtt).toBe(4);
     expect(samples.at(-1)?.rtt).toBe(SAMPLE_WINDOW + 3);
   });
@@ -57,8 +50,6 @@ describe('estimateOffset', () => {
   });
 
   it('ignores a slow round trip, which is where asymmetry lives', () => {
-    // Four fast samples agreeing on 100, and one slow one that a mean would let
-    // drag the answer by 180 ms.
     const samples = [
       { rtt: 20, offset: 100 },
       { rtt: 22, offset: 102 },
@@ -86,8 +77,6 @@ describe('estimateOffset', () => {
   });
 
   it('averages the two middle values on an even window', () => {
-    // Picking either one instead would make the estimate jump by the gap between
-    // them whenever a sample ages out.
     const samples = [
       { rtt: 10, offset: 100 },
       { rtt: 11, offset: 110 },
@@ -98,8 +87,7 @@ describe('estimateOffset', () => {
   });
 
   it('follows a clock that has moved rather than averaging over the change', () => {
-    // Eight samples where the last four sit 500 ms away: the window is short
-    // enough that once they are the fastest half, they win.
+    // Once the last four are the fastest half, they win.
     let samples: ReturnType<typeof pushSample> = [];
     for (let i = 0; i < SAMPLE_WINDOW; i++) samples = pushSample(samples, { rtt: 200, offset: 0 });
     for (let i = 0; i < SAMPLE_WINDOW / 2; i++) samples = pushSample(samples, { rtt: 20, offset: 500 });
@@ -119,11 +107,7 @@ describe('offsetUncertainty', () => {
 
 describe('relayClock', () => {
   it('is always a whole number of milliseconds', () => {
-    // Not tidiness: `at` is an int64 on the relay, and Go refuses to unmarshal
-    // a fractional number into one — the whole message fails to decode and
-    // comes back as `bad_message`, which the client used to treat as fatal. So
-    // every publish was refused and the viewer was thrown out of the room, on a
-    // real network, at the moment the clock estimate settled.
+    // `at` is an int64 on the relay, and Go refuses to decode a fraction into one.
     for (const offset of [0, 12.5, -12.5, 0.1, -0.9, 1234.567]) {
       const at = relayClock(1_700_000_000_000, offset);
       expect(Number.isInteger(at)).toBe(true);
@@ -133,8 +117,6 @@ describe('relayClock', () => {
   it('is still the clock it claims to be', () => {
     expect(relayClock(1000, 250)).toBe(1250);
     expect(relayClock(1000, -250)).toBe(750);
-    // Half a millisecond of rounding is three orders of magnitude below the
-    // drift correction's own deadband, so nothing downstream can notice.
     expect(Math.abs(relayClock(1000, 12.5) - 1012.5)).toBeLessThanOrEqual(0.5);
   });
 });

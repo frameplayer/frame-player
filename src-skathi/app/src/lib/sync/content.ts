@@ -1,36 +1,12 @@
 /**
- * What the room is watching, and whether this machine can watch the same thing.
+ * What the room is watching, and whether this machine can watch the same thing. The kinds are
+ * described at `ContentRef` (`protocol.ts`).
  *
- * A relay carries no media, so the only thing a room can share about a film is
- * enough to *find* it — and how well that works depends entirely on where the
- * film came from. The four cases are four honest answers rather than four
- * formats:
+ * A plugin's film publishes `hidden`, with its title once the viewer agreed to that for the plugin.
+ * Its address never travels: it is often a server of the viewer's own, with a key in it. Where the
+ * plugin marked the film shareable its key does, and each member's own copy of the plugin opens it.
  *
- * - **A torrent is the good case, and it is why the roadmap paired this feature
- *   with torrents in the first place.** An info hash plus a file index names a
- *   file exactly, and everyone can fetch it themselves. A guest joining mid-film
- *   adds the magnet and opens the right episode with no lookup at all, because
- *   the metadata is already cached beside the data (torrent/dirs.rs). Switching
- *   episodes is the same info hash with another index, which costs milliseconds.
- * - **A URL** works if the site lets each machine resolve it, which yt-dlp does
- *   on each end independently.
- * - **A local file cannot be sent**, so what travels is enough to *recognize* a
- *   copy: the release hash (the OpenSubtitles scheme, already implemented in
- *   `opensubtitles.rs` and reused rather than rewritten), the size and the
- *   duration. The viewer opens their own copy and the player says whether it is
- *   the same release, a different rip, or a different film — which matters,
- *   because on a different rip a shared timeline is not merely approximate, it
- *   is meaningless.
- * - **A file under a privacy root** publishes `hidden`. The timeline still
- *   works; the name does not leave the machine.
- * - **A plugin's film** publishes `hidden` too, and with its title once the viewer
- *   agreed to that for the plugin. Its address never travels: it is often a server
- *   of the viewer's own, with a key in it. Where the plugin marked the film
- *   shareable its key does, and each member's own copy of the plugin opens it.
- *
- * That last one is why this module is the only place a `ContentRef` is ever
- * built: a privacy check with two entry points is a privacy check with one of
- * them missing.
+ * **The only place a `ContentRef` is built**, so that the privacy check has one entry point.
  */
 
 import { releaseHash } from '$host/files';
@@ -48,13 +24,8 @@ import { isShareSource, sharedFilm } from './share-source';
 import { roomFilmOf } from './room-film';
 
 /**
- * How far two durations may differ and still be the same film.
- *
- * Generous on purpose: containers disagree about the last frame, a re-mux can
- * round, and a duration read before the file is fully open can be short. Two
- * seconds is far below the difference an actual different cut produces (an
- * extended edition, a version with the credits trimmed, a broadcast cut) and far
- * above the noise.
+ * How far two durations may differ and still be the same film: above what containers and re-muxes
+ * disagree by, below what another cut differs by.
  */
 export const DURATION_TOLERANCE = 2;
 
@@ -67,12 +38,8 @@ export interface LocalFile {
 }
 
 /**
- * Whether two references name the same thing to watch.
- *
- * Identity, not equality: a title that arrived late, a duration that firmed up
- * after the file opened, or a magnet rebuilt from the info hash must not read as
- * a different film — otherwise every one of those would restart playback for
- * everybody in the room.
+ * Whether two references name the same thing to watch. Identity, not equality: a late title, a
+ * duration that firmed up or a rebuilt magnet would otherwise restart playback for everybody.
  */
 export function sameContent(a: ContentRef | null, b: ContentRef | null): boolean {
   if (!a || !b) return a === b;
@@ -84,22 +51,17 @@ export function sameContent(a: ContentRef | null, b: ContentRef | null): boolean
         a.index === (b as typeof a).index
       );
     case 'url':
-      // Through `sourceId`, so the same video shared as `youtu.be/ID?si=…` and
-      // as `youtube.com/watch?v=ID` is one film rather than two.
+      // Through `sourceId`: `youtu.be/ID?si=…` and `youtube.com/watch?v=ID` are one film.
       return sourceId(a.url) === sourceId((b as typeof a).url);
     case 'file': {
       const other = b as typeof a;
-      // The hash is the identity when both ends have one. Without it there is
-      // nothing to compare but the name, and two people's copies of a film
-      // rarely share a file name — so "unknown" is the honest answer and
-      // `compareLocal` is where it is turned into a sentence.
+      // Without a hash on both ends nothing can be said; `compareLocal` goes further.
       if (a.hash && other.hash) return a.hash === other.hash;
       return false;
     }
     case 'hidden': {
-      // Two hidden files are indistinguishable by construction, which is the
-      // point. Treating them as the same one keeps the timeline from restarting
-      // every time the publisher re-states it.
+      // Two hidden files are indistinguishable by construction; as one, a restatement does not
+      // restart them.
       const one = roomFilmOf(a);
       const two = roomFilmOf(b);
       if (!one || !two) return one === two;
@@ -111,10 +73,8 @@ export function sameContent(a: ContentRef | null, b: ContentRef | null): boolean
 }
 
 /**
- * Whether one reference is the other said again, field for field.
- *
- * The room states its content with every pause and seek, and a local file without a hash (one under
- * 128 KiB, or one that could not be read) is not `sameContent` with itself.
+ * Whether one reference is the other said again, field for field. The room states its content with
+ * every pause and seek, and a local file without a hash is not `sameContent` with itself.
  */
 export function restated(a: ContentRef | null, b: ContentRef | null): boolean {
   if (!a || !b || a.kind !== b.kind) return false;
@@ -127,20 +87,16 @@ export function restated(a: ContentRef | null, b: ContentRef | null): boolean {
 export type MatchVerdict =
   /// The same release, by hash. A shared timeline means exactly what it says.
   | 'exact'
-  /// The same film, near enough — the durations agree but the hashes do not.
+  /// The same film, near enough: the durations agree but the hashes do not.
   | 'rip'
-  /// Durations disagree: a different cut, or a different film. The timeline
-  /// still runs, but it points somewhere else in this copy.
+  /// Durations disagree: a different cut, or a different film.
   | 'mismatch'
   /// Nothing open, or nothing to compare with.
   | 'unknown';
 
 /**
- * Judge the open file against the room's.
- *
- * Only ever advisory — nothing is refused on this. A viewer who deliberately
- * opens the director's cut is not making a mistake the player should correct,
- * they are making one the player should mention.
+ * Judge the open file against the room's. Only ever advisory: a viewer may mean to open another
+ * cut.
  */
 export function compareLocal(ref: ContentRef | null, local: LocalFile | null): MatchVerdict {
   if (!ref || !local) return 'unknown';
@@ -180,15 +136,13 @@ export type LocalOpen =
   | 'change';
 
 /**
- * Whether a local file just opened is this viewer's copy of the room's film, or a new film for it.
+ * Whether a local file just opened is this viewer's copy of the room's film, or a new film for it:
+ * every guest of a local file opens a copy of their own, which for one who may drive is the same
+ * gesture as changing the film.
  *
- * A local file cannot be sent, so every guest of one is asked to open a copy of their own, and for a
- * guest who may drive that is the same gesture as changing the film. Published as a change it put their
- * file in place of the room's, at their position, for everybody.
- *
- * `waiting`: the room's film is a local or hidden file that somebody else opened. `had`: the closest
- * this viewer's files have come to it so far. The first file opened is always an answer, a mistaken one
- * included: the panel says so and offers another. After a copy, a file that cannot be one is a change:
+ * `waiting`: the room's film is a local or hidden file that somebody else opened. `had`: the
+ * closest this viewer's files have come to it so far. The first file opened is always an answer, a
+ * mistaken one included: the panel says so. After a copy, a file that cannot be one is a change:
  * another length, or, once the very release was open here, any other file.
  */
 export function localOpen(
@@ -209,12 +163,8 @@ export function localOpen(
 }
 
 /**
- * The stable id of what a reference names, in the same vocabulary the watch
- * history uses (`sourceId`) — so "is the room on the file I have open" is one
- * string comparison rather than a second notion of identity.
- *
- * Empty for a local file and for a hidden one: neither can be addressed from
- * another machine, which is exactly what makes them the awkward cases.
+ * The stable id of what a reference names, in the watch history's vocabulary (`sourceId`). Empty
+ * for a local file and a hidden one, which cannot be addressed from another machine.
  */
 export function contentIdOf(ref: ContentRef): string {
   switch (ref.kind) {
@@ -246,18 +196,8 @@ export function isStreamAddress(url: string): boolean {
 // ---- building one -----------------------------------------------------------
 
 /**
- * Describe what this player has open, for the room.
- *
- * **The only place a `ContentRef` is made**, which is what makes the privacy
- * rule enforceable: a second builder would be a second place to forget it. This
- * is the seventh point in the player where something about a file can leave the
- * machine (after the position store, the update snapshot, the thumbnail cache,
- * the subtitle search and the two casting paths), and the most direct of them —
- * the others speak to a service or a device on the same network, and this one
- * speaks to other people.
- *
- * Returns null when there is nothing to say, which is different from `hidden`:
- * null means no file, `hidden` means a file the room is not told about.
+ * Describe what this player has open, for the room. Null means no file, `hidden` a file the room is
+ * not told about.
  */
 export async function contentOf(
   src: string | null,
@@ -266,8 +206,7 @@ export async function contentOf(
   // The set-up's backdrop is something mpv plays, and nothing anybody watches.
   if (!src || isDemoSource(src)) return null;
 
-  // Asked first: what is private is so however it is reached. A plugin's film has an address, often of
-  // the viewer's own server and with a key in it, that a room must never be handed.
+  // Asked first: what is private is so however it is reached.
   if (isPluginSource(src)) {
     const film = parsePluginRef(refOf(src) ?? '');
     // Not without the viewer's yes for this plugin.
@@ -289,30 +228,18 @@ export async function contentOf(
 
   const torrent = parseTorrentUrl(src);
   if (torrent) {
-    // A torrent's identity is the info hash, and the magnet is only how to get
-    // back to it — the remembered one where there is one (it carries the
-    // trackers, which is what finds peers quickly), and one built from the hash
-    // where there is not. The second still works: the info hash is the torrent.
+    // The identity is the info hash; the magnet, remembered or built from the hash, is only the way
+    // back to it.
     const known = rememberedTorrent(torrent.infoHash);
     const live = info.torrent?.info_hash === torrent.infoHash ? info.torrent : null;
     const file = info.torrent?.files.find((f) => f.index === torrent.index);
     const name = info.torrent?.name ?? known?.name ?? null;
     return {
       kind: 'torrent',
-      // **The trackers matter more here than anywhere else in the player.**
-      // Locally a magnet reopens against the metadata cached beside the data
-      // and never asks anybody; this one is opened by somebody who has neither.
-      // Where nothing was remembered — a `.torrent` file, or history switched
-      // off — the fallback used to be the bare info hash, i.e. a DHT-only
-      // magnet, and a guest whose network filters UDP then sat through ninety
-      // seconds of nothing. The torrent itself names the tracker the host found
-      // it through, so it travels with the hash.
-      //
-      // **But not a tracker that carries somebody's key.** A private tracker's
-      // announce URL has the member's passkey in it, the remembered magnet is
-      // the one they pasted, and this one goes to everybody in the room — who
-      // would then announce as them. `shareableMagnet` keeps the hash, the
-      // name and the trackers that are nobody's in particular.
+      // **The trackers matter here**: whoever opens this magnet has no cached metadata, and a bare
+      // hash is DHT alone, which a network that filters UDP never answers. **But not a tracker that
+      // carries somebody's key**: the others would announce as the member who pasted it
+      // (`shareableMagnet`).
       magnet: shareableMagnet(known?.magnet ?? magnetFor(torrent.infoHash, name, live?.trackers)),
       infoHash: torrent.infoHash.toLowerCase(),
       index: torrent.index,
@@ -326,8 +253,7 @@ export async function contentOf(
     return { kind: 'url', url: src, title: info.title || displayName(src), duration: info.duration };
   }
 
-  // A local file. The privacy check comes before anything is read off the disk,
-  // so an excluded folder is not even hashed.
+  // A local file. The privacy check comes first, so an excluded folder is not even hashed.
   if (isPrivatePath(src)) return { kind: 'hidden' };
 
   const id = await releaseId(src);
@@ -341,11 +267,8 @@ export async function contentOf(
 }
 
 /**
- * The release hash of a local file, or null.
- *
- * Failure is ordinary rather than exceptional — a file under 128 KiB has no
- * hash, and a file on a disconnected drive has nothing to read — and it costs
- * only the precision of the answer the other viewers get, so it is swallowed.
+ * The release hash of a local file, or null: a file under 128 KiB has none, and one on a
+ * disconnected drive cannot be read. It costs only the precision of the others' answer.
  */
 async function releaseId(path: string): Promise<{ hash: string; size: number } | null> {
   try {

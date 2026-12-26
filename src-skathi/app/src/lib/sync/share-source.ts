@@ -1,10 +1,8 @@
 /**
- * The address of a film another member is sending, and which film it is.
- *
- * A leaf, like `source.ts`: the privacy rule, the buffer's size, casting and the room all have to know
- * such an address from any other. The host serves the film on loopback while it arrives
- * (`src-skathi/share/src/watch.rs`): `http://127.0.0.1:<port>/s/<secret>/<name>`. The secret is good for
- * one share, so nothing may be remembered under the address: `isPrivatePath` says so.
+ * The address of a film another member is sending, and which film it is. The host serves it on
+ * loopback while it arrives (`src-skathi/share/src/watch.rs`):
+ * `http://127.0.0.1:<port>/s/<secret>/<name>`. The secret is good for one share, so nothing may be
+ * remembered under the address (`isPrivatePath`).
  */
 import type { ContentRef } from './protocol';
 

@@ -1,21 +1,10 @@
 /**
- * The watch-together wire, as this end sees it.
+ * The watch-together wire, as this end sees it. Mirrored by
+ * `services/relay/internal/wire/protocol.go`; both test suites read `shared/sync-protocol.txt`,
+ * since a field renamed on one side alone decodes to a zero without an error.
  *
- * Mirrored by `server/internal/wire/protocol.go`, and the two are kept honest by
- * `shared/sync-protocol.txt`: a list of field names that both test suites read.
- * That file exists because JSON decoding does not complain about a field it did
- * not find — it leaves a zero — so a rename on one side costs no error anywhere.
- * What it costs is a room where somebody presses pause and nothing happens, with
- * both machines looking healthy, which is the worst shape a bug can have.
- *
- * The lists at the bottom are what makes that check possible from here: TypeScript
- * interfaces are erased at runtime, so a test cannot enumerate their fields. They
- * are written out once and the compiler is made to prove they are complete —
- * add a field to `Timeline` without adding it there and `bun run check` fails on
- * the line that says so.
- *
- * **A leaf module.** It imports nothing, which is what lets `playback` and `seek`
- * reach the bus without a cycle (see the header of `wire.svelte.ts`).
+ * **A leaf module**: it imports nothing, so `playback` and `seek` reach the bus without a cycle
+ * (`wire.svelte.ts`).
  */
 
 /** Bumped only for a change a peer cannot ignore. */
@@ -24,25 +13,15 @@ export const PROTOCOL_VERSION = 1;
 // ---- what is playing --------------------------------------------------------
 
 /**
- * What the room is watching, as opposed to how any one member reaches it.
+ * What the room is watching, as opposed to how any one member reaches it. The relay passes it on as
+ * opaque JSON, so a new kind is a change here and never of the server.
  *
- * The relay never parses this — it travels as opaque JSON and is only bounded in
- * size — so a new kind of source is a change here and never a redeploy of the
- * server. The four kinds are the four honest answers to "can the others open
- * what I am watching":
- *
- * - `torrent` — yes, exactly. An info hash plus an index identifies a file the
- *   way nothing else here can, and the others can fetch it themselves. This is
- *   the case the feature is best at.
- * - `url` — yes, if the site lets them. yt-dlp resolves it on each machine.
- * - `file` — no. Nothing can be sent, so what travels is enough to *recognize* a
- *   copy: the release hash (size plus 64 KiB from each end, the OpenSubtitles
- *   scheme already implemented in `opensubtitles.rs`), the duration and the size.
- *   A viewer opens their own copy and the player says whether it is the same
- *   release, a different rip, or something else entirely.
- * - `hidden` — the file is under a privacy root or a plugin's, so the room is told
- *   only that something is playing. The timeline still works; the name does not
- *   travel, unless the viewer agreed to show that plugin's films (`film`).
+ * - `torrent`: an info hash plus an index names the file exactly, and everybody can fetch it.
+ * - `url`: yt-dlp resolves it on each machine, if the site lets it.
+ * - `file`: cannot be sent, so what travels is enough to *recognize* a copy. The hash is the
+ *   OpenSubtitles one: the size plus 64 KiB from each end.
+ * - `hidden`: under a privacy root, or a plugin's. The timeline works; the name does not travel,
+ *   unless the viewer agreed to show that plugin's films (`film`).
  */
 export type ContentRef =
   | {
@@ -69,9 +48,9 @@ export type ContentRef =
   | {
       kind: 'hidden';
       /**
-       * A plugin's film its viewer agreed to show (`plugins/room-share.svelte.ts`). Inside `hidden`, and not
-       * a kind of its own, because a player from before it opens an unknown kind as a torrent; that one
-       * reads a hidden file here, as it always did. Read through `roomFilmOf`, never as it came.
+       * A plugin's film its viewer agreed to show (`plugins/room-share.svelte.ts`). Inside
+       * `hidden`, because an older player opens an unknown kind as a torrent. Read through
+       * `roomFilmOf`, never as it came.
        */
       film?: RoomFilm;
     };
@@ -89,31 +68,15 @@ export interface RoomFilm {
 // ---- the timeline -----------------------------------------------------------
 
 /**
- * What the room agrees on, as a snapshot of the state *after* a change — never a
- * delta.
- *
- * That is the whole reason this shape works: it is idempotent, it survives a
- * dropped message, and it is directly readable by drift correction, which has to
- * answer "where should I be *now*" rather than "what happened". A replayed action
- * ("seek back five seconds") answers none of those.
- *
- * `at`, `rev` and `by` are the relay's to fill in. A client sends them as zeros
- * and they are overwritten, which is what keeps revisions monotonic however many
- * people press space at once.
+ * What the room agrees on, as a snapshot of the state *after* a change, never a delta: idempotent,
+ * unharmed by a dropped message, and an answer to "where should I be *now*". `at`, `rev` and `by`
+ * are the relay's to fill in, which keeps revisions monotonic.
  */
 export interface Timeline {
   content: ContentRef | null;
   /**
-   * How the room is playing it — currently the audio track, and nothing else.
-   *
-   * On the timeline rather than in a message of its own, and that is worth
-   * saying: a track choice is not "where in the film" and does not obviously
-   * belong here. What earns it the place is that the timeline is already a
-   * *snapshot* with last-writer-wins semantics and already arrives with the
-   * handshake — so a viewer joining mid-film gets the room's audio choice for
-   * free, and a dropped message costs nothing. A separate message would need
-   * its own delivery, its own re-statement on join, and its own reasoning about
-   * ordering against the timeline it accompanies.
+   * How the room is playing it. On the timeline, so that somebody joining mid-film gets it with the
+   * handshake and a dropped message costs nothing.
    */
   tracks: SharedTracks | null;
   paused: boolean;
@@ -129,40 +92,21 @@ export interface Timeline {
 }
 
 /**
- * What the room agrees about *how* to play the film.
+ * What the room agrees about *how* to play the film. Whether either kind is shared is a rule of the
+ * room, set by the host: audio by default, subtitles not, since sharing that choice would turn them
+ * *off* for somebody who cannot follow without them. Subtitle size, position and delay stay
+ * personal.
  *
- * **Both kinds travel; whether either is shared is a rule of the room**, set by
- * the host beside "only the host controls playback" — not a preference each
- * viewer keeps. That is the difference between a room whose members agree about
- * what it does and a room where one person's audio choice reaches everybody
- * while another's does not.
+ * **A description, never an id**: a track's id is a position inside one file, and another release
+ * has another order. The receiving end resolves it with `matchTrack`.
  *
- * The defaults are the asymmetry, and they are the argument for having the
- * switches at all. A room is watching one film and listening to one soundtrack,
- * so audio is shared — hearing different audio is a strange way to watch
- * together. Subtitles default off, because one viewer needs them and another
- * does not, one reads a second language and another is a native speaker;
- * sharing that choice would turn them *off* for somebody who cannot follow the
- * film without them. Subtitle size, position and delay are presentation and stay
- * personal unconditionally — that is the roadmap's rule, and these two are the
- * only things on the other side of it.
- *
- * **A description, never an id.** Track ids are positions inside one file: the
- * Russian dub that is #2 in one rip is routinely #3 in another, so an id shared
- * between two copies selects the wrong thing silently. What travels is the
- * descriptor the player already stores for its own per-folder track memory, and
- * the receiving end resolves it with the same scoring (`matchTrack`) — which is
- * what makes this work at all when two people have different releases.
- *
- * `null` on either side means "the room has no opinion", which is different from
- * `'no'` — the explicit "play none of them".
+ * `null`: the room has no opinion. `'no'`: play none of them.
  */
 export interface SharedTracks {
   audio: TrackDescriptor | 'no' | null;
   sub: TrackDescriptor | 'no' | null;
 }
 
-/** One kind of track, where both are handled the same way. */
 export type TrackKind = 'audio' | 'sub';
 
 /** Mirrors `TrackDesc` in player.svelte.ts — see `SharedTracks`. */
@@ -175,12 +119,8 @@ export interface TrackDescriptor {
 }
 
 /**
- * What a member is waiting on, in the vocabulary this player speaks.
- *
- * The relay stores it and passes it back without looking at it, so adding one
- * is a frontend change and never a redeploy — the rule `ContentRef` already
- * follows. An unknown value therefore has to degrade to "something", not to a
- * blank: a room whose members run different builds is the ordinary case.
+ * What a member is waiting on. The relay passes it on unread, and members run different builds, so
+ * an unknown value has to degrade to "something", not to a blank.
  */
 export type ReadyReason =
   | 'opening'
@@ -204,38 +144,22 @@ export interface Member {
   name: string;
   /** False while this member is buffering or still opening the file. */
   ready: boolean;
-  /**
-   * What they are doing about it, when there is anything to say.
-   *
-   * Optional because it is a field the relay may not send: it is omitted when
-   * empty, and a relay older than this build does not know about it at all.
-   * "Not ready" on its own conflates buffering, still looking for the torrent
-   * and having given up on it — three situations that need three answers from
-   * whoever is waiting.
-   */
+  /** What they are doing about it. Omitted when empty, and by an older relay. */
   reason?: ReadyReason;
   /**
-   * How well they are keeping up — a `LinkWord` from `quality.ts`, judged by
-   * the member about themselves.
-   *
-   * A string rather than the union for the same reason `reason` degrades: the
-   * relay passes it through unread, so a member on a newer build can send a
-   * word this one has never heard of, and that has to be no dot rather than a
-   * type error. `parseLink` is where it becomes a word.
+   * How well they are keeping up, judged by themselves: a `LinkWord` from `quality.ts`. A string,
+   * because a newer build may send a word this one does not know (`parseLink`).
    */
   link?: string;
   /**
-   * Not ready by their own report, and no longer waited for: they made no
-   * progress for the relay's grace. `ready` is then true as well — it is the
-   * relay's answer to "does the room wait" — and this is what lets the others
-   * say *playing without them* instead of the member silently ceasing to matter.
-   * Sent only by a relay that announced `ready-progress`.
+   * Not ready by their own report, and no longer waited for: they made no progress for the relay's
+   * grace. `ready` is then true as well, being the relay's answer to "does the room wait". Sent
+   * only by a relay that announced `ready-progress`.
    */
   late?: boolean;
   /**
-   * Their connection was lost without a goodbye and they may still come back
-   * as themselves — "reconnecting", not "left". An away member does not hold
-   * the room up. Sent only by a relay that announced `resume`.
+   * Their connection was lost without a goodbye and they may still come back as themselves. An away
+   * member does not hold the room up. Sent only by a relay that announced `resume`.
    */
   away?: boolean;
   /** Their player and version (`fp1/1.53.0`), as their `hello` said. */
@@ -245,30 +169,20 @@ export interface Member {
 }
 
 /**
- * What a relay understands beyond the first version of the protocol, announced
- * in `welcome.caps`. A new *field* needs no announcement — an older relay
- * ignores it — but a new *message type* is answered with `bad_message`, so
- * `wait` and `host` are sent only to a relay that listed them. An older relay
- * sends no `caps` at all, which reads as none of them.
+ * What a relay understands beyond the first version, announced in `welcome.caps`. An older relay
+ * ignores a new *field*, but answers a new *message type* with `bad_message`, so those are sent
+ * only to a relay that listed them.
  */
 export type RelayCap = 'ready-progress' | 'wait' | 'host' | 'member-app' | 'resume' | 'recreate' | 'signal';
 
 /**
- * Where the timeline says playback is at `nowMs` on the *relay's* clock.
- *
- * The one piece of arithmetic both ends run, which is why `at` is a relay
- * timestamp: every client knows its own offset from that clock, and nothing has
- * to agree about wall time.
- *
- * **Never past the film's own length**, when the room knows it. The relay does
- * not: a room left playing while nobody was on its film (the host in a file of
- * their own) ran on past the end, and its freeze or its empty-room pause then
- * stood there — "paused at 121.1 of 120" — for whoever came back to it.
+ * Where the timeline says playback is at `nowMs` on the *relay's* clock. **Never past the film's
+ * own length**, when the room knows it: the relay does not, and a room left playing runs on past
+ * the end.
  */
 export function positionAt(t: Timeline, nowMs: number): number {
   const c = t.content;
-  // Content is opaque to the relay, so a length is only a length when it is
-  // a finite positive number.
+  // Content is opaque to the relay: a length is one only when finite and positive.
   const d = c && c.kind !== 'hidden' ? c.duration : 0;
   const end = typeof d === 'number' && Number.isFinite(d) && d > 0 ? d : Infinity;
   if (t.paused || !c) return Math.min(t.position, end);
@@ -278,33 +192,11 @@ export function positionAt(t: Timeline, nowMs: number): number {
 /**
  * Whether an arriving timeline may replace the one this client holds.
  *
- * The rule that stops a shared session from coming apart on a bad connection,
- * and it is one line because almost all of the work is done by the wire itself:
- * a WebSocket is a TCP stream, so within one connection messages *cannot*
- * arrive out of order — they arrive in order or the connection breaks. What is
- * left to defend against is everything around that:
+ * **`>=`, not `>`**: the relay answers a refusal by re-sending the current timeline at the *same*
+ * revision, and that is what pulls a guest back from where they optimistically moved.
  *
- *   - a **reconnect**, where the previous socket's traffic must not be mixed
- *     into the new session (the `socket !== sock` guards do that);
- *   - a **duplicate or replay**, which a monotonic revision makes inert;
- *   - and plain **delay**, which costs nothing at all — the timeline is a
- *     projection from `at`, so a snapshot that arrives two seconds late still
- *     computes the correct position for right now. That is the deepest reason
- *     the wire carries state rather than actions: a late *action* is wrong, a
- *     late *snapshot* is merely old.
- *
- * **`>=`, not `>`, and that is load-bearing rather than an off-by-one.** A
- * refusal is answered by the relay re-sending the room's current timeline at
- * the *same* revision it already had — and that message is precisely the
- * correction that pulls a guest back from the position they optimistically
- * moved to. Dropping it as "not newer" would leave them somewhere the room is
- * not, permanently.
- *
- * `authoritative` is the handshake: a `welcome` describes the room as it is now
- * and is never a stale reading of it. It also covers the one case a revision
- * cannot — a room that has ceased to exist and been created afresh starts
- * counting again, and a client still holding the old count would otherwise
- * reject every timeline it was ever sent.
+ * `authoritative` is the handshake: a `welcome` describes the room as it is now, and a room created
+ * afresh counts revisions from zero again.
  */
 export function shouldApply(held: Timeline, next: Timeline, authoritative: boolean): boolean {
   return authoritative || next.rev >= held.rev;
@@ -319,10 +211,8 @@ export function emptyTimeline(): Timeline {
 
 export type ClientMsg =
   /**
-   * `resume` is the token a previous `welcome.resume` handed out — the way
-   * back to the same member after a lost connection. `recreate` asks a relay
-   * that no longer has this room (it restarted) to make it again under the
-   * same code. Both are fields, which an older relay ignores.
+   * `resume` is the token a previous `welcome.resume` handed out, the way back to the same member.
+   * `recreate` asks a relay that no longer has this room to make it again under the same code.
    */
   | {
       t: 'hello';
@@ -336,8 +226,8 @@ export type ClientMsg =
     }
   | { t: 'timeline'; timeline: Timeline }
   /**
-   * `progress` is a counter that grows while a not-ready member gets somewhere
-   * (`progressOf` in ready.ts); a larger one restarts the relay's grace.
+   * `progress` grows while a not-ready member gets somewhere (`progressOf` in ready.ts); a larger
+   * one restarts the relay's grace.
    */
   | { t: 'ready'; ready: boolean; reason: string; link: string; progress?: number }
   | ({ t: 'mode' } & RoomRules)
@@ -346,23 +236,16 @@ export type ClientMsg =
   /** The host hands the role to another member. */
   | { t: 'host'; to: string }
   /**
-   * Words for one member, or for everybody else when `to` is empty, past the
-   * timeline. The relay neither reads nor keeps `data`.
+   * Words for one member, or for everybody else when `to` is empty. The relay neither reads nor
+   * keeps `data`.
    */
   | { t: 'signal'; to: string; data: string }
   | { t: 'ping'; c: number }
   | { t: 'bye' };
 
 /**
- * The room's own rules, as opposed to where it is in the film.
- *
- * All three belong to the **host**, and that is one sentence rather than three:
- * the host owns the room's rules. A panel where one switch answers to a
- * different person than the two beside it is a panel nobody can predict.
- *
- * On a `mode` message each is optional — only what is being changed is sent —
- * and on the way back they are always present, because the receiver is being
- * told the whole state rather than a delta.
+ * The room's own rules, all the **host's**. On a `mode` message only what is being changed is sent;
+ * on the way back all are present.
  */
 export interface RoomRules {
   hostOnly?: boolean;
@@ -383,11 +266,9 @@ export interface Welcome {
   members: Member[];
   timeline: Timeline;
   waiting: string[];
-  /** What this relay understands beyond the first version — see `RelayCap`.
-   * Absent from an older relay. */
+  /** What this relay understands beyond the first version (`RelayCap`). */
   caps?: string[];
-  /** This member's way back after a lost connection (`hello.resume`). Empty
-   * or absent from a relay without the `resume` cap. */
+  /** This member's way back after a lost connection (`hello.resume`). */
   resume?: string;
   /** The relay's clock, so there is a usable offset before the first ping. */
   now: number;
@@ -403,8 +284,7 @@ export interface MembersMsg {
   hostOnly: boolean;
   shareAudio: boolean;
   shareSubs: boolean;
-  /** Ids, not names: the frontend renders them itself, and a rename cannot
-   * desync the two lists. */
+  /** Ids, not names, so a rename cannot desync the two lists. */
   waiting: string[];
 }
 
@@ -431,10 +311,8 @@ export interface ErrorMsg {
 export type ServerMsg = Welcome | TimelineMsg | MembersMsg | SignalMsg | PongMsg | ErrorMsg;
 
 /**
- * Every refusal the relay can send, as a union rather than a string.
- *
- * `t('sync.err_…')` is keyed off these, so a code the relay grows without a
- * sentence here is a compile error rather than a blank line in the dialog.
+ * Every refusal the relay can send. A union, so a code without its sentence (`t('sync.err_…')`) is
+ * a compile error.
  */
 export type ErrorCode =
   | 'no_room'
@@ -461,10 +339,9 @@ export function isErrorCode(code: string): code is ErrorCode {
 
 // ---- the shared field-name contract -----------------------------------------
 //
-// `Missing<T, F>` is what makes these lists provably complete: it resolves to the
-// keys of `T` that `F` does not name, and each assertion below is typed as
-// `true` only while that is `never`. Add a field to an interface without adding
-// it to its list and the error names the field you forgot.
+// Interfaces are erased at runtime, so their fields are listed here for the test. `Missing<T, F>`
+// makes the lists provably complete: it resolves to the keys of `T` that `F` does not name, and
+// each assertion below is `true` only while that is `never`.
 
 type Missing<T, F extends readonly string[]> = Exclude<keyof T & string, F[number]>;
 type Complete<T, F extends readonly string[]> =
@@ -535,11 +412,8 @@ const _pong: Complete<PongMsg, typeof PONG_FIELDS> = true;
 const _error: Complete<ErrorMsg, typeof ERROR_FIELDS> = true;
 
 /**
- * What the test compares against `shared/sync-protocol.txt`.
- *
- * The assertions above prove each list matches its interface; this is what
- * proves it matches the other language. Both halves are needed — one without the
- * other is a contract with one signature.
+ * What the test compares against `shared/sync-protocol.txt`: the assertions above prove each list
+ * matches its interface, this that it matches the other language.
  */
 export const PROTOCOL_FIELDS: Readonly<Record<string, readonly string[]>> = {
   timeline: TIMELINE_FIELDS,
@@ -561,9 +435,7 @@ export const PROTOCOL_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'server:error': ERROR_FIELDS,
 };
 
-// The completeness assertions are declarations whose only purpose is to be
-// type-checked; naming them here keeps them from reading as dead code to a
-// linter, and keeps the failure on the assertion rather than on an unused local.
+// Named here so that the assertions do not read as dead code to a linter.
 export const FIELD_CHECKS = [
   _timeline,
   _member,
@@ -587,15 +459,9 @@ export const FIELD_CHECKS = [
 // ---- room codes -------------------------------------------------------------
 
 /**
- * Crockford's base32, and the reason for it: a person reads a code out loud and
- * another person types it in. The four glyphs that make that go wrong — I, L, O
- * and U — are out of the alphabet, and the ones people type anyway are folded
- * onto their look-alikes rather than refused, because refusing the code the
- * viewer is looking at is the worse half of the same problem.
- *
- * Kept in step with `NormalizeCode` in `server/internal/wire/code.go`; the
- * relay normalizes again on arrival, so a disagreement here costs a refusal
- * rather than a wrong room.
+ * Crockford's base32: a code is read out loud and typed in, so I, L, O and U are out of the
+ * alphabet, and look-alikes are folded rather than refused. Kept in step with `NormalizeCode` in
+ * `services/relay/internal/wire/code.go`.
  */
 export const CODE_LENGTH = 6;
 export const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -605,8 +471,7 @@ export function normalizeCode(input: string): string {
   for (const raw of input.trim().toUpperCase()) {
     if (raw === ' ' || raw === '-' || raw === '_' || raw === '.') continue;
     const ch = raw === 'I' || raw === 'L' ? '1' : raw === 'O' ? '0' : raw;
-    // `U` is neither in the alphabet nor a look-alike for anything in it, so it
-    // can only be a typo — and guessing would open a room that is not theirs.
+    // `U` looks like nothing in the alphabet: a typo, and guessing would open another room.
     if (!CODE_ALPHABET.includes(ch)) return '';
     out += ch;
   }
