@@ -1,8 +1,4 @@
-/**
- * The arithmetic behind `video-crop`, apart from mpv so it can be tested. Every
- * error in it is a plausible picture with the wrong strip missing, which is the
- * kind of bug nobody reports until a subtitle is cut in half.
- */
+/** The arithmetic behind `video-crop`, apart from mpv so it can be tested. */
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Frame = { w: number; h: number; par: number };
@@ -18,14 +14,11 @@ export function parseRect(s: string): Rect | null {
 }
 
 /**
- * The centered rectangle of `frame` whose display ratio is `ratio`, or null when
- * the frame already has it (within 1 %).
- *
- * Worked in display units, since that is where a ratio means anything: an
- * anamorphic frame's pixels are not square (`par`), and an aspect override
- * (`override` > 0) changes the shape the whole frame is shown at. A quarter
- * turn swaps the side the ratio is measured along. Edges land on even pixels,
- * because 4:2:0 chroma has one sample per two.
+ * The centered rectangle of `frame` whose display ratio is `ratio`, or null when the frame already
+ * has it (within 1 %). Worked in display units: an anamorphic frame's pixels are not square
+ * (`par`), an aspect override (> 0) changes the shape of the whole frame, and a quarter turn swaps
+ * the side the ratio is measured along. Edges land on even pixels: 4:2:0 chroma has one sample per
+ * two.
  */
 export function aspectRect(frame: Frame, ratio: number, override: number, rotate: number): Rect | null {
   const whole = override > 0 ? override : (frame.w * frame.par) / frame.h;
@@ -42,10 +35,9 @@ export function aspectRect(frame: Frame, ratio: number, override: number, rotate
 }
 
 /**
- * Where `kept` sits inside a `full` frame, as an `object-position`: what puts
- * a full-frame thumbnail's kept part into a box of the cropped shape.
- * `object-fit: cover` alone centers it, which is right only while the bars
- * are equal.
+ * Where `kept` sits inside a `full` frame, as an `object-position`, for a full-frame thumbnail in a
+ * box of the cropped shape. `object-fit: cover` alone centers it, which is right only while the
+ * bars are equal.
  */
 export function objectPosition(kept: Rect, full: { w: number; h: number }): string {
   const at = (offset: number, size: number, whole: number) =>

@@ -16,34 +16,21 @@ use super::session::SessionPrefs;
 use super::status::file_complete;
 use super::{Entry, TorrentFile, TorrentInfo, TorrentService};
 
-/// How long to wait for a magnet's metadata before giving up.
-///
-/// A magnet is only an info hash: the file list has to be fetched from peers
-/// found through the DHT and the trackers, and a torrent with no live seeders
-/// never produces one. Without a bound the "opening" indicator would sit there
-/// for ever, which reads as the player having hung rather than the swarm being
-/// dead.
+/// How long to wait for a magnet's metadata: the file list comes from peers, and a torrent with no live
+/// seeders never produces one.
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(90);
 
-/// How long to wait for a torrent to become streamable after it is started.
-///
-/// This covers librqbit's `Initializing` state — checking and allocating the
-/// files on disk — which scales with the size of the *torrent*, not of the file
-/// being watched: a nine-episode season is several seconds of it even when only
-/// one episode is selected.
+/// How long to wait for a torrent to become streamable: librqbit's `Initializing` checks and allocates
+/// the files on disk, which scales with the size of the *torrent*, not of the file being watched.
 const INIT_TIMEOUT: Duration = Duration::from_secs(60);
 
 impl TorrentService {
-    /// Resolve a magnet (or a `.torrent` URL/path) into its file list.
+    /// Resolve a magnet (or a `.torrent` URL/path) into its file list. Added **paused with nothing
+    /// selected**: answering "what is in here" must not start a download.
     ///
-    /// Added **paused with nothing selected**: this call answers "what is in
-    /// here", and answering it must not start a download. What turns a file into
-    /// traffic is a request for it arriving at the server.
-    ///
-    /// Given up on when `canceled` completes: the answer is then `resolve_canceled`.
-    /// Only the wait for the metadata, a swarm's or a server's, is given up on, which is the long one and the one that
-    /// has put nothing anywhere yet: no folder, no entry in the session. Once the metadata is here
-    /// the add is seen through, and a cancel that comes that late is not heard.
+    /// Given up on when `canceled` completes, with `resolve_canceled`. Only the wait for the metadata is
+    /// given up on, which has put nothing anywhere yet; once the metadata is here the add is seen
+    /// through, and a later cancel is not heard.
     pub async fn add_until(
         self: &Arc<Self>,
         dirs: &Dirs,
@@ -51,10 +38,9 @@ impl TorrentService {
         prefs: &SessionPrefs,
         canceled: impl Future<Output = ()> + Send,
     ) -> Result<TorrentInfo, String> {
-        // Counted from before the session is asked for until the add answers,
-        // so the idle check cannot stop the session under a resolve. The guard also schedules a check when it
-        // goes, whatever the outcome: an add that failed, or panicked inside
-        // librqbit, may have just built a session nothing has open.
+        // Counted until the add answers, so the idle check cannot stop the session under a resolve. The
+        // guard also schedules a check when it goes: a failed add may have built a session nothing has
+        // open.
         let _adding = AddGuard::new(self);
         self.add_inner(dirs, source, prefs, canceled).await
     }
@@ -81,19 +67,13 @@ impl TorrentService {
         let dir = &dirs.state;
 
         let mut source = source.trim().to_string();
-        // librqbit dispatches on a lowercase `magnet:` only, and a link from outside may carry
-        // the scheme in capitals (schemes are case-insensitive); the rest is left as it came.
+        // librqbit dispatches on a lowercase `magnet:` only, and schemes are case-insensitive.
         if source.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("magnet:")) {
             source.replace_range(..7, "magnet:");
         }
 
-        // **A `.torrent` file on disk is the metadata itself**, so it is read
-        // here rather than handed over as a source string: `AddTorrent::Url`
-        // understands `http:`, `https:` and `magnet:` and nothing else, and a
-        // local path reaches it as "provided path is not a valid magnet URL".
-        // Reading it also means the hash below is *known* rather than hinted,
-        // which is what makes a dropped file as first-class as a magnet — same
-        // hash-named folder, same metadata cache, same history.
+        // A `.torrent` file on disk is the metadata itself. Read here: `AddTorrent::Url` understands
+        // `http:`, `https:` and `magnet:` and nothing else.
         let local_file = !source.starts_with("magnet:") && !source.contains("://");
         let file_bytes = if local_file {
             Some(std::fs::read(&source).map_err(|e| format!("{e}"))?)
@@ -101,16 +81,9 @@ impl TorrentService {
             None
         };
 
-        // The folder has to be decided *before* the torrent is added, and it is
-        // named after the info hash — which a magnet already carries in its
-        // `xt=urn:btih:`. Parsing it costs nothing; asking librqbit would mean
-        // resolving the magnet twice, and a resolve is a ten-second DHT lookup.
-        //
-        // A `.torrent` **URL** is the one source left with no hash to read, so
-        // there the folder falls back to librqbit's own default (the torrent's
-        // name). Such an entry simply shows up in `torrent_list` as one that
-        // cannot be resumed, which is the same treatment folders from the older
-        // layout get.
+        // The folder is decided *before* the torrent is added and named after the info hash, which a
+        // magnet carries in its `xt=urn:btih:`. A `.torrent` **URL** has none to read, so its folder is
+        // librqbit's own default (the torrent's name), listed as one that cannot be resumed.
         let hinted_hash = match file_bytes.as_deref() {
             Some(bytes) => Some(
                 librqbit::torrent_from_bytes(bytes)
@@ -124,42 +97,25 @@ impl TorrentService {
                 .map(|id| id.as_string()),
         };
 
-        // **The metadata has to be in hand before the folder can be chosen**,
-        // because the folder is named after the torrent — so the order here is
-        // now: get the bytes, then name the directory, then add. Three sources,
-        // in the order they cost nothing, something, and a swarm.
-        //
-        // A `.torrent` file *is* the metadata. A magnet opened before has it
-        // cached, which is what makes reopening a season instant (measured
-        // 1.52 s → 4.45 ms) — librqbit runs with `persistence` for `fastresume`
-        // but forgets nothing else, so without our own copy every open would go
-        // back to the DHT.
+        // The folder is named after the torrent, so the metadata comes first: from the `.torrent` file,
+        // from our cached copy (measured: 4.45 ms against a 1.52 s resolve), or from the swarm.
         let mut meta_bytes = match file_bytes {
             Some(bytes) => Some(bytes),
             None => hinted_hash
                 .as_ref()
                 .and_then(|h| std::fs::read(meta_path(dir, h)).ok())
-                // A cut-short copy is as good as none: the swarm is asked below, where the wait
-                // can be called off, and the copy is written again.
+                // A cut-short copy is as good as none: the swarm is asked, and the copy written again.
                 .filter(|b| librqbit::torrent_from_bytes(b).is_ok()),
         };
         let from_cache = meta_bytes.is_some() && !local_file;
 
-        // A magnet nobody here has opened: the swarm is the only place the name
-        // exists. `list_only` is exactly this question — it resolves the
-        // metadata and returns **before any storage is created**, so it costs
-        // one lookup and touches neither the disk nor the session, and the
-        // bytes it hands back are what the real add below replays in
-        // milliseconds. Which is why resolving twice is not what this does.
-        //
-        // A `.torrent` **URL** is asked the same way: the listing is its file downloaded, so the wait
-        // for a slow server can be called off as the one for a swarm can.
+        // Unknown here: ask the swarm with `list_only`, which resolves the metadata and returns **before
+        // any storage is created**; the add below replays its bytes. A `.torrent` **URL** is asked the
+        // same way, so that the wait for a slow server can be called off too.
         let mut seed = None;
         if meta_bytes.is_none() {
             let session_port = session.listen_addr().map(|a| a.port()).unwrap_or(0);
-            // See `announce_peers`: a torrent added paused announces
-            // `port=0`, which trackers answer with almost nothing, so the
-            // peers for the metadata fetch are asked for directly.
+            // Asked for directly: see `announce_peers`.
             let device = self.inner.lock().await.device.clone();
             let resolve = async {
                 let peers = match hinted_hash.as_deref() {
@@ -197,8 +153,7 @@ impl TorrentService {
             }
         }
 
-        // Cache it before anything can fail: the next open is instant even if
-        // this one goes wrong from here.
+        // Cached before anything can fail: the next open is instant even if this one goes wrong.
         if let (Some(hash), Some(bytes)) = (hinted_hash.as_deref(), meta_bytes.as_deref()) {
             if !from_cache {
                 let path = meta_path(dir, hash);
@@ -217,18 +172,8 @@ impl TorrentService {
             (!name.is_empty()).then_some(name)
         });
 
-        // **A hash-named folder is renamed the first time we can read the
-        // torrent's name**, which is what carries the old layout across without
-        // an upgrade step that walks the whole cache. It happens here, before
-        // the torrent is added, because a rename under a live torrent is a
-        // silent failure on Windows (the files are open) and a set of dangling
-        // handles on macOS.
-        //
-        // The cost is one full re-check on this open: the folder moves out from
-        // under librqbit's own store entry, so `fastresume` is discarded and the
-        // pieces are hashed again — measured at ~3.2 s for a 7.5 GB season, once
-        // per torrent, ever. A failed rename costs nothing at all: the old
-        // folder is still found by hash on the next line.
+        // A hash-named folder is renamed the first time we can read the torrent's name, and before it is
+        // added: a rename under a live torrent fails on Windows and leaves dangling handles on macOS.
         if let (Some(hash), Some(name)) = (hinted_hash.as_deref(), meta_name.as_deref()) {
             self.rename_legacy_folder(dirs, hash, name).await;
         }
@@ -236,13 +181,10 @@ impl TorrentService {
         let folder = hinted_hash
             .as_ref()
             .map(|h| folder_for(dirs, h, meta_name.as_deref()));
-        // Asked before librqbit creates it: the folder this add is about to put on disk, if it is
-        // one. Only that folder may be removed again by a caller that merely looked at the torrent
-        // (the catalog's Tracks button), so every doubt answers `None`, the side that deletes
-        // nothing: a source with no hash has no folder to ask about, a root that is recorded but
-        // gone or cannot be read (an old download folder on a drive still waking up) may hold this
-        // torrent's data, which `folder_for` then failed to find, and a path whose metadata could
-        // not be read is not known to be absent.
+        // Asked before librqbit creates it: the folder this add is about to put on disk, which a caller
+        // that merely looked at the torrent may remove again. Every doubt answers `None`, the side that
+        // deletes nothing: no hash, a recorded root that is gone or cannot be read (a drive still waking
+        // up may hold this torrent's data), a path whose metadata could not be read.
         let created = folder
             .as_ref()
             .filter(|f| surely_absent(f) && search_is_complete(dirs))
@@ -250,57 +192,24 @@ impl TorrentService {
 
         let opts = |initial_peers: Option<Vec<SocketAddr>>| AddTorrentOptions {
             paused: true,
-            // Only ever set on the path that has to fetch metadata from the
-            // swarm — see `announce_peers` for why librqbit's own announce
-            // cannot find them there.
+            // Only on the path that fetches metadata from the swarm (see `announce_peers`).
             initial_peers,
-            // Reuse whatever of this torrent is already in the cache directory.
-            // Without it, re-opening a magnet watched yesterday errors on the
-            // existing files instead of continuing from them.
+            // Continue from what is in the cache directory; otherwise the existing files are an error.
             overwrite: true,
-            // **Nothing is wanted yet, and saying so is what keeps a season
-            // from costing its full weight the moment it is opened.** Left
-            // unset, this is `None`, and librqbit reads that as "everything":
-            // `initializing.rs` stretches every file of the torrent to its full
-            // length (`set_len`) before handing it over. On APFS and ext4 that
-            // is free — a hole allocates nothing — but **NTFS has no sparse
-            // file unless somebody asks for one with `FSCTL_SET_SPARSE`, and
-            // librqbit never does**, so on Windows a nine-episode season
-            // occupied all of itself from the first open while two episodes had
-            // actually been fetched. Reported as "the empty files take up
-            // space", which is exactly what they do.
-            //
-            // An empty selection is legal — `compute_only_files` only checks
-            // that each index is in range — and it costs nothing later, because
-            // `update_only_files`, which `select` already calls, does not
-            // preallocate at all: it moves the chunk tracker and the
-            // persistence record, and the file grows as pieces are written.
-            //
-            // It also gives `torrent_offline_file` back a signal it had lost:
-            // that gate compares the file's length against the torrent's, and
-            // with everything preallocated the comparison was always equal — so
-            // on Windows, where the allocated size *is* the length, an untouched
-            // file was indistinguishable from a finished one and a poster could
-            // be decoded out of zeros.
+            // Nothing is wanted yet. Unset, librqbit reads it as "everything" and stretches every file to
+            // its full length: on NTFS that occupies the whole season, and `torrent_offline_file` could
+            // not tell an untouched file from a finished one by its length. Files `select` adds later are
+            // not preallocated.
             only_files: Some(Vec::new()),
-            // **The folder carries the info hash**, rather than being librqbit's
-            // default of the torrent's own name. `ManagedTorrentOptions
-            // ::output_folder` is `pub(crate)`, so a name-derived folder could
-            // never be *read back* and the mapping from "this torrent" to "this
-            // directory" would have to be reconstructed by guessing — see
-            // `folder_name` for why the answer is a suffix rather than an index
-            // file, and `sanitize_name` for what a torrent name has to survive
-            // before it can be a path at all.
+            // Explicit, because `ManagedTorrentOptions::output_folder` is `pub(crate)`: a folder of
+            // librqbit's own choosing could not be read back. The name is `folder_name`'s.
             output_folder: folder
                 .as_ref()
                 .map(|f| f.to_string_lossy().into_owned()),
             ..Default::default()
         };
 
-        // The bytes above are the whole torrent, so this add reaches no network
-        // at all — measured 4.45 ms against a 1.52 s resolve. A `.torrent`
-        // **URL** had no hash to name a folder with when the folder was chosen,
-        // so it lands in librqbit's own default directory.
+        // The bytes are the whole torrent, so this add reaches no network.
         let mut added = None;
         if let Some(bytes) = meta_bytes {
             match tokio::time::timeout(
@@ -310,8 +219,7 @@ impl TorrentService {
             .await
             {
                 Ok(Ok(r)) => added = Some(r),
-                // A truncated or stale cache file must not make the torrent
-                // unopenable — the magnet is still the source of truth.
+                // A truncated or stale cache file must not make the torrent unopenable.
                 Ok(Err(e)) => eprintln!("[torrent] metadata unusable, resolving: {e:#}"),
                 Err(_) => eprintln!("[torrent] metadata timed out, resolving"),
             }
@@ -333,12 +241,8 @@ impl TorrentService {
             AddTorrentResponse::ListOnly(_) => return Err("torrent not started".into()),
         };
 
-        // The fallback path above resolved from the swarm and nothing has cached
-        // it — and a `.torrent` URL only learns its own hash here. Best-effort:
-        // failing to write it costs a lookup on the next open and nothing else.
-        // The same bytes answer two questions, which is why they are read back
-        // from the handle rather than kept from above: what to cache, and which
-        // trackers this torrent names.
+        // The fallback above resolved from the swarm and nothing has cached it, and a `.torrent` URL only
+        // learns its own hash here. Best-effort: failing to write it costs a lookup on the next open.
         let mut trackers = Vec::new();
         if let Ok(bytes) = handle.with_metadata(|m| m.torrent_bytes.clone()) {
             trackers = trackers_of(&bytes);
@@ -392,28 +296,15 @@ impl TorrentService {
         })
     }
 
-    /// Mark a file wanted, start the torrent if it is not running, and wait
-    /// until it can actually be streamed.
+    /// Mark a file wanted, start the torrent if it is not running, and wait until it can be streamed.
+    /// Runs on every HTTP request, so it is cheap when nothing is to do.
     ///
-    /// Idempotent and cheap on the common path (the file is already selected and
-    /// the torrent is live), because this runs on every HTTP request — including
-    /// the several that one seek produces.
-    ///
-    /// **A freshly added torrent is not ready to be touched**, and the order of
-    /// the three steps here is the whole lesson. `add_torrent` returns while the
-    /// torrent is still `Initializing` — checking and allocating the files on
-    /// disk, which scales with the size of the *torrent*, not of the file being
-    /// watched. In that state librqbit **refuses `update_only_files`** ("can't
-    /// update initializing torrent") and `ManagedTorrent::stream` accepts only
-    /// `Paused` or `Live`. So the wait comes first, then the selection, then the
-    /// start. On Sintel (129 MB, one file) the window is too short to see; on a
-    /// nine-episode 7.5 GB season it is seconds and swallowed the whole of
-    /// playback, which surfaced as a bare 404 — indistinguishable from "no such
-    /// file" until the failure started reporting its reason.
+    /// The order is load-bearing: `add_torrent` returns while the torrent is still `Initializing`, where
+    /// librqbit refuses `update_only_files` and `stream`. So the wait comes first, then the selection,
+    /// then the start.
     pub(super) async fn select(self: &Arc<Self>, info_hash: &str, index: usize) -> Result<Arc<ManagedTorrent>, String> {
-        // The lock is dropped before each wait: initialization is seconds on a
-        // large torrent, and holding it would serialize every other request —
-        // including the parallel connections ffmpeg opens — behind it.
+        // The lock is dropped before each wait: initialization is seconds on a large torrent, and would
+        // serialize ffmpeg's parallel connections behind it.
         let (session, handle) = {
             let inner = self.inner.lock().await;
             let session = inner.session.clone().ok_or("no torrent session")?;
@@ -423,13 +314,8 @@ impl TorrentService {
 
         self.wait_ready(&handle).await?;
 
-        // **An episode already on disk needs no swarm at all.** Initialization
-        // has just verified what is there, and `stream()` reads from a *paused*
-        // torrent perfectly well — it only blocks when a piece is missing. So a
-        // rewatch, or the next episode of a season fetched last night, opens
-        // with zero peer connections and zero waiting. Skipping this was the
-        // difference between "instant" and "sits there connecting to strangers
-        // to be told what it already has".
+        // An episode already on disk needs no swarm: `stream()` reads from a *paused* torrent, and blocks
+        // only on a missing piece.
         if file_complete(&handle, index) {
             return Ok(handle);
         }
@@ -437,11 +323,8 @@ impl TorrentService {
         let wanted = {
             let mut inner = self.inner.lock().await;
             let entry = inner.torrents.get_mut(info_hash).ok_or("unknown torrent")?;
-            // The entry this records on must be the one whose handle is
-            // selected on below: a session stopped and rebuilt while this
-            // waited has a new entry under the same hash, and a selection
-            // written there for the old handle would make a later request for
-            // this file skip selecting it on the new one.
+            // A session rebuilt while this waited has a new entry under the same hash: a selection written
+            // there for the old handle would make a later request skip selecting on the new one.
             if !Arc::ptr_eq(&entry.handle, &handle) {
                 return Err("torrent replaced".into());
             }
@@ -453,10 +336,8 @@ impl TorrentService {
                 .await
                 .map_err(|e| format!("only_files: {e:#}"))?;
         }
-        // Started under `gate`, the lock every pause and unpause is made
-        // under (`reconcile`): two starts of the same paused torrent — this
-        // and a reconcile's for a reopen — would otherwise both see it paused,
-        // and the second fail as "already live", answering a valid stream 503.
+        // Started under `gate`, the lock every pause and unpause is made under: of two starts of the
+        // same torrent the second would fail as "already live" and answer a valid stream 503.
         {
             let mut paused = self.gate.lock().await;
             if handle.is_paused() {
@@ -466,11 +347,8 @@ impl TorrentService {
                     .map_err(|e| format!("unpause: {e:#}"))?;
                 // Started by a read: no longer the reconciler's to start.
                 paused.remove(info_hash);
-                // A request for a torrent the page has let go of (a prefetch
-                // or a read that arrived after it left the set) must not leave
-                // it running: the reconcile that paused it may already have
-                // run. One more, queued on the gate behind this, pauses it
-                // again; for a torrent in the set it changes nothing.
+                // A late read of a torrent the page has let go of must not leave it running: the reconcile
+                // that paused it may already have run. One more, queued behind this, pauses it again.
                 let gone = !self.open.lock().unwrap_or_else(|p| p.into_inner()).keep.contains(info_hash);
                 if gone {
                     let me = self.clone();
@@ -478,39 +356,18 @@ impl TorrentService {
                 }
             }
         }
-        // Starting can pass back through `Initializing`, and `stream()` would
-        // refuse it there. Cheap when it does not: this returns at once unless
-        // the torrent is actually initializing.
+        // Starting can pass back through `Initializing`, where `stream()` would refuse it.
         self.wait_ready(&handle).await?;
         Ok(handle)
     }
 
-    /// Give a torrent whose folder is a bare info hash the readable name we can
-    /// now read out of its metadata.
-    ///
-    /// The migration for the old layout, done one torrent at a time at the
-    /// moment it is opened — rather than as a sweep over the cache at startup,
-    /// which would be a pass over somebody's whole disk for a cosmetic gain and
-    /// would run while the session may already hold half of it.
-    ///
-    /// **A rename must not happen under a live torrent.** On Windows the files
-    /// are open and the rename simply fails; on macOS it succeeds and leaves
-    /// librqbit writing through handles to a path that no longer exists. So the
-    /// torrent is taken out of the session first — which is also what drops the
-    /// store entry pointing at the old directory, the thing
-    /// `prune_orphaned_store` would otherwise collect on the next launch.
-    ///
-    /// The price is `fastresume`: the entry that carried the verified piece map
-    /// goes with it, so this open re-hashes what is on disk (~3.2 s for a 7.5 GB
-    /// season, measured). Once per torrent, ever. Anything that fails here
-    /// leaves the old folder exactly as it was, and `folder_for` finds it by
-    /// hash regardless — the readable name is a convenience, never the way back
-    /// to the data.
+    /// Give a torrent whose folder is a bare info hash the readable name of its metadata, when it is
+    /// opened. The torrent leaves the session first, and its store entry with it, so this one open
+    /// re-hashes what is on disk (measured: ~3.2 s for a 7.5 GB season). A failure leaves the old folder
+    /// as it was, and `folder_for` finds it by hash.
     async fn rename_legacy_folder(self: &Arc<Self>, dirs: &Dirs, hash: &str, name: &str) {
         let hash = hash.to_ascii_lowercase();
-        // In whichever root it turns up in, and renamed **in place** — moving it
-        // to the current root would be a copy across volumes for a folder that
-        // is working perfectly well where it is.
+        // In whichever root it turns up in, and renamed **in place**: another root may be another volume.
         let Some(from) = dirs.roots.iter().map(|r| r.join(&hash)).find(|p| p.is_dir()) else {
             return;
         };
@@ -530,9 +387,7 @@ impl TorrentService {
         let t0 = std::time::Instant::now();
         let r = self.wait_ready_inner(handle).await;
         let ms = t0.elapsed().as_millis();
-        // Verifying existing pieces scales with what is already on disk, and it
-        // is the wait a viewer sees when reopening a half-watched season — worth
-        // being able to attribute rather than guess at.
+        // The wait a viewer sees when reopening a half-watched season.
         if ms > 250 {
             eprintln!("[torrent] initialize took {ms} ms");
         }
@@ -546,33 +401,15 @@ impl TorrentService {
             .map_err(|e| format!("initializing: {e:#}"))
     }
 
-    /// Start fetching a file nobody is reading yet.
-    ///
-    /// The one place the reader does *not* steer the download, and deliberately
-    /// bounded to it: while an episode plays, the next one is worth having ready
-    /// so a season does not stop between entries. Anything more than one ahead
-    /// would be a background client filling the disk with what may never be
-    /// watched — which is the line this app draws everywhere else.
-    ///
-    /// Goes through `select`, so it inherits the whole contract: the wait for
-    /// initialization, and the early return that makes it free when the file is
-    /// already on disk.
+    /// Start fetching a file nobody is reading yet: the next episode, so a season does not stop between
+    /// entries. Never more than one ahead: that would be a background client filling the disk.
     pub async fn prefetch(self: &Arc<Self>, info_hash: &str, index: usize) -> Result<(), String> {
         self.select(info_hash, index).await.map(|_| ())
     }
 
-    /// Stop feeding a torrent — it is no longer what the player is watching.
-    ///
-    /// Pause rather than delete: the pieces already fetched stay in the cache,
-    /// so re-opening the same magnet continues instead of starting over. What it
-    /// does end is the uploading and the peer connections, which must not
-    /// outlive the viewing.
-    ///
-    /// **Which torrents are paused is decided by `reconcile` alone**, from the
-    /// set the page says it has open (`keep`): a torrent in it is left as it
-    /// is, whoever asked to release it — a release sent before the same
-    /// torrent was opened again finds it back in the set — and one out of it
-    /// is paused. So a release is a reconcile, and the idle check rescheduled.
+    /// Stop feeding a torrent that is no longer what the player is watching. Paused, not deleted: the
+    /// pieces fetched stay. Which torrents are paused is decided by `reconcile` alone, from the set the
+    /// page has open, so a release sent before the same torrent was opened again changes nothing.
     pub async fn release(self: &Arc<Self>, _info_hash: &str) {
         self.reconcile().await;
         self.stop_when_idle();
@@ -585,8 +422,7 @@ struct AddGuard(Arc<TorrentService>);
 impl AddGuard {
     fn new(service: &Arc<TorrentService>) -> Self {
         service.adding.fetch_add(1, Ordering::SeqCst);
-        // An add is the strongest sign the session is wanted: a check already
-        // waiting is overtaken by it.
+        // A check already waiting is overtaken by an add.
         service.idle_epoch.fetch_add(1, Ordering::SeqCst);
         AddGuard(service.clone())
     }
@@ -599,20 +435,10 @@ impl Drop for AddGuard {
     }
 }
 
-/// The trackers a torrent names, out of its own metadata.
-///
-/// **What this is for is somebody else's machine.** A magnet rebuilt from an
-/// info hash alone (`magnetFor`) has no trackers in it, and that is exactly the
-/// magnet a room hands to every guest when the host's own copy was not
-/// remembered — a `.torrent` file, or history switched off. The host found the
-/// swarm through a tracker whose address is sitting in these bytes; dropping it
-/// leaves the guest with the DHT and nothing else, which on a network that
-/// filters UDP is the difference between resolving in a second and timing out
-/// after ninety.
-///
-/// Bounded and filtered, because `announce_list` is a list of *tiers* and a
-/// public release routinely names dozens: what travels is a room message, and
-/// four trackers is already more than `announce_peers` will ask.
+/// The trackers a torrent names, for a magnet rebuilt from an info hash alone (the page's `magnetFor`),
+/// which a room hands to every guest: without them a guest has only the DHT, which a network that
+/// filters UDP cuts. Bounded and filtered: `announce_list` routinely names dozens, and this travels in
+/// a room message.
 fn trackers_of(bytes: &[u8]) -> Vec<String> {
     const MAX: usize = 6;
     let Ok(meta) = librqbit::torrent_from_bytes(bytes) else {
@@ -621,8 +447,7 @@ fn trackers_of(bytes: &[u8]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for raw in meta.iter_announce() {
         let url = String::from_utf8_lossy(raw.as_ref()).trim().to_string();
-        // Only what a tracker client can actually speak. An unknown scheme is
-        // dead weight in every magnet built from this afterwards.
+        // Only what a tracker client can speak.
         let usable = url.starts_with("http://")
             || url.starts_with("https://")
             || url.starts_with("udp://");

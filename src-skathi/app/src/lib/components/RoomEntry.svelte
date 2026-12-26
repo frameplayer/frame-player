@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// Getting into a room: who you are, create one, or the code of somebody
-  /// else's. The order turns round when an invitation brought the code: then the
-  /// button wanted is the one that uses it.
+  /// Getting into a room: who you are, create one, or the code of somebody else's. The order turns round when an
+  /// invitation brought the code: then the button wanted is the one that uses it.
   import { tick, untrack } from 'svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { t } from '$lib/i18n.svelte';
@@ -13,8 +12,7 @@
   /// Little height: what is done here comes before who does it.
   let { low = false }: { low?: boolean } = $props();
 
-  /// How the viewer got here, not what is typed: a code entered by hand does not
-  /// reorder the form under the cursor at its sixth character.
+  /// How the viewer got here, not what is typed: a code entered by hand does not reorder the form under the cursor.
   let invited = $state(false);
   let code = $state('');
   let codeEl = $state<HTMLInputElement | null>(null);
@@ -24,9 +22,8 @@
   let naming = $state(displayName() === '');
   let nameEl = $state<HTMLInputElement | null>(null);
 
-  // The invitation has been delivered the moment it is in hand: left set, it
-  // would raise the panel again every time the viewer closed it. An effect,
-  // because one may arrive with the panel open already.
+  // Taken once: left set, it would raise the panel again every time the viewer closed it. An effect, because an
+  // invitation may arrive with the panel open already.
   $effect(() => {
     if (!invite.code) return;
     code = invite.code;
@@ -34,8 +31,7 @@
     invited = true;
   });
 
-  // `autofocus` does nothing in Skathi. No keyboard is taken from a film that an
-  // invitation found playing: there the button is the way.
+  // `autofocus` does nothing in Skathi. After an invitation the keyboard stays with the film: there the button is the way.
   $effect(() => untrack(() => {
     if (!invited) codeEl?.focus();
   }));
@@ -59,9 +55,8 @@
   function create() {
     setDisplayName(name);
     joinRoom(null);
-    // The room panel shows a room being made at once, which takes this form away; an invitation the
-    // form holds would go with it if the relay refused. So with one in hand the form stays up until
-    // the room answers, as joining does.
+    // The panel shows a room being made at once, in this form's place, and an invitation's code would go with the form if
+    // the relay refused. With one in hand the form stays until the room answers.
     if (invited) wire.creating = false;
   }
 
@@ -71,8 +66,8 @@
     joinRoom(code);
   }
 
-  /// One field under six drawn cells, so that paste, undo and an input method
-  /// are the field's own. The caret is kept at the end, where the marked cell is.
+  /// One field under six drawn cells, so that paste, undo and an input method are the field's own. The caret is kept at
+  /// the end, where the marked cell is.
   function clean(el: HTMLInputElement) {
     code = codeFrom(el.value);
     if (el.value !== code) el.value = code;

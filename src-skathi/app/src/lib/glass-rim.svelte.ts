@@ -1,10 +1,8 @@
 /**
  * Whether the glass bar's rim takes the color of the picture beside it (`rimTint` of
- * `shaders/liquid-plus.slang`), or stays white. Off unless the viewer turns it on in Settings →
- * Appearance, where the switch is shown only under the glass bar.
- *
- * The bar's rule is written by the host's side (`shell/glass-content.ts`), which reads
- * `glassRim.tinted` each time and is told of a change by the event.
+ * `shaders/liquid-plus.slang`), or stays white, as it does by default. The bar's rule is written by
+ * `shell/glass-content.ts`, which reads `glassRim.tinted` each time and is told of a change by the
+ * event.
  */
 const KEY = 'fp.glassRimTint';
 

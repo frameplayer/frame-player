@@ -1,14 +1,10 @@
 <script lang="ts">
-  /// The home screen of one layout, small: the 1280x800 home laid out at the picture's own size, with the
-  /// viewer's own recent videos and torrents where there are some, and sample films where there are
-  /// none (the owner's choice: an empty home's gray places said nothing about the layout). The
-  /// samples are invented titles over drawn landscapes, never real films. It takes no pointer and no key.
+  /// The home screen of one layout, small: the 1280x800 home laid out at the picture's own size, with the viewer's own
+  /// recent videos and torrents where there are some, and invented samples where there are none (never real films).
   ///
-  /// Not the home drawn at 1280x800 and scaled down: under `transform: scale(0.28)` a 1px border is a
-  /// quarter of a pixel and the small boxes land between pixels, so on Windows they vanished or flickered
-  /// with the pixel they fell on. Every length here is the home's own times the scale, rounded to whole
-  /// device pixels and never under one (`px`), and the cards are given whole-pixel widths, so each edge is
-  /// on a pixel at any display scale.
+  /// Not the home scaled down: under `transform: scale(0.28)` a 1px border is a quarter of a pixel, and on Windows the
+  /// small boxes vanish or flicker. Every length here is the home's own times the scale, in whole device pixels and never
+  /// under one (`px`).
   import { APP_NAME } from '$lib/app-name';
   import { history } from '$lib/history.svelte';
   import { shownOnHome } from '$lib/home.svelte';
@@ -23,7 +19,7 @@
   const H = 800;
   const k = $derived(width / W);
   const dpr = window.devicePixelRatio || 1;
-  /// A length of the home in the picture's CSS pixels: whole device pixels, at least one.
+  /// A length of the home in the picture's CSS pixels.
   const px = (n: number) => Math.max(1, Math.round(n * k * dpr)) / dpr;
   /// The home's lengths (its own pixels), as CSS variables of the picture.
   const LENGTHS = {
@@ -39,7 +35,6 @@
   const room = $derived(
     layout === 'columns' ? width - px(460) - 2 * px(48) : width - 2 * px(layout === 'center' ? 40 : 80),
   );
-  /// The cards of a rail, as many as it shows, in whole device pixels across the width they share.
   const cardW = $derived.by(() => {
     const count = layout === 'columns' ? 3 : 5;
     return Math.floor(((room - (count - 1) * px(16)) * dpr) / count) / dpr;
@@ -79,9 +74,7 @@
     const [sky1, sky2, sun, hill1, hill2] = PALETTES[i];
     return `--sky1: ${sky1}; --sky2: ${sky2}; --sun: ${sun}; --hill1: ${hill1}; --hill2: ${hill2}`;
   };
-  /// How far a sample has been watched, in whole device pixels of its card.
   const seen = (i: number, of = cardW) => Math.round(of * SEEN[i] * dpr) / dpr;
-  /// How far one of the viewer's own has been watched, the same way.
   const watched = (item: { pos: number; dur: number }) => (item.dur > 0 ? Math.round(cardW * Math.min(1, item.pos / item.dur) * dpr) / dpr : 0);
   const left = $derived(layout === 'columns');
 </script>
@@ -314,8 +307,7 @@
     border-radius: var(--hp-pic-r);
   }
 
-  /* A sample's picture: a sky, a sun and a hill, a palette per film (no gradient on ::before or
-     ::after in the engine, KNOWN-ISSUES 55: real boxes). */
+  /* A sky, a sun and a hill, in real boxes: the engine draws no gradient on ::before or ::after (KNOWN-ISSUES 55). */
   .hp-sample {
     position: relative;
     display: block;
@@ -380,7 +372,6 @@
     line-height: var(--hp-name-h);
   }
 
-  /* The torrents as the home has them: cards two to a row, a 16:9 picture at the card's height. */
   .hp-tgrid {
     display: flex;
     flex-wrap: wrap;

@@ -1,15 +1,15 @@
 /**
- * Which part of the home screen is up, and what the viewer chose of it: the layout and the tab.
- * State alone, so that the surface stack (overlays.svelte.ts) can unwind it on Escape.
+ * Which part of the home screen is up, and the viewer's layout and tab. State alone, so that the
+ * surface stack (overlays.svelte.ts) can unwind it on Escape.
  */
 
 import { asLayout, asTab, type HomeLayout, type HomeTab } from './home-layout';
 import { shownFrom, type RecentItem } from './recents';
 
-/// Keys of their own: `frameplayer.home`, beta.63's switch of a large card, means nothing any more.
+/// `frameplayer.home` is taken by an older setting that means nothing any more.
 const LAYOUT_KEY = 'frameplayer.homeLayout';
 const TAB_KEY = 'frameplayer.homeTab';
-/// Not a field of `frameplayer.history`: what is kept there are the privacy rules, and this is none.
+/// Not a field of `frameplayer.history`, which holds the privacy rules.
 const FOLDERS_KEY = 'frameplayer.homeFolders';
 
 function read(key: string): string | null {
@@ -24,7 +24,7 @@ function write(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
   } catch {
-    // not critical: the choice simply will not survive a restart
+    // not kept past this run
   }
 }
 
@@ -47,9 +47,9 @@ class Home {
   /// Files are being dragged over the window.
   dragging = $state(false);
   layout = $state<HomeLayout>(asLayout(read(LAYOUT_KEY)));
-  /// The tab of the centered layout, as it was last chosen: it may have nothing to show (`tabIn`).
+  /// As it was last chosen: it may have nothing to show (`tabIn`).
   tab = $state<HomeTab>(asTab(read(TAB_KEY)));
-  /// The folders whose files the lists show; empty: every file. It hides, and nothing else (`shownFrom`).
+  /// The folders whose files the lists show; empty: every file. It only hides (`shownFrom`).
   folders = $state<string[]>(readFolders());
 }
 
@@ -65,7 +65,8 @@ export function setHomeTab(tab: HomeTab) {
   write(TAB_KEY, tab);
 }
 
-/// Changed through `addHomeFolder` and `removeHomeFolder` (history.svelte.ts), which read the lists again.
+/// Changed through `addHomeFolder` and `removeHomeFolder` (history.svelte.ts), which read the lists
+/// again.
 export function setHomeFolders(folders: string[]) {
   home.folders = folders;
   write(FOLDERS_KEY, JSON.stringify(folders));
@@ -76,7 +77,6 @@ export function shownOnHome(items: readonly RecentItem[]): RecentItem[] {
   return items.filter(shownFrom(home.folders, items.filter((item) => item.pinned)));
 }
 
-/** Back to what the screen opens on. */
 export function resetHome() {
   home.all = false;
   home.searching = false;

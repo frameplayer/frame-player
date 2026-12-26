@@ -1,11 +1,9 @@
 <script lang="ts">
-  /// The episodes of one series: what the history has of it and what lies
-  /// beside the one the card opens.
+  /// The episodes of one series: what the history has of it and what lies beside the one the card opens.
   ///
-  /// With the series found by the cover lookup, its title is the dialog's, each episode is called by
-  /// its name there where the file's own says nothing, and the season's episodes not aired yet stand
-  /// after the rest, as rows that cannot be opened. No still of an episode is shown, so nothing of
-  /// one not watched yet is given away.
+  /// With the series found by the cover lookup, an episode takes its name from there where the file's own says nothing, and
+  /// the season's episodes not aired yet stand after the rest. No still of an episode is shown, so nothing of one not
+  /// watched yet is given away.
   import { folderEntries } from '$host/files';
   import { coverOfItem, seasonOf } from '$lib/covers/covers.svelte';
   import Dialog from '$lib/components/Dialog.svelte';

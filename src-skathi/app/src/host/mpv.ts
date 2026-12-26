@@ -1,10 +1,6 @@
-// libmpv, as the page drives it: options and observed properties at `init`, commands, properties
-// read and written in one of four formats, and mpv's events.
-//
-// There is no `node` format here on purpose. The page reads a list through its sub-properties
-// (`track-list/N/...`) and observes its count; the rules that grew around that
-// (`docs/rules/mpv-playback.md`: mirrors go stale and are resynced, toggles are `cycle`) hold
-// whatever carries the calls.
+// libmpv, as the page drives it. There is no `node` format on purpose: the page reads a list through its
+// sub-properties (`track-list/N/...`) and observes its count. The rules for driving mpv are in
+// `docs/rules/mpv-playback.md`.
 import { call } from './calls';
 import { signal } from './events';
 import { MpvGate } from './mpv-gate';
@@ -15,7 +11,7 @@ export type MpvFormat = 'string' | 'flag' | 'int64' | 'double';
 export type MpvFormatToType = { string: string; flag: boolean; int64: number; double: number };
 export type MpvValue = string | boolean | number;
 
-/** `[name, format]`, or `[name, format, 'none']` for a property that has no value at times. */
+/** `'none'` for a property that has no value at times. */
 export type MpvObservableProperty = readonly [string, MpvFormat] | readonly [string, MpvFormat, 'none'];
 export type MpvPropertyData<T extends MpvObservableProperty> = T extends readonly [string, infer F extends MpvFormat, 'none']
   ? MpvFormatToType[F] | null
@@ -73,14 +69,12 @@ export type MpvEvent =
   | MpvLogMessageEvent
   | MpvPropertyChangeEvent;
 
-/** mpv's events as the host hands them over; `connectHostEvents` feeds it. */
 export const mpvEvents = signal<MpvEvent>();
 
 /**
- * One of mpv's render calls has run long (`render_watch.rs`): a number is when it began, in
- * `Date.now()` terms, sent once it has run past 300 ms; 0 is "it has returned". A shader compiling
- * (the upscaler's first run, a pass list rebuilt for a new size) is the case it is there for: the
- * picture stands still while the core answers and the position moves.
+ * One of mpv's render calls has run long (`render_watch.rs`): when it began, in `Date.now()` terms, sent once
+ * it has run past 300 ms; 0 when it has returned. A shader compiling is the usual case: the picture stands
+ * still while the position moves.
  */
 export const renderBusy = signal<number>();
 
@@ -88,21 +82,18 @@ export function onRenderBusy(handler: (since: number) => void): () => void {
   return renderBusy.on(handler);
 }
 
-// Properties somebody other than the page's mirrors wants observed (the glass bar reads the
-// picture's margins): mpv takes its whole list once, at `init`.
+// Observed for somebody other than the page's mirrors: mpv takes its whole list once, at `init`.
 const alsoObserved: [string, MpvFormat][] = [];
 export function alsoObserve(properties: readonly (readonly [string, MpvFormat])[]): void {
   for (const [name, format] of properties) alsoObserved.push([name, format]);
 }
 
-// mpv is created on the first open, not at start; until then the calls below go through the gate
-// (`mpv-gate.ts` says what becomes of each kind).
+// Until mpv is created, on the first open, the calls below go through the gate.
 const gate = new MpvGate();
 
-/** The commands that open something to play, and so create mpv when it is not there yet. */
 const OPENS = new Set(['loadfile', 'loadlist']);
 
-/** What creates mpv when something is opened before it exists: the page's `startPlayer`. */
+/** The page's `startPlayer`. */
 export function createOnOpen(create: () => Promise<unknown>): void {
   gate.creator(create);
 }
@@ -113,7 +104,7 @@ let unloading: Promise<void> | null = null;
 export async function init(config: MpvConfig = {}): Promise<void> {
   await unloading;
   await call('mpv.init', () => {
-    // One entry per name, at the place of its first mention and with the format of its last.
+    // At the place of a name's first mention and with the format of its last.
     const observed = Object.entries(Object.fromEntries((config.observedProperties ?? []).map(([name, format]) => [name, format])));
     mpv.init(Object.entries(config.initialOptions ?? {}), [...observed, ...alsoObserved]);
   });
@@ -121,9 +112,8 @@ export async function init(config: MpvConfig = {}): Promise<void> {
 }
 
 /**
- * End mpv, or its render context alone, without holding the page: the host does it on a thread of its
- * own. Whether it began (a host that cannot says no, and mpv stays). When it did, there is no mpv for
- * the page from the return on, and calls go through the gate as they did before the first one.
+ * Ends mpv, or its render context alone, on a thread of the host's. Whether it began (a host that cannot says
+ * no, and mpv stays); if so, calls go through the gate from the return on.
  */
 export function unload(contextOnly: boolean): boolean {
   if (!gate.up) return false;
@@ -157,14 +147,13 @@ export function destroy(): Promise<void> {
 
 export async function command(name: string, args: MpvValue[] = []): Promise<void> {
   if (!gate.up) {
-    // `set` is a property write by another name (the settings sheet writes through it).
+    // A property write by another name (the settings sheet writes through it).
     if (name === 'set' && args.length === 2) {
       gate.hold(String(args[0]), () => void command(name, args).catch(() => {}));
       return;
     }
     if (!OPENS.has(name)) return;
-    // Still not up after this (creation failed): the call below is refused by the host, and the
-    // open fails the way an open into a broken mpv always has.
+    // Still not up when creation failed: the host refuses the call below.
     await gate.create();
   }
   return call('mpv.command', () => mpv.command(name, args));
@@ -181,18 +170,16 @@ export async function setProperty(name: string, value: MpvValue): Promise<void> 
 export function getProperty<T extends MpvFormat>(name: string, format: T): Promise<MpvFormatToType[T] | null>;
 export function getProperty<R>(name: string, format: MpvFormat): Promise<R>;
 export function getProperty(name: string, format: MpvFormat): Promise<unknown> {
-  // Refused without crossing into the host, with the host's own words for it: before mpv exists
-  // there is nothing to read, and every reader has its fallback for a refusal.
+  // With the host's own words: every reader has its fallback for a refusal.
   if (!gate.up) return Promise.reject('mpv is not initialized');
   return call('mpv.getProperty', () => mpv.getProperty(name, format));
 }
 
-/** Every event of mpv's. Nothing is kept for a late subscriber: what came before it is gone. */
+/** Nothing is kept for a late subscriber. */
 export function listenEvents(handler: (event: MpvEvent) => void): () => void {
   return mpvEvents.on(handler);
 }
 
-/** The changes of these properties, out of the same stream. */
 export function observeProperties<T extends readonly MpvObservableProperty[]>(
   properties: T,
   handler: (event: MpvEventFromProperties<T[number]>) => void,
@@ -203,19 +190,19 @@ export function observeProperties<T extends readonly MpvObservableProperty[]>(
   });
 }
 
-/** Zoom and pan in one frame (`zoompan.lua`'s script message, sent by the host). */
+/** In one frame (`zoompan.lua`'s script message). */
 export async function zoomPan(to: { z: number; x: number; y: number }): Promise<void> {
-  // A command into a script mpv has not loaded yet: nothing to move before there is a picture.
+  // There is no script to take it yet.
   if (!gate.up) return;
   return call('mpv.zoomPan', () => mpv.zoomPan(Number(to.z) || 0, Number(to.x) || 0, Number(to.y) || 0));
 }
 
-/** The viewer's `mpv.conf` in the data folder: where it is and what it sets. */
+/** In the data folder. */
 export function userMpvConf(): Promise<{ path: string; options: [string, string][] }> {
   return call('mpv.userConf', () => mpv.userMpvConf());
 }
 
-/** One key of that file set, or taken out with `null`. */
+/** `null` takes it out. */
 export function mpvConfSet(entry: { key: string; value: MpvValue | null }): Promise<void> {
   return call('mpv.confSet', () => mpv.mpvConfSet(entry.key, entry.value == null ? null : String(entry.value)));
 }
@@ -224,10 +211,7 @@ export function mpvShaderCacheDir(): Promise<string> {
   return call('mpv.shaderCacheDir', () => mpv.mpvShaderCacheDir());
 }
 
-/**
- * mpv's `log-file` for this session: `logs/mpv.log` in the cache folder, created, with last
- * session's file kept beside it as `mpv.prev.log`. The issue report reads its tail.
- */
+/** mpv's `log-file` for this session, created, with last session's kept beside it as `mpv.prev.log`. */
 export function mpvLogPath(): Promise<string> {
   return call('mpv.logPath', () => mpv.mpvLogPath());
 }

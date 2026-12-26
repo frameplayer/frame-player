@@ -1,7 +1,6 @@
 /**
- * mpv leaves while the start screen stands: the reactive half of
- * `player/idle.ts`. Nothing here polls: the effect arms one timer when the last
- * reason to keep mpv goes, and drops it when one comes back.
+ * mpv leaves while the start screen stands: the reactive half of `player/idle.ts`. The effect arms
+ * one timer when the last reason to keep mpv goes, and drops it when one comes back.
  */
 import { unloadSwitch } from '$host/mpv';
 
@@ -19,13 +18,11 @@ import { startScreen } from './start-screen.svelte';
 import { sync } from './sync/apply.svelte';
 import { torrent } from './torrent.svelte';
 
-/// A minute: whoever is choosing the next film has it open by then and pays
-/// nothing; whoever has left pays 15-60 ms more to mpv's first frame (measured),
-/// which the page's own change to the film covers. The Windows host cannot do it yet
-/// (`unload` in src/windows/app.rs).
+/// A minute: whoever is choosing the next film has it open by then; whoever has left pays 15–60 ms
+/// more to mpv's first frame. The Windows host cannot do it yet (`unload` in src/windows/app.rs).
 const DEFAULT: UnloadPlan | null = IS_MAC ? { what: 'mpv', afterMs: 60_000 } : null;
 
-/// Call during a component's initialization (a standing effect).
+/// Call during a component's initialization.
 export function initMpvIdle() {
   const plan = unloadPlan(unloadSwitch(), DEFAULT);
   if (!plan) return;

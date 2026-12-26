@@ -1,20 +1,12 @@
 /**
- * The name-reading end of the player. Everything here has one property in
- * common: it is fed release names, which are written for a sorting algorithm
- * rather than for a person, and every one of them is somebody's edge case.
- *
- * `parseEpisode` is the one with teeth. Without the season and episode numbers
- * an OpenSubtitles search for a series reaches the wrong thing entirely —
- * measured, "the day of the jackal" returns the 1973 film — and the restraint in
- * its patterns is load-bearing: a release name is full of numbers sitting
- * exactly where a naive parser would read an episode.
+ * Reading release names. Without the season and episode numbers an OpenSubtitles search for a
+ * series reaches the wrong thing ("the day of the jackal" is the 1973 film), and a name is full of
+ * numbers a naive parser would take for them.
  */
 
 import { describe, expect, it } from 'vitest';
 
-// Vite's `?raw`, not `node:fs`: the file becomes a module dependency, so the
-// test re-runs when a vector is added, and it needs no `@types/node` for what
-// is one string.
+// Vite's `?raw`, not `node:fs`: the tests run again when a vector is added.
 import VECTORS_RAW from '../../../../shared/path-under.txt?raw';
 
 import {
@@ -39,8 +31,8 @@ describe('formatTime', () => {
   });
 
   it('does not print a negative or a NaN at the viewer', () => {
-    // `duration - timePos` goes briefly negative at the end of a file, and
-    // `time-pos` is NaN before mpv reports one.
+    // `duration - timePos` goes briefly negative at the end of a file, and `time-pos` is NaN before
+    // mpv reports one.
     expect(formatTime(-5)).toBe('0:00');
     expect(formatTime(Number.NaN)).toBe('0:00');
   });
@@ -54,20 +46,18 @@ describe('displayName', () => {
   });
 
   it('leaves a name that already reads properly alone', () => {
-    // The dot rule is "between non-space characters", so this must not become
-    // "The Movie (2024) 4K" with the spaces doubled or the parenthesis moved.
+    // The dot rule is "between two non-space characters".
     expect(displayName('/f/The Movie (2024).mkv')).toBe('The Movie (2024)');
   });
 
   it('percent-decodes, because our own torrent URLs are encoded', () => {
-    // Without this an ordinary film reads as `The%20Movie%202024`.
     expect(displayName('http://127.0.0.1:1/t/abc/0/The%20Movie%202024.mkv')).toBe(
       'The Movie 2024',
     );
   });
 
   it('drops a query and a fragment', () => {
-    // A shared YouTube link otherwise shows as `TfUP5fQcbCM?si=…`.
+    // A shared YouTube link carries one.
     expect(displayName('https://youtu.be/TfUP5fQcbCM?si=ykE0V6YNxD9bQ3bz')).toBe('TfUP5fQcbCM');
   });
 
@@ -82,16 +72,13 @@ describe('displayName', () => {
   });
 
   it('replaces a dot only between two characters', () => {
-    // The rule is narrower than "dots become spaces", and the two cases that
-    // show it: a leading dot is not a separator, and a dot already surrounded by
-    // spaces is punctuation somebody typed.
+    // A leading dot is no separator, and one between spaces is punctuation somebody typed.
     expect(displayName('/f/.hidden.mkv')).toBe('.hidden');
     expect(displayName('/f/Movie . 2024.mkv')).toBe('Movie . 2024');
   });
 
   it('survives a lone percent, which is legal on disk', () => {
-    // `decodeURIComponent` throws on this, and a file name is not worth an
-    // exception on the start screen.
+    // `decodeURIComponent` throws on this.
     expect(displayName('/f/100%.mkv')).toBe('100%');
   });
 });
@@ -124,13 +111,11 @@ describe('parseEpisode', () => {
 
   it('hands back the show title with the separators cleaned up', () => {
     expect(parseEpisode('The.Day.of.the.Jackal.S01E03.mkv')?.title).toBe('The Day of the Jackal');
-    // Opening with the marker leaves nothing, and the caller keeps what it had.
     expect(parseEpisode('S01E03.mkv')?.title).toBe('');
   });
 
   it('**does not** read a resolution as a season and an episode', () => {
-    // The false positive the `1x03` pattern is bounded for: 1920x1080 would
-    // otherwise be "season 20, episode 10".
+    // What the `1x03` pattern is bounded for: "season 20, episode 10".
     expect(parseEpisode('The.Movie.1920x1080.mkv')).toBeNull();
   });
 
@@ -141,7 +126,6 @@ describe('parseEpisode', () => {
   });
 
   it('does not match inside a word', () => {
-    // The leading boundary: "…s01e…" inside a word is not a marker.
     expect(parseEpisode('Glimpses01e03.mkv')).toBeNull();
   });
 
@@ -160,7 +144,7 @@ describe('parseEpisode', () => {
 
 describe('paths', () => {
   it('takes the base name on either separator', () => {
-    // Both appear: a stored record may hold one and a directory read the other.
+    // A stored record may hold one and a directory read the other.
     expect(baseName('/a/b/c.mkv')).toBe('c.mkv');
     expect(baseName('E:\\a\\b\\c.mkv')).toBe('c.mkv');
   });
@@ -182,26 +166,15 @@ describe('shotStamp', () => {
     expect(shotStamp(0)).toBe('00-00-00.000');
     expect(shotStamp(3661.5)).toBe('01-01-01.500');
     expect(shotStamp(-1)).toBe('00-00-00.000');
-    // Lexicographic order is playback order — the whole point of the format.
+    // Lexicographic order is playback order.
     expect(shotStamp(59) < shotStamp(61)).toBe(true);
   });
 });
 
 /**
- * The two path comparisons, and the vectors the Rust twin also reads.
- *
- * `pathUnder` decides whether a privacy root applies, which makes it the
- * highest-cost predicate in the codebase to get wrong: matching too much hides
- * files the viewer never excluded, matching too little is a leak that shows
- * nothing on screen. Its Rust copy (`path_under` in thumb_service.rs) decides
- * the same thing for thumbnails on disk and for the hash sent to OpenSubtitles,
- * and the two have already disagreed once — the JS side compared separators
- * literally, so a root spelled `E:\Films` silently failed to match
- * `E:/Films/a.mkv`.
- *
- * So the cases live in `shared/path-under.txt` and both suites read that file.
- * Restating them here would be a third copy of the thing whose copies are the
- * problem.
+ * `pathUnder` decides whether a privacy root applies: matching too much hides files the viewer
+ * never excluded, too little is a leak nothing shows. The host has the same rule (`path_under`),
+ * and both suites read the cases from `shared/path-under.txt`.
  */
 describe('path comparison', () => {
   interface Vector {
@@ -222,11 +195,8 @@ describe('path comparison', () => {
     return [{ path, root, want: want === 'yes', n }];
   });
 
-  // A vectors file that parsed to nothing — moved, renamed, or reformatted so
-  // every line looks like a comment — would otherwise pass in silence, which is
-  // the one way a shared contract can quietly stop being one. Mirrored in the
-  // Rust test, and a floor rather than an exact count so adding a case does not
-  // mean editing two test files to let it in.
+  // A vectors file moved or reformatted would parse to nothing and pass in silence. A floor, not a
+  // count: adding a case edits no test. Mirrored in the host's test.
   it('reads the shared vectors', () => {
     expect(VECTORS.length).toBeGreaterThanOrEqual(15);
   });

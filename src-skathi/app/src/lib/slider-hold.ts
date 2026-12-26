@@ -1,9 +1,6 @@
-/// A slider on the bars is held from its press to its release (V2-17). The
-/// release is listened for on the window by capture, so it is heard wherever
-/// the pointer went, and the window's `blur` counts as one: a release outside
-/// the window that never arrives must not pin the bars up. Returns the way to
-/// let go by hand (the popup's own end of a drag), which is safe to call twice
-/// and after the window's release has already ended the hold.
+/// A slider on the bars is held from its press to its release. The release is listened for on the window by
+/// capture, and the window's `blur` counts as one: a release outside the window may never arrive, and must not
+/// pin the bars up. Returns the way to let go by hand, safe to call twice.
 export function holdUntilRelease(target: EventTarget, onRelease: () => void): () => void {
   let held = true;
   const release = () => {

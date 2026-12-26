@@ -1,6 +1,6 @@
 /**
- * The second subtitle's place: from mpv's 720-high units, the bars' CSS pixels
- * and a drag to the fractions sublines.lua lays the line out with.
+ * The second subtitle's place: from mpv's 720-high units, the bars' CSS pixels and a drag to sublines.lua's
+ * fractions.
  */
 
 import { describe, expect, it } from 'vitest';

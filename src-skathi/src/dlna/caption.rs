@@ -1,23 +1,11 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/dlna/caption.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files. What differs:
-//! the cache and the ffmpeg binary are asked of the casting service.
-//!
-//! An external subtitle sent along with a load: SubRip or SAMI as they are,
-//! anything else converted to SubRip, then registered on the casting server
-//! beside the video.
+//! An external subtitle sent along with a load, registered on the casting server beside the video.
 
 use std::sync::Arc;
 
-/// What the renderer is handed for an external subtitle. SubRip and SAMI go
-/// as they are — byte for byte, whatever their encoding, which is what the
-/// television meets on a USB stick and copes with the same way; anything else
-/// in text (ASS, WebVTT, MicroDVD…) is turned into SubRip first, the one
-/// format every renderer that takes a subtitle at all reads. The converted
-/// copy lives in the casting cache under a name derived from the source, so it
-/// says nothing about the file, and only for as long as the session: it is a
-/// copy of what a private file contains, and making it again takes a moment.
-///
-/// The file to send, and whether it is such a copy (`true`) or the viewer's own.
+/// What the renderer is handed for an external subtitle, and whether it is a copy we made (`true`).
+/// SubRip and SAMI go byte for byte; other text (ASS, WebVTT, MicroDVD…) is turned into SubRip, which
+/// every renderer that takes a subtitle reads. The copy lives in the casting cache under a name that
+/// says nothing about the file, and only for the session: it holds what a private file contains.
 async fn caption_file(cast_service: &Arc<crate::cast::CastService>, sub: &std::path::Path) -> Option<(std::path::PathBuf, bool)> {
     if !sub.is_file() {
         return None;
@@ -33,10 +21,8 @@ async fn caption_file(cast_service: &Arc<crate::cast::CastService>, sub: &std::p
     if out.is_file() {
         return Some((out, true));
     }
-    // One session's worth at a time: whatever an earlier one left (a switch to
-    // another subtitle, a session that never reached its disconnect) goes now —
-    // except the copy the current registration serves, which a newer load may
-    // have made while this one was still on its way.
+    // One session's worth at a time, except the copy the current registration serves, which a newer
+    // load may have made while this one was still on its way.
     crate::cast::clear_unregistered_captions(cast_service, &dir);
     let src = sub.to_path_buf();
     let target = out.clone();
@@ -45,10 +31,8 @@ async fn caption_file(cast_service: &Arc<crate::cast::CastService>, sub: &std::p
         let mut cmd = crate::cast::ffmpeg_command(&ffmpeg);
         cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
             .arg(&src)
-            // `text`, not `srt`: the SubRip encoder carries an ASS style over
-            // as `<font size="20">`, a size in the script's own coordinates
-            // that a television draws as it likes or prints as written. Plain
-            // lines with their breaks are what every renderer shows right.
+            // `text`, not `srt`: the SubRip encoder carries an ASS style over as `<font size="20">`,
+            // which a television draws as it likes or prints as written.
             .args(["-map", "0:s:0", "-c:s", "text", "-f", "srt"])
             .arg(&partial)
             .stdin(std::process::Stdio::null())
@@ -75,8 +59,7 @@ fn caption_dir(cast_service: &Arc<crate::cast::CastService>) -> std::path::PathB
     cast_service.cache_dir().join(crate::cast::CAPTION_DIR)
 }
 
-/// The source's identity (path, size, mtime), the convention the casting and
-/// thumbnail caches already share.
+/// The source's identity: path, size, mtime.
 fn caption_key(path: &std::path::Path) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -90,8 +73,7 @@ fn caption_key(path: &std::path::Path) -> String {
     format!("{:016x}", h.finish())
 }
 
-/// The subtitle beside the registration that was just made, if there is one
-/// and it can be sent: its URL and type, for the metadata.
+/// The subtitle beside the registration that was just made, if it can be sent: its URL and type.
 pub(super) async fn attach_subtitle(
     cast_service: &Arc<crate::cast::CastService>,
     subtitle: Option<String>,
@@ -101,18 +83,16 @@ pub(super) async fn attach_subtitle(
         Some(sub) => caption_file(cast_service, std::path::Path::new(&sub)).await,
         None => None,
     };
-    // The registration this load made replaced the one before, and with it the converted copy
-    // that one may have sent: unless this load sends a copy too (which cleared the folder as it
-    // made its own), the folder is emptied here, or the copy stays until a later conversion. Not
-    // of the copy the current registration serves: a stale load (one a newer load overtook while it
-    // converted) must not take the newer one's caption.
+    // This load's registration replaced the one before and the copy that one may have sent. A load
+    // that made a copy cleared the folder then; otherwise it is emptied here, except of the copy the
+    // current registration serves, which may be a newer load's.
     if !made.as_ref().is_some_and(|(_, owned)| *owned) {
         crate::cast::clear_unregistered_captions(cast_service, &caption_dir(cast_service));
     }
     let (file, owned) = made?;
     let Some(url) = crate::cast::attach_caption(cast_service, &file, owned, video) else {
-        // The registration it was for was replaced meanwhile: a copy made for it goes too — unless
-        // the newer registration sent the same subtitle and serves this very file.
+        // The registration it was for was replaced meanwhile: the copy goes too, unless the newer
+        // one serves this very file.
         if owned {
             crate::cast::forget_unattached_caption(cast_service, &file);
         }

@@ -1,29 +1,15 @@
 /**
- * Now Playing: the player as the system's current media application, on macOS
- * and on Windows.
+ * Now Playing on macOS and the System Media Transport Controls on Windows: the
+ * entry with the title and the progress, the media keys, a headset's buttons,
+ * and the pause AirPods send when they leave the ears.
  *
- * What it buys is everything the system does for such an application: the
- * entry in Control Center with the title and the progress, the keyboard's
- * play/pause key, the Now Playing buttons — and the pause that AirPods send
- * when they leave the ears, which is what this was written for. On Windows it
- * is the same by its System Media Transport Controls: the media keys, a
- * headset's buttons, the entry in the system's media controls.
+ * The system extrapolates the position from the rate, so a report goes out only
+ * when a fact changes or the position is more than `DRIFT_S` off. Commands are
+ * answered by the verbs in `playback`, so they reach a television too.
  *
- * The facts travel down, the commands travel up. This side sends the title,
- * the length, the position and the rate to `nowPlayingSet` whenever one of
- * them changes; the system extrapolates the position from the rate on its own,
- * so a playing file sends nothing most of the time. What does send is a seek:
- * a position more than `DRIFT_S` away from where the last report said it would
- * be by now. Commands arrive through `onRemoteCommand` and are answered by the
- * verbs in `playback`, the same ones the keys use, so a pause from the AirPods
- * pauses a television the player is casting to.
- *
- * mpv has an integration of its own and it is off (`input-media-keys=no` in
- * `initialOptions`): under libmpv it never learns what is playing, since its
- * event helper refuses to start unless the application is mpv.app's — Control
- * Center showed "mpv" with mpv's icon, and its buttons did nothing. So is its
- * Windows one (`media-controls=no`): it would be a second entry beside this,
- * whose buttons set mpv's own pause and never reach a television.
+ * mpv's own integrations stay off (`input-media-keys=no`, `media-controls=no`):
+ * under libmpv the macOS one never learns what is playing, and the Windows one
+ * is a second entry whose buttons never reach a television.
  */
 
 import { demo } from './demo.svelte';
@@ -38,12 +24,10 @@ import { advance, playback, seekFraction, togglePause } from './playback.svelte'
 import { playlist } from './playlist.svelte';
 import { isNetworkSource, player } from './player.svelte';
 
-/// How far the position may stray from the system's extrapolation of it before
-/// it is reported again. Wide enough that the clock drift of a long film never
-/// trips it; a seek of any size does.
+/// How far the position may stray from the system's extrapolation before it is
+/// reported again: wider than a long film's clock drift.
 const DRIFT_S = 1.5;
-/// The same on pause, where nothing is extrapolated and no clock drifts: the last small steps of a
-/// slow drag are the place the film stays at.
+/// The same on pause, where nothing is extrapolated: the last small steps of a slow drag count.
 const PAUSED_DRIFT_S = 0.1;
 
 /// The last report, with the clock it was made on, for the extrapolation.
@@ -54,8 +38,8 @@ function report(info: NowPlaying) {
   void nowPlayingSet({ info }).catch((e) => console.warn('now_playing_set failed:', e));
 }
 
-/// How fast the position moves while not on pause. A television plays at 1× whatever speed mpv was left
-/// at, and a stream that ran out of data stands still without being paused.
+/// How fast the position moves while not on pause. A television plays at 1× whatever mpv's speed,
+/// and a stream that ran out of data stands still without being paused.
 function clockRate(): number {
   if (playback.remote) return cast.busy ? 0 : 1;
   return player.stalled ? 0 : player.speed;
@@ -86,9 +70,8 @@ function onRemote({ command, position }: RemoteCommand) {
   }
 }
 
-/// The standing effects: the listener for the system's commands, installed
-/// before the native side is asked to send any, and the report of what is
-/// playing. A no-op on a system without a listing to give.
+/// The listener is installed before the native side is asked to send any
+/// command. A no-op on a system without a listing to give.
 export function initNowPlaying() {
   if (!listsNowPlaying) return;
 
@@ -120,20 +103,14 @@ export function initNowPlaying() {
       return;
     }
     const paused = playback.paused;
-    // A private file on a television: no title, no tags, no cover (see
-    // `now-playing-veil.ts`) — until the end of the session has let the
-    // television go, not merely stopped being a remote. The session's paths
-    // are not reactive; the position this effect reads brings them round again
-    // within a second, and they are cleared only after the disconnect. What
-    // ends the veil on its own — the session letting go, the queue's last move
-    // ending — is (`castPrivacy`).
+    // A private file on a television: no title, no tags, no cover (`now-playing-veil.ts`).
+    // The session's paths are not reactive; the position this effect reads brings them round
+    // within a second, and they are cleared only after the disconnect.
     const privacy = castPrivacy();
     const veiled = nowPlayingVeiled(
       privacy.casting,
       [player.filePath, ...privacy.paths],
       isPrivatePath,
-      // The queue moving on (the title this effect was woken by is the next file's, and the
-      // session does not know yet where that file lies), or a torrent whose folder is unknown.
       privacy.unknown,
     );
     const tags = audioScreen.on && !veiled;

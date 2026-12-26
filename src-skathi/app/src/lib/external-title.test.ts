@@ -1,7 +1,6 @@
 /**
- * Names for external tracks found in a release's subfolders. A wrong answer is
- * a plausible label on the wrong dub, and — because the remembered choice is
- * matched by title — the wrong dub chosen again in every following episode.
+ * Names for external tracks found in a release's subfolders. The remembered choice is matched by
+ * title, so a wrong name chooses the wrong dub in every following episode.
  */
 
 import { describe, expect, it } from 'vitest';

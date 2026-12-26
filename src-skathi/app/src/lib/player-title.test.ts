@@ -1,7 +1,6 @@
 /**
- * What the player calls the open file (`player.displayTitle`, which the title bar, the window's title
- * and the casting screen show). mpv answers `media-title` with the file name when the container has no
- * title of its own, and taken for a title it put `Show.Name.S01E02.1080p.mkv` on screen as it is on disk.
+ * What the player calls the open file (`player.displayTitle`). mpv answers `media-title` with the file name when
+ * the container has no title of its own, which must not be taken for a title.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';

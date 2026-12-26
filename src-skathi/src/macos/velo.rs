@@ -1,22 +1,11 @@
-//! macOS: Velopack, the installer and updater. The Windows side is `windows/velo.rs`; this
-//! one does the same where macOS allows it.
+//! macOS: Velopack, the installer and updater; the Windows side is `windows/velo.rs`.
 //!
 //! - [`startup`] is the first thing `main` does. On macOS the crate calls only `on_first_run` and
-//!   `on_restarted` (its install / update / uninstall hooks are `cfg(windows)`); both write a line to
-//!   `velopack.log` in the data folder ([`commands::data_dir`]), as does Velopack's own logging
-//!   (the `log` crate, its targets only;
-//!   every other target goes to stderr, `logs::install_logger`).
-//! - An installed copy (an app bundle with the payload in `Contents/Resources`,
-//!   [`commands::installed`]) started from Finder, the Dock or Spotlight has its stderr on
-//!   `/dev/null`; then stdout and stderr go to `frameplayer.log` in the data folder;
-//!   its tail is the issue report's native log ([`log_file`]).
-//! - The update itself is `update.rs`: the page checks, downloads and asks for the restart through
-//!   `native:mpv` (`updateCheck`, `updateDownload`, `updateState`, `updateApply`); [`close_for_update`]
-//!   is the end of the apply. `FPUI_UPDATE_FEED` names another feed; with `FPUI_UPDATE_DELAY` set
-//!   (seconds) one headless check downloads and applies by itself, as the earlier test builds did,
-//!   and `FPUI_UPDATE_APPLY=0` stops it after the download.
-//! - A copy run from the disk image or translocated by Gatekeeper cannot replace itself
-//!   ([`not_updatable`]); it is told so rather than offered an update it cannot apply.
+//!   `on_restarted`; both write to `velopack.log` in the data folder ([`commands::data_dir`]), as does
+//!   Velopack's own logging.
+//! - The update itself is `update.rs`; [`close_for_update`] is the end of the apply. `FPUI_UPDATE_FEED`
+//!   names another feed; with `FPUI_UPDATE_DELAY` (seconds) one headless check downloads and applies by
+//!   itself, and `FPUI_UPDATE_APPLY=0` stops it after the download.
 
 use std::io::Write;
 use std::time::Duration;
@@ -50,9 +39,9 @@ fn version() -> String {
         .unwrap_or_else(|e| format!("(not installed: {e})"))
 }
 
-/// A bundle started by launchd has stdout and stderr on `/dev/null`. Then an installed copy sends
-/// both to `frameplayer.log` in its data folder; the previous start's log is kept as
-/// `frameplayer.prev.log`. A terminal, a pipe or a file (a test run) is left alone.
+/// A bundle started by launchd (Finder, the Dock) has stdout and stderr on `/dev/null`; then both
+/// go to `frameplayer.log`, the issue report's native log, and the previous one is kept as
+/// `frameplayer.prev.log`. A terminal, a pipe or a file is left alone.
 fn log_to_file() {
     use std::os::fd::IntoRawFd;
     let null = unsafe {
@@ -100,13 +89,10 @@ pub fn startup() {
     update::headless(std::sync::Arc::new(|e: &str| log(e)), not_updatable, close_for_update);
 }
 
-/// The end of an apply: the player quits as Cmd+Q quits it, so the picture and the sound stop at
-/// once, Skathi's exit runs and mpv is destroyed; the process ends and the updater, which waits for
-/// it, swaps the bundle.
+/// The end of an apply: the player quits as Cmd+Q quits it, and the updater, which waits for the
+/// process to end, swaps the bundle.
 ///
-/// Never waits for the main thread: the page's call that gets here runs on it. Closing the windows
-/// through `sys::on_main` waited 5 s for a thread that was itself waiting — the spinning cursor and a
-/// frozen window — and then ended the process at the timeout (both updates' logs: 5.0 s exactly).
+/// Never waits for the main thread: the page's call that gets here runs on it.
 pub fn close_for_update() {
     log("quitting for the update");
     crate::quit::quit_now();

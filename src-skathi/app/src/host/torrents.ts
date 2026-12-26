@@ -1,19 +1,14 @@
-// Features `torrents` and `feeds`: every call the page's torrent code makes, into the host's
-// `native:torrents` (`src-skathi/src/torrent_module.rs`): the torrent session, the files on disk, the
-// swarm's preferences and the release feeds, as version 1 has them. The answers are version 1's, field
-// for field, so the page's torrent code (`lib/torrent/`, `lib/open.svelte.ts`, `lib/feed.ts`) reads
-// them unchanged.
+// The page's torrent and feed calls into `native:torrents` (`src-skathi/src/torrent_module.rs`). The answers
+// are version 1's, field for field.
 //
-// How a call is answered. Nothing here can be answered without waiting (the session's state is behind
-// an async lock an add holds while it awaits the swarm; the rest is the network or the disk), so every
-// call is *started*: the module's function takes a number and returns at once, the work runs on the
-// host's network runtime, and the answer comes as the module's `done` event, `{id, ok, value | error}`.
-// `job` below is that pair as a promise, the way `host/cast.ts` answers a load.
+// Nothing here can be answered without waiting (the session's state is behind an async lock an add holds
+// while it awaits the swarm; the rest is the network or the disk), so every call is *started*: the function
+// takes a number and returns at once, and the answer is the module's `done` event, `{id, ok, value
+// error}` (`job`).
 import { call } from './calls';
 import { dataDir, PATH_SEP } from './paths';
 import { torrents } from './native';
 
-/** One file of a torrent. */
 export interface FileRef {
   infoHash: string;
   index: number;
@@ -22,9 +17,8 @@ export interface FileRef {
 type Module = NonNullable<typeof torrents>;
 
 const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (message: string) => void }>();
-// From a random start, not 0: the session outlives a page reload, and a call the old page started
-// (a resolve can run for a minute) answers into the new page's numbering. Exact as a double well
-// past any count of calls.
+// From a random start: a call the old page began (a resolve can run for a minute) answers into the new page's
+// numbering. Exact as a double.
 let nextJob = Math.floor(Math.random() * 2 ** 40);
 let listening = false;
 
@@ -40,13 +34,9 @@ function listen(module: Module): void {
   });
 }
 
-/** What a host without the module (a stock workload) says when asked to fetch something. */
 const ABSENT = 'no torrent session in this host';
 
-/**
- * A call the host answers later. `neutral` is what a host without the module answers: a value, or
- * `ABSENT` as a refusal for the calls whose answer the page reads fields of.
- */
+/** A call the host answers later. `neutral` is what a host without the module answers: a value, or `ABSENT` as a refusal. */
 function job<R>(id: string, start: (module: Module, job: number) => void, neutral: unknown = null): Promise<R> {
   return call(id, () => {
     const module = torrents;
@@ -66,8 +56,8 @@ function job<R>(id: string, start: (module: Module, job: number) => void, neutra
 }
 
 /**
- * `onStarted` is handed, once the host has the call, what gives up on it: a torrent still being
- * looked for then rejects with `resolve_canceled`, and one found meanwhile answers as it would have.
+ * `onStarted` is handed, once the host has the call, what gives up on it: a torrent still being looked for
+ * then rejects with `resolve_canceled`.
  */
 export function torrentAdd<R>(arg: {
   source: string;
@@ -93,9 +83,8 @@ export function torrentLocalPath<R>(arg: FileRef): Promise<R> {
   return job('torrents.localPath', (m, n) => m.torrentLocalPath(n, arg.infoHash, arg.index));
 }
 /**
- * The folder the torrent's data lies in: asked only whether it is private (`lib/cast/ladder.ts`),
- * never read from. Null when none was found on disk, or for a host without the module, which the
- * caller treats as not knowing — private.
+ * Asked only whether it is private (`lib/cast/ladder.ts`), never read from. Null when none was found on disk,
+ * which the caller treats as private.
  */
 export function torrentFolder<R = string | null>(arg: { infoHash: string }): Promise<R> {
   return job('torrents.folder', (m, n) => m.torrentFolder(n, arg.infoHash));
@@ -107,11 +96,10 @@ export function torrentPrefetch<R = void>(arg: FileRef): Promise<R> {
   return job('torrents.prefetch', (m, n) => m.torrentPrefetch(n, arg.infoHash, arg.index));
 }
 /**
- * The opening or the credits of a torrent's file still downloading, found against `others` in the
- * minutes they lie in only: those pieces are asked of the swarm first, and read once they are all
- * there (torrent/windows.rs). `ahead`: `file` is the next episode, whose credits' minutes are
- * fetched now too. `duration` is the episode playing's. Null when nothing was found, the swarm was
- * too slow, or a newer search took over.
+ * The opening or the credits of a file still downloading, found against `others` in the minutes they lie in
+ * only: those pieces are asked of the swarm first (torrent/windows.rs). `ahead`: `file` is the next episode.
+ * `duration` is the episode playing's. Null when nothing was found, the swarm was too slow, or a newer search
+ * took over.
  */
 export function torrentSkipFind<R = { start: number; end: number } | null>(arg: {
   kind: 'intro' | 'credits';
@@ -123,10 +111,9 @@ export function torrentSkipFind<R = { start: number; end: number } | null>(arg: 
   return job('torrents.skipFind', (m, n) => m.torrentSkipFind(n, arg.kind, arg.file, arg.others, arg.duration, arg.ahead));
 }
 /**
- * The audio and subtitle streams of a torrent file, read through the loopback server from its head
- * (and its tail, for an MP4 indexed at the end): the catalog's "Tracks". `url` is the file's
- * `TorrentFile.url`; the torrent must be held while this runs (`lib/torrent/probe.svelte.ts`).
- * Rejects with `timeout` when the swarm did not hand the header over in time.
+ * The audio and subtitle streams of a torrent file, read from its head (and its tail, for an MP4 indexed at
+ * the end). `url` is the file's `TorrentFile.url`; the torrent must be held meanwhile
+ * (`lib/torrent/probe.svelte.ts`). Rejects with `timeout`.
  */
 export function torrentProbe<R>(arg: { url: string }): Promise<R> {
   return job('torrents.probe', (m, n) => m.torrentProbe(n, arg.url), ABSENT);
@@ -135,9 +122,8 @@ export function torrentRelease<R = void>(arg: { infoHash: string }): Promise<R> 
   return job('torrents.release', (m, n) => m.torrentRelease(n, arg.infoHash));
 }
 /**
- * The torrents the page has open, by info hash, said whole: what keeps the host's session up
- * (torrent/session.rs `keep`). The one plain call into the module: it only replaces a set, so it is
- * answered at once and in the order the page makes it.
+ * The torrents the page has open, said whole: what keeps the host's session up (torrent/session.rs `keep`). A
+ * plain call: it only replaces a set, in the order the page makes it.
  */
 export function torrentKeep(arg: {
   infoHashes: string[];
@@ -169,7 +155,7 @@ export function torrentForgetFiles<R>(arg: { path: string; names: string[] }): P
 export function torrentClearCache<R>(): Promise<R> {
   return job('torrents.clearCache', (m, n) => m.torrentClearCache(n), 0);
 }
-/** Where new torrents go and whether that is the default (`torrents` in the host's cache folder). */
+/** And whether that is the default (`torrents` in the host's cache folder). */
 export function torrentDir<R = [string, boolean]>(): Promise<R> {
   const neutral = [[dataDir(), 'cache', 'torrents'].join(PATH_SEP), true];
   return job('torrents.dir', (m, n) => m.torrentDir(n), neutral);
@@ -194,20 +180,20 @@ export function torrentSetEncryption<R>(arg: { mode: string }): Promise<R> {
 export function torrentSetRoute<R>(arg: { route: unknown }): Promise<R> {
   return job('torrents.setRoute', (m, n) => m.torrentSetRoute(n, arg.route), false);
 }
-/** What the router says about the BitTorrent port (upnp.rs `PortStatus`). */
+/** upnp.rs `PortStatus`. */
 export function torrentPortStatus<R>(arg: { on: boolean }): Promise<R> {
   return job('torrents.portStatus', (m, n) => m.torrentPortStatus(n, arg.on));
 }
-/** The interfaces the swarm may leave by, and where the system route goes (net_route.rs `NetView`). */
+/** net_route.rs `NetView`. */
 export function netInterfaces<R>(): Promise<R> {
   return job('torrents.netInterfaces', (m, n) => m.netInterfaces(n));
 }
 
-/** A release feed, read through the torrent settings' proxy when there is one (feed.rs `Feed`). */
+/** Through the torrent settings' proxy when there is one (feed.rs `Feed`). */
 export function feedRead<R>(arg: { url: string; proxy: string }): Promise<R> {
   return job('feeds.read', (m, n) => m.feedRead(n, arg.url, arg.proxy), ABSENT);
 }
-/** An item's `.torrent` fetched into the metadata cache: `{info_hash, name}`. */
+/** Into the metadata cache. */
 export function feedTorrent<R>(arg: { url: string; proxy: string }): Promise<R> {
   return job('feeds.torrent', (m, n) => m.feedTorrent(n, arg.url, arg.proxy), ABSENT);
 }

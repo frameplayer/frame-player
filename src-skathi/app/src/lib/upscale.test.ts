@@ -1,8 +1,6 @@
 /**
- * Which upscaler a file opens with, where a change is written, and what mpv is
- * sent. The failure worth guarding is the silent one: a season's choice that
- * one episode ignores, or a shader left running into the next film because the
- * option outlives `loadfile`.
+ * Which upscaler a file opens with, where a change is written, and what mpv is sent. The option outlives
+ * `loadfile`: a shader may be left running into the next film.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -128,9 +126,8 @@ function shaders(): string[] {
   return list;
 }
 
-/// mpv's filter list as the sends left it, the way mpv keeps a labeled one:
-/// `add` replaces the filter carrying a label in place and appends a new one,
-/// `remove` drops the labels named. Null for an empty list.
+/// mpv's filter list as the sends left it, as mpv keeps a labeled one: `add` replaces the filter carrying a label
+/// in place or appends, `remove` drops the labels named. Null for an empty list.
 function filter(): string | null {
   return filterSteps().at(-1) ?? null;
 }

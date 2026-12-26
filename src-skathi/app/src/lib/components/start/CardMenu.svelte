@@ -2,8 +2,7 @@
   import type { GlyphName } from './Glyph.svelte';
 
   export interface MenuRow {
-    /// The player's glyph, or `path`, somebody else's drawing in its place (a plugin's item). A row may have
-    /// neither: its name then stands where the others' do.
+    /// The player's glyph, or `path`, somebody else's drawing in its place (a plugin's item). A row may have neither.
     glyph?: GlyphName;
     path?: string | readonly { d: string; fill?: string }[];
     name: string;
@@ -32,11 +31,11 @@
     opener?: HTMLElement;
     /// Opened by a key: the first row has it.
     keyboard: boolean;
-    /// Where it is lifted to (`lifted`): the root of the window its card stands in. A window of its own (the settings',
-    /// `.sk-window-root`) paints only what is under its root, in its own size; the player's is the document's body.
+    /// Where it is lifted to (`lifted`): a window of its own (the settings', `.sk-window-root`) paints only what is under
+    /// its root; the player's is the document's body.
     root?: HTMLElement;
-    /// The text field it is about, which keeps the keyboard and its selection: a field that lost them would save what
-    /// is typed so far, or go. The menu's keys are taken on their way to it.
+    /// The text field it is about, which keeps the keyboard and its selection: one that lost them would save what is typed
+    /// so far, or go.
     field?: HTMLElement;
   }
 
@@ -48,9 +47,9 @@
   import { menuEnds } from '$lib/menu-ends';
   /// A card's menu, in the page: what the "…" and a right click on a card open, a plugin's card's too.
   ///
-  /// Drawn outside `.overlay`, which scrolls, in the window's coordinates, and gone as soon as
-  /// anything moves under it. `lifted`: at the document's root, for a card inside a sheet, where a fixed
-  /// box is placed against the sheet and cut by the box that scrolls it (as `Choose`'s list).
+  /// Drawn outside `.overlay`, which scrolls, in the window's coordinates, and gone as soon as anything moves under it.
+  /// `lifted`: at the document's root, for a card inside a sheet, where a fixed box is placed against the sheet and cut
+  /// by the box that scrolls it.
   import { onMount, tick } from 'svelte';
   import { blockContextMenu, keepFocusInView } from '$lib/dom';
   import { pointAxis, shiftAxis, windowSize } from '$lib/floating';
@@ -71,8 +70,8 @@
 
   const rowsOf = () => [...(el?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
 
-  /// The size of the window it stands in: a window of its own says its size on its root (`--win-w`, `--win-h`,
-  /// `SettingsHost`), where `window` still has the player's.
+  /// A window of its own says its size on its root (`--win-w`, `--win-h`, `SettingsHost`), where `window` still has the
+  /// player's.
   function viewport(): { width: number; height: number } {
     const style = menu.root ? getComputedStyle(menu.root) : null;
     const own = style ? { width: style.getPropertyValue('--win-w'), height: style.getPropertyValue('--win-h') } : null;
@@ -82,8 +81,8 @@
   $effect(() => {
     const { point, anchor, keyboard } = menu;
     void tick().then(async () => {
-      // In a window of its own a box just put there has no size until that window's next frame (measured: 0 wide, and
-      // the menu ran over the window's right edge). A timer beside the frame: a covered window may draw none.
+      // In a window of its own a box just put there has no size until that window's next frame. A timer beside the
+      // frame: a covered window may draw none.
       for (let i = 0; i < 10 && el && !el.offsetWidth; i++) await new Promise((next) => (requestAnimationFrame(next), setTimeout(next, 30)));
       if (!el) return;
       const w = el.offsetWidth;
@@ -121,7 +120,7 @@
       const rows = rowsOf();
       if (menu.field) return onFieldKey(e, rows);
       const does = menuKey(e.key, rows.length, rows.indexOf(document.activeElement as HTMLElement));
-      // A row is pressed by its own key; the player's hotkeys are not for now.
+      // A row is pressed by its own key.
       if (does === 'row') return;
       if (does === 'hold') return e.stopPropagation();
       if (does === 'close') onclose();
@@ -149,8 +148,7 @@
     };
   });
 
-  /// The keys of a menu whose field has the keyboard: the menu's are not heard by the field, and any other puts the
-  /// menu away and is typed.
+  /// The menu's keys are not heard by the field that has the keyboard, and any other puts the menu away and is typed.
   function onFieldKey(e: KeyboardEvent, rows: HTMLElement[]) {
     const all = [...(el?.querySelectorAll<HTMLElement>('button') ?? [])];
     const now = lit < 0 ? -1 : rows.indexOf(all[lit]);
@@ -166,8 +164,8 @@
     e.stopPropagation();
   }
 
-  /// A press beside a field's menu only puts it away: its click does not close the dialog the field is in, nor pause
-  /// the film. On a control the press is the control's.
+  /// A press beside a field's menu only puts it away: its click does not close the dialog the field is in, nor pause the
+  /// film. On a control the press is the control's.
   function swallowClick(at: Element | null) {
     if (at?.closest('button, a, input, textarea, label, [role="button"], [role="slider"]')) return;
     const eat = (e: Event) => {
@@ -180,18 +178,16 @@
     setTimeout(() => window.addEventListener('pointerdown', eat, true));
   }
 
-  /// The page's own key handler is on the window too and runs the player's actions: a key pressed on a
-  /// row is the row's.
+  /// The page's own key handler is on the window too and runs the player's actions.
   const hold = (e: Event) => e.stopPropagation();
 
-  /// The keyboard was taken elsewhere: a question of the player's came up under the menu, whose keys would still be
-  /// the menu's. Its own button does with it what its press says.
+  /// The keyboard was taken elsewhere (a question of the player's under the menu), while the menu would still have its
+  /// keys. Its own button does with it what its press says.
   function onfocusout(e: FocusEvent) {
     const to = e.relatedTarget as Node | null;
     if (to && !el?.contains(to) && !menu.anchor?.contains(to)) onclose();
   }
 
-  /// Moves the menu to the root of its card's window while it stands (`lifted`): a window of its own, or the document's.
   function toRoot(node: HTMLElement) {
     (menu.root ?? node.ownerDocument.body ?? node.ownerDocument.documentElement).append(node);
     return () => node.remove();

@@ -1,10 +1,10 @@
 /**
- * Editing a text field for the viewer who has only the mouse (`FieldMenu.svelte`, a field's own clear button): the
- * text is changed as typing changes it, so whatever listens to the field hears one `input`, and it can be undone.
+ * Editing a text field with the mouse (`FieldMenu.svelte`, a field's own clear button): the text is
+ * changed as typing changes it, so whatever listens hears one `input`, and it can be undone.
  *
- * Skathi's fields answer the editing chords themselves and offer the page no way to ask for the same (no
- * `execCommand`), and a value written by script empties the field's own history. So an edit made here keeps its
- * undo here (`undoKey`), one step before the native ones: what was typed before such an edit is not undone further.
+ * Skathi has no `execCommand`, and a value written by script empties the field's own history. So an
+ * edit made here keeps its undo here (`undoKey`), and what was typed before it cannot be undone
+ * further.
  */
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement;
@@ -19,7 +19,6 @@ export function textFieldAt(target: EventTarget | null): TextField | null {
   return el.tagName === 'TEXTAREA' || TEXT_TYPES.includes((el.getAttribute('type') ?? '').toLowerCase()) ? el : null;
 }
 
-/** What it holds is not to be read off it: never copied, never cut. */
 export const isSecret = (el: TextField) => el.type === 'password';
 
 /** What is selected. A number field does not say, so there it is the whole of it. */
@@ -28,7 +27,8 @@ export function selectionOf(el: TextField): { start: number; end: number } {
   return start === null || end === null ? { start: 0, end: el.value.length } : { start, end };
 }
 
-/** The text as the field takes it from a paste: Skathi's own rules, line breaks and control characters. */
+/** The text as the field takes it from a paste: Skathi's own rules for line breaks and control
+ *  characters. */
 export function cleanText(text: string, multiline: boolean): string {
   const lines = text.replace(/\r\n?/g, '\n');
   return multiline ? lines.replace(/[\0-\x08\x0b-\x1f\x7f-\x9f]/g, '') : lines.replace(/\n/g, ' ').replace(/[\0-\x1f\x7f-\x9f]/g, '');
@@ -62,8 +62,8 @@ function write(el: TextField, value: string, start: number, end: number, inputTy
 }
 
 /**
- * Puts `text` in the place of what stands from `start` to `end`, as typed. False when nothing changed: the field is
- * read only, is full, or takes numbers and this is none.
+ * Puts `text` in the place of what stands from `start` to `end`, as typed. False when nothing
+ * changed: the field is read only or full, or takes numbers and this is none.
  */
 export function editField(
   el: TextField,
@@ -96,8 +96,8 @@ export function clearField(el: TextField | undefined) {
 }
 
 /**
- * Undo and redo of the edits made here. True when the key was one of them and is spent. Anywhere but right at such an
- * edit the field does not hold what the edit left, and the key is the field's own.
+ * Undo and redo of the edits made here. True when the key was one of them and is spent. When the
+ * field no longer holds what the edit left, the key is the field's own.
  */
 export function undoKey(el: TextField, e: KeyboardEvent, mac: boolean): boolean {
   const kept = history.get(el);
@@ -125,7 +125,8 @@ export interface PasteOffer {
 }
 const offers = new WeakMap<TextField, () => PasteOffer>();
 
-/** An attachment: the field's menu has a row that puts the clipboard in the place of all it holds and then `run`s. */
+/** An attachment: the field's menu gets a row that replaces all it holds with the clipboard and then
+ *  `run`s. */
 export const pasteAnd = (offer: () => PasteOffer) => (el: TextField) => {
   offers.set(el, offer);
   return () => void offers.delete(el);

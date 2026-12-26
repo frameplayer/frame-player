@@ -1,8 +1,7 @@
 /**
- * Precise seeking's settings (Settings → Playback, the seek card): a switch and a threshold for
- * the window and for the mini player. The pure part — the defaults, how a stored value is read — is
- * `precise-seek.ts`; here the keys, the state and the setters. Nothing but that module is imported, so
- * `seek.svelte.ts` reads it without a cycle.
+ * Precise seeking's settings (Settings → Playback, the seek card): the keys, the state and the setters
+ * over the pure `precise-seek.ts`. Nothing else is imported, so `seek.svelte.ts` reads it without a
+ * cycle.
  */
 
 import {

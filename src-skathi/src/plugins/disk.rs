@@ -1,9 +1,8 @@
 //! Files of the plugins folder on a disk other programs read as well.
 //!
-//! On Windows a file somebody holds (a virus scanner reading what was just written, an indexer, a
-//! backup, an editor's folder watch) is refused to everybody else for as long as it is held, and a
-//! folder cannot be moved while anything in it is open. Both are over in a moment as a rule, so a
-//! call that met one is tried again for half a second; one that still fails changes nothing.
+//! On Windows a file somebody holds (a virus scanner, an indexer, a backup, a folder watch) is refused to
+//! everybody else, and a folder cannot be moved while anything in it is open. Both pass in a moment as a rule,
+//! so such a call is tried again for half a second; one that still fails changes nothing.
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -32,10 +31,9 @@ fn patient<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
     f()
 }
 
-/// Takes `file`'s lock between processes, waiting at most `wait` for another to let it go. Those
-/// locks are held for moments (a small file read and written, a folder made); one held longer is a
-/// process stopped while it holds it (a debugger, a suspended copy), and a blocking `lock()` would wait
-/// for it with nothing able to interrupt the wait: no async deadline reaches a thread blocked in it.
+/// Takes `file`'s lock between processes, waiting at most `wait`. The locks are held for moments; one held
+/// longer is a stopped process (a debugger, a suspended copy), and no async deadline reaches a thread blocked
+/// in `lock()`.
 pub fn lock_within(file: &std::fs::File, wait: Duration) -> Result<()> {
     let until = std::time::Instant::now() + wait;
     loop {

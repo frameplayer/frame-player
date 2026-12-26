@@ -1,19 +1,12 @@
 //! Sending a problem report or a feature request to the player's own intake,
-//! `frameplayer.app/api/feedback` (the site's worker, `site/feedback/` in the repository).
+//! `frameplayer.app/api/feedback` (`site/feedback/`).
 //!
-//! The page builds the body from what the viewer read in the report dialog and pressed Send on —
-//! their words, an optional email, and for a problem the issue report already redacted over its
-//! assembled text (`redact.ts`) — and nothing here adds to it, reads it or filters it: one place
-//! redacts, and it is the page's. This side only packs it (gzip: a report is mostly log) and posts
-//! it. Nothing is sent that the viewer did not press Send on, and nothing is retried later.
+//! The page builds the body and redacts it (`redact.ts`); nothing here adds to it, reads it or
+//! filters it. Nothing is sent without the viewer's Send, and nothing is retried later. The answer
+//! is the intake's short id; an error is a short word the page tells apart (`too_many`,
+//! `too_large`, `refused`, `unreachable`, `unconfirmed`).
 //!
-//! The answer is the intake's short id, which the dialog shows so the viewer can quote it; an
-//! error is a short word the page tells apart (`too_many`, `too_large`, `refused`, `unreachable`,
-//! `unconfirmed`).
-//!
-//! The intake has a second name that reaches the same worker by another way (`MIRROR_URL`), for a
-//! network that cuts the first: a send that gets no answer by one name is made by the other within
-//! the same 45 s, and the name that answered goes first for the next half hour (`Route`).
+//! A send that gets no answer by one of the intake's two names is made by the other (`Route`).
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -32,18 +25,15 @@ const FIRST_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a verdict ("the other name works here") holds.
 const REMEMBER: Duration = Duration::from_secs(30 * 60);
 
-/// The whole request, from the first byte to the answer's last. A report is at most a couple of
-/// megabytes once packed (the intake's cap); 45 s is 45 KB/s for that, and the page waits a little
-/// longer than this for the answer (`host/catalog.ts`), so the host's word comes first.
+/// The whole request. A report is at most a couple of megabytes packed (the intake's cap), 45 KB/s
+/// for that. The page waits a little longer (`host/catalog.ts`), so the host's word comes first.
 const TIMEOUT: Duration = Duration::from_secs(45);
 /// A server that cannot even be reached is said at once rather than after the whole timeout.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Where reports go. `FP_FEEDBACK_URL` points a development build at a local `wrangler dev`; a
-/// release build ignores it, so the dialog's promise of where the words go holds whatever the
-/// environment a copy was started with. `None` is the built-in intake, which has two names; an
-/// address given here is one destination whatever it says — the built-in one written out included,
-/// so pointing a build at one name is a way to test that name alone.
+/// Where reports go. `FP_FEEDBACK_URL` points a development build at a local `wrangler dev`, as one
+/// address with no second name, the built-in one written out included. A release build ignores it,
+/// so the dialog's promise of where the words go holds.
 fn override_url() -> Option<String> {
     if cfg!(debug_assertions) {
         return std::env::var("FP_FEEDBACK_URL").ok().filter(|u| !u.is_empty());
@@ -98,11 +88,9 @@ impl Route {
 
 static ROUTE: Route = Route(AtomicU64::new(0));
 
-/// Whether an error word is the network's, worth the other name: no connection, or no answer. A
-/// refusal is the intake's own and would be the same by either name. An `unconfirmed` first try
-/// may in rare cases have arrived whole, and the other name then delivers the report a second
-/// time; on a network that cuts the connection part-way it did not arrive, and that is the case
-/// this is for.
+/// Whether an error word is the network's, worth the other name; a refusal would be the same by
+/// either. An `unconfirmed` first try may in rare cases have arrived whole, and the report is then
+/// delivered twice.
 fn worth_the_other(word: &str) -> bool {
     matches!(word, "unreachable" | "unconfirmed")
 }
@@ -132,10 +120,8 @@ pub async fn send(body: String) -> Result<Sent, String> {
     }
 }
 
-/// What a send by both names comes to, given the first's error word and the second's outcome. The
-/// second answering is a success. Both failing is `unconfirmed` if either was — a report the
-/// first name may have kept is not made "could not send" by the other name being unreachable,
-/// which says nothing about the first — and the second's failure otherwise.
+/// What a send by both names comes to. Both failing is `unconfirmed` if either was: that one may have
+/// kept the report, whatever the other said.
 fn after_both(first: &str, second: Result<Sent, String>) -> Result<Sent, String> {
     match second {
         Err(_) if first == "unconfirmed" => Err(first.to_string()),
@@ -181,22 +167,18 @@ async fn send_to(url: &str, body: String, timeout: Duration, connect: Duration) 
         eprintln!("[feedback] refused: {status} {}", why.chars().take(80).collect::<String>());
         return Err(refusal(status).into());
     }
-    // A 201 is the intake's word that it kept the report. An answer that cannot be read after it
-    // is still a delivery, so the viewer is not sent to send it again: an empty id says "sent,
-    // with no reference".
+    // An answer that cannot be read after a 201 is still a delivery: an empty id says "sent, with
+    // no reference".
     let sent = res.json::<Sent>().await.unwrap_or_else(|e| {
         eprintln!("[feedback] sent, but the answer was unreadable: {e}");
         Sent { id: String::new() }
     });
-    // The reference stays out of the log: the log goes into the next report, and the id is the
-    // viewer's to quote or not.
     eprintln!("[feedback] sent");
     Ok(sent)
 }
 
-/// The error word for a request that got no answer. A connection never made sent nothing; any
-/// failure after it — a timeout, a connection lost — may come after the body went out: the intake
-/// may have kept it, and the viewer is told so rather than told to send it again.
+/// The error word for a request that got no answer. A failure after the connection may come after
+/// the body went out: the intake may have kept it, and the viewer is not told to send it again.
 fn failure(connect: bool) -> &'static str {
     if connect { "unreachable" } else { "unconfirmed" }
 }
@@ -222,8 +204,7 @@ mod tests {
         assert_eq!(failure(false), "unconfirmed");
     }
 
-    /// A server that takes the request and never answers (the endless "Sending…" of a report that
-    /// did not arrive): the send ends at its timeout, with the word the page tells apart.
+    /// A server that takes the request and never answers: the send ends at its timeout.
     #[test]
     fn a_server_that_never_answers_ends_at_the_timeout() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

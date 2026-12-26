@@ -1,17 +1,11 @@
-// FPUI_GLASS_LOG=1 or FPUI_OSC_LOG=1 (beta.14): why the control bar hides at once on Windows, where
-// the same CSS fades on macOS. Each line goes to the host's stderr (`[fp-osc] t=…`, the host's
-// clock, `frameplayer.log` for an installed copy):
-//   - `hide start` / `show start` when `chrome.idle` flips, with what made it flip, the fade's length
-//     and whether the cursor was already hidden;
-//   - for the next WINDOW_MS, the bar's computed opacity, transform, visibility and classes each time
-//     one of them changes, sampled every SAMPLE_MS by a timer, not by requestAnimationFrame: a frame
-//     request would make Skathi draw, and whether it draws at all is one of the questions;
-//   - `gone` / `removed` when the bar is taken off the page;
-//   - `cursor hidden` / `cursor shown` when `chrome.cursorHidden` flips (Windows hides it in the
-//     same flush as the bar; macOS waits for the window buttons and 120 ms).
-// On Windows the host also turns on Skathi's own log for the same window: one `[sk-present]` line
-// per draw of the page, presented or skipped and why. A fade that is animated but never drawn shows
-// changing opacities here and no `[sk-present]` lines between them.
+// FPUI_GLASS_LOG=1 or FPUI_OSC_LOG=1: how the control bar hides and shows. Each line goes to the host's
+// stderr (`[fp-osc] t=…`, the host's clock):
+//   - `hide start` / `show start` when `chrome.idle` flips, with what made it flip;
+//   - for the next WINDOW_MS, the bar's computed opacity, transform, visibility and classes at each change, sampled by a timer and not by requestAnimationFrame, which would make Skathi draw: whether it draws at all is one of the questions;
+//   - `gone` / `removed` when the bar is taken off the page; `cursor hidden` / `cursor shown`.
+// On Windows the host also turns on Skathi's own log: one `[sk-present]` line per draw of the page, presented
+// or skipped and why. A fade that is animated but never drawn shows changing opacities here and no
+// `[sk-present]` lines between them.
 import { untrack } from 'svelte';
 import { chrome } from '$lib/chrome.svelte';
 

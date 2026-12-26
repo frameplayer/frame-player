@@ -1,20 +1,10 @@
 /**
- * The window's size as two custom properties on the root, `--win-w` and
- * `--win-h` (CSS px): what the page's stylesheets use where they would have
- * written viewport units (KNOWN-ISSUES 75).
+ * The window's size as two custom properties on the root, `--win-w` and `--win-h` (CSS px), in place of viewport
+ * units: Skathi parses every rule block with one again and restyles the whole page at each change of the viewport
+ * (KNOWN-ISSUES 75; `viewport-units.test.ts` keeps them out).
  *
- * Skathi parses every rule block with a viewport unit again at each change of
- * the viewport and restyles the whole page for it (argon-chat/skathi#230): at
- * every step of a live resize, about a seventh of the main thread on a Mac,
- * whose window waits for the page's frame. These two are written at every
- * resize event except during a live resize by hand, when they are written once,
- * at the release. What they size (a dialog's cap, a tooltip's, a menu's) is
- * the window's at the press until then; the bars and the floating surfaces are
- * away meanwhile (`chrome.unsteady`).
- *
- * The settings' window of its own writes the same two on its root for what is
- * drawn in it (SettingsHost.svelte). `viewport-units.test.ts` keeps the units
- * out of the page's sources.
+ * Written at every resize event, but only once, at the release, for a live resize by hand. The settings' window of
+ * its own writes the same two on its root (SettingsHost.svelte).
  */
 
 let held = false;

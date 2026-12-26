@@ -1,4 +1,4 @@
-/** Pure formatting and path helpers. No state, no side effects, nothing imported but another pure helper. */
+/** Pure formatting and path helpers. */
 
 import { plainLine } from './parts';
 
@@ -14,7 +14,7 @@ export function formatTime(seconds: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
 }
 
-/** Same, plus milliseconds — the frame-step badge needs to name a single frame. */
+/** The same with milliseconds, to name a single frame. */
 export function formatTimeMs(seconds: number): string {
   const ms = Math.floor((Math.max(0, seconds) % 1) * 1000);
   return `${formatTime(seconds)}.${String(ms).padStart(3, '0')}`;
@@ -26,27 +26,17 @@ export function baseName(path: string): string {
 }
 
 /**
- * One spelling of a path, for comparing two of them.
+ * One spelling of a path, for comparing two of them: case and separators are normalized, for the
+ * two sides come from different places (the OS dialog, mpv's `path`, a directory read by the host),
+ * and on Windows they disagree about the slash.
  *
- * Case and separator direction are both normalized, and neither is optional.
- * The two sides of any comparison in this player come from *different places* —
- * a folder chosen in the OS dialog, whatever mpv reports as `path`, a directory
- * read in Rust — and on Windows they disagree about the slash: one mixed
- * `E:/Videos\ep1.mkv` is enough to lose a whole queue.
- *
- * Deliberately not `resolve`/`realpath`: this is a string comparison and must
- * stay one. Both callers compare identifiers they were given rather than asking
- * the file system anything, and a symlink two viewers reach by different names
- * is not a case either of them has to answer.
- *
- * The rule is mirrored in Rust (`path_under` in thumb_service.rs). The two are
- * pinned to one another by `shared/path-under.txt`, which both test suites read.
+ * A string comparison, and not `realpath`: it asks the file system nothing. The host has the same
+ * rule (`path_under`); `shared/path-under.txt` pins the two together, and both test suites read it.
  */
 export function normalizePath(path: string): string {
   let p = path;
-  // A `file:` URL names a file as surely as its path does, and some programs
-  // hand one over instead of the path. Decoded rather than compared as a URL,
-  // or `file:///E:/Films/a.mkv` is under no folder at all.
+  // A `file:` URL names a file too, and some programs hand one over. Decoded, or
+  // `file:///E:/Films/a.mkv` is under no folder.
   const url = /^file:\/\/([^/]*)(.*)$/i.exec(p);
   if (url) {
     const [, host, rest] = url;
@@ -56,35 +46,25 @@ export function normalizePath(path: string): string {
       : local.replace(/^\/([A-Za-z]:)/, '$1');
   }
   p = p.toLowerCase().replace(/\\/g, '/');
-  // Windows' own long forms of the same path: `\\?\E:\…` (what a resolved
-  // path comes back as) and `\\.\E:\…` are `E:\…`, and `\\?\UNC\host\share`
-  // is `\\host\share`. Without this a drive excluded as `E:\` did not cover
-  // a file a program handed over in the long form.
+  // Windows' own long forms of the same path: `\\?\E:\…` and `\\.\E:\…` are `E:\…`, and
+  // `\\?\UNC\host\share` is `\\host\share`. A folder excluded as `E:\` has to cover them.
   p = p.replace(/^\/\/[?.]\/unc\//, '//').replace(/^\/\/[?.]\/(?=[a-z]:)/, '');
-  // A doubled separator inside a path is one separator to the file system; the
-  // two leading ones of a network path are not, so they are kept.
+  // A doubled separator inside a path is one; the two leading ones of a network path are not.
   return p.slice(0, 2) + p.slice(2).replace(/\/{2,}/g, '/');
 }
 
 /**
- * The same file, however the two names were spelled?
- *
- * Used to find an opened file inside a directory listing. Getting it wrong is
- * silent: `findIndex` answers −1 and the folder queue is simply never built.
+ * The same file, however the two names were spelled? A wrong answer is silent: the folder queue is
+ * simply never built.
  */
 export function samePath(a: string, b: string): boolean {
   return normalizePath(a) === normalizePath(b);
 }
 
 /**
- * Is `path` inside `root`?
- *
- * Matching is on a **component boundary**, so `/Movies` does not swallow
- * `/Movies2` — this decides whether a privacy root applies, and a root that
- * matches too much hides files the viewer never excluded while one that matches
- * too little is a leak. An empty root (which is what `/` collapses to once its
- * trailing separators are trimmed) matches nothing at all: "everything is
- * private" is a separate flag, never a root shaped like one.
+ * Is `path` inside `root`? On a component boundary, so `/Movies` does not take `/Movies2`: this
+ * decides whether a privacy root applies. An empty root, which is what `/` collapses to, matches
+ * nothing: "everything is private" is a separate flag.
  */
 export function pathUnder(path: string, root: string): boolean {
   const r = normalizePath(root).replace(/\/+$/, '');
@@ -100,13 +80,11 @@ export function extensionOf(path: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-/** File-system-safe stem of a file name, for naming exported frames. */
 export function fileStem(name: string): string {
   return name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'frame';
 }
 
-/// Percent-decoding that never throws. A lone `%` in a file name is legal on
-/// disk and fatal to `decodeURIComponent`, and a name is not worth an exception.
+/// Percent-decoding that never throws: a lone `%` is legal in a file name.
 function decodeMaybe(s: string): string {
   try {
     return decodeURIComponent(s);
@@ -122,55 +100,32 @@ function magnetHash(magnet: string): string {
 }
 
 /**
- * A file name fit to read, for a list that has only the path to go on.
+ * A file name fit to read, for a list that has only the path; the title mpv reported is always
+ * better.
  *
- * Release names are written for sorting, not for people — dots where the spaces
- * belong. This is the fallback, though: anything actually watched carries the
- * title the player itself showed (mpv's `media-title`, which comes from the
- * container's metadata, or from yt-dlp for a link), and that is always better
- * than anything guessable from a file name.
- *
- * A URL loses its query and fragment, or a shared YouTube link shows up as
- * `TfUP5fQcbCM?si=ykE0V6YNxD9bQ3bz`, and it is percent-decoded — a torrent
- * stream is served from a URL we build ourselves out of the file's name, so
- * without this a perfectly ordinary film reads as `The%20Movie%202024`.
- *
- * A magnet is the one input with no path worth showing at all: what it has is a
- * 40-character hash, and what it carries for exactly this purpose is `dn`. Without one it is named by the hash,
- * never written out: its trackers may carry the viewer's own key, and a name goes on screen, to a room and to a
+ * A URL loses its query and fragment and is percent-decoded: a torrent's stream has a URL made out
+ * of its file's name. A magnet is named by its `dn`, or by its hash, never written out: its
+ * trackers may carry the viewer's own key, and a name goes on screen, to a room and to a
  * television.
  */
 export function displayName(path: string, local = false): string {
   const trimmed = path.trim();
   if (/^magnet:/i.test(trimmed)) {
     const dn = /[?&]dn=([^&]*)/i.exec(trimmed)?.[1];
-    // `+` for a space is the form-encoding convention magnet links inherit; a
-    // real plus in a title arrives as %2B and survives the replacement.
+    // `+` is a space here; a real plus arrives as %2B.
     return (dn && decodeMaybe(dn.replace(/\+/g, ' ')).trim()) || magnetHash(trimmed);
   }
-  // A query or a fragment is a link's; in a file's name on disk `#` and `?` are part of the name
-  // (`Show #3.mkv`), which the caller says with `local`.
+  // In a file's name on disk `#` and `?` are part of the name (`Show #3.mkv`): `local`.
   const clean = local ? trimmed : trimmed.split(/[?#]/)[0];
   const base = decodeMaybe(baseName(clean));
   const name = base.replace(/\.[^.]+$/, '');
-  // Only between non-space characters: a name that already uses spaces is
-  // left alone, and a leading dot is not a separator.
+  // Only between non-space characters: a leading dot is not a separator.
   return name.replace(/(?<=\S)\.(?=\S)/g, ' ').trim() || base;
 }
 
 /**
- * A link written out for a human to read, for the tooltip on a recents row.
- *
- * Two different problems, one per shape. A URL is percent-encoded, so a
- * Cyrillic or accented path arrives as a run of `%D0%B1` and the tooltip — whose
- * whole job is "which link is this" — became the least readable thing in the
- * dialog. And a magnet is not long because it says a lot: it is a hash plus a
- * name plus a *tracker list*, and trackers are how a client finds peers, not how
- * a person tells two magnets apart. So the trackers go, and what is left is the
- * name and the hash — the name because it is what the film is called, the hash
- * because it is the identity, and two rips of the same film differ by nothing
- * else. Deliberately not the same string as the row's own label, which is the
- * name alone: a tooltip that repeats its label is noise.
+ * A link written out for a tooltip on a recents row: a URL percent-decoded; a magnet as its name
+ * and its hash, which is what tells two rips of a film apart, without its trackers.
  */
 export function readableLink(src: string): string {
   const s = src.trim();
@@ -186,29 +141,19 @@ export function readableLink(src: string): string {
 export type EpisodeRef = { title: string; season: number; episode: number };
 
 /**
- * Season and episode from a file name, plus what is left of the show's title.
+ * Season and episode from a file name, which a subtitle search needs: a title alone can reach a
+ * film of the same name.
  *
- * Subtitle search needs this because a title alone reaches the wrong thing:
- * measured against OpenSubtitles, "the day of the jackal" returns the **1973
- * film**, while the same query with `season_number=1&episode_number=3` returns
- * 122 subtitles for the 2024 series. The numbers are the difference between
- * "nothing found" and a usable list for every series.
- *
- * Only unambiguous markers are recognized, and that restraint is the whole
- * design — the same lesson the chapter-skip patterns learned. A bare number in
- * a release name is not an episode: `1080p`, `2024`, `x264` and `5.1` are all
- * numbers sitting in exactly the places a naive parser would read one. So:
- * `S01E03` and its spacings, the spelled-out forms, and `1x03` — which is
- * bounded on both sides by non-digits precisely so `1920x1080` cannot produce
- * "season 20, episode 10".
+ * Only unambiguous markers: `1080p`, `2024`, `x264` and `5.1` are numbers in just the places a
+ * naive parser would read an episode. `1x03` is bounded by non-digits so that `1920x1080` is not
+ * season 20.
  */
 const EPISODE_PATTERNS: RegExp[] = [
-  // S01E03, s1.e3, S01 E03. The leading boundary keeps it from matching inside
-  // a word ending in "s".
+  // S01E03, s1.e3, S01 E03. The leading boundary keeps it out of a word ending in "s".
   /(?:^|[^a-z0-9])s(\d{1,2})[ ._-]*e(\d{1,3})(?![0-9])/i,
   /(?:^|[^a-z0-9])season[ ._-]*(\d{1,2})[ ._-]*episode[ ._-]*(\d{1,3})(?![0-9])/i,
   /(?:^|[^a-z0-9])сезон[ ._-]*(\d{1,2})[ ._-]*серия[ ._-]*(\d{1,3})(?![0-9])/i,
-  // Last, because it is the one with a plausible false positive.
+  // Last: the one with a plausible false positive.
   /(?:^|[^a-z0-9])(\d{1,2})x(\d{1,3})(?![0-9])/i,
 ];
 
@@ -221,7 +166,7 @@ export function episodeMarker(
     if (!match) continue;
     const season = Number(match[1]);
     const episode = Number(match[2]);
-    // Season 0 is where specials live and is legitimate; episode 0 is not.
+    // Season 0 is where specials live; episode 0 is not one.
     if (!Number.isFinite(season) || !Number.isFinite(episode) || episode < 1) continue;
     return { season, episode, index: match.index, end: match.index + match[0].length };
   }
@@ -232,8 +177,7 @@ export function parseEpisode(path: string): EpisodeRef | null {
   const base = baseName(path.split(/[?#]/)[0]).replace(/\.[^.]+$/, '');
   const found = episodeMarker(base);
   if (!found) return null;
-  // What precedes the marker is the show. Empty when the name opens with it,
-  // and then the caller keeps whatever title it already had.
+  // What precedes the marker is the show, and may be empty.
   const title = base
     .slice(0, found.index)
     .replace(/[._]+/g, ' ')
@@ -244,8 +188,8 @@ export function parseEpisode(path: string): EpisodeRef | null {
 }
 
 /**
- * Timestamp for an exported frame: the position inside the file, not the wall
- * clock, so two frames grabbed from one film sort in playback order.
+ * Timestamp for an exported frame: the position inside the file, so two frames of one film sort in
+ * playback order.
  */
 export function shotStamp(seconds: number): string {
   const s = Math.max(0, seconds);
@@ -254,10 +198,9 @@ export function shotStamp(seconds: number): string {
 }
 
 /**
- * A width, in em, that no time of `text`'s shape goes over: every digit counted as the face's widest
- * (Onest's 0.665em; the colon 0.253em, the minus as a digit). For a readout beside something that must
- * not move while the figures change: digits are proportional everywhere in version 2, by decision, and
- * a box is what keeps its neighbors still.
+ * A width, in em, that no time of `text`'s shape goes over: every digit counted as the face's
+ * widest (Onest's 0.665em; the colon 0.253em, the minus as a digit). Digits are proportional
+ * everywhere in version 2, so a box keeps a readout's neighbors still.
  */
 export function timeEm(text: string): number {
   let em = 0;

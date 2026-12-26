@@ -1,40 +1,10 @@
-//! Subtitle search and download through the OpenSubtitles REST API.
+//! Subtitle search and download through the OpenSubtitles REST API, as the live API answers rather
+//! than as it is documented:
 //!
-//! **Began as version 1's `src-tauri/src/opensubtitles.rs`** and is version 2's own since. What
-//! differs: no Tauri (the work runs on `net_runtime.rs` and is answered by `subtitles_module.rs`);
-//! one HTTP client with the `User-Agent` on it instead of one per request; the paths are version 2's
-//! (`commands::data_dir` for the replacement key, `commands::cache_dir` for a subtitle with nowhere
-//! else to go, `.opensubtitles-key` beside this crate for a developer's key); the account is kept by
-//! `credentials.rs` under version 2's own identifier, so version 1's keychain items are never read;
-//! the file hash is `commands::movie_hash`, the one a room compares copies by; and `release_hash`
-//! stays in `commands.rs`, where `native:mpv` answered it before this port.
-//!
-//! Everything here follows what the live API actually answered on 2026-08-03,
-//! not what the documentation implies — several details differ and each one
-//! changes the code:
-//!
-//! * **The rate limit is 5 requests per second**, not the 1/s our research
-//!   assumed (`ratelimit-limit: 5`, with `ratelimit-remaining` counting down
-//!   and `ratelimit-reset: 1`). That is why a search may safely make a second
-//!   request when the first one comes back empty.
-//! * **Searching is not quota'd at all; downloading is.** Anonymous callers get
-//!   5 downloads per 24 h per IP, an account 10–1000 — and a consumer marked
-//!   *Under Development* gets 100/day with **no user authentication whatsoever**
-//!   (measured: an anonymous `POST /download` returned 200 with
-//!   `remaining: 99`). So the download button works before anybody signs in,
-//!   and signing in is what raises the ceiling rather than what unlocks the
-//!   feature.
-//! * A hash search marks its results with `moviehash_match`, which is the only
-//!   trustworthy "this is for your exact file" signal — a text query is fuzzy
-//!   enough that searching "interstellar" puts a documentary *about* the film
-//!   first.
-//! * The `User-Agent` must name the application and version; the `Api-Key`
-//!   header goes on every request, search included.
-//!
-//! The API key identifies the *application*, never the user: OpenSubtitles bans
-//! apps that make their users register their own keys. It is therefore shipped
-//! with the binary, cannot be a secret, and is deliberately replaceable without
-//! a release — see `api_key`.
+//! - 5 requests a second (`/login`: 1), so a search may make a second request.
+//! - Searching has no quota, downloading does: 5 a day per IP with no account, 10–1000 with one.
+//!   Signing in raises the ceiling and unlocks nothing.
+//! - Only `moviehash_match` says "this is for your exact file"; a text query is fuzzy.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -44,8 +14,7 @@ use serde_json::Value;
 const API: &str = "https://api.opensubtitles.com/api/v1";
 const TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The application and its version, as the API asks: the version of the build (`FP_VERSION`, which
-/// the build scripts export to cargo as well), the crate's without one.
+/// The build's version (`FP_VERSION`), as the API asks; the crate's without one.
 fn user_agent() -> String {
     format!("FramePlayer v{}", option_env!("FP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")))
 }
@@ -73,17 +42,12 @@ where
     crate::net_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())
 }
 
-/// The application's API key, looked up in the order that lets it be replaced
-/// without shipping a new build.
+/// The application's API key; OpenSubtitles bans apps whose users register their own. Shipped with
+/// the binary, it is no secret, so it can be replaced without a release:
 ///
-/// 1. `<data folder>/opensubtitles.key` — where a key delivered through the same
-///    signed channel as the update feed would land. A leaked key costs
-///    *availability* (abuse gets it revoked and the feature dies for everyone at
-///    once), so being able to swap it in an afternoon is the whole mitigation.
-/// 2. The developer's own key next to the crate (`src-skathi/.opensubtitles-key`),
-///    debug builds only — it is not in the repository and must never reach one.
-/// 3. Compiled in from the CI secret (`FP_OPENSUBTITLES_KEY`). This is what a
-///    release actually carries.
+/// 1. `<data folder>/opensubtitles.key`, since a leaked key may be revoked for everyone at once.
+/// 2. `src-skathi/.opensubtitles-key`, the developer's, debug builds only; never in the repository.
+/// 3. Compiled in from the CI secret (`FP_OPENSUBTITLES_KEY`): what a release carries.
 fn api_key() -> Option<String> {
     let dev = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join(".opensubtitles-key"));
     key_from(&crate::commands::data_dir(), dev.as_deref(), option_env!("FP_OPENSUBTITLES_KEY"))
@@ -111,15 +75,12 @@ pub struct SubtitleHit {
     /// The film or episode this belongs to, as OpenSubtitles knows it.
     movie: String,
     year: Option<i64>,
-    /// For an episode: the series it belongs to, and which episode it is. The
-    /// `title` of an episode result is usually just "Episode 3", so without the
-    /// parent title a list of them says nothing at all.
+    /// For an episode: the series, and which episode. The title alone is often just "Episode 3".
     parent: String,
     season: Option<i64>,
     episode: Option<i64>,
-    /// TMDB's ids as OpenSubtitles files the feature: the film's, or an episode's series'
-    /// (`parent_tmdb_id`). For a hash match these say which title the playing file is, which the
-    /// start screen's cover takes without a search of its own.
+    /// TMDB's ids of the film, or of an episode's series (`parent_tmdb_id`): for a hash match the
+    /// start screen's cover takes them without a search of its own.
     tmdb_id: Option<i64>,
     parent_tmdb_id: Option<i64>,
     /// `Movie`, `Episode` or `Tvshow`, as the API writes it.
@@ -129,8 +90,7 @@ pub struct SubtitleHit {
     hash_match: bool,
     hearing_impaired: bool,
     from_trusted: bool,
-    /// Machine output. Shown because it is usually worth avoiding, not hidden,
-    /// because for a rare language it may be all there is.
+    /// Machine output: shown, since for a rare language it may be all there is.
     ai_translated: bool,
     fps: Option<f64>,
     uploader: String,
@@ -139,23 +99,12 @@ pub struct SubtitleHit {
 #[derive(serde::Serialize, Debug)]
 pub struct SearchResult {
     items: Vec<SubtitleHit>,
-    /// `"hash"` — these are matches for this exact file. `"title"` — they are
-    /// not, whatever the request contained.
-    ///
-    /// Derived from the results rather than from what was sent, and that
-    /// distinction is the whole fix for the first version's worst behavior:
-    /// **the API answers a hash-and-query request with the union of both**
-    /// (measured: hash alone 11 results, all matching; the same hash with an
-    /// unrelated query 50 results, still 11 matching), so "we sent a hash"
-    /// says nothing about what came back. It claimed a file match over a list
-    /// of unrelated films.
+    /// `"hash"`: matches for this exact file; `"title"`: not. Derived from the results, not from
+    /// the request: the API answers a hash together with a query with the union of both.
     match_kind: &'static str,
-    /// The file's hash was looked up and matched nothing. This is the
-    /// interesting negative: it means OpenSubtitles has nothing for this exact
-    /// release, which is worth saying rather than quietly showing title guesses.
+    /// The file's hash was looked up and matched nothing, which the panel says.
     hash_tried: bool,
-    /// Suppressed because the file sits in a private folder: the hash names
-    /// what is being watched as surely as a stored position does.
+    /// The file is in a private folder, and its hash names what is being watched.
     hash_blocked: bool,
     total: i64,
 }
@@ -167,9 +116,7 @@ fn parse_hits(body: &Value) -> Vec<SubtitleHit> {
     data.iter()
         .filter_map(|item| {
             let a = item.get("attributes")?;
-            // Multi-CD releases exist and the second file is the second half of
-            // the film, not an alternative — take the first and let the release
-            // name say what it is.
+            // A second file is the second half of a multi-CD release, not an alternative.
             let file = a.get("files")?.as_array()?.first()?;
             let feature = a.get("feature_details");
             let name = |v: Option<&Value>, k: &str| {
@@ -209,19 +156,12 @@ fn parse_hits(body: &Value) -> Vec<SubtitleHit> {
         .collect()
 }
 
-/// A failed request, kept structured until the last moment.
-///
-/// The daily download allowance is spent is **HTTP 406** — measured, by
-/// exhausting a production key: five downloads answer 200 with `remaining`
-/// counting down, and the sixth returns 406 with `remaining: -1`, a
-/// human-readable `message` and `reset_time`. The rate limit is a different
-/// thing entirely (5 requests a second, its own `RateLimit-*` headers), so the
-/// two must not be collapsed into one "request failed".
+/// A failed request, kept structured until the last moment. A spent daily allowance is HTTP 406,
+/// with a `message` and `reset_time`; the rate limit is another thing and must not be taken for it.
 #[derive(Debug)]
 struct ApiFailure {
     status: u16,
-    /// The API's own words when it has any, and it usually does — including
-    /// when the quota renews, which is the one thing worth telling the viewer.
+    /// The API's own words when it has any, often with when the quota renews.
     message: String,
     reset: Option<String>,
 }
@@ -243,10 +183,8 @@ impl From<ApiFailure> for String {
     }
 }
 
-/// What the page is told when a call fails. `kind` is what the download's
-/// handler branches on: a spent quota is not an error to apologize for, it is a
-/// state with a way out (wait, or sign in for a larger allowance). Every other
-/// call's handler reads `message` alone.
+/// What the page is told. `kind` is what the download's handler branches on: a spent quota has a
+/// way out (wait, or sign in).
 #[derive(Debug, PartialEq)]
 pub struct SubsError {
     pub kind: &'static str,
@@ -281,9 +219,7 @@ fn local_failure(message: String) -> ApiFailure {
     ApiFailure { status: 0, message, reset: None }
 }
 
-/// Turn a failed response into something the UI can show. The API puts a
-/// human-readable reason in `message` or `errors` often enough to be worth
-/// preferring over a bare status code.
+/// The API's own reason (`message` or `errors`) when there is one.
 fn api_error(status: u16, body: &str) -> ApiFailure {
     let parsed = serde_json::from_str::<Value>(body).ok();
     let text = |v: &Value, key: &str| v.get(key).and_then(|m| m.as_str()).map(|s| s.trim().to_string());
@@ -355,8 +291,7 @@ pub struct SearchQuery {
 fn hash_params(languages: &str, hash: u64) -> Vec<(&'static str, String)> {
     let mut params = language_param(languages);
     params.push(("moviehash", format!("{hash:016x}")));
-    // Belt and braces on top of asking by hash alone: `only` tells the API
-    // to drop anything that is not a match for this file.
+    // `only` drops anything that is not a match for this file.
     params.push(("moviehash_match", "only".into()));
     params
 }
@@ -365,11 +300,8 @@ fn hash_params(languages: &str, hash: u64) -> Vec<(&'static str, String)> {
 fn title_params(languages: &str, query: &str, season: Option<i64>, episode: Option<i64>) -> Vec<(&'static str, String)> {
     let mut params = language_param(languages);
     params.push(("query", query.to_string()));
-    // The numbers are what reach a series at all. Measured: "the day of the
-    // jackal" alone returns the 1973 FILM, and with season/episode it returns
-    // 122 subtitles for the 2024 series — the same query, a different work.
-    // `year` is not a substitute: tried, and it answered with 10 000 results of
-    // "Empty Movie (SubScene)".
+    // The numbers are what reach a series: "the day of the jackal" alone returns the 1973 film.
+    // `year` is no substitute; the API answers it with unrelated films.
     if let (Some(season), Some(episode)) = (season, episode) {
         params.push(("season_number", season.to_string()));
         params.push(("episode_number", episode.to_string()));
@@ -377,8 +309,7 @@ fn title_params(languages: &str, query: &str, season: Option<i64>, episode: Opti
     params
 }
 
-/// An empty language filter means "any" and has to be *absent*: sending
-/// `languages=` is a malformed value rather than a wildcard.
+/// Empty means "any" and has to be absent: `languages=` is a malformed value.
 fn language_param(languages: &str) -> Vec<(&'static str, String)> {
     if languages.is_empty() {
         Vec::new()
@@ -396,9 +327,7 @@ fn match_kind(items: &[SubtitleHit]) -> &'static str {
     }
 }
 
-/// What a hash search found for the file, and how many: only the hits flagged as a match, whatever
-/// `moviehash_match=only` was supposed to leave out. None flagged is the empty answer, and the
-/// title search follows it as it follows an empty one.
+/// Only the hits flagged as a match, whatever `moviehash_match=only` was supposed to leave out.
 fn hash_hits(body: &Value) -> (Vec<SubtitleHit>, i64) {
     let mut items = parse_hits(body);
     let all = items.len();
@@ -408,14 +337,9 @@ fn hash_hits(body: &Value) -> (Vec<SubtitleHit>, i64) {
     (items, total)
 }
 
-/// Search by the file's hash, by a typed query, or both.
-///
-/// The hash is only computed for a local file that is **not** in a private
-/// folder: sending it names what is being watched to a third party just as
-/// surely as storing a position does, which makes this one of the places the
-/// privacy roots have to be enforced (beside the position store, the resume
-/// snapshot and the thumbnail cache). A typed query is the user's own words and
-/// stays available there — what is refused is the automatic part.
+/// Search by the file's hash, by a typed query, or both. No hash is sent for a file in a private
+/// folder: it names what is being watched to a third party. A typed query is the viewer's own words
+/// and stays available there.
 pub async fn subs_search(q: SearchQuery) -> Result<SearchResult, SubsError> {
     let key = api_key().ok_or(NO_KEY)?;
 
@@ -434,11 +358,8 @@ pub async fn subs_search(q: SearchQuery) -> Result<SearchResult, SubsError> {
         return Err("nothing to search by".into());
     }
 
-    // The two searches are deliberately **sequential and separate**, never one
-    // request carrying both. Sent together the API returns the union, so the
-    // answer cannot be attributed: a hash matching 11 subtitles plus an
-    // unrelated query came back as 50 results with no way to tell, from the
-    // request, that 39 of them were about a different film entirely.
+    // Two requests, never one with both: the API would return the union, and nothing would tell
+    // which hits are for this file.
     let mut hash_tried = false;
     if let Some(h) = hash {
         hash_tried = true;
@@ -449,9 +370,8 @@ pub async fn subs_search(q: SearchQuery) -> Result<SearchResult, SubsError> {
         }
     }
 
-    // Nothing for this exact file — which is the normal case for anything but a
-    // well-known release. The typed title is the fallback, and the UI is told
-    // plainly that this is what happened.
+    // Nothing for this exact file, the normal case: the title is the fallback, and the page is told
+    // so.
     let Some(text) = query else {
         return Ok(SearchResult { items: Vec::new(), match_kind: "hash", hash_tried, hash_blocked, total: 0 });
     };
@@ -459,31 +379,17 @@ pub async fn subs_search(q: SearchQuery) -> Result<SearchResult, SubsError> {
     let mut items = parse_hits(&body);
     let total = body.get("total_count").and_then(|v| v.as_i64()).unwrap_or(0);
 
-    // The API's own relevance order is not usable as-is: "interstellar" puts a
-    // documentary *about* the film above subtitles for the film.
+    // The API's relevance puts a documentary about "interstellar" above the film.
     items.sort_by_key(|i| std::cmp::Reverse(i.downloads));
 
-    // Derived from what came back, not from what was asked. A stray
-    // `moviehash_match` here would be the API's doing and is still the truth.
     Ok(SearchResult { match_kind: match_kind(&items), items, hash_tried, hash_blocked, total })
 }
 
 // ---- The account ----------------------------------------------------------
 //
-// Signing in is an *upgrade*, never a gate: measured, downloading works with no
-// account at all (5 a day per IP, 100 for a consumer in development). What an
-// account buys is the ceiling — 10 to 1000 a day depending on rank — so the
-// panel works signed out and says what signing in would change.
-//
-// What is stored, and where, follows from what it costs to lose. The **token**
-// goes into the system's credential store by default: it expires by itself, can
-// be revoked from the site, and without it the viewer signs in again for
-// practically every film, since it lasts 24 h with no refresh endpoint. The
-// **password** is stored only when explicitly asked for, because it is the most
-// sensitive thing this application will ever hold and is very likely reused
-// elsewhere; what it buys is silent re-login once the token expires.
-//
-// Neither ever touches localStorage or a file of ours.
+// The token goes into the system's credential store: it lasts 24 h, has no refresh endpoint and can
+// be revoked from the site. The password is stored only when asked for, to renew the token
+// silently. Neither ever touches localStorage or a file of ours.
 
 /// The credential store's service: `app.frameplayer2.opensubtitles` (`credentials.rs`), two items.
 const STORE: &str = "opensubtitles";
@@ -494,17 +400,15 @@ const STORE_PASSWORD: &str = "password";
 struct Session {
     username: String,
     token: String,
-    /// VIP accounts are answered by a different host, handed to us at login.
-    /// Ignoring it works until someone with a VIP account wonders why their
-    /// 1000 downloads behave like 20.
+    /// A VIP account is answered by a host of its own, named at login; elsewhere it gets an
+    /// ordinary account's allowance.
     #[serde(default)]
     base_url: Option<String>,
 }
 
-/// The session as this run knows it. `loaded` turns true once the store was read, so a caller that
-/// comes while the first read runs waits for it on the lock (rather than going out anonymously);
-/// `generation` counts every change of the session, so a renewal or a 401 that began under one
-/// session cannot write over, or clear, the one a sign-in or a sign-out put there since.
+/// `loaded`: the store was read, and a caller during that read waits on the lock. `generation`
+/// counts every change, so a renewal or a 401 begun under one session cannot overwrite or clear the
+/// one put there since.
 struct SessionState {
     loaded: bool,
     session: Option<Session>,
@@ -517,11 +421,8 @@ fn state() -> std::sync::MutexGuard<'static, SessionState> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The session, from memory or — once per run — from the credential store, and the generation it
-/// belongs to.
-///
-/// Blocking: on macOS a keychain read can put a prompt on screen, and the lock is held across it so
-/// that every other caller waits for the answer. Callers run it on the blocking pool.
+/// The session and its generation, from memory or, once per run, from the store. Blocking (a macOS
+/// keychain read may prompt, with the lock held): run it on the blocking pool.
 fn session_now() -> (Option<Session>, u64) {
     let mut st = state();
     if !st.loaded {
@@ -534,10 +435,9 @@ fn session_now() -> (Option<Session>, u64) {
     (st.session.clone(), st.generation)
 }
 
-/// Keeps `session`, unless it was renewed from generation `from` and the session has changed since
-/// (a sign-out, a sign-in): then nothing is written and the answer is `None`. Otherwise whether the
-/// store took it. A refusal is not fatal — the session still works until the app quits — but it
-/// must be reported rather than silently turning "stay signed in" into a lie.
+/// Keeps `session`; `None` and nothing written if the session has changed since generation `from`.
+/// Otherwise whether the store took it: a refusal must be reported, since the session then ends
+/// with the app.
 fn remember_session(session: &Session, from: Option<u64>) -> Option<bool> {
     let mut st = state();
     if from.is_some_and(|g| g != st.generation) {
@@ -548,15 +448,13 @@ fn remember_session(session: &Session, from: Option<u64>) -> Option<bool> {
     st.generation += 1;
     let kept = serde_json::to_string(session).is_ok_and(|raw| crate::credentials::set(STORE, STORE_SESSION, &raw).is_ok());
     if !kept {
-        // The one stored before (another account's, perhaps) must not be what the next launch
-        // restores: dropped as best it can be, and the refusal is `keychain_failed` either way.
+        // The one stored before must not be what the next launch restores.
         let _ = crate::credentials::delete(STORE, STORE_SESSION);
     }
     Some(kept)
 }
 
-/// Drops the session, in memory and in the store; with `from`, only if it is still the session of
-/// that generation (a 401 on a token a sign-in has replaced since clears nothing).
+/// With `from`, only if it is still that generation's session.
 fn forget_session(from: Option<u64>) -> Result<(), String> {
     let mut st = state();
     if from.is_some_and(|g| g != st.generation) {
@@ -568,9 +466,7 @@ fn forget_session(from: Option<u64>) -> Result<(), String> {
     crate::credentials::delete(STORE, STORE_SESSION)
 }
 
-/// The remembered password, kept together with the account it is for: one left behind by an
-/// earlier account (a sign-in interrupted between its two writes, a deletion the store refused) is
-/// never sent with another account's name.
+/// Kept with its account, so one left behind is never sent with another account's name.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct StoredPassword {
     username: String,
@@ -592,8 +488,7 @@ fn forget_password() -> Result<(), String> {
     crate::credentials::delete(STORE, STORE_PASSWORD)
 }
 
-/// The host to talk to. VIP accounts are served by their own, and the login
-/// response is the only place that is announced.
+/// The host to talk to, announced only in the login response.
 fn base_for(session: Option<&Session>) -> String {
     session
         .and_then(|s| s.base_url.clone())
@@ -616,8 +511,7 @@ pub struct AccountInfo {
     allowed_downloads: Option<i64>,
     remaining_downloads: Option<i64>,
     level: Option<String>,
-    /// The store refused to keep the session: it lasts until the app quits.
-    /// Said out loud rather than discovered at the next launch.
+    /// The store refused to keep the session, so it lasts until the app quits.
     keychain_failed: bool,
 }
 
@@ -638,18 +532,14 @@ fn fill_allowance(info: &mut AccountInfo, user: Option<&Value>) {
     info.level = field("level").and_then(|v| v.as_str()).map(|s| s.to_string());
 }
 
-/// Sign in. `remember_password` is the explicit opt-in described above; the
-/// token is kept either way.
-///
-/// Note the endpoint's own rate limit is **1 request per second** (measured —
-/// the search endpoint allows 5), so nothing here may retry in a loop.
+/// `remember_password` is the explicit opt-in; the token is kept either way. The endpoint allows 1
+/// request a second, so nothing here may retry in a loop.
 pub async fn subs_login(username: String, password: String, remember_password: bool) -> Result<AccountInfo, SubsError> {
     let key = api_key().ok_or(NO_KEY)?;
     let body = post_json(&key, API, "/login", None, &serde_json::json!({ "username": username, "password": password }))
         .await?;
     let session = session_from_login(&username, &body).ok_or("no token in the response")?;
 
-    // A sign-in replaces whatever session there was: no generation to check.
     let (kept, password_kept, password_failed) = blocking({
         let session = session.clone();
         let username = username.clone();
@@ -671,9 +561,7 @@ pub async fn subs_login(username: String, password: String, remember_password: b
     .await
     .unwrap_or((false, false, true));
 
-    // Said as the store answered: a password it refused to keep is not remembered, one it refused
-    // to forget is, and either refusal is the same `keychain_failed` the token's is. The sign-in
-    // itself stands either way.
+    // As the store answered. The sign-in stands either way.
     let mut info = AccountInfo {
         signed_in: true,
         username: Some(username),
@@ -685,15 +573,8 @@ pub async fn subs_login(username: String, password: String, remember_password: b
     Ok(info)
 }
 
-/// Sign out: tell the server to revoke the token, then drop both secrets.
-///
-/// The local half runs whatever the server says — a token we can no longer use
-/// is exactly what "signed out" means, and leaving it in the store because the
-/// network was down would be the wrong way round.
-///
-/// Both items are deleted whatever happens to the other, and the session is gone from memory at once;
-/// a store that refused either is said as the failure, so the viewer still sees the account and can
-/// sign out again, which retries the deletions.
+/// Sign out: revoke the token, then drop both secrets whatever the server says. A store that
+/// refuses is reported, and signing out again retries.
 pub async fn subs_logout() -> Result<AccountInfo, SubsError> {
     let (session, _) = blocking(session_now).await.unwrap_or((None, 0));
     if let (Some(key), Some(session)) = (api_key(), session.as_ref()) {
@@ -711,9 +592,7 @@ fn forget_both() -> Result<(), String> {
     session.and(password).map_err(|e| format!("the sign-in could not be removed from the system's store: {e}"))
 }
 
-/// The current state, for the panel. With `refresh` it also asks the server for
-/// the live quota — worth doing when the panel opens, and never worth a
-/// download to find out.
+/// The current state; with `refresh` also the live quota from the server.
 pub async fn subs_account(refresh: bool) -> Result<AccountInfo, SubsError> {
     let (session, generation, has_password) = blocking(account_now).await.unwrap_or((None, 0, false));
 
@@ -742,9 +621,7 @@ pub async fn subs_account(refresh: bool) -> Result<AccountInfo, SubsError> {
         .await;
     let Ok(response) = response else { return Ok(info) };
 
-    // An expired token is the expected end of every session: 24 h, no refresh
-    // endpoint. With a remembered password that is invisible; without one the
-    // panel simply shows the signed-out state again.
+    // Every session ends so, after 24 h: renewed silently with a remembered password.
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         if let Some((renewed, _)) = renew(&key, &session.username, generation).await {
             return Ok(renewed);
@@ -760,8 +637,7 @@ pub async fn subs_account(refresh: bool) -> Result<AccountInfo, SubsError> {
         return Ok(info);
     }
     let body = response.json::<Value>().await.ok();
-    // A sign-out or a sign-in while the server answered: the account read is the session that was,
-    // and the state now is said instead.
+    // The session changed while the server answered, and the state now is said instead.
     let (now, now_generation, now_password) = blocking(account_now).await.unwrap_or((None, 0, false));
     if now_generation != generation {
         return Ok(AccountInfo {
@@ -782,10 +658,8 @@ fn account_now() -> (Option<Session>, u64, bool) {
     (session, generation, has_password)
 }
 
-/// Sign in again with the remembered password, if there is one. Returns `None`
-/// when there is nothing to try, or when the session of generation `from` was
-/// replaced or signed out while this ran (nothing is written then). With the
-/// answer, the renewed session itself: the same account's, for a retry.
+/// Sign in again with the remembered password. `None` when there is none, or when the session of
+/// generation `from` was replaced meanwhile (nothing is written then).
 async fn renew(key: &str, username: &str, from: u64) -> Option<(AccountInfo, Session)> {
     let password = blocking({
         let username = username.to_string();
@@ -820,59 +694,38 @@ async fn renew(key: &str, username: &str, from: u64) -> Option<(AccountInfo, Ses
 pub struct DownloadResult {
     /// Where it landed, for mpv's `sub-add`.
     path: String,
-    /// Downloads left today. Anonymous callers get 5 per IP, an account 10–1000,
-    /// and a consumer in development 100 — so this is worth showing rather than
-    /// discovering when it runs out.
+    /// Downloads left today.
     remaining: Option<i64>,
     /// Human-readable time until the quota renews, straight from the API.
     reset: Option<String>,
-    /// The file's SHA-256, lower-case hex: what `subs_delete_file` checks the
-    /// file at `path` against, so a file the viewer put there since is not ours.
+    /// SHA-256, lower-case hex, which `subs_delete_file` checks the file against.
     sha256: String,
 }
 
-/// Fetch one subtitle file and put it next to the video.
+/// Fetch one subtitle file and put it next to the video. `POST /download`, the quota'd half,
+/// returns a short-lived link; the file comes with a plain GET over HTTPS.
 ///
-/// Two steps, and the first is the one that is quota'd: `POST /download` does
-/// not return the file, it returns a **short-lived link** to it. The file then
-/// comes with a plain GET and no key at all — over HTTPS only, as everything here.
-///
-/// It is saved as `<video name>.<language>.<ext>` in the video's own folder,
-/// which is what makes it stick: mpv's `sub-auto=fuzzy` picks up anything whose
-/// name starts with the video's, so the subtitle is there by itself the next
-/// time the episode is opened, with nothing remembered on our side. A folder
-/// that cannot be written to (a read-only share, a mounted image) falls back to
-/// our cache directory — the subtitle still loads, it just will not be found
-/// again automatically.
-///
-/// A private folder is deliberately **not** special-cased here: downloading is
-/// an explicit act, and putting the file where the viewer asked for it is the
-/// point. What privacy governs is the automatic hash lookup in `subs_search`.
+/// Named `<video name>.<language>.<ext>`, so mpv's `sub-auto=fuzzy` finds it the next time. A
+/// folder that cannot be written to falls back to the cache. A private folder is not special:
+/// downloading is an explicit act.
 pub async fn subs_download(file_id: i64, video_path: Option<String>, language: String) -> Result<DownloadResult, SubsError> {
     let key = api_key().ok_or(NO_KEY)?;
 
-    // Signed in, the download is charged to the account and its larger quota;
-    // signed out it goes against the anonymous per-IP allowance. Both work,
-    // which is why there is no check here for being signed in.
+    // Charged to the account when signed in, else to the anonymous per-IP allowance.
     let (session, generation) = blocking(session_now).await.unwrap_or((None, 0));
     let request = serde_json::json!({ "file_id": file_id });
     let attempt = post_json(&key, &base_for(session.as_ref()), "/download", session.as_ref().map(|s| s.token.as_str()), &request)
         .await;
     let ticket = match attempt {
         Ok(ticket) => ticket,
-        // A token that expired mid-session: renew it once if a password is
-        // remembered, otherwise fall back to the anonymous quota rather
-        // than failing outright — the viewer asked for a subtitle, not for
-        // a lecture about tokens.
-        // Retried for the account it was asked for and no other: renewed, with that account's new
-        // token; otherwise anonymously — a session a sign-in put there meanwhile is another
-        // account, and its quota is not this download's to spend.
+        // An expired token: renewed once with a remembered password, else the download goes
+        // anonymously. A session of another account, signed in meanwhile, is not this download's to
+        // spend.
         Err(e) if e.status == 401 && session.is_some() => {
             let username = session.as_ref().map(|s| s.username.clone()).unwrap_or_default();
             let mut renewed = renew(&key, &username, generation).await.map(|(_, session)| session);
             if renewed.is_none() {
-                // A renewal that ran alongside, for this same account, may have replaced it already:
-                // that one is used. Any other session is left alone.
+                // A renewal that ran alongside for this account may have replaced it already.
                 let old = session.as_ref().map(|s| s.token.clone());
                 let (now, _) = blocking(session_now).await.unwrap_or((None, 0));
                 renewed = now.filter(|s| s.username == username && Some(&s.token) != old.as_ref());
@@ -916,9 +769,8 @@ pub async fn subs_download(file_id: i64, video_path: Option<String>, language: S
     })
 }
 
-/// The extension the saved file gets: the remote name's when it is a text subtitle format mpv
-/// reads, `srt` (what the API converts to by default) otherwise — never one the system would open as
-/// something else.
+/// The remote name's when it is a text subtitle mpv reads, else `srt`, what the API converts to:
+/// never one the system would open as something else.
 fn download_extension(remote_name: &str) -> String {
     const TEXT: [&str; 6] = ["srt", "ass", "ssa", "vtt", "sub", "smi"];
     Path::new(remote_name)
@@ -929,9 +781,8 @@ fn download_extension(remote_name: &str) -> String {
         .unwrap_or_else(|| "srt".to_string())
 }
 
-/// `text` (the provider's, never trusted as a path) as one piece of a file name: separators, the
-/// characters Windows refuses and control characters become `_`, outer dots and spaces go, at most
-/// 64 characters; `fallback` when nothing is left.
+/// `text`, the provider's and never trusted as a path, as one piece of a file name of at most 64
+/// characters; `fallback` when nothing is left.
 fn name_part(text: &str, fallback: &str) -> String {
     let cleaned: String = text
         .chars()
@@ -946,20 +797,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Extensions this call will delete. Not a formality: the path comes from
-/// the page, and a delete-by-path call that takes any path is a way to
-/// remove the video itself by getting one argument wrong.
+/// The path comes from the page, and one wrong argument must not remove the video.
 const SUBTITLE_EXTENSIONS: [&str; 8] = ["srt", "ass", "ssa", "sub", "vtt", "idx", "sup", "smi"];
 
-/// Delete a subtitle file this player downloaded, if it is still the file it
-/// downloaded: `sha256` is the download's (`DownloadResult`).
-///
-/// Only ever called for a path the page recorded as ours (see
-/// `frameplayer.subs`), because a subtitle the viewer made or corrected is not
-/// ours to remove. The extension check is the second lock on the same door, and
-/// the content the third: a file the viewer put at that path since (a corrected
-/// copy saved over it, another download moved there) answers `changed` and is
-/// left where it is; the page then only detaches the track.
+/// Delete a subtitle this player downloaded, if it is still that file (`sha256`, from
+/// `DownloadResult`). One the viewer changed since answers `changed` and stays.
 pub fn subs_delete_file(path: &str, sha256: &str) -> Result<(), String> {
     let file = Path::new(path);
     let ok = file
@@ -982,19 +824,13 @@ pub fn subs_delete_file(path: &str, sha256: &str) -> Result<(), String> {
     std::fs::remove_file(file).map_err(|e| e.to_string())
 }
 
-/// What `subs_delete_file` answers for a file that is no longer the one downloaded.
 pub const CHANGED: &str = "changed";
 
-/// Writes the subtitle beside the video if that folder takes it, into `cache`
-/// otherwise, and answers where. Every name is created exclusively, so nothing
-/// is ever written over — a subtitle already sitting there may be one the viewer
-/// made or corrected — and a name taken between the look and the write is simply
-/// the next one. Creating the file is the test of the folder, too: a folder can
-/// be listable and still refuse a file (a read-only mount, a share without write
-/// permission), and the metadata does not always say so.
+/// Writes the subtitle beside the video, or into `cache` if that folder refuses it. Names are
+/// created exclusively: a file already there may be the viewer's own. Creating is also the test of
+/// the folder, since its metadata does not always tell.
 fn save(video: Option<&str>, language: &str, extension: &str, remote_name: &str, cache: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
-    // A window opened by another player keeps its downloads in its own folder, which goes with it:
-    // beside the film they would outlive it, and be the first player's to find (guest.rs).
+    // A guest window keeps its downloads in its own folder, which goes with it (guest.rs).
     let local = video.filter(|p| !p.contains("://") && !crate::guest::is_guest()).map(Path::new);
     if let Some(video) = local {
         if let (Some(dir), Some(stem)) = (video.parent(), video.file_stem()) {

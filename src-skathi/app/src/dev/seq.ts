@@ -4,15 +4,15 @@ import { callWindow, calls } from '$host/calls';
 import { IS_WINDOWS, appWindow, mpv } from '$host/native';
 
 export function installSeq(): void {
-  // FPUI_GLASS_SEQ=act@ms,... (glass10): in process, at those times after start: in / out
-  // (fullscreen), show (the bar as a pointer move shows it), hold (shown until hide), hide (held hidden), size:WxH (the
-  // window), pause; each logged with the native clock. For the seekbar's captures: seek:<s> (paused on
-  // that frame), hover:<0..1> (the pointer at that fraction of the seekbar, the knob at its hover size),
-  // unhover, sweep / jump (below), exact (the exact frame when the pointer rests, on), place:<above|near|overlap> (the preview's place), ab:<a>:<b> (the A-B loop's marks), buffered:<0..1>:<0..1> (a torrent's band on disk), load:<file in FPUI_GLASS_SEQ_DIR>, mini, geo (the boxes of the bar, the seekbar's parts and
-  // the preview's lines, CSS px).
+  // FPUI_GLASS_SEQ=act@ms,...: in / out (fullscreen), show (the bar as a pointer move shows it), hold (shown
+  // until hide), hide (held hidden), size:WxH (the window), pause. For the seekbar's captures: seek:<s>
+  // (paused on that frame), hover:<0..1> (the pointer at that fraction of the seekbar), unhover, sweep / jump
+  // (below), exact (below), place:<above|near|overlap>, ab:<a>:<b> (the A-B loop's marks),
+  // buffered:<0..1>:<0..1> (a torrent's band on disk), load:<file in FPUI_GLASS_SEQ_DIR>, mini, geo (the
+  // boxes of the bar, the seekbar's parts and the preview's lines, CSS px).
   const seq = mpv.glassEnv('FPUI_GLASS_SEQ');
-  // `el=<selector>~<fx>:<fy>` in a `ptr:` or `hptr:` step: that point of the element's box, as
-  // fractions of it (a slider's track at a level, a point outside it with a fraction past 0..1).
+  // `el=<selector>~<fx>:<fy>` in a `ptr:` or `hptr:` step: that point of the element's box, as fractions of
+  // it (past 0..1: outside it).
   const elAt = (spec: string): [number, number] | null => {
     const k = spec.lastIndexOf('~');
     if (k < 0) return null;
@@ -21,7 +21,6 @@ export function installSeq(): void {
     return r ? [r.left + r.width * fx, r.top + r.height * fy] : null;
   };
   if (seq) {
-    /// `upscale:` steps: the render-busy lines are subscribed to once.
     let upscaleLogged = false;
     void import('$lib/chrome.svelte').then((c) => {
       for (const item of seq.split(',')) {
@@ -42,8 +41,8 @@ export function installSeq(): void {
             }
           }
           else if (act === 'show') { c.chrome.tuning = false; c.pokeUi(); }
-          // focus: the window's `focus` event, as the system sends it when the window becomes key (a launch from
-          // the system), for a run whose window never takes the focus (SK_WINDOW_FOCUS=never).
+          // focus: the window's `focus` event, for a run whose window never takes the focus
+          // (SK_WINDOW_FOCUS=never).
           else if (act === 'focus') window.dispatchEvent(new Event('focus'));
           else if (act === 'hold') { c.chrome.tuning = false; document.documentElement.setAttribute('data-glass-shown', ''); c.pokeUi(); }
           else if (act === 'hide') { document.documentElement.removeAttribute('data-glass-shown'); c.chrome.tuning = true; }
@@ -55,11 +54,12 @@ export function installSeq(): void {
             const [w, h] = act.slice(5).split('x').map(Number);
             appWindow.setBounds({ ...appWindow.getBounds(), width: w, height: h });
           }
-          // zoom / unzoom: the window maximized (zoomed on a Mac) and back, as the title bar's double-click does.
+          // zoom / unzoom: the window maximized and back, as the title bar's double-click does.
           else if (act === 'zoom') appWindow.maximize();
           else if (act === 'unzoom') appWindow.unmaximize();
-          // at:<x>,<y>: the window's top-left corner there (CSS px of the screen); room: the window against what
-          // onboarding's panel needs (its scrolling part's content against its box) and against the screen, and each step's height (the one shown starred).
+          // at:<x>,<y>: the window's top-left corner there (CSS px of the screen); room: the window against
+          // what onboarding's panel needs and against the screen, and each step's height (the one shown
+          // starred).
           else if (act.startsWith('at:')) {
             const [x, y] = act.slice(3).split(',').map(Number);
             appWindow.setBounds({ ...appWindow.getBounds(), x, y });
@@ -69,8 +69,7 @@ export function installSeq(): void {
             const sc = window.screen as Screen & { availLeft?: number; availTop?: number };
             console.log(`[glass] room t=${Math.round(Number(at))} window ${b.x},${b.y} ${b.width}x${b.height} inner ${window.innerWidth}x${window.innerHeight} avail ${sc.availLeft ?? '?'},${sc.availTop ?? '?'} ${sc.availWidth}x${sc.availHeight} body ${body ? `${body.clientHeight}/${body.scrollHeight}` : '-'} panel ${panel ? `${Math.round(panel.top)}..${Math.round(panel.bottom)}` : '-'} osc-top ${Math.round(document.querySelector('.osc')?.getBoundingClientRect().top ?? -1)} fs ${appWindow.isFullscreen()} lang ${document.documentElement.lang} steps ${[...document.querySelectorAll('.onb-step, .onb-ghost')].map((el) => `${el.classList.contains('onb-step') ? '*' : ''}${(el as HTMLElement).getBoundingClientRect().height.toFixed(1)}`).join('/')}`);
           }
-          // picture:<property>:<value>: one of playback's picture properties, as the page sets them
-          // (`picture:video-crop:1920x800+0+140`, `picture:video-rotate:90`).
+          // picture:<property>:<value>: `picture:video-crop:1920x800+0+140`, `picture:video-rotate:90`.
           else if (act.startsWith('picture:')) void import('$host/mpv').then((p) => {
             const [prop, ...rest] = act.slice(8).split(':');
             return p.command('set', [prop, rest.join(':')]);
@@ -90,8 +89,8 @@ export function installSeq(): void {
             }
           }
           else if (act.startsWith('sweep:') || act.startsWith('jump:')) {
-            // sweep:<a>:<b>:<ms>: the pointer from fraction a to b of the seekbar in <ms>, a move per
-            // painted frame. jump:<a>:<b>:<every ms>:<count>: to pseudo-random spots between them.
+            // sweep:<a>:<b>:<ms>: the pointer from fraction a to b of the seekbar, a move per painted frame.
+            // jump:<a>:<b>:<every ms>:<count>: to pseudo-random spots between them.
             const [kind, ...n] = act.split(':');
             const [a, b, ms, count] = n.map(Number);
             const move = (f: number) => {
@@ -120,11 +119,11 @@ export function installSeq(): void {
           else if (act.startsWith('place:')) void import('$lib/seekbar.svelte').then((m) => m.setPreviewPlace(act.slice(6) as never));
           // ptext:<stacked|row>: the preview's time and chapter one over the other or side by side.
           else if (act.startsWith('ptext:')) void import('$lib/seekbar.svelte').then((m) => m.setPreviewText(act.slice(6) as never));
-          // dragprev:<on|off>: the preview while the seekbar is held (Settings → Appearance).
+          // dragprev:<on|off>: the preview while the seekbar is held.
           else if (act.startsWith('dragprev:')) void import('$lib/seekbar.svelte').then((m) => m.setDragPreview(act.slice(9) === 'on'));
-          // onb:<start|finish|next|prev|preview, or a step's name>: onboarding as the settings' action, its buttons and a touch
-          // of the preview's choice drive it; settings:<tab> opens the settings sheet on that tab
-          // (no tab closes it); state: what is stored and shown, for checking that a demo left nothing.
+          // onb:<start|finish|next|prev|preview, or a step's name>: onboarding as its buttons and a touch of
+          // the preview's choice drive it; settings:<tab> (no tab closes the sheet); state: what is stored
+          // and shown, for checking that a demo left nothing.
           else if (act.startsWith('onb:')) void import('$lib/onboarding.svelte').then((m) => {
             const what = act.slice(4);
             if (what === 'start') void m.startOnboarding();
@@ -138,13 +137,13 @@ export function installSeq(): void {
             else if (what === 'away') m.presence(false);
             else if (what === 'back') m.presence(true);
           });
-          // win:<minimize|restore>: the window minimized or brought back, as its own button would.
+          // win:<minimize|restore>.
           else if (act === 'win:minimize') appWindow.minimize();
           else if (act === 'win:restore') appWindow.restore();
           // win:top, win:untop: over the other apps' windows without being made active, so a run in which the
-          // window must be seen (what it does when it is covered and uncovered) takes nobody's keyboard.
+          // window must be seen takes nobody's keyboard.
           else if (act === 'win:top' || act === 'win:untop') appWindow.alwaysOnTop = act === 'win:top';
-          // rlog:<ms>[:<selector>]: the first rail's (or that box's) scrollLeft at every frame for so long, one line.
+          // rlog:<ms>[:<selector>]: the first rail's (or that box's) scrollLeft at every frame, one line.
           else if (act.startsWith('rlog:')) {
             const [, ms, sel] = act.split(':');
             const el = document.querySelector(sel || '.rail-view') as HTMLElement | null;
@@ -167,9 +166,9 @@ export function installSeq(): void {
             };
             requestAnimationFrame(tick);
           }
-          // ylog:<ms>:<selector>[;<selector>…]: each box's scrollTop at every frame for so long, and the frames'
-          // intervals (p50, p95, max, how many over 25 ms), one line: a wheel latched to the wrong box shows
-          // as one box standing still while the other moves; a slow scroll as long intervals.
+          // ylog:<ms>:<selector>[;<selector>…]: each box's scrollTop at every frame, and the frames'
+          // intervals: a wheel latched to the wrong box shows as one box standing still while the other
+          // moves; a slow scroll as long intervals.
           else if (act.startsWith('ylog:')) {
             const [, ms, sels] = act.split(':');
             const boxes = (sels || '.settings-body').split(';').map((q) => [q, document.querySelector(q) as HTMLElement | null] as const);
@@ -202,9 +201,9 @@ export function installSeq(): void {
             };
             requestAnimationFrame(tick);
           }
-          // wheellog:<ms>: for so long, every wheel event the window gets (its deltas, Shift, and WebKit's
-          // `webkitDirectionInvertedFromDevice` as the engine handed it: true, false or absent), then one line
-          // of the volume, the position and the speed before and after, for a swipe fed by `hptr:swipe…`.
+          // wheellog:<ms>: every wheel event the window gets (its deltas, Shift, and
+          // `webkitDirectionInvertedFromDevice` as the engine handed it), then one line of the volume, the
+          // position and the speed before and after, for a swipe fed by `hptr:swipe…`.
           else if (act.startsWith('wheellog:')) void import('$host/mpv').then(async (p) => {
             const ms = Number(act.slice(9));
             const props = () => Promise.all(['volume', 'time-pos', 'speed'].map((k) => p.getProperty(k, 'double').then((v) => v ?? NaN, () => NaN)));
@@ -223,9 +222,9 @@ export function installSeq(): void {
               console.log(`[glass] wheelrows ${seen.join(' ')}`);
             }, ms);
           });
-          // knoblog:<ms>: per page frame for so long, the frame's interval, the seekbar knob's left edge (device
-          // px) and how many `time-pos` reports came since the frame before; one summary line and one line of
-          // frames (`interval/knob-step/reports`), so a knob that stands still for frames and then jumps shows.
+          // knoblog:<ms>: per page frame its interval, the seekbar knob's step (device px) and how many
+          // `time-pos` reports came since the frame before (`interval/knob-step/reports`), so a knob that
+          // stands still and then jumps shows.
           else if (act.startsWith('knoblog:')) void import('$lib/player.svelte').then(({ player }) => {
             const ms = Number(act.slice(8));
             const dpr = window.devicePixelRatio || 1;
@@ -253,9 +252,9 @@ export function installSeq(): void {
             };
             requestAnimationFrame(tick);
           });
-          // tiplog:<ms>: per frame for so long, the seek preview's text as drawn and the two time readouts, when any
-          // of them changed: `ms:text-left+width@top/frame-width [text] time:<on|aside> total:<on|aside> x=<hoverX>`
-          // (CSS px of the window), so a readout or a line that blinks shows as a change undone a frame later.
+          // tiplog:<ms>: the seek preview's text as drawn and the two time readouts, when any of them
+          // changed: `ms:text-left+width@top/frame-width [text] time:<on|aside> total:<on|aside> x=<hoverX>`
+          // (CSS px of the window), so one that blinks shows as a change undone a frame later.
           else if (act.startsWith('tiplog:')) void import('$lib/seek.svelte').then(({ seek }) => {
             const rows: string[] = [];
             const t0 = performance.now();
@@ -278,8 +277,8 @@ export function installSeq(): void {
             };
             requestAnimationFrame(tick);
           });
-          // barlog:<ms>: per frame for so long, the control bar's box as bars.svelte.ts measures it (offsetTop,
-          // offsetHeight, its offset parent's height, innerHeight) and `--bar-reach`, when any of them changed.
+          // barlog:<ms>: the control bar's box as bars.svelte.ts measures it (offsetTop, offsetHeight, its
+          // offset parent's height, innerHeight) and `--bar-reach`, when any of them changed.
           else if (act.startsWith('barlog:')) {
             const el = document.querySelector('.osc') as HTMLElement | null;
             const rows: string[] = [];
@@ -296,8 +295,8 @@ export function installSeq(): void {
             };
             requestAnimationFrame(tick);
           }
-          // oplog:<ms>:<selector>: for so long, that element's computed opacity at every page frame where it changed,
-          // with `--chrome-fade` (the fade's length as the page wrote it): a fade measured in process.
+          // oplog:<ms>:<selector>: that element's computed opacity at every page frame where it changed, with
+          // `--chrome-fade`.
           else if (act.startsWith('oplog:')) {
             const [ms, ...sel] = act.slice(6).split(':');
             const rows: string[] = [];
@@ -313,9 +312,8 @@ export function installSeq(): void {
             };
             requestAnimationFrame(tick);
           }
-          // mutlog:<ms>: for so long, every change the page makes to the document (an attribute by element and name,
-          // children added or removed), counted; the 20 commonest in one line. What restyles the page, as far as
-          // script does it.
+          // mutlog:<ms>: every change the page makes to the document, counted; the 20 commonest in one line.
+          // What restyles the page, as far as script does it.
           else if (act.startsWith('mutlog:')) {
             const counts = new Map<string, number>();
             const roots: string[] = [];
@@ -338,15 +336,16 @@ export function installSeq(): void {
               console.log(`[glass] mutlog t=${Math.round(Number(at))} ${[...counts.values()].reduce((s, v) => s + v, 0)} changes: ${top.map(([k, v]) => `${k} ${v}`).join(', ')}${roots.length ? ' | root: ' + roots.join(' || ') : ''}`);
             }, Number(act.slice(7)));
           }
-          // rowr:<selector>: the corner the menu rows that match are given (`--row-r`, app.css) and the menu's own.
+          // rowr:<selector>: the corner the matching menu rows are given (`--row-r`, app.css) and the menu's
+          // own.
           else if (act.startsWith('rowr:')) document.querySelectorAll(act.slice(5)).forEach((el, i) => {
             if (i > 1) return;
             const cs = getComputedStyle(el);
             console.log(`[glass] rowr ${act.slice(5)} #${i} --row-r=${cs.getPropertyValue('--row-r').trim() || '-'} --menu-r=${cs.getPropertyValue('--menu-r').trim() || '-'} --menu-inset=${cs.getPropertyValue('--menu-inset').trim() || '-'} radius=${cs.borderTopLeftRadius || '-'} end=${el.getAttribute('data-end') ?? '-'}`);
           });
-          // digits:<auto|onest|inter|golos|rubik>: whose digits, as the setting sets it (live).
+          // digits:<auto|onest|inter|golos|rubik>.
           else if (act.startsWith('digits:')) void import('$lib/face.svelte').then((m) => m.setDigits(act.slice(7) as never));
-          // font:<onest|inter|golos|rubik>: the text's face, as the setting sets it (live).
+          // font:<onest|inter|golos|rubik>.
           else if (act.startsWith('font:')) void import('$lib/face.svelte').then((m) => m.setFace(act.slice(5) as never));
           // fonts: every declared face and its status, and whose digits the root asks for.
           else if (act === 'fonts') {
@@ -355,11 +354,10 @@ export function installSeq(): void {
             console.log(`[glass] fonts font=${document.documentElement.getAttribute('data-font') ?? '-'} digits=${document.documentElement.getAttribute('data-digits') ?? '-'} root=${getComputedStyle(document.documentElement).fontFamily} body=${getComputedStyle(document.body).fontFamily} ${list.join(' ')}`);
           }
           // facecheck: each of the four faces chosen in turn, as text and as digits, and the width a line of
-          // text and a line of digits are laid out at under it (a probe in the page's own tree, which takes the
-          // root's stack); then the choice as it was. `ok` when the four widths differ in both: a face that is
-          // not drawn lays the text out at Onest's width (beta.73's report). Takes ~1 s.
-          // faceplate / faceplate:digits / faceplate:off: a plate at the top left with the faces' telling glyphs at 32px in the page's own
-          // stack (Inter's 1 and 4, Rubik's round 0 and 3, the Cyrillic д and л), for a capture of what the choice draws.
+          // each is laid out at under it (a probe in the page's own tree, which takes the root's stack). `ok`
+          // when the four widths differ in both: a face that is not drawn lays the text out at Onest's width.
+          // Takes ~1 s. faceplate / faceplate:digits / faceplate:off: a plate at the top left with the faces'
+          // telling glyphs, for a capture of what the choice draws.
           else if (act.startsWith('faceplate')) {
             document.getElementById('fp-faceplate')?.remove();
             if (act !== 'faceplate:off') {
@@ -405,7 +403,6 @@ export function installSeq(): void {
             digits.remove();
             console.log(`[glass] facecheck ${tw.size === 4 && dw.size === 4 ? 'ok' : 'FAIL'} ${rows.join(' | ')}`);
           });
-          // open:<link|catalog>: the link dialog or the catalog, as their buttons open them.
           else if (act === 'open:link') void import('$lib/open.svelte').then((m) => m.openLinkDialog());
           else if (act === 'open:catalog') void import('$lib/catalog.svelte').then((m) => m.openCatalog());
           // reveal:<data-set id>: that settings row scrolled to the middle of its page, as the search leads to it.
@@ -414,7 +411,7 @@ export function installSeq(): void {
             el?.scrollIntoView({ block: 'center' });
             console.log(`[glass] reveal ${act.slice(7)} ${el ? 'found' : 'none'}`);
           }
-          // looklive: the look's live editor, as the settings' button opens it.
+          // looklive: the look's live editor.
           else if (act === 'looklive') void import('$lib/look-live.svelte').then(async (m) => {
             await m.openLookLive();
             console.log(`[glass] looklive film ${(await import('$lib/overlays.svelte')).overlays.look ? 1 : 0}`);
@@ -428,35 +425,35 @@ export function installSeq(): void {
             }
             else (['window', 'islands', 'bar'] as const).forEach((k, i) => m.setCorner(k, v[i]));
           });
-          // upd:<version>, upd:<version>=<percent>: the title bar's update button, as a waiting or a downloading release shows it.
+          // upd:<version>[=<percent>]: the title bar's update button, as a waiting or a downloading release
+          // shows it.
           else if (act.startsWith('upd:')) void import('$lib/updater.svelte').then((m) => {
             const [version, pct] = act.slice(4).split('=');
             m.updater.available = { version, body: '' };
             m.updater.percent = pct ? Number(pct) : null;
             m.updater.ready = !pct;
           });
-          // titlealign:<center|left>: where the film's title starts.
           else if (act.startsWith('titlealign:')) void import('$lib/title-align.svelte').then((m) => m.setTitleAlign(m.parseTitleAlign(act.slice(11))));
           else if (act.startsWith('winbtn:')) void import('$lib/window-look.svelte').then((m) => m.setWindowButtons(act.slice(7) as never));
           else if (act.startsWith('settings:')) void import('$lib/overlays.svelte').then((m) => {
             if (act.slice(9)) m.openSettings(act.slice(9));
             else m.closeSettings();
           });
-          // room:<open|close|create|leave|join=<code>|name=<text>|type=<text>>: the panel and the room, as its buttons have
-          // them (the relay is the one in storage, or relay=<address>); press=<text>, told, share; room:state: what the wire has and where the panel stands.
+          // room:<open|close|create|leave|join=<code>|name=<text>|type=<text>>: the panel and the room (the
+          // relay is the one in storage, or relay=<address>); press=<text>, told, share; room:state: what the
+          // wire has and where the panel stands.
           else if (act.startsWith('room:')) void Promise.all([import('$lib/overlays.svelte'), import('$lib/sync/wire.svelte'), import('$lib/sync/apply.svelte')]).then(([o, w, y]) => {
             const what = act.slice(5);
             if (what === 'open' || what === 'close') o.overlays.room = what === 'open';
             else if (what === 'create') w.joinRoom(null);
             else if (what === 'leave') w.leaveRoom();
             else if (what.startsWith('relay=')) w.setRelayUrl(what.slice(6));
-            // The panel's button that says this, pressed.
             else if (what.startsWith('press=')) {
               const button = [...document.querySelectorAll<HTMLButtonElement>('.roompanel button, .link-dialog button')].find((b) => `${b.textContent} ${b.getAttribute('aria-label') ?? ''}`.includes(what.slice(6)) && !b.disabled);
               button?.click();
               if (!button) console.log(`[glass] room-press ${what.slice(6)}: not there`);
             }
-            // What the room is told, word for word, and what the panel says of it.
+            // Word for word, and what the panel says of it.
             else if (what === 'told') {
               const words = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent?.replace(/\s+/g, ' ').trim()).join(' | ') || '-';
               console.log(`[glass] room-told ${w.wire.room} t=${Math.round(Number(at))} ${JSON.stringify(w.wire.timeline.content)} at ${w.wire.timeline.position.toFixed(1)} now ${words('.room-now')} notes ${words('.roompanel .note')} ready ${w.wire.members.map((m) => `${m.name}:${m.ready ? 1 : 0}${m.reason}`).join('|')}`);
@@ -478,12 +475,11 @@ export function installSeq(): void {
               console.log(`[glass] room-state t=${Math.round(Number(at))} phase ${w.wire.phase} room ${w.wire.room || '-'} members ${w.wire.members.map((m) => m.name).join('|')} waiting ${w.wire.waiting.length} host ${w.wire.isHost ? 1 : 0} error ${w.wire.error ?? '-'} content ${w.wire.timeline.content?.kind ?? '-'} match ${y.sync.match} open ${o.overlays.room ? 1 : 0} covers ${o.overlays.roomCovers ? 1 : 0} panel ${box('.roompanel')} body ${body ? `${body.clientHeight}/${body.scrollHeight}` : '-'} osc ${box('.osc')} skip ${box('.skipbtn')} idle ${c.chrome.idle ? 1 : 0} inner ${innerWidth}x${innerHeight} focus ${document.activeElement?.className || '-'}`);
             }
           });
-          // ptr:<move|down|up|click|dblclick|wheel|contextmenu>:<where>: that event at a point of the
-          // window, sent to whatever the page's own hit test finds there (so a shield over the bar gets
-          // it, as it would the pointer's). <where>: `<x>:<y>` as fractions of the window, `seek=<0..1>`
-          // along the seekbar, `el=<selector>` an element's middle. Then a `[glass] ptr` line: the target,
-          // the cursor the topmost element asks for, the seek preview, and what a control would have
-          // changed (pause, position, volume, mute, fullscreen, menus, drags asked for).
+          // ptr:<move|down|up|click|dblclick|wheel|contextmenu>:<where>: that event at a point of the window,
+          // sent to whatever the page's own hit test finds there (so a shield over the bar gets it). <where>:
+          // `<x>:<y>` as fractions of the window, `seek=<0..1>` along the seekbar, `el=<selector>` an
+          // element's middle. The `[glass] ptr` line has the target, the cursor the topmost element asks for,
+          // the seek preview, and what a control would have changed.
           else if (act.startsWith('ptr:')) void (async () => {
             const [, type, ...rest] = act.split(':');
             const where = rest.join(':');
@@ -515,11 +511,12 @@ export function installSeq(): void {
             const top = document.elementFromPoint(x, y);
             console.log(`[glass] ptr ${type} ${where} at ${Math.round(x)},${Math.round(y)} target ${target?.className || target?.tagName} cursor ${top ? getComputedStyle(top).cursor : '-'} hover ${sk.seek.hoverTime === null ? '-' : sk.seek.hoverTime.toFixed(1)} tip ${tr ? `${Math.round(tr.left)},${Math.round(tr.top)} ${Math.round(tr.width)}x${Math.round(tr.height)}` : '-'} img ${img ? `${img.naturalWidth}x${img.naturalHeight} shown ${Math.round(img.getBoundingClientRect().width)}` : '-'} text [${txt}] paused ${pl.player.paused} pos ${pl.player.timePos.toFixed(1)} seekvalue ${sk.seek.value.toFixed(1)} dragging ${sk.seek.dragging} vol ${pl.player.volume} mute ${pl.player.muted} fs ${ch.chrome.fullscreen} menus ${ov.overlays.ctxAt ? 'ctx' : ''}${document.querySelector('.menu') ? 'menu' : ''}- drags ${calls['window.startDragging'] ?? 0} prevented ${ev.defaultPrevented}`);
           })();
-          // hptr:<move|down|up|drag|exit|read|rdown|rup>:<where>: that pointer event through the HOST's own event path
-          // (`swipe`, `swipe2`, `swipeback`, `swipe0`, `swipe0up`, `swipetail`, `swipeup`: a trackpad's sideways swipe there, ptrtest.m `fp_wheel_feed`; `notch`, `notchup`: six clicks of a mouse's wheel, `fp_notch_feed`; `coast`: a trackpad's long swipe with the momentum as uneven as macOS sends it, `fp_coast_feed`)
-          // (FPUI_PTR_TEST=1, ptrtest.m), so the engine's hit test, hover and cursor all see it; the cursor
-          // the window takes is the host's `[ptr]` line. <where> as for `ptr:`. The line here is what the
-          // page says of the same point, for comparing.
+          // hptr:<move|down|up|drag|exit|read|rdown|rup>:<where>: that pointer event through the HOST's own
+          // event path (FPUI_PTR_TEST=1, ptrtest.m), so the engine's hit test, hover and cursor all see it;
+          // the cursor the window takes is the host's `[ptr]` line. <where> as for `ptr:`. Also `swipe`,
+          // `swipe2`, `swipeback`, `swipe0`, `swipe0up`, `swipetail`, `swipeup`: a trackpad's swipe
+          // (`fp_wheel_feed`); `notch`, `notchup`: six clicks of a mouse's wheel (`fp_notch_feed`); `coast`:
+          // a long swipe with momentum as uneven as macOS sends it (`fp_coast_feed`).
           else if (act.startsWith('hptr:')) {
             const [, type, ...rest] = act.split(':');
             // `popup:` before <where>: the posted kinds go to the menu's own window, and <where> is read there.
@@ -549,15 +546,15 @@ export function installSeq(): void {
             } else { const [fx, fy] = where.split(':').map(Number); x = innerWidth * fx; y = innerHeight * fy; }
             const top = document.elementFromPoint(x, y);
             console.log(`[glass] hptr ${type} ${where} at ${x.toFixed(1)},${y.toFixed(1)} page-top ${(top?.className || top?.tagName || '-').toString().split(' ').filter((c) => !c.startsWith('svelte-') && !c.startsWith('s-')).join('.')} page-cursor ${top ? getComputedStyle(top).cursor : '-'}`);
-            // `read` sends nothing: the cursor the window would take now, for a pointer that has not moved while
-            // the page changed under it. The Windows host's only (the macOS feed knows the first five).
+            // `read` sends nothing: the cursor the window would take now, for a pointer that has not moved
+            // while the page changed under it. The Windows host's only.
             if (type === 'read' && !IS_WINDOWS) return;
             (mpv as unknown as { testPointer?: (k: number, x: number, y: number, tag: string) => void }).testPointer?.(['move', 'down', 'up', 'drag', 'exit', 'read', 'dragup', 'swipe', 'swipe2', 'swipeback', 'swipe0', 'swipe0up', 'swipetail', 'swipeup', 'rdown', 'rup', 'pdown', 'pup', 'prdown', 'prup', 'rects', 'edge', 'notch', 'notchup', 'coast'].indexOf(type), x, y, popup ? `popup:${where}` : where);
           }
           // hsweep[:hover]: the host's pointer (as `hptr`) over the picture, the seekbar, the time readout
-          // and every control of the bar in turn: a move, and unless `hover` a press and a release, 380 ms
-          // apart, each tagged with the control's name, so the host's `[ptr]` lines are a table. Fullscreen
-          // comes last and is pressed twice (in and out again).
+          // and every control of the bar in turn: a move, and unless `hover` a press and a release, each
+          // tagged with the control's name, so the host's `[ptr]` lines are a table. Fullscreen comes last
+          // and is pressed twice (in and out again).
           else if (act === 'hsweep' || act === 'hsweep:hover') void (async () => {
             const feed = (mpv as unknown as { testPointer?: (k: number, x: number, y: number, tag: string) => void }).testPointer;
             const pl = await import('$lib/player.svelte');
@@ -595,8 +592,8 @@ export function installSeq(): void {
             }
             console.log('[glass] hsweep done');
           })();
-          // sunstat: what mpv says of drawing the backdrop: its drop counters, the rate it estimates, and
-          // the renderer's passes with their times where the renderer has timers.
+          // sunstat: mpv's drop counters while it draws the backdrop, the rate it estimates, and the
+          // renderer's passes with their times where it has timers.
           else if (act === 'sunstat') void import('$host/mpv').then(async (p) => {
             const g = (n: string) => p.getProperty(n, 'string').catch(() => '?');
             const dm = await import('$lib/demo.svelte');
@@ -606,12 +603,11 @@ export function installSeq(): void {
               for (let i = 0; i < n && i < 24; i++) console.log(`[glass] sunstat pass ${kind} ${i} ${await g(`vo-passes/${kind}/${i}/desc`)} avg ${await g(`vo-passes/${kind}/${i}/avg`)} last ${await g(`vo-passes/${kind}/${i}/last`)} peak ${await g(`vo-passes/${kind}/${i}/peak`)}`);
             }
           });
-          // chromelog:<ms>: for that long, a line whenever the interface's state changes, looked at once a
-          // frame: fullscreen as the page has it, the bars hushed / idle / raised, the transition's mask, and
-          // the opacity the control bar and the title bar are drawn at, and whether the page hides the cursor
-          // (`cursorHidden`; the system's own answer is the host's) (the native clock, as the host's lines).
-          // ftlog:<ms>: for so long, every page frame that came more than 12 ms after the one before it, with its
-          // offset from the step: what a change of the interface costs in frames.
+          // ftlog:<ms>: every page frame that came more than 12 ms after the one before it, with its offset
+          // from the step.
+          // chromelog:<ms>: a line whenever the interface's state changes, looked at once a frame: fullscreen
+          // as the page has it, the bars hushed / idle / raised, the transition's mask, the opacity the two
+          // bars are drawn at, and whether the page hides the cursor (the native clock, as the host's lines).
           else if (act.startsWith('ftlog:')) {
             const t0 = performance.now();
             let prev = t0;
@@ -637,9 +633,9 @@ export function installSeq(): void {
             };
             look();
           }
-          // sublog:<ms>: for that long, once a frame, the control bar's opacity, whether the page has the bars
-          // idle, where the lift lets the main line stand (over the bar/under it) and mpv's `sub-pos` as it answers (asked every frame): a line
-          // whenever one of them changes, with the native clock. The lift against the bar's first frame.
+          // sublog:<ms>: the control bar's opacity, whether the bars are idle, where the lift lets the main
+          // line stand (over the bar/under it) and mpv's `sub-pos`, a line whenever one of them changes, with
+          // the native clock: the lift against the bar's first frame.
           else if (act.startsWith('sublog:')) void Promise.all([import('$host/mpv'), import('$lib/sub-shift.svelte')]).then(([p, s]) => {
             const until = performance.now() + Number(act.slice(7));
             let last = '';
@@ -654,15 +650,14 @@ export function installSeq(): void {
             };
             look();
           });
-          // key:<code>: a key press as the page's handler takes one (`e.code`, e.g. Space, ArrowRight). On the
-          // body, as a real key with nothing focused is: sent to the window itself it has no element for a
-          // target, the handler's text-field test threw, and the press did nothing whatever the gate said.
           // focus: what has the keyboard, and whether it is shown as such.
           else if (act === 'focus') {
             const el = document.activeElement;
             console.log(`[glass] focus t=${Math.round(Number(at))} ${el ? `${el.tagName.toLowerCase()}.${el.className} [${(el.textContent ?? '').trim().slice(0, 30)}] visible ${el.matches(':focus-visible') ? 1 : 0}` : '-'}`);
           }
-          // key:[<meta|ctrl|shift|alt|repeat>+...]<code>: a press, as the player's hotkeys get it (`key:meta+KeyZ`); `repeat`: of a key held down.
+          // key:[<meta|ctrl|shift|alt|repeat>+...]<code>: a press, as the player's hotkeys get it
+          // (`key:meta+KeyZ`). On the body, as a real key with nothing focused is: sent to the window it has
+          // no element for a target, and the handler's text-field test throws.
           else if (act.startsWith('key:')) {
             const mods = act.slice(4).split('+');
             const code = mods.pop()!;
@@ -671,15 +666,14 @@ export function installSeq(): void {
           }
           // keyup:<code>: that key let go, for an action that ends with it (`speed_hold`).
           else if (act.startsWith('keyup:')) document.body.dispatchEvent(new KeyboardEvent('keyup', { code: act.slice(6), key: act.slice(6), bubbles: true, cancelable: true }));
-          // open:<file in FPUI_GLASS_SEQ_DIR>: opened as a drop or the Open dialog opens it, where `load:` is mpv's alone.
-          // The log has the call's time, how long it held the page, and when the file was handed to mpv.
+          // open:<file in FPUI_GLASS_SEQ_DIR>: opened as a drop or the Open dialog opens it, where `load:` is
+          // mpv's alone. The log has how long the call held the page and when the file was handed to mpv.
           else if (act.startsWith('open:')) void import('$lib/player.svelte').then((p) => {
             const t = mpv.glassMs();
             console.log(`[unload] open t=${t.toFixed(1)} ready ${p.player.ready} ${act.slice(5)}`);
             void p.loadFiles([`${mpv.glassEnv('FPUI_GLASS_SEQ_DIR')}/${act.slice(5)}`]).then(() => console.log(`[unload] handed t=${mpv.glassMs().toFixed(1)}`));
             console.log(`[unload] open held ${(mpv.glassMs() - t).toFixed(1)}`);
           });
-          // wheelmode:<volume|seek|zoom>: the setting of that name.
           else if (act.startsWith('wheelmode:')) void import('$lib/seek-steps.svelte').then((m) => m.setWheelMode(act.slice(10) as 'zoom'));
           // where: the film, its position and pause as mpv has them, its zoom, pan and volume, and what the popup says.
           else if (act === 'where') void Promise.all([import('$host/mpv'), import('$lib/osd.svelte')]).then(async ([p, o]) => {
@@ -689,12 +683,11 @@ export function installSeq(): void {
           });
           // front: the window counts as the active one, so that a click on the picture is a command (`ActivationGate`).
           else if (act === 'front') document.hasFocus = () => true;
-          // cast:<what>: casting, through the page's own functions (the cast menu's, the remote's), for a run
-          // against a receiver of the test's own. `to=cast` / `to=dlna` picks the first device the host lists
-          // for that transport and casts the open file to it; no search is started here, so the list is
-          // empty unless the host was given one (FPUI_CAST_DEVICES, loopback devices only). `toggle` is the
-          // remote's play/pause, `seek=<s>` its seekbar, `end` "continue here"; `state` prints the session's
-          // mirror beside the local player's, which is paused under a session and plays again after it.
+          // cast:<what>: casting, through the page's own functions, for a run against a receiver of the
+          // test's own. `to=cast` / `to=dlna` picks the first device the host lists for that transport and
+          // casts the open file to it; no search is started, so the list is empty unless the host was given
+          // one (FPUI_CAST_DEVICES, loopback devices only). `toggle`, `seek=<s>`, `end` ("continue here");
+          // `state` prints the session's mirror beside the local player's.
           else if (act.startsWith('cast:')) void Promise.all([import('$lib/cast.svelte'), import('$host/cast'), import('$lib/player.svelte')]).then(async ([c, host, pl]) => {
             const what = act.slice(5);
             const line = (text: string) => console.log(`[cast-seq] ${what} t=${Math.round(mpv.glassMs())} ${text}`);
@@ -714,28 +707,25 @@ export function installSeq(): void {
             }
           });
           // airplay:probe: macOS, for a check that needs no receiver. The route picker is made and placed
-          // where a session would place it (over the bar's cast button, `[data-cast-anchor]`; the window's
-          // corner when there is no such button), with no player, and is never pressed; then it is taken
-          // away. One line: the anchor, the picker's box in the page's coordinates, whether it is hidden,
-          // its alpha, the content view's size against the page's, and whether a click would land on it at
-          // rest, while the system's list would be up, and beside it. No route is detected and nothing is
-          // browsed.
+          // where a session would place it (over the bar's cast button, `[data-cast-anchor]`, or in the
+          // window's corner), with no player, is never pressed, and is taken away. One line: the anchor, the
+          // picker's box in the page's coordinates, whether it is hidden, its alpha, the content view's size
+          // against the page's, and whether a click would land on it at rest, while the system's list would
+          // be up, and beside it.
           else if (act === 'airplay:probe') void import('$host/cast').then(async (host) => {
             const b = document.querySelector('[data-cast-anchor]')?.getBoundingClientRect();
             const a = b && b.width > 0 ? { x: b.left, y: b.top, w: b.width, h: b.height } : { x: 90, y: 8, w: 40, h: 40 };
             const got = await host.airplayProbe(a).catch((e) => ({ error: String(e) }));
             console.log(`[airplay-seq] probe t=${Math.round(mpv.glassMs())} button=${!!(b && b.width > 0)} anchor=${JSON.stringify(a)} page=${window.innerWidth}x${window.innerHeight} picker=${JSON.stringify(got)}`);
           });
-          // click:<selector>: a click on that element, as the page's own handler takes one.
-          // kdrag:<a>:<b>:<ms>[:<hz>[:<lift>]]: the seekbar dragged by the host's pointer, measured (seek-drag.ts).
+          // kdrag:<a>:<b>:<ms>[:<hz>[:<lift>]]: seek-drag.ts.
           else if (act.startsWith('kdrag:')) void import('./seek-drag').then((m) => m.kdrag(act.slice(6)));
-          // vdrag:<bar|pop>:<s>:<min>:<max>:<sweep>[:leave]: the volume slider dragged back and forth by the host's
-          // pointer, every value it shows logged against the pointer and mpv's events (vol-drag.ts).
+          // vdrag:<bar|pop>:<s>:<min>:<max>:<sweep>[:leave]: vol-drag.ts.
           else if (act.startsWith('vdrag:')) void import('./vol-drag').then((m) => m.vdrag(act.slice(6)));
-          // hdrag:<s>:<sweep>:<every_us>: the row's volume slider swept by the host's own pointer thread at a mouse's rate (vol-drag.ts).
+          // hdrag:<s>:<sweep>:<every_us>: vol-drag.ts.
           else if (act.startsWith('hdrag:')) void import('./vol-drag').then((m) => m.hdrag(act.slice(6)));
           // evlog:<selector>: from now on a line for every input, change and pointer press or release on an
-          // element matching it (a slider's value as the page reads it), and the value a frame later.
+          // element matching it, and its value a frame later.
           else if (act.startsWith('evlog:')) {
             const sel = act.slice(6);
             for (const type of ['input', 'change', 'pointerdown', 'pointerup', 'pointercancel'])
@@ -750,8 +740,8 @@ export function installSeq(): void {
           }
           else if (act.startsWith('click:')) (document.querySelector(act.slice(6)) as HTMLElement | null)?.click();
           // newwin / newwin:<path>: another window of the player (a guest process), on its start screen or
-          // playing that file. neweach:on|off: the viewer's switch. arrive:<path>: a file handed over by the
-          // system while running, through the list the page drains. Each says what it did.
+          // playing that file. neweach:<on|off>: the viewer's switch. arrive:<path>: a file handed over by
+          // the system while running, through the list the page drains.
           else if (act === 'newwin' || act.startsWith('newwin:')) void import('$lib/new-window.svelte').then(async (m) => {
             const ok = await m.openInNewWindow(act === 'newwin' ? [] : [act.slice(7)]);
             console.log(`[newwin] open ${ok ? 'started' : 'failed'} guest ${m.isGuestWindow} t=${mpv.glassMs().toFixed(1)}`);
@@ -775,8 +765,7 @@ export function installSeq(): void {
             } else el.scrollTop = Number(act.slice(k + 1));
           }
           // clicktext:<selector>=<text>: a click on the first of those elements whose text has <text> in it
-          // (a menu's items and a dialog's links share one class and differ by their words), and a line
-          // saying which was clicked, or that none was.
+          // (a menu's items share one class and differ by their words).
           else if (act.startsWith('clicktext:')) {
             const k = act.indexOf('=');
             const el = [...document.querySelectorAll(act.slice(10, k))].find((e) => (e.textContent ?? '').includes(act.slice(k + 1))) as HTMLElement | undefined;
@@ -793,7 +782,7 @@ export function installSeq(): void {
             const mp = await import('$host/mpv');
             const opt = (n: string) => mp.getProperty(n, 'string').catch(() => '?');
             console.log(`[glass] state mpv keepaspect ${await opt('keepaspect')} shaders [${await opt('glsl-shaders')}] opts [${await opt('glsl-shader-opts')}] pause ${await opt('pause')} time ${pl.player.timePos.toFixed(1)} volume ${pl.player.volume} muted ${pl.player.muted}`);
-            // What a file leaves behind for whatever plays next: chapters, tracks, the A-B loop, a torrent's map, the preview.
+            // What a file leaves behind for whatever plays next.
             const [tr, th, sk2] = await Promise.all([import('$lib/torrent.svelte'), import('$lib/thumbs.svelte'), import('$lib/seek.svelte')]);
             const tipImg = document.querySelector('.hovertip:not(.closed) img.thumb:not(.off)') as HTMLImageElement | null;
             console.log(`[glass] state carried title ${pl.player.mediaTitle ?? '-'} duration ${pl.player.duration.toFixed(1)} chapters ${pl.player.chapters.length}[${pl.player.chapters.map((c) => c.title).join('|')}] audio ${pl.player.audioTracks.length} subs ${pl.player.subTracks.length} sid ${await opt('sid')} aid ${await opt('aid')} ab ${await opt('ab-loop-a')}..${await opt('ab-loop-b')} loop ${await opt('loop-file')} speed ${await opt('speed')} buffered ${JSON.stringify(tr.torrent.buffered)} torrent ${tr.torrent.info ? 1 : 0} thumbs available ${th.thumbs.available} src ${(th.thumbs.src ?? '-').slice(0, 22)} hover ${sk2.seek.hoverTime === null ? '-' : sk2.seek.hoverTime.toFixed(1)} shown ${tipImg ? `${tipImg.src.slice(0, 22)} ${tipImg.naturalWidth}x${tipImg.naturalHeight}` : '-'}`);
@@ -802,16 +791,16 @@ export function installSeq(): void {
             console.log(`[glass] state sound asked ${dm.demo.audio ?? 'off'} heard ${dm.demo.heard ? 1 : 0} gain ${dm.demoGainNow().toFixed(2)} af [${await opt('af')}] pause ${await opt('pause')} focused ${appWindow.isFocused()} panel-mute ${document.querySelector('.onb-sound') ? (document.querySelector('.onb-sound.off') ? 'off' : 'on') : '-'}`);
             console.log(`[glass] state demo-in-storage ${hit.length ? hit.join(' ') : 'none'} positions ${localStorage.getItem('frameplayer.positions') ?? '-'} done ${localStorage.getItem('frameplayer.onboardingDone') ?? '-'} appearance ${localStorage.getItem('frameplayer.appearance') ?? '-'}`);
           })();
-          // look:<theme|bar|preview|transport|density>=<value>: a pick, as a click on its card makes it; no value
-          // returns the choice to following.
+          // look:<theme|bar|preview|transport|density>=<value>: a pick, as a click on its card makes it; no
+          // value returns the choice to following.
           else if (act.startsWith('look:')) void import('$lib/appearance.svelte').then((m) => {
             const [key, value] = act.slice(5).split('=');
             if (value) m.setAppearance(key as never, value as never);
             else m.resetAppearance(key as never);
             console.log(`[glass] look ${JSON.stringify(m.appearance.look)} picks ${JSON.stringify(m.appearance.picks)}`);
           });
-          // accent:<id|system|own>, accent:own=<hue>/<level>, accent:system=<#rrggbb>: a choice, as a click on its
-          // swatch makes it; with a color after `system` the host's report of one comes first.
+          // accent:<id|system|own>, accent:own=<hue>/<level>, accent:system=<#rrggbb>: a choice, as a click
+          // on its swatch makes it; with a color after `system` the host's report of one comes first.
           else if (act.startsWith('accent:')) void import('$lib/accent.svelte').then((m) => {
             const [choice, value] = act.slice(7).split('=');
             if (choice === 'system' && value) m.setSystemAccent(value);
@@ -819,15 +808,14 @@ export function installSeq(): void {
             else m.chooseAccent(choice as never);
             console.log(`[glass] accent ${JSON.stringify(m.accent.pick)} system ${m.accent.system ?? '-'} ${JSON.stringify(m.accent.colors)}`);
           });
-          // exact: the exact frame on every file (Always); exact:auto, exact:off, exact:always: that choice.
-          // exactlimit:<ms>: Auto's limit on the time to the exact frame.
+          // exact: the exact frame on every file; exact:<auto|off|always>: that choice. exactlimit:<ms>:
+          // Auto's limit on the time to the exact frame.
           else if (act.startsWith('exactlimit:')) void import('$lib/thumbs.svelte').then((m) => m.setExactLimit(Number(act.slice(11))));
           else if (act === 'exact' || act.startsWith('exact:'))
             void import('$lib/thumbs.svelte').then((m) => m.setExactMode(act === 'exact' ? 'always' : (act.slice(6) as never)));
-          // upscale:<off|video|anime|rtx|intel|apple> (`strong`: `anime`): the upscaler's mode, as the picture panel sets it (this file's
-          // scope). From the first such step on, every report of a long render call and its end is an
-          // `[upscale] busy` / `[upscale] done` line (render_watch.rs), the first with the call's start, the
-          // second with how long the plate was up; both with the epoch clock of `Date.now()`.
+          // upscale:<off|video|anime|rtx|intel|apple>: the upscaler's mode, for this file. From the first
+          // such step on, every report of a long render call and its end is an `[upscale] busy` / `[upscale]
+          // done` line (render_watch.rs), both with the epoch clock of `Date.now()`.
           else if (act.startsWith('upscale:')) void Promise.all([import('$lib/upscale.svelte'), import('$host/mpv')]).then(([m, h]) => {
             if (!upscaleLogged) {
               upscaleLogged = true;
@@ -838,20 +826,20 @@ export function installSeq(): void {
                 since = s;
               });
             }
-            // `strong` is what older sequences call the mode that is `anime` now.
+            // Older sequences say `strong` for `anime`.
             const asked = act.slice(8);
             m.setUpscale((asked === 'strong' ? 'anime' : asked) as never);
             console.log(`[upscale] mode ${m.upscale.mode} shader ${m.upscale.shader ?? '-'} engaged ${m.upscale.engaged} at=${Date.now()}`);
           });
-          // upscalescope:<file|folder|plugin>: move the mode on screen to this file, to its playlist or to
-          // everything from its plugin, as the panel's scope switch does.
+          // upscalescope:<file|folder|plugin>: the mode on screen for this file, its playlist or everything
+          // from its plugin.
           else if (act.startsWith('upscalescope:')) void import('$lib/upscale.svelte').then((m) => {
             m.setUpscaleScope(act.slice(13) as never);
             console.log(`[upscale] scope ${m.upscale.scope} mode ${m.upscale.mode} at=${Date.now()}`);
           });
-          // vtlog:<ms>: for so long, every second, what our VideoToolbox filter says (`vf-metadata/fpvpp`), the
-          // size it hands on, and mpv's counters of dropped, delayed and mistimed frames and A/V sync: one
-          // `[vtsr]` line each.
+          // vtlog:<ms>: every second, what our VideoToolbox filter says (`vf-metadata/fpvpp`), the size it
+          // hands on, and mpv's counters of dropped, delayed and mistimed frames and A/V sync: one `[vtsr]`
+          // line each.
           else if (act.startsWith('vtlog:')) void import('$host/mpv').then((p) => {
             const keys = ['state', 'reason', 'path', 'frames', 'passed', 'skipped', 'errors', 'ms', 'ms-max', 'start-ms'];
             const props = ['video-params/w', 'video-params/h', 'video-out-params/w', 'video-out-params/h', 'hwdec-current',
@@ -867,15 +855,15 @@ export function installSeq(): void {
           });
           // animemodel:<fast|detail>: the network the anime mode runs. rtxhdr:<on|off>: the SDR-to-HDR switch.
           else if (act.startsWith('animemodel:')) void import('$lib/upscale.svelte').then((m) => m.setAnimeModel(act.slice(11) as never));
-          // neural:<install|cancel|remove>: AnimeJaNai's download and deletion, as the picture panel's buttons do them.
+          // neural:<install|cancel|remove>: AnimeJaNai's download and deletion.
           else if (act.startsWith('neural:')) void Promise.all([import('$lib/neural.svelte'), import('$lib/upscale.svelte')]).then(async ([n, u]) => {
             const t0 = Date.now();
             if (act === 'neural:cancel') n.cancelNeural();
             else await (act === 'neural:remove' ? u.deleteNeural() : n.installNeural());
             console.log(`[neural] ${act.slice(7)} installed ${n.neural.installed} error ${n.neural.error ?? '-'} ms=${Date.now() - t0}`);
           });
-          // neurallog:<ms>: for so long, every second, what the filter and the engine say (`vf-metadata/fpneural`), what the panel
-          // says, the picture's size after the filters and the frames dropped so far.
+          // neurallog:<ms>: every second, what the filter and the engine say (`vf-metadata/fpneural`), what
+          // the panel says, the picture's size after the filters and the frames dropped so far.
           else if (act.startsWith('neurallog:')) void Promise.all([import('$host/mpv'), import('$lib/upscale.svelte')]).then(([h, u]) => {
             const end = Date.now() + Number(act.slice(10));
             const get = (name: string) => h.getProperty(name, 'string').catch(() => null);
@@ -886,8 +874,8 @@ export function installSeq(): void {
               console.log(`[neural] ${says.join(' ')} out=${w}x${height} drops=${vo}/${dec} delayed=${delay} t=${at} shader=${u.upscale.given ?? '-'} panel="${u.upscaleNote() ?? ''} ${u.upscaleStatus(false)}"`);
             })(), 1000);
           });
-          // motion:<on|off>: smooth motion, as the picture panel's switch. motionlog:<ms>: for so long, every second, what the
-          // filter says (`vf-metadata/fpmotion`), the filters, the rate mpv is given and the frames dropped so far.
+          // motion:<on|off>: smooth motion. motionlog:<ms>: every second, what the filter says
+          // (`vf-metadata/fpmotion`), the filters, the rate mpv is given and the frames dropped so far.
           else if (act.startsWith('motion:')) void import('$lib/upscale.svelte').then((u) => u.setMotion(act.slice(7) === 'on'));
           else if (act.startsWith('motionlog:')) void Promise.all([import('$host/mpv'), import('$lib/motion.svelte'), import('$lib/upscale.svelte')]).then(([h, m, up]) => {
             const end = Date.now() + Number(act.slice(10));
@@ -920,19 +908,19 @@ export function installSeq(): void {
             m.unloadPlayer(act === 'unload:context');
             console.log(`[unload] asked t=${t.toFixed(1)} held ${(mpv.glassMs() - t).toFixed(2)}`);
           });
-          // props:<name>|<name>...: those mpv properties' values now, a `[props]` line.
+          // props:<name>|<name>...: those mpv properties' values now.
           else if (act.startsWith('props:')) void import('$host/mpv').then(async (p) => {
             const got = [];
             for (const name of act.slice(6).split('|')) got.push(`${name}=${await p.getProperty(name, 'string').catch(() => '?')}`);
             console.log(`[props] t=${mpv.glassMs().toFixed(1)} ${got.join(' | ')}`);
           });
-          // ranges:<a>-<b>;<a>-<b>;...: several bands on disk (a torrent's scattered pieces), none to
-          // clear them. rng:<candidate>: the look of those bands, as FPUI_GLASS_SEEK_RANGES sets it.
+          // ranges:<a>-<b>;<a>-<b>;...: several bands on disk (a torrent's scattered pieces), none to clear
+          // them. rng:<candidate>: their look, as FPUI_GLASS_SEEK_RANGES sets it.
           else if (act.startsWith('ranges:')) void import('$lib/torrent.svelte').then((m) => {
             m.torrent.buffered = act.slice(7).split(';').filter(Boolean).map((r) => r.split('-').map(Number) as [number, number]);
           });
-          // ahead:<len>: one band from just behind the playhead to <len> of the bar ahead of it (a
-          // download that follows playback).
+          // ahead:<len>: one band from just behind the playhead to <len> of the bar ahead of it (a download
+          // that follows playback).
           else if (act.startsWith('ahead:')) void Promise.all([import('$lib/torrent.svelte'), import('$lib/player.svelte')]).then(([m, pl]) => {
             const at = pl.player.duration > 0 ? pl.player.timePos / pl.player.duration : 0;
             m.torrent.buffered = [[Math.max(0, at - 0.03), Math.min(1, at + Number(act.slice(6)))]];
@@ -945,9 +933,9 @@ export function installSeq(): void {
             const [a, b] = act.slice(9).split(':').map(Number);
             m.torrent.buffered = [[a, b]];
           });
-          // home:drag / home:nodrag (files hanging over the window), home:torrents=<n> (that many made-up rows
-          // of the torrents' list, which no host fills yet: their look is all they are for), home:posters (a
-          // line saying which cards have a picture, and how large it is).
+          // home:drag / home:nodrag (files hanging over the window), home:torrents=<n> (that many made-up
+          // rows of the torrents' list, for their look), home:posters (which cards have a picture, and how
+          // large it is).
           else if (act === 'home:drag' || act === 'home:nodrag') void import('$lib/home.svelte').then((m) => (m.home.dragging = act === 'home:drag'));
           else if (act.startsWith('home:torrents=')) void import('$lib/open.svelte').then((m) => {
             m.opening.rows = Array.from({ length: Number(act.slice(14)) }, (_, i) => ({
@@ -956,11 +944,11 @@ export function installSeq(): void {
             })) as never;
             m.opening.total = m.opening.rows.reduce((sum, r) => sum + r.size, 0);
           });
-          // home:stills:<ms>: for that long, a `[stills]` line in each frame where a card's picture changed: per
-          // card of the start screen, `<n>:<element>/<picture>:<state>:<drawn width>`, the element and the picture
-          // numbered in order of first sight (a new element number is a remount, a new picture number a
-          // new address), the state `ok` (decoded), `wait` (asked, not yet decoded) or `-` (no picture), and
-          // every `load` of one; for telling a card that is blank for a frame from one that never was.
+          // home:stills:<ms>: a `[stills]` line in each frame where a card's picture changed: per card of the
+          // start screen, `<n>:<element>/<picture>:<state>:<drawn width>`, the element and the picture
+          // numbered in order of first sight (a new element number is a remount, a new picture number a new
+          // address), the state `ok` (decoded), `wait` (asked, not yet decoded) or `-` (no picture), and
+          // every `load` of one.
           else if (act.startsWith('home:stills:')) {
             const ids = new WeakMap<Element, number>();
             const pics = new Map<string, number>();
@@ -978,8 +966,8 @@ export function installSeq(): void {
               if (img?.closest?.('.still')) console.log(`[stills] ${mpv.glassMs().toFixed(1)} load ${elOf(img)}/${picOf(img.currentSrc || img.src)} ${img.naturalWidth}x${img.naturalHeight}`);
             };
             document.addEventListener('load', onload, true);
-            // Each card's width from an observer rather than read in the frame: a read would lay the
-            // page out again inside every step of the resize being measured.
+            // From an observer rather than read in the frame: a read would lay the page out again inside
+            // every step of the resize being measured.
             const widths = new WeakMap<Element, number>();
             const ro = new ResizeObserver((entries) => {
               for (const e of entries) widths.set(e.target, Math.round(e.borderBoxSize?.[0]?.inlineSize ?? e.contentRect.width));
@@ -1006,18 +994,16 @@ export function installSeq(): void {
             requestAnimationFrame(tick);
           }
           else if (act === 'home:posters') console.log(`[glass] home posters ${[...document.querySelectorAll('.overlay.start .still')].map((e) => { const i = e.querySelector('img'); return i ? `${i.naturalWidth}x${i.naturalHeight}` : '-'; }).join(' ')}`);
-          // queue:add=<path or link>|<…>: added to the queue as the file dialog and the link box add (no comma or
-          // `@`); queue:save=<name>, queue:play=<n>: the queue kept as a playlist, the n-th kept one played;
-          // queue:next, queue:prev, queue:entry=<n>: the bar's buttons and a row; queue:drop: files held over the open
-          // queue and the panel's height before and then; queue:log: one `[queue]` line
-          // of what the queue holds, before, in and after mpv's playlist, and of what plays.
+          // queue:add=<path or link>|<…> (no comma or `@`); queue:save=<name>, queue:play=<n>: the queue kept
+          // as a playlist, the n-th kept one played; queue:next, queue:prev, queue:entry=<n>; queue:drop:
+          // files held over the open queue and the panel's height before and then; queue:log: one `[queue]`
+          // line of what the queue holds, before, in and after mpv's playlist, and of what plays.
           else if (act.startsWith('queue:')) void import('./queue-seq').then((m) => m.queueStep(act.slice(6), String(at)));
-          // link:<url>: a link submitted as the link box submits a pasted one (`submitLink`), magnets and
-          // feeds included; the url may carry no comma or `@`. tlog:<ms>: every <ms>, one `[torrent-seq]`
-          // line of the page's own torrent state (the resolve, the files, the host's status, the buffer
-          // map) beside the player's (path, position, duration, pause, cache), until the run ends.
-          // thost:<function of host/torrents.ts>|<its argument as JSON, `;` for a comma>: the call as the page
-          // makes it, and one `[torrent-seq] thost` line with how long it took and what it answered.
+          // thost:<function of host/torrents.ts>|<its argument as JSON, `;` for a comma>: one `[torrent-seq]
+          // thost` line with how long it took and what it answered.
+          // link:<url>: a link submitted as the link box submits a pasted one, magnets and feeds included; no
+          // comma or `@`. tlog:<ms>: every <ms>, one `[torrent-seq]` line of the page's own torrent state
+          // beside the player's, until the run ends.
           else if (act.startsWith('thost:')) void import('$host/torrents').then(async (h) => {
             const [name, arg] = act.slice(6).split('|');
             const t0 = performance.now();
@@ -1026,9 +1012,8 @@ export function installSeq(): void {
             console.log(`[torrent-seq] thost ${name} ${(performance.now() - t0).toFixed(0)}ms ${out.slice(0, 600)}`);
           });
           // chost:<function of host/catalog.ts>|<its argument as JSON, `;` for a comma>: thost's twin for the
-          // catalog, one `[catalog-seq] chost` line. csearch:<text>: the query typed and run (`runSearch`),
-          // cpick:<n>: the n-th title of the grid opened (`pickTitle`), clog: one `[catalog-seq]` line of the
-          // page's catalog state (open with `open:catalog`).
+          // catalog. csearch:<text>: the query typed and run, cpick:<n>: the n-th title of the grid opened,
+          // clog: one `[catalog-seq]` line of the page's catalog state (open with `open:catalog`).
           else if (act.startsWith('chost:')) void import('$host/catalog').then(async (h) => {
             const [name, arg] = act.slice(6).split('|');
             const t0 = performance.now();
@@ -1036,7 +1021,7 @@ export function installSeq(): void {
             const out = await f(arg ? JSON.parse(arg.replaceAll(';', ',')) : undefined).then((v) => `ok ${JSON.stringify(v)}`, (e) => `refused ${String(e)}`);
             console.log(`[catalog-seq] chost ${name} ${(performance.now() - t0).toFixed(0)}ms ${out.slice(0, 600)}`);
           });
-          // plugin:<step>: plugins, driven as the settings and a section drive them (plugin-seq.ts).
+          // plugin:<step>: plugin-seq.ts.
           else if (act.startsWith('plugin:')) void import('./plugin-seq').then((m) => m.pluginStep(act.slice(7), String(at)));
           else if (act.startsWith('csearch:')) void import('$lib/catalog.svelte').then((m) => {
             m.catalog.query = act.slice(8);
@@ -1063,7 +1048,7 @@ export function installSeq(): void {
             );
           });
           else if (act.startsWith('link:')) void import('$lib/open.svelte').then((m) => m.submitLink(act.slice(5)));
-          // home: back to the start screen, as its button goes (`backToStart`: the poster of the file at close).
+          // home: back to the start screen, as its button goes.
           else if (act === 'home') void import('$lib/start-screen.svelte').then(async (m) => {
             const t0 = performance.now();
             await m.backToStart();
@@ -1093,24 +1078,23 @@ export function installSeq(): void {
             const [name, ...args] = act.slice(4).replaceAll(';', ',').split('|');
             return p.command(name, args);
           });
-          // What floats by the bar: up / down (the bar up as under a resting pointer on it, and let
-          // go, through the page's own idle state), osd:<text>, menu:<queue|chapter|cast|audio|sub>,
-          // tip:<selector> (its tooltip), ctx:<0..1>:<0..1> (the context menu at that point of the
-          // window), attr:<name>=<value> (an attribute of the root, as a theme or a layout switched live
-          // would set it; no value removes it), fgeo (the boxes of everything that floats, the bar's
-          // variables, mpv's subtitle line).
+          // What floats by the bar: up / down (the bar up as under a resting pointer on it, and let go),
+          // osd:<text>, menu:<queue|chapter|cast|audio|sub>, tip:<selector> (its tooltip), ctx:<0..1>:<0..1>
+          // (the context menu at that point of the window), attr:<name>=<value> (an attribute of the root; no
+          // value removes it), fgeo (the boxes of everything that floats, the bar's variables, mpv's subtitle
+          // line).
           else if (act === 'up') { c.chrome.tuning = false; c.chrome.oscHover = true; c.pokeUi(); }
           else if (act === 'down') { c.chrome.oscHover = false; c.chrome.uiVisible = false; }
           else if (act.startsWith('osd:')) void import('$lib/osd.svelte').then((m) => m.showOsd(act.slice(4), { progress: 0.7, sticky: true }));
           else if (act.startsWith('menu:')) void import('$lib/overlays.svelte').then((m) => m.toggleMenu(act.slice(5) as never));
           else if (act.startsWith('tip:')) document.querySelector(act.slice(4))?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
-          // enter:<selector> / leave:<selector>: the pointer coming onto or off that element, as its own handlers hear
-          // it, at any display scale (the host's fed pointer is placed with the display's real one); into:<selector>:
-          // the element scrolled into the middle of its box.
+          // enter:<selector> / leave:<selector>: the pointer coming onto or off that element, as its own
+          // handlers hear it, at any display scale (the host's fed pointer is placed with the display's real
+          // one); into:<selector>: the element scrolled into the middle of its box.
           else if (act.startsWith('enter:') || act.startsWith('leave:')) document.querySelector(act.slice(6))?.dispatchEvent(new PointerEvent(act.startsWith('enter:') ? 'pointerenter' : 'pointerleave', { pointerType: 'mouse' }));
           else if (act.startsWith('into:')) document.querySelector(act.slice(5))?.scrollIntoView({ block: 'center' });
-          // textprobe: a plate of sample lines over everything (the interface's faces, sizes and colors), the same
-          // markup as the web page a browser is given to draw them, for comparing the two rasterizers.
+          // textprobe: a plate of sample lines over everything, the same markup as the web page a browser is
+          // given to draw them, for comparing the two rasterizers.
           else if (act === 'textprobe') {
             const plate = document.createElement('div');
             plate.id = 'fp-textprobe';
@@ -1162,8 +1146,8 @@ export function installSeq(): void {
             const [second, room] = await Promise.all(['second', 'room'].map((k) => p.getProperty(`user-data/sublines/${k}`, 'string').catch(() => '')));
             console.log(`[glass] ${tag} mpv sub-pos ${props[0]} mt ${props[1]} mb ${props[2]} osd-h ${props[3]} main ${line || '-'} second ${second || '-'} room ${room || '-'}`);
           });
-          // bgeo: the control row, box by box: every button and its glyph, the volume bar, the clusters
-          // and the bar's two edges, with the cursor and the corner radii each asks for (CSS px).
+          // bgeo: the control row, box by box: every button and its glyph, the volume bar, the clusters and
+          // the bar's two edges, with the cursor and the corner radii each asks for (CSS px).
           else if (act === 'bgeo') {
             const tag = `bgeo${Math.round(Number(at))}`;
             const f = (n: number) => n.toFixed(2);
@@ -1196,8 +1180,8 @@ export function installSeq(): void {
             if (!sheet) { sheet = document.createElement('style'); sheet.id = 'fp-hook-css'; document.head.appendChild(sheet); }
             sheet.textContent = act.slice(4).replaceAll(';', ',').replaceAll('|', ';');
           }
-          // lang:<ru|en|zh>: the interface's language, as the settings' choice sets it.
-          // scroll:<selector>=<px>: that element scrolled to that offset (`end` for its bottom).
+          // lang:<ru|en|zh>. scroll:<selector>=<px>: that element scrolled to that offset (`end` for its
+          // bottom).
           else if (act.startsWith('lang:')) void import('$lib/i18n.svelte').then((m) => m.setLocale(act.slice(5) as never));
           else if (act.startsWith('scroll:')) {
             const k = act.lastIndexOf('=');
@@ -1221,9 +1205,9 @@ export function installSeq(): void {
             const k = act.lastIndexOf('=');
             document.querySelector(act.slice(6, k))?.dispatchEvent(new KeyboardEvent('keydown', { code: act.slice(k + 1), key: act.slice(k + 1), bubbles: true, cancelable: true }));
           }
-          // walk[:<selector>]: the keyboard's way through a surface (a dialog, a menu, the context menu, whichever is
-          // on top; a panel by its selector): every control it stops at in order, each focused in turn, with
-          // whether it took the focus, whether the ring is drawn for it and whether it is inside the window.
+          // walk[:<selector>]: the keyboard's way through a surface (a dialog, a menu, whichever is on top; a
+          // panel by its selector): every control it stops at in order, each focused in turn, with whether it
+          // took the focus, whether the ring is drawn for it and whether it is inside the window.
           else if (act === 'walk' || act.startsWith('walk:')) void (async () => {
             const named = act.slice(5);
             const tops = [...document.querySelectorAll(named || '.settings, .ctxmenu, .menu, .roompanel')];
@@ -1245,8 +1229,8 @@ export function installSeq(): void {
             console.log(`[glass] walk tab-from-last ${document.activeElement === stops[0] ? 'first' : document.activeElement === stops[stops.length - 1] ? 'last' : 'elsewhere'}`);
           })();
           // vgeo: the volume control of the bar, in the row or as its popup: the boxes, the level as the
-          // control draws it and as the player has it, what the popup is doing, and everything it could
-          // lie over or under.
+          // control draws it and as the player has it, what the popup is doing, and everything it could lie
+          // over or under.
           else if (act === 'vgeo') void import('$lib/player.svelte').then((pl) => {
             const tag = `vgeo${Math.round(Number(at))}`;
             const f = (n: number) => n.toFixed(1);
@@ -1262,9 +1246,9 @@ export function installSeq(): void {
             const plate = q('.osc .volplate');
             if (plate) console.log(`[glass] ${tag} plate-style opacity ${getComputedStyle(pop!).opacity} bg ${getComputedStyle(plate).backgroundColor} tip-text [${q('.tip')?.textContent ?? '-'}]`);
           });
-          // forms: every form control in the document, one line each: its box and the computed values a default
-          // stylesheet of the engine's can change (Skathi styles controls by default since 0.10), for comparing
-          // two runs. A hidden control (no box) is listed too, by its style alone.
+          // forms: every form control in the document, one line each: its box and the computed values the
+          // engine's default stylesheet can change, for comparing two runs. A hidden control (no box) is
+          // listed too.
           else if (act === 'forms') {
             const tag = `forms${Math.round(Number(at))}`;
             const f = (n: number) => n.toFixed(2);
@@ -1285,17 +1269,17 @@ export function installSeq(): void {
               );
             });
           }
-          // audiolog: the audio screen and the queue as they stand: whether the screen is up, its cover's
-          // size as the page decoded it (0x0 for none), the tags, and the queue's file names in order.
+          // audiolog: whether the audio screen is up, its cover's size as the page decoded it (0x0 for none),
+          // the tags, and the queue's file names in order.
           else if (act === 'audiolog') void Promise.all([import('$lib/audio-screen.svelte'), import('$lib/playlist.svelte')]).then(([a, q]) => {
             const img = document.querySelector('.audio-screen img') as HTMLImageElement | null;
             const s = a.audioScreen;
             console.log(`[glass] audio on ${s.on} cover ${img?.naturalWidth ?? 0}x${img?.naturalHeight ?? 0} artist ${s.tags.artist ?? '-'} album ${s.tags.album ?? '-'} queue ${q.playlist.entries.map((e) => e.path.split('/').pop()).join(',') || '-'}`);
           });
-          // calls: every command the page has sent to the host so far, with how many times (for comparing two runs).
+          // calls: every command the page has sent to the host so far, with how many times.
           else if (act === 'calls') console.log(`[glass] calls ${JSON.stringify(Object.fromEntries(Object.entries(calls).sort(([a], [b]) => a.localeCompare(b))))}`);
           // ctime: how long each function held the page's thread since the last `ctime` (count, sum and
-          // longest, ms), then cleared, so two of them bracket a window (`upscale:apple`, `upscale:off`).
+          // longest, ms), then cleared, so two of them bracket a window.
           else if (act === 'ctime') {
             const held = Object.entries(callWindow).sort(([a], [b]) => a.localeCompare(b))
               .map(([id, c]) => `${id}=${c.n}/${c.total.toFixed(1)}/${c.max.toFixed(1)}`);

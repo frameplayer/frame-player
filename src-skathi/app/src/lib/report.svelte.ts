@@ -1,22 +1,14 @@
 /**
- * The issue report: everything a bug report needs, gathered by one button,
- * shown whole, and only then copied, saved or attached.
+ * The issue report: gathered by one button, shown whole, and only then copied,
+ * saved or attached.
  *
- * **The ninth privacy enforcement point** (docs/rules/sources-and-privacy.md).
- * Every other one guards a path by which something about a file leaves the
- * machine; this one guards a text that is *made* to leave it, onto a public
- * tracker. Two rules make it safe, and both are structural rather than a
- * matter of care: the redaction (`redact.ts`) runs over the **assembled**
- * text, so no source of lines can reach the report around it; and nothing
- * leaves on its own — the dialog shows the very string that copy, save and
- * the issue link act on, and the issue link carries the version and the OS,
- * never the report.
+ * **The ninth privacy enforcement point** (docs/rules/sources-and-privacy.md). The
+ * redaction (`redact.ts`) runs over the **assembled** text, so no source of lines
+ * gets around it, and nothing leaves on its own: the dialog shows the very string
+ * that is sent. The issue link carries the version and the OS, never the report.
  *
- * Also the verbose log's switch. It lives with the report because that is the
- * sequence it serves — turn it on, reproduce, collect — and it is not
- * remembered: the native flag is a process global, so a restart turns it off,
- * and the frontend asks for it again on start (`FP_CAST_DEBUG` may have turned
- * it on before the window existed).
+ * Also the verbose log's switch, a process global of the host's: not remembered,
+ * and read again on start.
  */
 
 import { getVersion } from '$host/app';
@@ -43,9 +35,8 @@ import { torrent } from './torrent/state.svelte';
 import { fmtSize, fmtSpeed } from './units';
 
 /**
- * The room's half of the report, supplied by `sync/apply.svelte.ts` — which sits
- * above everything and may be imported by nothing but the page, so it hands this
- * module a function rather than being reached for.
+ * The room's half of the report, supplied by `sync/apply.svelte.ts`, which only
+ * the page may import.
  */
 let roomRows: () => Array<[string, string]> | null = () => null;
 export function provideRoomRows(rows: () => Array<[string, string]> | null) {
@@ -62,8 +53,8 @@ class DebugLog {
 
 export const debugLog = new DebugLog();
 
-/// A send in flight, outside the dialog: closing the dialog does not cancel the host's request,
-/// so a reopened one must not offer Send for the same words while it runs.
+/// A send in flight, outside the dialog: closing it does not cancel the host's request, and a reopened
+/// one must not offer Send for the same words.
 class Outbox {
   sending = $state(false);
 }
@@ -77,7 +68,7 @@ function applyState(s: LogState) {
   setVerboseConsole(s.verbose);
 }
 
-/// Read the native flag once at start: the environment may have set it.
+/// Once at start: the environment may have set it.
 export async function syncDebugLog() {
   try {
     applyState(await debugLogState());
@@ -95,9 +86,8 @@ export async function setDebugLog(on: boolean) {
   }
 }
 
-/// The report preferences worth seeing. Not the history stores — those are a
-/// record of what was watched, and their size says nothing about a bug — nor
-/// the per-device or per-file ones, which are keyed by names and paths.
+/// The preferences worth seeing: not the history stores, a record of what was watched, nor the
+/// per-device or per-file ones, keyed by names and paths.
 const SETTINGS_STORES = [
   'locale',
   'window',
@@ -143,8 +133,7 @@ async function prop(name: string): Promise<string | null> {
   }
 }
 
-/// What the source *is*, never which one: the redaction would take the path
-/// out anyway, but the kind is the half a bug needs.
+/// What the source *is*, never which one.
 function sourceKind(path: string | null): string {
   if (!path) return 'nothing open';
   const ext = extensionOf(path.split(/[?#]/)[0]);
@@ -181,9 +170,8 @@ async function playbackRows(): Promise<Array<[string, string]>> {
   }
   if (audio) rows.push(['Audio', audio]);
   rows.push(['Decoding', hwdec && hwdec !== 'no' ? `hardware (${hwdec})` : 'software']);
-  // The swarm, in numbers: a torrent that never started is the report people
-  // send most, and "nothing happens" is all it says without these.
-  // Read again: the file may have closed while the properties were read.
+  // The swarm, in numbers: a torrent that never started is a common report. Read again: the file may
+  // have closed while the properties were read.
   const path = player.filePath;
   const s = path && parseTorrentUrl(path) ? torrent.status : null;
   if (s) {
@@ -218,11 +206,8 @@ function castingRows(): Array<[string, string]> | null {
   return rows;
 }
 
-/// Everything the player knows that a report must not name. Names are not
-/// shapes (see redact.ts), so they are collected here from wherever the player
-/// holds them; a name that is also a model is left alone — the model is the
-/// part the rules say to keep, and a Chromecast left under its factory name is
-/// named after it.
+/// Everything the player knows that a report must not name: names are not shapes (see redact.ts). One
+/// that is also a model stays, since a Chromecast under its factory name is named after its model.
 function literals(collected: HostReport): Literal[] {
   const out: Literal[] = [...collected.secrets];
   const add = (kind: LiteralKind, value: string | null | undefined) => {
@@ -245,12 +230,11 @@ function literals(collected: HostReport): Literal[] {
     >;
     for (const p of Object.values(profiles)) add('device', p.name);
   } catch {
-    // A broken store is a missing literal, and the shapes still apply.
+    // The shapes still apply.
   }
   // A plugin's film is opened with its headers, which mpv writes into its log with its other options.
   for (const value of carriedSecrets()) add('secret', value);
-  // The servers the viewer let a plugin reach, by name: in a URL the shapes take a host out, and a
-  // name standing alone in a log line (a failed lookup) is not a shape.
+  // The servers the viewer let a plugin reach: a name standing alone in a log line is not a shape.
   for (const plugin of plugins.list) {
     for (const origin of plugin.origins) {
       try {
@@ -261,11 +245,9 @@ function literals(collected: HostReport): Literal[] {
     }
   }
   add('user', roomName());
-  // The room's other members, by the names they chose — the report names them
-  // by number.
+  // The room's other members; the report names them by number.
   for (const m of wire.members) add('user', m.name);
-  // The sound output's name, as the system gives it — a Bluetooth device is
-  // named by its owner — and every one with an offset remembered.
+  // A Bluetooth output is named by its owner; so is every one with an offset remembered.
   add('device', output.name);
   try {
     const offsets = JSON.parse(localStorage.getItem('frameplayer.audioOffsets') ?? '{}') as Record<
@@ -334,10 +316,9 @@ export async function buildReport(): Promise<Report> {
     const { installed, portable } = collected.copy;
     summary.splice(2, 0, ['Copy', `${installed ? 'installed' : 'not installed'}${portable ? ', portable' : ''}`]);
   }
-  // Windows: a fault that is one card's or one driver's, on a machine with two.
+  // Windows: a fault may be one card's on a machine with two.
   if (collected.graphics) summary.push(['Graphics card', graphicsLine(collected.graphics)]);
-  // Which plugins are on, by id and version: their code runs beside the player's, so a report says
-  // it is there. Nothing a plugin said or showed is in the report.
+  // Their code runs beside the player's. Nothing a plugin said or showed is in the report.
   const on = plugins.active;
   if (on.length) summary.push(['Plugins', on.map((p) => `${p.manifest.id} ${p.manifest.version}`).join(', ')]);
   if (player.confError) summary.push(['mpv.conf refused', player.confError]);
@@ -372,20 +353,16 @@ export async function buildReport(): Promise<Report> {
   };
 }
 
-/// A new issue on GitHub with a title and a short body. The report itself does
-/// not fit in a URL — a few megabytes against a limit of a few kilobytes — and
-/// a URL is the one thing here that is sent before anyone looks at it, so it
-/// carries the version and the OS and asks for the saved file to be attached.
+/// A new issue on GitHub. The report does not fit in a URL, which is also sent before anyone looks at it:
+/// it carries the version and the OS, and asks for the saved file to be attached.
 export function issueUrl(report: Report): string {
   const title = t('report.issue_title', { version: report.version });
   const body = t('report.issue_body', { version: report.version, os: report.os });
   return `${REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
 }
 
-/// "Send": the viewer's words, their email if they gave one, and for a
-/// problem the report as the dialog shows it, to the player's own intake. The
-/// answer is the short id they can quote; a failure is the host's word for it
-/// (`too_many`, `too_large`, `refused`, `unreachable`, `unconfirmed`, `no_answer`).
+/// Answers the short id the viewer can quote; a failure is the host's word for it (`too_many`,
+/// `too_large`, `refused`, `unreachable`, `unconfirmed`, `no_answer`).
 export async function sendFeedback(p: {
   kind: FeedbackKind;
   message: string;
@@ -401,8 +378,8 @@ export async function sendFeedback(p: {
     version: p.report?.version ?? (await getVersion().catch(() => 'unknown')),
     os: p.report?.os ?? 'unknown',
   });
-  // One line for every outcome, for the log a later report carries: the kind and the size, never
-  // the words, the address or the reference.
+  // For the log a later report carries: the kind and the size, never the words, the address or the
+  // reference.
   console.log(`[report] send: ${p.kind}, ${Math.ceil(body.length / 1024)} KiB`);
   try {
     const { id } = await feedbackSend({ body });

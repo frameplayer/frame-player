@@ -1,16 +1,14 @@
 /**
- * Which of the metadata service's answers a video is, if any: the title, the year, the length and,
- * for an episode, whether that episode exists. Pure, and tested (`score.test.ts`).
+ * Which of the metadata service's answers a video is, if any. Pure.
  *
- * **Better no cover than someone else's.** A candidate is taken only above a threshold and with a
- * margin over the next one; between the two it is offered as a question (`ask`), below nothing is
- * shown. A length that cannot be the film's (a 47-minute file against a two-hour film) is a veto,
- * whatever the name says: names repeat across films and series far more often than lengths agree.
+ * **Better no cover than someone else's.** A candidate is taken only above a threshold and with a margin over
+ * the next one; under that it is offered as a question (`ask`), or not at all. A length that cannot be the
+ * film's is a veto whatever the name says: names repeat across films and series far more often than lengths
+ * agree.
  */
 
 import { foldName, type ParsedName } from './parse';
 
-/** A search result with what its details added. */
 export interface Candidate {
   kind: 'movie' | 'tv';
   id: number;
@@ -21,8 +19,7 @@ export interface Candidate {
   runtime?: number | null;
   /// A series' usual episode length in minutes.
   episode_runtime?: number | null;
-  /// The episodes of the season the file names, when they were read: null for none asked, an
-  /// empty list for a season TMDB does not have.
+  /// Of the season the file names: null for none asked, an empty list for a season TMDB does not have.
   episodes?: { number: number; runtime: number | null }[] | null;
 }
 
@@ -31,10 +28,9 @@ export type Verdict =
   | { state: 'ask'; pick: Candidate; score: number }
   | { state: 'none' };
 
-/// Taken without asking at this score and with `MARGIN` over the next candidate.
+/// Taken without asking at this score, with `MARGIN` over the next candidate.
 export const ACCEPT = 0.9;
 export const MARGIN = 0.15;
-/// Asked about at this score.
 export const ASK = 0.6;
 /// A title less like the name than this is not a candidate at all.
 const MIN_TITLE = 0.5;
@@ -48,7 +44,7 @@ function words(s: string): string[] {
     .filter(Boolean);
 }
 
-/** How alike two titles are, 0 to 1: the same words in the same order are 1, else the share of words in common. */
+/** 0 to 1: the same words in the same order are 1, else the share of words in common. */
 export function titleSimilarity(a: string, b: string): number {
   const x = words(a);
   const y = words(b);
@@ -66,9 +62,9 @@ export function titleSimilarity(a: string, b: string): number {
   return (2 * common) / (x.length + y.length);
 }
 
-/** How a file's length compares with a film's: `strong` within max(8 min, 12 %), `short` at 50–88 %, `veto` under half or over 160 %. */
+/** `strong` within max(8 min, 12 %), `short` at 50–88 %, `veto` under half or over 160 %. */
 export function movieLength(fileMin: number, runtime: number): 'strong' | 'short' | 'veto' | 'neutral' {
-  // The veto first: for a short film the absolute tolerance alone would take a clip of a quarter of it.
+  // First: for a short film the absolute tolerance alone would take a clip of a quarter of it.
   const ratio = fileMin / runtime;
   if (ratio < 0.5 || ratio > 1.6) return 'veto';
   if (Math.abs(fileMin - runtime) <= Math.max(8, runtime * 0.12)) return 'strong';
@@ -76,15 +72,12 @@ export function movieLength(fileMin: number, runtime: number): 'strong' | 'short
   return 'neutral';
 }
 
-/** Whether a file's length fits an episode's: within max(6 min, 25 %). */
+/** Within max(6 min, 25 %). */
 export function episodeFits(fileMin: number, runtime: number): boolean {
   return Math.abs(fileMin - runtime) <= Math.max(6, runtime * 0.25);
 }
 
-/**
- * One candidate's score against what the name and the length say; null for a veto. `dur` is the
- * file's length in seconds, 0 when not known (a torrent's card), which leaves the length out.
- */
+/** Null for a veto. `dur` in seconds, 0 when not known (a torrent's card), which leaves the length out. */
 export function scoreCandidate(parsed: ParsedName, dur: number, c: Candidate): number | null {
   const title = Math.max(titleSimilarity(parsed.title, c.title), titleSimilarity(parsed.title, c.original_title));
   if (title < MIN_TITLE) return null;
@@ -116,16 +109,12 @@ export function scoreCandidate(parsed: ParsedName, dur: number, c: Candidate): n
   return score;
 }
 
-/** `kind:id`, how a rejection is remembered. */
+/** How a rejection is remembered. */
 export function candidateKey(c: Pick<Candidate, 'kind' | 'id'>): string {
   return `${c.kind}:${c.id}`;
 }
 
-/**
- * The verdict over every candidate, those the viewer rejected left out: taken when the best clears
- * `ACCEPT` by `MARGIN` over the next, asked about from `ASK`, nothing below. An episode numbered
- * through its series is taken for the series' poster alone (`posterOnly`).
- */
+/** An episode numbered through its series is taken for the series' poster alone (`posterOnly`). */
 export function decide(parsed: ParsedName, dur: number, candidates: readonly Candidate[], rejected: ReadonlySet<string> = new Set()): Verdict {
   const scored = candidates
     .filter((c) => !rejected.has(candidateKey(c)))

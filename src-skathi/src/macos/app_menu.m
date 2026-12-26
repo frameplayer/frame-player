@@ -1,15 +1,11 @@
-// The menu bar in the page's language, with version 1's items (app_menu.rs holds the titles and says
-// why). Skathi builds the bar in English and has no call to add or retitle an item, so this does it in
-// AppKit's own menu: Skathi's items are found by their actions and retitled, keeping those actions
-// (Close Window, Quit, fullscreen and the rest take the paths Skathi and fullscreen.m gave them), and
-// the player's items go in between, each sending its id to the page (`menu` `{id}`, `runMenuAction`).
+// The menu bar in the page's language (app_menu.rs holds the titles and says why). Skathi builds the bar
+// in English and has no call to add or retitle an item, so its items are found by their actions and
+// retitled, keeping those actions, and the player's items go in between, each sending its id to the page
+// (`runMenuAction`).
 //
-// A rebuild in another language takes out every item this file put in (each has a tag of its own) and
-// puts them in again with the new titles; the check marks are kept here so a rebuild does not drop them.
-//
-// A key equivalent reaches the menu only when the page did not take the keydown (Skathi's app_menu.rs):
-// the page lets Cmd+comma go while "Settings…" is here (input.svelte.ts), and no binding of the page's
-// may hold any other chord here (`MAC_MENU_ACCELERATORS` in keys.svelte.ts).
+// A rebuild in another language takes out every item this file put in (by tag) and puts them in again;
+// the check marks are kept here for that. The chords here: see the accelerator rule in app_menu.rs. The
+// page lets Cmd+comma go while "Settings…" is here (input.svelte.ts).
 
 #import <AppKit/AppKit.h>
 
@@ -37,9 +33,9 @@ static NSMutableDictionary<NSString *, NSNumber *> *g_checks;
     NSString *name = sender.representedObject;
     if (g_action && [name isKindOfClass:[NSString class]]) g_action(name.UTF8String);
 }
-// The standard panel with the notice as rich text, then the site and the repository as links: the
-// panel is where a viewer on a Mac looks for both. The version is the bundle's (AppKit reads it);
-// an empty build version, or AppKit repeats the version after it in parentheses.
+// The standard panel with the notice as rich text, then the site and the repository as links. The
+// version is the bundle's (AppKit reads it); an empty build version, or AppKit repeats the version
+// after it in parentheses.
 - (void)about:(id)sender {
     NSMutableParagraphStyle *centered = [NSMutableParagraphStyle new];
     centered.alignment = NSTextAlignmentCenter;
@@ -162,7 +158,7 @@ int fpui_app_menu_build(const FPMenuTitles *t, const char *site, const char *rep
     fp_insert(app, @[ settings, fp_separator() ], at);
 
     // File: the ways to open something above Skathi's Close Window. Cmd+L is the macOS convention for
-    // "Open Location…" (QuickTime's); Cmd+I complements the page's own bare I.
+    // "Open Location…"; Cmd+I complements the page's own bare I.
     NSMenu *file = fp_menu_with(bar, @selector(performClose:));
     if (file) {
         fp_retitle_menu(bar, file, fp_str(t->file));
@@ -176,9 +172,9 @@ int fpui_app_menu_build(const FPMenuTitles *t, const char *site, const char *rep
         ], 0);
     }
 
-    // View: after Skathi's fullscreen item (its title is fullscreen.m's validation's, in this
-    // language). The mini player is Cmd+Shift+M (Cmd+M is Minimize); the chapters have no chord: an
-    // arrow key equivalent never fired in version 1, and the page has Ctrl+Cmd+arrows.
+    // View: after Skathi's fullscreen item, whose title fullscreen.m's validation sets. Cmd+M is
+    // Minimize, so the mini player is Cmd+Shift+M. The chapters have no chord: an arrow key
+    // equivalent never fires, and the page has Ctrl+Cmd+arrows.
     NSMenu *view = fp_menu_with(bar, @selector(toggleFullScreen:));
     if (view) {
         fp_retitle_menu(bar, view, fp_str(t->view));
@@ -229,15 +225,14 @@ void fpui_app_menu_checks(int remember, int fit_to_video, int video_size, int al
 }
 
 // The fullscreen item's title in the page's language (`exit` while the window fills the screen), nil
-// before the menu was built: fullscreen.m's validation puts it in place of AppKit's own.
+// before the menu was built: put in by fullscreen.m's validation in place of AppKit's own.
 NSString *fpui_app_menu_fullscreen_title(BOOL exit) {
     return exit ? g_fsExit : g_fsEnter;
 }
 
 // Test steps (FPUI_FS_TEST `menusettings`, `cmdcomma`, `menuitems`), in process: the Settings item
 // performed as a click performs it; Cmd+comma taken the way NSApplication takes a key equivalent (the
-// key window first, the page, which may take it, then the menu bar); and every menu's titles, key
-// equivalents and check marks printed. What took it is printed.
+// key window first, then the menu bar); every menu's titles, key equivalents and check marks printed.
 void fpui_app_menu_test(int what) {
     NSMenu *app = NSApp.mainMenu.itemArray.firstObject.submenu;
     NSMenuItem *item = [app itemWithTag:kFPSettingsTag];

@@ -1,10 +1,9 @@
-// The room's film sent from player to player: the calls into the host's `native:share`
-// (`src-skathi/src/share_module.rs`). Started with a number and answered by `done`, as the torrents'
-// calls are (`host/torrents.ts` says why). One share at a time, this player its sender or a guest.
+// The room's film sent from player to player (`src-skathi/src/share_module.rs`). Started with a number and
+// answered by `done`, as in `host/torrents.ts`. One share at a time, this player its sender or a guest.
 import { call } from './calls';
 import { share } from './native';
 
-/** How this player is reached by the others: opaque to the page, which only passes it on. */
+/** How this player is reached by the others: opaque to the page. */
 export type ShareOffer = object;
 
 export type ShareUdp = 'stable' | 'per-destination' | 'open' | 'unsure' | 'blocked';
@@ -17,9 +16,8 @@ export interface ShareStatus {
   ready: boolean;
   /** Bytes of the sender's file hashed so far. */
   hashed: number;
-  /** The film's address for mpv, once it has begun to arrive. */
+  /** Once it has begun to arrive. */
   url: string | null;
-  /** Bytes of the film here. */
   have: number;
   /** Megabits a second. */
   down: number;
@@ -60,14 +58,13 @@ function job<R>(id: string, start: (module: Module, job: number) => void): Promi
   });
 }
 
-/** Whether this host can share at all. */
 export const canShare = (): boolean => share !== null;
 
-/** Hash `path` and wait for the guests. Only after the sender's yes. */
+/** Only after the sender's yes. */
 export function shareSend(arg: { path: string; route: unknown }): Promise<{ key: string; mark: number[]; size: number }> {
   return job('share.send', (m, n) => m.shareSend(n, arg.path, arg.route));
 }
-/** Join a share as its guest. Only after this viewer's yes. */
+/** Only after this viewer's yes. */
 export function shareTake(arg: { key: string; mark: number[]; size: number; route: unknown }): Promise<{ offer: ShareOffer }> {
   return job('share.take', (m, n) => m.shareTake(n, arg.key, arg.mark, arg.size, arg.route));
 }

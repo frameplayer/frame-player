@@ -1,8 +1,6 @@
 /**
- * The mute button is the one control whose failure is invisible from the code
- * that calls it: the popup changes either way. Both ways it went wrong are
- * pinned here — toggling the mirror's opposite (a stale mirror sets what mpv
- * already has) and announcing a mute over a bitstream, which no mute reaches.
+ * The mute popup changes whether or not the mute worked. Pinned: a stale mirror must not set what
+ * mpv already has, and no mute is announced over a bitstream, which none reaches.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +37,7 @@ beforeEach(() => {
 
 describe('toggleMute', () => {
   it('cycles rather than writing the stale mirror back', async () => {
-    // The mirror says muted, mpv says not: the old code set mute=false again.
+    // The mirror says muted, mpv says not.
     player.muted = true;
     props = { mute: false, 'audio-out-params/format': 'floatp' };
     await toggleMute();
@@ -56,8 +54,8 @@ describe('toggleMute', () => {
 });
 
 describe('unmute', () => {
-  // The bar of a muted player stands at zero, so raising it has to bring the
-  // sound back, or the bar snaps back to zero under the pointer.
+  // The bar of a muted player stands at zero: raising it has to bring the sound back, or it snaps
+  // back under the pointer.
   it('takes the mute off as an absolute write', () => {
     player.muted = true;
     unmute();

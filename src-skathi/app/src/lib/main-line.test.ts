@@ -1,6 +1,6 @@
 /**
- * The main subtitle line: what the script reports, the ceiling that keeps it
- * clear of the control bar, and the `sub-pos` a drag lands on.
+ * The main subtitle line: what the script reports, the ceiling that keeps it clear of the control
+ * bar, the `sub-pos` a drag lands on.
  */
 
 import { describe, expect, it } from 'vitest';

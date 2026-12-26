@@ -1,52 +1,18 @@
 /**
- * Playback as one thing, whichever machine is decoding it.
+ * Playback as one thing, whichever machine is decoding it: mpv here, or a
+ * television. Everything above the transport asks this module where the position
+ * is and what the session can do; **a read of `player` in its place fails
+ * silently**, since mpv is parked paused at a plausible value.
  *
- * The player has two transports for the same film: mpv on this machine, or a
- * television that fetched the file for itself. Nearly everything above the
- * transport — the control row, the end-of-file offer, the chapter list, the
- * queue, the hotkeys, the taskbar — asks the same handful of questions of
- * either one: where is the position, how long is the file, is it paused, how
- * loud is it, and what is this session allowed to do at all.
+ * The verbs are also where a shared room is told what happened, so a control that
+ * calls one is shared by itself; `CAST_BEHAVIOR` and `SYNC_BEHAVIOR` make a new
+ * hotkey action a compile error until it is classified.
  *
- * Asking them per call site is what this module replaces, and the reason is
- * measured rather than aesthetic. The rule was "while `cast.remote`, read
- * `cast.time` rather than mpv's, and act with `castSeek`", and it was written
- * down precisely because places kept being written without it: the chapter
- * list, the skip button, the skip guard and the Windows taskbar progress were
- * each found afterwards, by a viewer, one at a time. **A missed branch costs
- * no error, no warning and no failed check** — mpv is parked *paused* on the
- * frame it handed over, so its mirrors do not look wrong, they look frozen at
- * a plausible value, which is the same thing as a film that is not moving.
- *
- * What this deliberately does NOT cover is the seekbar gesture. A local drag
- * is a stream of preview seeks with an exact/keyframe probe behind it; a
- * remote one is a single command on release, because every preview would cost
- * the television seconds of buffering. Hiding that behind a shared `seek()`
- * would leave the caller unable to see what a gesture costs, which is the one
- * thing that code exists to reason about — so those branches stay written out
- * in `seek.svelte.ts`, and that module deliberately stays *below* this one in
- * the import graph (it is imported here, never the other way round; going the
- * other way is a cycle through `step-engine`).
- *
- * **The same verbs are where a shared room is told what happened**, and that is
- * the whole of "watching together picks up new features by design". A verb is
- * already the mandated route for a button, a menu row, a hotkey and a gesture —
- * that is why it exists — so publishing from here means a control added next
- * year is shared without anybody remembering to share it. What guards the
- * *other* direction, an action that must never leave this machine, is
- * `SYNC_BEHAVIOR` at the bottom: a `Record<ActionId, …>`, so a new action does
- * not compile until somebody has said which kind it is. Exactly the device
- * `CAST_BEHAVIOR` already is, for exactly the same failure — every casting bug
- * this module exists for was an omission.
- *
- * Applying what *arrives* is deliberately not here. It goes to mpv directly,
- * from `sync/apply.svelte.ts`, and it must: a remote timeline is not a viewer's
- * gesture, so it may not raise an OSD, pause a drag, or be published back. Same
- * distinction the player already draws between `applyProperty` sweeping a stale
- * mirror and the `property` hook acting on a real event.
- *
- * Dependency direction, as everywhere: this reads `player`, `cast` and the sync
- * *leaf*, and none of them may read it.
+ * Not here: the seekbar's gesture (`seek.svelte.ts`), where a preview costs a
+ * television seconds of buffering, and what *arrives* from a room, which goes to
+ * mpv from `sync/apply.svelte.ts`: it is not a gesture and must not be published
+ * back. This module reads `seek`, `player`, `cast` and the sync leaf; none of
+ * them may read it.
  */
 
 import { command, getProperty } from '$host/mpv';
@@ -95,24 +61,15 @@ import { stepBy, togglePlayback } from './step-engine.svelte';
 import { headFor, noteSeek, whereNow } from './undo-log';
 
 /**
- * The scale the volume bar and the volume keys speak, on both transports.
- *
- * mpv's own ceiling is `VOLUME_MAX` (200) and the bar has always stopped at
- * 100; a receiver has no amplification range at all, so for it 100 *is* the
- * ceiling rather than a point on the way to anything. One scale is what lets
- * one slider and one key step serve both.
+ * The scale of the volume bar and keys on both transports. mpv goes to
+ * `VOLUME_MAX`; a receiver has no amplification, so 100 is its ceiling.
  */
 export const VOLUME_SCALE = 100;
 
 /**
- * Something a session can or cannot do.
- *
- * Two of these are genuine per-device facts — a receiver may declare its
- * volume fixed or never report one, and over DLNA the file went across with
- * every track in it, so which one plays is the television's own choice and
- * unreadable from here. The rest are the local decoder's: while the television
- * owns playback there is no decoded frame on this machine to step, zoom, save
- * or slow down, so acting on mpv would move a player nobody is watching.
+ * Something a session can or cannot do. A receiver may declare its volume fixed,
+ * and over DLNA the television picks the track itself; the rest need the local
+ * decoder, which is parked while the television plays.
  */
 export type Feature =
   | 'volume'
@@ -131,16 +88,14 @@ export type Feature =
   | 'secondSub';
 
 class Playback {
-  /// The television owns playback and this window is a remote. False while
-  /// connecting or preparing — there local playback deliberately keeps
-  /// running, and everything below must keep reading and driving mpv.
+  /// The television owns playback. False while connecting or preparing: local playback keeps running
+  /// then, and everything below must drive mpv.
   get remote(): boolean {
     return cast.remote;
   }
 
-  /// A session exists at all, handed over or not. The queue follows *this*,
-  /// not `remote`: a session still preparing is still a session, and letting
-  /// the next episode open locally under it is how the two ends come apart.
+  /// A session exists at all, handed over or not. The queue follows *this*: the next episode must not
+  /// open locally under a session still preparing.
   get session(): boolean {
     return cast.active;
   }
@@ -153,52 +108,39 @@ class Playback {
     return cast.remote ? cast.duration : player.duration;
   }
 
-  /// Parked on the last frame counts as paused: mpv sets `pause=yes` itself at
-  /// eof (`keep-open=always`), so the two are one state wearing two mirrors.
+  /// Parked on the last frame counts as paused: mpv sets `pause=yes` at eof (`keep-open=always`).
   get paused(): boolean {
     return cast.remote ? cast.paused : player.paused || player.eofReached;
   }
 
-  /// 0..`VOLUME_SCALE` on either transport. Locally these are mpv's own volume
-  /// units, where 100 is unity — a value above it can only arrive from the
-  /// viewer's own mpv.conf, and the bar pins at its maximum as it always has.
+  /// 0..`VOLUME_SCALE`. Locally above it only from the viewer's own mpv.conf; the bar pins at its
+  /// maximum.
   get volume(): number {
     return cast.remote ? cast.volume * VOLUME_SCALE : player.volume;
   }
 
-  /// "Shows as silent", which locally includes a volume dialed to zero — that
-  /// is what the icon has always meant and it is what the viewer sees. Not the
-  /// mute a scrub puts on for itself (`seek.gestureMuted`): the volume bar
-  /// dropped to zero for every wheel seek.
+  /// "Shows as silent": a local volume of zero too, but not the mute a scrub puts on for itself
+  /// (`seek.gestureMuted`).
   get muted(): boolean {
     if (cast.remote) return cast.muted;
     return (player.muted && !seek.gestureMuted) || player.volume === 0;
   }
 
-  /// Which chapter the film is actually in.
-  ///
-  /// mpv's `chapter` mirror is frozen at the handoff while casting, so the
-  /// list highlighted whichever chapter the film happened to be on when the
-  /// cast started and never moved again. The chapter *list* is local knowledge
-  /// about the same file and stays valid; only the position has to come from
-  /// whoever is playing.
+  /// mpv's `chapter` mirror is frozen at the handoff while casting: the list stays valid, the position
+  /// comes from whoever is playing.
   get chapterIndex(): number {
     if (cast.remote) return chapterAt(cast.time)?.index ?? -1;
     // A service's chapters are not mpv's, whose `chapter` says nothing of them.
     return player.chaptersFromService ? (chapterAt(player.timePos)?.index ?? -1) : player.chapterIndex;
   }
 
-  /// What this session can do. Read by the controls to disable themselves and
-  /// by the hotkey table to refuse out loud — one answer, so a button and its
-  /// key cannot disagree about whether something is available.
+  /// Read by the controls to disable themselves and by the hotkeys to refuse, so the two agree.
   get can(): Record<Feature, boolean> {
     const remote = cast.remote;
     return {
       volume: !remote || cast.volumeAdjustable,
       trackChoice: !remote || cast.transport !== 'dlna',
-      // Over AirPlay a subtitle reaches the set only inside the HLS rendition;
-      // on the MP4 copy (the "original" mode, or a receiver that refused HLS)
-      // a pick would change only the paused player behind the casting screen.
+      // Over AirPlay a subtitle reaches the set only inside the HLS rendition, not with the MP4 copy.
       subChoice: !remote || cast.transport !== 'airplay' || cast.airplayTracks,
       speed: !remote,
       frameStep: !remote,
@@ -206,20 +148,13 @@ class Playback {
       loop: !remote,
       delays: !remote,
       screenshot: !remote,
-      // `active`, not `remote`, and the one entry that says so: while a session
-      // is even being prepared the television may be about to fetch this very
-      // file from our server, and a file taken off the disk under it is a cast
-      // that fails for a reason nobody on the sofa can see.
+      // `active`: even while a session is being prepared the television may be fetching this file.
       trash: !cast.active,
-      // Adjusts the frame mpv draws, and while the television plays there is none.
       picture: !remote,
-      // Mixed by the local decoder, and the television plays one track of its
-      // own. `active`, like `trash`: a mix started while a session is being
-      // prepared would be handed a file whose audio the receiver never hears.
+      // `active`: a mix started while a session is being prepared is never heard by the receiver.
       audioMix: !cast.active,
-      // A filter on the local decoder's output; the television decodes its own.
       leveling: !remote,
-      // Drawn by the local decoder: a television is sent one subtitle track.
+      // A television is sent one subtitle track.
       secondSub: !remote,
     };
   }
@@ -228,39 +163,24 @@ class Playback {
 export const playback = new Playback();
 
 // ---- Verbs ------------------------------------------------------------------
-// Each of these is the whole of a decision that used to be made at every call
-// site. A caller says what the viewer asked for; who answers is not its
-// business — and, when a room is watching, who else hears about it is not its
-// business either.
 
 /**
  * Tell the room where this gesture put the film.
  *
- * Every caller passes what it *intends*, never what the mirrors currently say:
- * an mpv command is asynchronous, so at the moment a verb runs `player.paused`
- * and `player.timePos` still describe the state the gesture is about to leave.
- * Publishing those would send the room the previous position — and, since the
- * relay stamps whatever arrives, would then drag everybody back to it.
- *
- * Where no position is given — a pause, a speed change — the *extrapolated* one
- * is used rather than the mirror, for the same reason the reconciler reads it:
- * `time-pos` is an event, so the mirror is tens of milliseconds behind, and
- * publishing it tells the room the film is further back than it is. With a seek still on its way it
- * is the seek's place: a pause that ends a held key would send the room back to where the hold began.
+ * Every caller passes what it *intends*: an mpv command is asynchronous, so the
+ * mirrors still describe the state being left, and publishing that would drag
+ * everybody back to it. Without a position, a seek still on its way gives its own
+ * place, or else the extrapolated position is used, `time-pos` being tens of
+ * milliseconds behind.
  */
 function share(next: { paused?: boolean; position?: number; speed?: number }) {
-  // Not while this viewer watches something else: it would move the room's
-  // film to a position in theirs.
+  // Not while this viewer watches something else: the position would be in their film.
   if (!wire.shared) return;
   publishState(
     next.paused ?? playback.paused,
     clampPosition(next.position ?? (cast.remote ? playback.position : (whereNow()?.pos ?? positionNow()))),
-    // The room's speed, never mpv's: while this player is catching up with
-    // the room its `speed` is the *bent* one, and a pause or a seek pressed in
-    // that window used to publish it as what the room runs at. Every peer then
-    // corrected around the new base — up to ten percent on top of it — and the
-    // next gesture published that, so a room ratcheted itself to 1.14× with
-    // nobody having touched the speed.
+    // The room's speed, never mpv's, which is *bent* while this player catches up: published, it would
+    // become the base every peer corrects around, and the room would speed up by itself.
     next.speed ?? (wire.timeline.speed || 1),
   );
 }
@@ -280,9 +200,8 @@ export function togglePause() {
   share({ paused });
 }
 
-/// Relative seek. `precise` is a local concept — it asks for an exact seek
-/// where the coarse step may land on a keyframe — and the television has no
-/// such distinction, so it is simply ignored there. `held`: a repeat of a key held down.
+/// `precise` asks for an exact seek where the coarse step may land on a keyframe; a television has no
+/// such distinction. `held`: a repeat of a key held down.
 export function seekBy(delta: number, precise = false, held = false) {
   if (refusedByRoom()) return;
   // Undo and the room hear of a held key once, where it is let go (`endScrub`).
@@ -293,18 +212,13 @@ export function seekBy(delta: number, precise = false, held = false) {
   if (cast.remote) castSeekBy(delta);
   else exact = seekRelative(delta, precise);
   if (origin) noteSeek(origin, landing ?? origin.pos + delta, 'step', exact);
-  // The intended landing rather than the observed one: a coarse arrow may land
-  // on a keyframe up to a GOP away, and telling the room about *that* would
-  // make everyone else's position depend on this machine's codec.
+  // The intended landing: a coarse seek may land on a keyframe up to a GOP away, and everyone else's
+  // position must not depend on this machine's codec.
   share({ position: landing ?? playback.position + delta });
 }
 
-/// A jump to a fraction of the file: the digit keys, Home and End. Local
-/// playback goes through `seekPercent`, which carries the exact/keyframe
-/// probe; the remote one is a single command.
-///
-/// End stops a few seconds short on the television rather than landing on the
-/// last frame, which a receiver reads as the file being over.
+/// A jump to a fraction of the file: the digit keys, Home and End. End stops a few seconds short on a
+/// television, which reads the last frame as the file being over.
 export function seekFraction(percent: number) {
   if (refusedByRoom()) return;
   const origin = whereNow();
@@ -322,8 +236,7 @@ export function seekFraction(percent: number) {
   share({ position: target });
 }
 
-/// A jump to a time in the file: the skip button over an opening found by its
-/// sound (`skip-detect.svelte.ts`), which has a time and no chapter to go to.
+/// A jump to a time in the file that is no chapter: the skip button (`skip-detect.svelte.ts`).
 export function seekToTime(target: number) {
   if (refusedByRoom()) return;
   const origin = whereNow();
@@ -337,8 +250,8 @@ export function seekToTime(target: number) {
   share({ position: target });
 }
 
-/// Exactly back to `target`: undo and redo (`undo.ts`), which keep their own
-/// account of it. False when the room has refused it, out loud.
+/// Exactly back to `target`, for undo and redo (`undo.ts`), which keep their own account of it. False
+/// when the room has refused it.
 export function returnTo(target: number): boolean {
   if (refusedByRoom()) return false;
   if (cast.remote) castSeek(target);
@@ -348,19 +261,12 @@ export function returnTo(target: number): boolean {
   return true;
 }
 
-/// The queue is moving on under a cast: the chapters are the next film's already, and the
-/// television still has the last one.
+/// The queue is moving on under a cast: the chapters are the next film's already.
 const chaptersAhead = () => cast.remote && cast.following > 0;
 
-/// Go to a chapter by its entry in the list.
-///
-/// Locally this is mpv's `chapter` property rather than a seek to the
-/// chapter's time, and that is not a detail: with ordered chapters (MKV) the
-/// content can live in another file entirely and only mpv's own chapter seek
-/// follows that. Remotely there is no such thing to follow — the television
-/// was handed one file — so it is a seek to the timestamp, and the popup is
-/// raised here because `seekChapter` raises its own and the two paths owe the
-/// viewer the same feedback.
+/// Go to a chapter by its entry in the list. Locally by mpv's `chapter`, not a seek to its time: with
+/// ordered chapters (MKV) the content can live in another file. The popup is raised here for a
+/// television because `seekChapter` raises its own.
 export function jumpToChapter(chapter: Chapter) {
   if (refusedByRoom() || chaptersAhead()) return;
   const origin = whereNow();
@@ -370,16 +276,12 @@ export function jumpToChapter(chapter: Chapter) {
     castSeek(chapter.time);
     showOsd(chapterTitle(chapter), { sub: formatTime(chapter.time) });
   }
-  // The chapter's timestamp, not its index. Ordered chapters (MKV) can put the
-  // content in another file entirely, so an index means something only to a
-  // player holding this exact release — and the room may not be.
+  // The timestamp, not the index, which means something only to a player holding this exact release.
   noteSeek(origin, chapter.time);
   share({ position: chapter.time });
 }
 
-/// Previous/next chapter, clamped at both ends: mpv's own `add chapter ±1`
-/// walks off into the neighboring playlist entry, and "previous chapter"
-/// opening the previous episode is not what the key says.
+/// Clamped at both ends: mpv's own `add chapter ±1` walks off into the neighboring playlist entry.
 export function stepChapter(dir: 1 | -1) {
   if (refusedByRoom() || chaptersAhead()) return;
   if (!cast.remote) {
@@ -392,35 +294,26 @@ export function stepChapter(dir: 1 | -1) {
   }
   const list = player.chapters;
   if (!list.length) return;
-  // The half-second tolerance is the remote path's own: a position a moment
-  // short of a boundary counts as being past it, so "next" from just before a
-  // chapter start does not land back where it already is.
+  // Half a second short of a boundary counts as past it, or "next" would land where it already is.
   const here = list.filter((c) => c.time <= cast.time + 0.5).length - 1;
   const target = dir === 1 ? here + 1 : here - 1;
   if (target >= list.length) return;
   jumpToChapter(list[Math.max(0, target)]);
 }
 
-/// Previous/next entry in the queue.
-///
-/// `session`, not `remote`: during the prepare rung local playback is still
-/// what the viewer sees, but the queue is the *session's* — advancing it
-/// locally there would leave the television being handed a file the player has
-/// already moved off. That guard used to be spelled two different ways in
-/// three places (the buttons said `active`, the keys said `remote`), which is
-/// exactly the drift a verb exists to end.
+/// Previous/next entry in the queue. `cast.active`, not `remote`: the queue is the session's from the
+/// moment it is being prepared.
 export function advance(dir: 1 | -1) {
   if (refusedByRoom()) return;
   if (cast.active) {
     void castAdvance(dir);
     return;
   }
-  // Dark first, then the command: see curtain.svelte.ts. The poster of the file
-  // being left is taken meanwhile (before-close.ts).
-  // A plugin's episode is queued by reference: its plugin is asked for it (`playEntry`), mpv could not open it.
+  // Dark first, then the command (curtain.svelte.ts); the poster of the file being left is taken
+  // meanwhile (before-close.ts).
   const target = stepTarget(dir);
-  // Nor what it does not hold (a torrent waiting its turn), one that is gone it would pass over without a word, and a
-  // link gone back onto, which it would go on from forward.
+  // Opened by `playEntry`, not by mpv's step: a plugin's episode, queued by reference; an entry mpv
+  // does not hold (a torrent waiting its turn); a link gone back onto.
   if (target && (isPluginRef(target.path) || entryApart(target) || opensBack(target.path, dir))) {
     void playEntry(target, dir);
     return;
@@ -436,41 +329,27 @@ export function advance(dir: 1 | -1) {
   });
 }
 
-/// Open a specific queue entry — the panel's rows, and Enter on the end screen.
-/// How long after the last frame step its position goes to the room: a held key
-/// steps several times a second, and the room is told where it stopped.
+/// How long after the last frame step its position goes to the room: a held key steps several times a
+/// second.
 const STEP_SHARE_MS = 250;
-/// How long the reconciler leaves a step alone before it is published — at
-/// least a second, so a step in a playing room is not undone before the room
-/// has heard of it.
+/// How long the reconciler leaves a step alone before it is published.
 const STEP_HOLD_MS = 1000;
 let stepShareTimer: ReturnType<typeof setTimeout> | undefined;
-/// Which step a scheduled publication belongs to: the latest one that was
-/// accepted. A publication of an earlier step — its timer, or its read of the
-/// position still in flight — must not land after a newer step and send the
-/// room a frame it has already left.
+/// The latest accepted step: a publication of an earlier one, still in flight, must not land after it.
 let stepGen = 0;
-/// Steps pressed and not yet finished (or turned away). While one runs, a
-/// pending publication waits for it rather than sending the frame it is about
-/// to leave; if it turns out to have been turned away (a step still busy),
-/// the earlier publication goes out after all.
+/// Steps pressed and not yet finished. A pending publication waits for them, and goes out after all if
+/// the step was turned away.
 let stepsInFlight = 0;
-/// What had happened when the run of steps under way began — this player's
-/// publications, the other members' moves, the film — kept from its first
-/// press until the run is published or dropped. Not each press's own: a held
-/// key steps several times a second and keeps the reconciler off all along, so
-/// another member's seek between two presses never reaches this player, and a
-/// later press taking it as the baseline published a frame counted from where
-/// the room no longer was — undoing that seek for everybody.
+/// What had happened when the run of steps began: this player's publications, the other members' moves,
+/// the film. Kept from its first press, not each press's own: another member's seek between two
+/// presses would become the baseline, and the frame published would undo it for everybody.
 let stepRun: { since: number; moves: number; film: string } | null = null;
 
 /**
- * A frame forward or back, and in a room the room's: the frame a member stepped
- * to is the frame the room pauses on. mpv pauses for a step, so what is
- * published is a pause at the frame reached, once the steps stop
- * (`STEP_SHARE_MS`). Until then the reconciler stands down (`holdFor`): in a
- * playing room it would otherwise unpause this player and seek it back before
- * the pause had reached anybody.
+ * A frame forward or back, and in a room the room's: mpv pauses for a step, so
+ * what is published is a pause at the frame reached, once the steps stop. Until
+ * then the reconciler stands down (`holdFor`), or in a playing room it would
+ * unpause this player and seek it back.
  */
 export async function stepFrame(delta: number) {
   if (refusedByRoom()) return;
@@ -479,16 +358,9 @@ export async function stepFrame(delta: number) {
     await stepBy(delta);
     return;
   }
-  // Held for the whole step (the stepper may wait seconds for mpv), then for
-  // `STEP_HOLD_MS` after it.
-  // What has happened by the time the run of steps began (`stepRun`): a play,
-  // a seek or anything else published after it supersedes its pause — and so
-  // does another member's seek, Play, Pause or film (`roomMoveCount`),
-  // including one that arrives while a step is still running or between two
-  // presses of a held key. Read before the first step, not after it, or a move
-  // made during it would be the baseline. And the film it was on: the room
-  // changing film within the delay must not have this pause land on the new
-  // one, at the old one's position.
+  // Held for the whole step (the stepper may wait seconds for mpv), then for `STEP_HOLD_MS`.
+  // Anything published or moved after this baseline supersedes the pause, so it is read before the
+  // first step. The film too: the pause must not land on another one.
   stepRun ??= { since: publishCount(), moves: roomMoveCount(), film: JSON.stringify(wire.timeline.content) };
   const { since, moves, film } = stepRun;
   stepsInFlight += 1;
@@ -502,9 +374,8 @@ export async function stepFrame(delta: number) {
     stepRun = null;
     return;
   }
-  // Turned away: the step that is running publishes when it ends. With none
-  // running (no file) there is no run to keep — its baseline would outlive the
-  // press and turn away the publication of the next run, however much later.
+  // Turned away: the step that is running publishes when it ends. With none running (no file) the
+  // baseline must not outlive the press.
   if (!accepted) {
     if (stepsInFlight === 0) stepRun = null;
     return;
@@ -521,7 +392,7 @@ export async function stepFrame(delta: number) {
       const pos = await getProperty('time-pos', 'double').catch(() => null);
       if (gen !== stepGen) return;
       if (stepsInFlight > 0) return void later();
-      // The run ends here, published or not: the next press starts another.
+      // The run ends here, published or not.
       stepRun = null;
       if (!wire.shared || !playback.paused) return;
       if (publishCount() !== since || roomMoveCount() !== moves) return;
@@ -532,7 +403,8 @@ export async function stepFrame(delta: number) {
   later();
 }
 
-/// `step`: the queue going on by itself, which passes over an entry that does not open.
+/// Open a queue entry: the panel's rows, Enter on the end screen. `step`: the queue going on by itself,
+/// which passes over an entry that does not open.
 export function openEntry(entry: PlaylistEntry, step: QueueStep = null) {
   if (refusedByRoom()) return;
   if (cast.active) {
@@ -542,21 +414,13 @@ export function openEntry(entry: PlaylistEntry, step: QueueStep = null) {
   void playEntry(entry, step);
 }
 
-/**
- * The OSD every volume change raises.
- *
- * It lives beside the volume verbs rather than in `osd.svelte.ts` because it
- * is the *volume*'s presentation, and the wheel, the keys and both transports
- * want the same one.
- */
+/** The OSD every volume change raises but the slider's. */
 export function osdVolume(v: number) {
   showVolumeOsd(v, Math.min(1, v / VOLUME_SCALE));
 }
 
-/// Set the volume outright: the slider. Silent on purpose — the bar is its own
-/// readout, and a popup over a control the viewer is already looking at is
-/// noise. Anything above zero also takes the mute off: the bar of a muted
-/// player stands at zero, and moving it up is asking for sound.
+/// The slider: silent, being its own readout. Above zero it takes the mute off: a muted player's bar
+/// stands at zero.
 export function setVolume(v: number) {
   if (cast.remote) {
     if (v > 0) castUnmute();
@@ -567,9 +431,8 @@ export function setVolume(v: number) {
   mpvSetVolume(v);
 }
 
-/// Nudge it: the keys and the wheel, which have no readout of their own and so
-/// raise the popup. A receiver that declared its volume fixed says so instead
-/// of silently doing nothing (`castNudgeVolume` owns that message).
+/// The keys and the wheel, which raise the popup; `castNudgeVolume` says so itself when a receiver's
+/// volume is fixed.
 export function nudgeVolume(delta: number) {
   if (cast.remote) {
     if (delta > 0) castUnmute();
@@ -589,17 +452,10 @@ export function toggleMute() {
 }
 
 /**
- * Playback speed — a verb rather than a straight call into `player` because it
- * is one of the four things a room shares.
- *
- * The roadmap's rule is "sync the timeline, not the presentation", and speed is
- * on the timeline side of that line: it decides where everybody will be in ten
- * seconds. Volume, tracks and subtitle appearance are on the other.
- *
- * Note this deliberately publishes the speed the *viewer* asked for. Drift
- * correction also writes mpv's `speed`, and it must not come through here —
- * that is this machine catching up with the room, not a change to what the room
- * is doing, and publishing it would have every peer chasing every other peer.
+ * Speed is a verb because a room shares it: it is on the timeline side of "sync
+ * the timeline, not the presentation". It publishes the speed the *viewer* asked
+ * for; drift correction writes mpv's `speed` too and must not come through here,
+ * or every peer would chase every other.
  */
 export function setSpeed(value: number) {
   if (refusedByRoom()) return;
@@ -616,23 +472,21 @@ const HOLD_SPEED = 2;
 export type SpeedHold = { base: number; fast: number };
 let held = $state.raw<SpeedHold | null>(null);
 
-/// The speed a hold plays at, for the pill that says so (SpeedPill.svelte), or null. Asked of what plays
-/// and not only of the hold: a pause, the film's end, a television or a room leaves nothing playing faster
-/// though the key may still be down, and the pill must not say that something is.
+/// The speed a hold plays at, for the pill (SpeedPill.svelte), or null. Asked of what plays too: a
+/// pause, the film's end, a television or a room leaves nothing faster though the key is still down.
 export function heldSpeed(): number | null {
   if (!held || !player.hasFile || playback.paused || !playback.can.speed || wire.shared) return null;
   return held.fast;
 }
 
-/// The last hold, for as long as mpv's report of the speed it went back to may still be on its way:
-/// a second hold right after it would take the mirror's old 2× for the viewer's own speed.
+/// The last hold, while mpv's report of the speed it went back to may be on its way: a second hold
+/// right after it would take the mirror's old 2× for the viewer's own speed.
 let released: { base: number; fast: number; at: number } | null = null;
 const REPORT_MS = 1000;
 
 /**
- * Play faster until `releaseSpeed`. Already at 2× or above it, one rung more, or holding would slow
- * the film down. Answers the hold, which is what `releaseSpeed` ends, or null: not while paused (there is nothing to skim), casting, or in
- * a room, whose speed is everybody's.
+ * Play faster until `releaseSpeed`; already at 2× or above, one rung more. Answers the hold, or null:
+ * not while paused, casting, or in a room, whose speed is everybody's.
  */
 export function holdSpeed(): SpeedHold | null {
   if (held || !player.hasFile || playback.paused || !playback.can.speed || wire.shared) return null;
@@ -646,7 +500,7 @@ export function holdSpeed(): SpeedHold | null {
 }
 
 /// Back to the speed from before the hold; a room joined meanwhile has its own. A hold that a chosen
-/// speed has ended already is nothing to end, whoever holds it now.
+/// speed has already ended does nothing.
 export function releaseSpeed(hold: SpeedHold | null) {
   if (!hold || hold !== held) return;
   const { base, fast } = hold;
@@ -655,9 +509,7 @@ export function releaseSpeed(hold: SpeedHold | null) {
   applySpeed(wire.shared ? wire.timeline.speed || 1 : base);
 }
 
-/// The position, the length and what is left — the last in real time, so at
-/// 2× a minute of film that remains takes thirty seconds. Whichever machine is
-/// playing: the television's clock while casting, where speed is always 1×.
+/// What is left is in real time: at 2× a minute of film takes thirty seconds.
 export function showTime() {
   const dur = playback.duration;
   if (!(dur > 0)) return;
@@ -670,9 +522,8 @@ export function showTime() {
   });
 }
 
-/// One rung of `SPEED_LADDER` up or down. From the room's speed while in one,
-/// for the same reason `share` publishes it: mpv's own may be mid-correction,
-/// and a step taken from 1.04 must land on 1.25, not on the rung after.
+/// One rung of `SPEED_LADDER` up or down, from the room's speed while in one: mpv's own may be
+/// mid-correction.
 export function stepSpeed(dir: 1 | -1) {
   setSpeed(nextSpeed(wire.shared ? wire.timeline.speed || 1 : player.speed, dir));
 }
@@ -680,24 +531,13 @@ export function stepSpeed(dir: 1 | -1) {
 // ---- Hotkeys while a television owns playback -------------------------------
 
 /**
- * What every hotkey action does while casting.
+ * What every hotkey action does while casting. A `Record<ActionId, …>`, so a new
+ * action is a compile error until it is classified.
  *
- * `Record<ActionId, …>` on purpose: a new action is a **compile error** here
- * until somebody says which of the two kinds it is. That is the whole point of
- * the table — every casting bug this module exists for was an omission, and an
- * omission the compiler refuses is not one that reaches a viewer. Same device
- * as `SKIP_LABEL`, which makes a new `SkipKind` unbuildable until it has
- * something to print on the button.
- *
- * - `'local'` — the ordinary dispatch runs. Either the action is about this
- *   *window* rather than the film (fullscreen, the menus, opening a file), or
- *   its implementation is one of the verbs above and therefore routes itself.
- *   There is deliberately no third label for "the television answers it": that
- *   would be a second place routing is decided, which is what this module
- *   exists to end. An action the TV can answer earns a verb, and a verb serves
- *   the buttons and the menus as well as the key.
- * - a `Feature` — it needs the local decoder, which is parked. Refused out
- *   loud rather than acted on a player nobody is watching.
+ * - `'local'`: the ordinary dispatch runs. The action is about this *window*, or
+ *   it is one of the verbs above, which route themselves; an action the
+ *   television can answer earns a verb, not a third label.
+ * - a `Feature`: it needs the local decoder, which is parked. Refused out loud.
  */
 const CAST_BEHAVIOR: Record<ActionId, 'local' | Feature> = {
   pause: 'local',
@@ -739,9 +579,7 @@ const CAST_BEHAVIOR: Record<ActionId, 'local' | Feature> = {
   sub_scale_up: 'delays',
   sub_scale_down: 'delays',
   fullscreen: 'local',
-  // The window's own mode, and a remote's too: the casting screen has a layout for it (CastScreen.svelte).
-  // Refused from version 1's first casting build until 2.0.0-beta.86, as a way of watching a picture that
-  // casting parks; nothing in the mode needs the local picture.
+  // A remote's too: the casting screen has a layout for it (CastScreen.svelte).
   mini: 'local',
   info: 'local',
   show_time: 'local',
@@ -774,35 +612,16 @@ const CAST_BEHAVIOR: Record<ActionId, 'local' | Feature> = {
 // ---- Hotkeys while a room is watching along ---------------------------------
 
 /**
- * What every hotkey action means to a shared room.
+ * What every hotkey action means to a shared room; as in `CAST_BEHAVIOR`, a new
+ * action is a compile error until it is classified.
  *
- * The same device as `CAST_BEHAVIOR`, and it is the answer to the request this
- * feature was built under: that actions be picked up by a shared session **by
- * design** rather than by somebody remembering. A `Record<ActionId, …>` makes a
- * new action a compile error until it has been classified, and the verbs above
- * make the classification true — `shared` needs no wiring here, because the verb
- * that implements it has already told the room.
- *
- * - `'shared'` — it moves the timeline, and the verb publishes. Includes the
- *   ones that move it by changing the *file*: `apply` publishes the new content
- *   when it loads, so the queue keys need nothing of their own.
- * - `'personal'` — it is about this machine. Volume, tracks, subtitle delays,
- *   zoom, the window, saving a frame. Sharing any of them would be sharing the
- *   presentation, which is precisely what the roadmap's rule says not to do:
- *   *sync the timeline, not the presentation*.
- * - `'solo'` — it would make the shared timeline mean two different things at
- *   once, so it is refused out loud while a room is on. The A–B loop holds
- *   playback inside a segment, which drift correction would fight once a second
- *   for as long as the loop lasts. Sending the file to the trash takes away the
- *   very content the room is watching and moves this player on to another, and
- *   the room would follow it there — a deletion on one disk is not something
- *   the others agreed to have happen to their evening.
- *
- * Frame stepping is `shared`: `stepFrame` publishes the frame reached as a
- * pause, and a paused room is met to the frame (`framedRev` in apply). Repeat
- * mode is `personal` for a subtler reason — a viewer whose file loops while the room
- * moves on ends up on different content, and that heals itself, because
- * `apply` opens whatever the room is watching.
+ * - `'shared'`: it moves the timeline, and the verb publishes; a change of file is
+ *   published when the file loads.
+ * - `'personal'`: it is about this machine (*sync the timeline, not the
+ *   presentation*). Repeat mode too: a viewer left on other content is healed by
+ *   `apply`, which opens what the room is watching.
+ * - `'solo'`: refused out loud in a room. Drift correction would fight the A–B
+ *   loop once a second; the room would follow this player off a trashed file.
  */
 const SYNC_BEHAVIOR: Record<ActionId, 'shared' | 'personal' | 'solo'> = {
   pause: 'shared',
@@ -823,7 +642,7 @@ const SYNC_BEHAVIOR: Record<ActionId, 'shared' | 'personal' | 'solo'> = {
   speed_down: 'shared',
   speed_up: 'shared',
   speed_reset: 'shared',
-  // Two changes of everybody's speed for one viewer's skim, and the second lost with a connection.
+  // Two changes of everybody's speed for one viewer's skim.
   speed_hold: 'solo',
   ab_loop: 'solo',
   ab_clear: 'solo',
@@ -875,16 +694,8 @@ const SYNC_BEHAVIOR: Record<ActionId, 'shared' | 'personal' | 'solo'> = {
 };
 
 /**
- * Refuse an action the session cannot carry. Returns true when it was dealt
- * with here and the ordinary dispatch must not also run.
- *
- * Phrased as a capability check rather than as "are we casting", so a feature
- * that becomes available on some devices and not others — the volume already
- * is one — needs no new branch here.
- *
- * Two sessions can be running at once (a television *and* a room), so both
- * tables are consulted. The casting one goes first because it is the one that
- * would act on a player nobody is watching, which is the worse failure.
+ * Refuse an action the session cannot carry. True when the ordinary dispatch must
+ * not run. A television and a room can both be on; the casting table goes first.
  */
 export function refusedBySession(id: ActionId): boolean {
   const how = CAST_BEHAVIOR[id];
@@ -900,17 +711,12 @@ export function refusedBySession(id: ActionId): boolean {
 }
 
 /**
- * The viewer asked for something shared but the room has handed control to its
- * host. Returns true when the gesture was refused and must not run locally.
- *
- * Checked at the *gesture*, not inside `share`: acting locally and then not
- * telling anybody is the one outcome worse than refusing, because the viewer
- * ends up somewhere else in the film with nothing on screen to say why.
+ * The room has handed control to its host. True when the gesture was refused and
+ * must not run locally. Checked at the *gesture*, not inside `share`: acting
+ * locally without telling anybody leaves the viewer elsewhere in the film.
  */
 export function refusedByRoom(): boolean {
-  // **A guest's own film is theirs.** Host-only is a rule about the room's
-  // film; a guest who opened another one used to be refused pause and seek on
-  // it, as though the room owned whatever they watched.
+  // Host-only is a rule about the room's film: a guest's own is theirs.
   if (!wire.shared || wire.mayDrive) return false;
   showOsd(t('sync.host_only'));
   return true;

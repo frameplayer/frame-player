@@ -1,16 +1,13 @@
 <script lang="ts">
-  /// The accent: a row of swatches, the system's color and one of the viewer's own, which opens two
-  /// sliders under the row. Two hosts, the Appearance tab of the settings and onboarding's panel, and
-  /// in both a radio group: one stop for Tab, the arrows choose.
-  ///
-  /// The system's swatch is there only while the host says a color.
+  /// The accent: a row of swatches, the system's color (only while the host says one) and one of the viewer's own, which
+  /// opens two sliders under the row. A radio group: one stop for Tab, the arrows choose.
   import { ACCENTS, ACCENT_IDS, accentOfHue, accentOfSystem, type AccentChoice } from '$lib/accent';
   import { accent, chooseAccent, setOwnAccent } from '$lib/accent.svelte';
   import { t } from '$lib/i18n.svelte';
 
   interface Props {
-    /// Onboarding's panel: the sliders side by side, and their place kept while they are not shown, so
-    /// that the panel's height is one.
+    /// Onboarding's panel: the sliders side by side, and their place kept while they are not shown, so that the panel's
+    /// height is one.
     tight?: boolean;
     /// The element that names the group, or the name itself.
     labelledby?: string;
@@ -43,8 +40,7 @@
     return `linear-gradient(135deg, ${accentOfSystem(accent.system ?? '#888888').fill} 50%, #8b8b96 50%)`;
   }
 
-  // The sliders' own colors: every hue as it would come out, and this hue from pale to full. Computed
-  // when the sliders are first shown.
+  // The sliders' own colors: every hue as it would come out, and this hue from pale to full.
   let hues: string | undefined;
   function hueTrack(): string {
     hues ??= `linear-gradient(to right, ${Array.from({ length: 13 }, (_, i) => accentOfHue(i * 30, 1).fill).join(', ')})`;
@@ -158,10 +154,9 @@
     padding: 8px 0 0;
   }
 
-  /* The band under the pointer holds the hovered thumb (22.5px) and no more: stacked, the two
-     sliders' middles are 22px apart, and a taller band took the top of the next one's. The margins
-     give the rows the 8px line's height back (app.css, the range skin). The line is the track part,
-     its colors the script's (`--track`). */
+  /* The band under the pointer holds the hovered thumb (22.5px) and no more: stacked, the two sliders' middles are 22px
+     apart, and a taller band takes the top of the next one's. The margins give the rows the 8px line's height back
+     (app.css, the range skin). */
   .accent-own input {
     width: 100%;
     min-width: 0;

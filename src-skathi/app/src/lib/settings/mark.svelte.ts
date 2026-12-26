@@ -1,7 +1,4 @@
-/**
- * The row the search led to. It is marked for a moment, so that the eye finds
- * it on a page that was just opened and scrolled.
- */
+/** The row the search led to, marked for a moment on a page that was just opened and scrolled. */
 
 /// As long as `.set-marked`'s animation in app.css.
 const MARK_MS = 2400;

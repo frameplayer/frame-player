@@ -1,38 +1,11 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/dlna/mod.rs`; the two are maintained
-//! separately since, and a fix both players need is made in both files. What differs: there is no
-//! Tauri here, so the commands are plain functions over a service (`service()` is the player's one;
-//! a test makes its own), called by `cast_module.rs` (`native:cast`); `load` withholds the title of a
-//! hidden file itself; `shutdown` stops the renderer when the player quits; version 1's two headless
-//! drivers (`FP_DLNA_PROBE`, `FP_DLNA_PLAY`) are not here.
+//! DLNA/UPnP AV: the commands the page casts to a MediaRenderer with, plain functions over a service
+//! (`service()` is the player's one; a test makes its own), called by `cast_module.rs`.
 //!
-//! DLNA/UPnP AV reconnaissance: is there a MediaRenderer on this network, and
-//! what does it say it can play?
-//!
-//! Why this exists at all, with Cast already shipped: a DLNA renderer is the
-//! **TV's own player**, not a browser pipeline, so its format list is the set
-//! the television actually decodes — routinely MKV, HEVC and E-AC-3, i.e. the
-//! releases our prepare rung exists to repack. And unlike Cast it answers a
-//! real capability question: `ConnectionManager::GetProtocolInfo` returns the
-//! Sink list, which is the API whose absence forced the per-cell probing in
-//! casting.md.
-//!
-//! **The branch proved out and this is a shipping transport** — this file is
-//! the command surface the frontend drives. What survives from
-//! the reconnaissance is the parsing: there is still no XML crate, because what
-//! is wanted out of these documents is a dozen leaf elements and a service list,
-//! and a real parser is a dependency plus a licensing entry for that. The cost
-//! of the decision is paid in [`xml::open_tag_end`] and [`xml::unescape`], which handle
-//! the shapes vendors actually emit — attributes, namespace prefixes, empty
-//! elements, entities — and in the fixtures under each `mod tests`, which are the
-//! only place a device we do not own can be reproduced. If the string scanning
-//! ever has to grow a third special case, that is the signal to take the
-//! dependency instead.
-//!
-//! Everything here is written for the general renderer rather than for the one
-//! television it was measured on: the MIME spelling, the `Seek` unit and the
-//! resolution of relative control URLs are all negotiated or derived from what
-//! the device said, not assumed.
-//!
+//! A renderer is the television's own player, and `GetProtocolInfo` says what it takes. Everything is
+//! written for the general renderer: the MIME spelling, the `Seek` unit and the control URLs are read
+//! from what the device said, not assumed. There is no XML crate: a dozen leaf elements are wanted,
+//! and [`xml`] handles the shapes vendors emit; if its string scanning ever needs a third special
+//! case, take the dependency instead.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -66,17 +39,8 @@ const RENDERING_CONTROL: &str = "urn:schemas-upnp-org:service:RenderingControl:1
 
 // ---- The transport ---------------------------------------------------------
 //
-// DLNA is the third way this player reaches a television, and the one that
-// asks the least of us: the renderer is the TV's **own** player, so a release
-// it already decodes — measured: MKV, 4K HEVC Main-10 HDR10, E-AC-3 5.1 —
-// plays untouched, with seeking, from the same Range server the Cast path uses.
-// What it costs is that every device answers differently; hence the ladder is
-// read from `GetProtocolInfo` rather than assumed.
-//
-// The command surface deliberately mirrors cast/mod.rs (`*_connect`, `*_load`,
-// `*_status`, `*_control`, `*_disconnect`) and reports the same status shape,
-// so the frontend keeps one store and one casting screen and only chooses which
-// command name to call.
+// The commands mirror cast/mod.rs (connect, load, status, control, disconnect) and report the same
+// status shape, so the page keeps one store and one casting screen.
 
 /// One renderer as the picker shows it, and as `dlna_connect` takes it back.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
@@ -85,16 +49,13 @@ pub struct DlnaDeviceInfo {
     pub name: String,
     pub model: String,
     pub ip: String,
-    /// The SSDP `LOCATION` this renderer's description was read from — the
-    /// URL the device check reads again. A control URL says nothing reliable
-    /// about it (a Samsung's is `/upnp/control/AVTransport1`, its description
-    /// `/dmr/…`). Empty for a row that did not come from discovery.
+    /// The SSDP `LOCATION` the description was read from, which the device check reads again; a control
+    /// URL does not say it. Empty for a row that did not come from discovery.
     #[serde(default)]
     pub location: String,
     pub control_url: String,
     pub rendering_url: Option<String>,
-    /// MIME types the renderer says it accepts — the capability answer Cast
-    /// never gives, and what the compatibility line in the picker is built on.
+    /// MIME types the renderer says it accepts.
     pub mimes: Vec<String>,
 }
 
@@ -109,48 +70,35 @@ struct DlnaState {
     duration: f64,
     volume: f64,
     volume_known: bool,
-    /// Whether a non-zero level was ever reported — see the poll for why a
-    /// perpetual zero is read as "no volume control here" rather than "muted".
+    /// Whether a non-zero level was ever reported: see the poll for a perpetual zero.
     saw_volume: bool,
-    /// A command was just sent and its optimistic state must survive the
-    /// renderer's lagging reports until then. **This is the pause bug**: the LG
-    /// answers `Pause` with a proper response and then keeps saying `PLAYING`
-    /// for a poll or two (after a load it says `TRANSITIONING` for six), so the
-    /// next status overwrote the optimism and the button sprang back — the same
-    /// shape as the seekbar's `seek.settling`, and the same answer.
+    /// Until when a just-sent command's optimistic state survives the renderer's lagging reports: the
+    /// LG answers `Pause` and goes on saying `PLAYING` for a poll or two (after a load, `TRANSITIONING`
+    /// for six).
     settle_until: Option<std::time::Instant>,
-    /// Where a seek was aimed while the renderer was paused, and until when to
-    /// trust that over the renderer's own answer. **Measured: a paused renderer
-    /// keeps reporting the position it had before the seek** until playback
-    /// resumes, so believing it would drag the knob back to where the film was
-    /// — the same "jumps and returns" the chapter list used to show, from the
-    /// other end.
+    /// Where a seek was aimed while the renderer was paused, and until when to trust that over its
+    /// answer. Measured: a paused renderer keeps reporting the position from before the seek until
+    /// playback resumes.
     seek_target: Option<(f64, std::time::Instant)>,
-    /// Which `Seek` unit this renderer answered to, once one has. `None` means
-    /// the ladder in [`seek_to`] has not been walked yet.
+    /// Which `Seek` unit this renderer answered to, once one has (see [`seek_to`]).
     seek_unit: Option<&'static str>,
-    /// Whether the renderer has ever reported `PLAYING` this session. Until it
-    /// has, a `TransportStatus` of `ERROR_OCCURRED` is a failed load; after it
-    /// has, it is noise from a device that recovered.
+    /// Whether the renderer has reported `PLAYING` for this film. Until it has, `ERROR_OCCURRED` is a
+    /// failed load; after, it is noise from a device that recovered.
     saw_playing: bool,
     /// Which film the state describes: a load counts it up, and a poll's answer about an earlier
     /// one (asked before the load reset the state) is not applied.
     media: u64,
-    /// The mute this player last set and the renderer accepted. The poll does not read `GetMute`
-    /// (`GetVolume` is all it asks), so this is what the status reports: without it every status
-    /// said "not muted", and the next press muted a muted set again rather than unmuting it.
+    /// The mute this player last set and the renderer accepted. The poll does not ask `GetMute`, so
+    /// this is what the status reports.
     muted: bool,
 }
 
-/// How long an optimistic state outranks the renderer's own report. Long
-/// enough to cover this TV's observed lag, short enough that a command the
-/// device actually refused shows up as one flicker rather than a stuck button.
+/// How long an optimistic state outranks the renderer's own report: over the measured lag, and
+/// short enough that a command it ignored shows as one flicker.
 const SETTLE: Duration = Duration::from_millis(2500);
 
-/// How close to the duration counts as "the film finished" rather than "someone
-/// pressed stop". A renderer reports the position it last decoded, which lags
-/// the end by a beat, and the last seconds of a file are credits nobody stops
-/// deliberately.
+/// How close to the duration counts as "the film finished" rather than "someone pressed stop": the
+/// reported position lags the end.
 const END_SLACK: f64 = 8.0;
 
 /// The position a `GetPositionInfo` answer gives: `RelTime`, else `AbsTime` (see the poll).
@@ -164,20 +112,15 @@ fn end_slack(duration: f64) -> f64 {
     END_SLACK.min(duration / 4.0)
 }
 
-/// How long a paused seek's target outranks the renderer's own position. Long
-/// enough to cover a viewer studying the frame before pressing play, bounded so
-/// a renderer that never catches up cannot freeze the knob for good.
+/// How long a paused seek's target outranks the renderer's own position: enough to study the frame,
+/// bounded so a renderer that never catches up cannot freeze the knob.
 const PAUSED_SEEK_HOLD: Duration = Duration::from_secs(120);
 
-/// How long to keep asking a renderer to start before calling the load failed.
-/// Deliberately bounded well inside the frontend's own "fetched and never
-/// played" timeout: once the television is preparing, judging whether anything
-/// ever appears is that detector's job and not this one's.
+/// How long to keep asking a renderer to start before calling the load failed. Well inside the
+/// page's own "fetched and never played" timeout, which judges a television that is preparing.
 const PLAY_BUDGET: Duration = Duration::from_secs(12);
 
-/// Between `Play` attempts. A renderer that refuses because it is still
-/// bringing its player up answers at once, so this pause is the whole cost of
-/// a retry.
+/// Between `Play` attempts: a renderer still bringing its player up refuses at once.
 const PLAY_RETRY: Duration = Duration::from_millis(1200);
 
 struct DlnaSession {
@@ -194,8 +137,7 @@ type Live = Arc<Mutex<Vec<DlnaDeviceInfo>>>;
 
 #[derive(Default)]
 struct DlnaInner {
-    /// Discovery runs only while the picker is open, exactly like the mDNS
-    /// browse: nothing about this app is on the network until asked.
+    /// Only while the picker is open, like the mDNS browse.
     discovery: Option<(crate::net_runtime::JoinHandle<()>, Live)>,
     session: Option<DlnaSession>,
 }
@@ -211,7 +153,7 @@ pub struct DlnaService {
     loading: tokio::sync::Mutex<()>,
 }
 
-/// What a load that a newer one replaced answers. The page has already moved on to the newer one.
+/// What a load that a newer one replaced answers.
 pub const SUPERSEDED: &str = "superseded";
 
 impl DlnaService {
@@ -242,8 +184,8 @@ pub fn service() -> &'static Arc<DlnaService> {
 
 use std::sync::{Arc, Mutex};
 
-/// Claim a state now and hold it against the renderer's lagging reports;
-/// returns what it was, so a refused command can put it back.
+/// Claim a state now and hold it against the renderer's lagging reports; returns what it was, so a
+/// refused command can put it back.
 fn arm(state: &Arc<Mutex<DlnaState>>, next: &str) -> String {
     let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
     let previous = guard.state.clone();
@@ -269,11 +211,9 @@ pub fn discover_start(service: &Arc<DlnaService>, hints: Vec<String>) -> Result<
     let hints = crate::lan_sweep::parse_hints(&hints);
     let list: Arc<Mutex<Vec<DlnaDeviceInfo>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = list.clone();
-    // Re-searched rather than searched once: SSDP replies are UDP and a device
-    // that missed the first M-SEARCH would otherwise never appear.
-    // The round's whole list replaces the shown one, which is how a renderer that left goes; an
-    // empty round does so only after another, since one search whose datagrams were all lost
-    // must not blank the picker for a round.
+    // Searched again and again: SSDP replies are UDP, and a device may miss an M-SEARCH. The round's
+    // whole list replaces the shown one, which is how a renderer that left goes; an empty round
+    // does so only after another, since one search may lose every datagram.
     let task = crate::net_runtime::spawn(async move {
         let mut empty_before = false;
         loop {
@@ -309,8 +249,7 @@ pub fn devices(service: &Arc<DlnaService>) -> Vec<DlnaDeviceInfo> {
         .unwrap_or_default()
 }
 
-/// Same shape as `CastStatus` — the frontend reads one store whichever
-/// transport is live.
+/// Same shape as `CastStatus`: the page reads one store whichever transport is live.
 #[derive(serde::Serialize, Default)]
 pub struct DlnaStatus {
     pub state: String,
@@ -338,9 +277,8 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
     let poll_state = state.clone();
     let control = device.control_url.clone();
     let rendering = device.rendering_url.clone();
-    // The renderer is polled rather than subscribed to: GENA eventing would
-    // mean running a callback HTTP server and renewing subscriptions, for a
-    // position that arrives once a second either way.
+    // Polled rather than subscribed to: GENA eventing would mean running a callback HTTP server
+    // for a position that arrives once a second either way.
     let poll = crate::net_runtime::spawn(async move {
         let client = http();
         loop {
@@ -359,25 +297,14 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                     eprintln!("[dlna] GetTransportInfo -> {}", info.replace('\n', " "));
                 }
                 let transport = tag(&info, "CurrentTransportState").unwrap_or("").to_string();
-                // **A renderer that failed says so, and we were not listening.**
-                // `CurrentTransportStatus` goes to `ERROR_OCCURRED` when the
-                // device gave up on the stream — which it reports in the same
-                // breath as a transport state of `STOPPED` or even `PLAYING`,
-                // so the state alone cannot tell a failure from somebody
-                // pressing stop. Read before the first `PLAYING` it is a load
-                // that died, and saying so beats waiting out the frontend's
-                // "fetched and never played" timeout; read afterwards it is a
-                // device that stumbled and recovered, and acting on it would
-                // tear down a session that is still watchable.
-                // "Before the first `PLAYING`" means before a report of `PLAYING` without the
-                // error: one that says both is the failure, not the playback.
+                // A renderer that gave up on the stream says so in `CurrentTransportStatus`, beside a
+                // state of `STOPPED` or even `PLAYING`. Before the first `PLAYING` without the error
+                // it is a load that died; afterwards, a device that stumbled and recovered.
                 let failed = avtransport::errored(&info);
-                // A stop is judged by where the film was. The position a poll earlier lags the
-                // end by up to a poll, which on a clip shorter than the end margin is most of the
-                // slack, and the page acts on `stopped` the moment it is published: so the position
-                // is asked now, before the state is. The later of the two counts, since a renderer
-                // may report 0 once it has stopped.
-                // Its length too, from the same answer, for a film whose length was not known.
+                // A stop is judged by where the film was, asked now: the last poll's position lags the
+                // end, and the page acts on `stopped` the moment it is published. The later of the two
+                // counts, since a renderer may report 0 once stopped. Its length comes from the same
+                // answer, for a film whose length was not known.
                 let (at_stop, length_at_stop) = if matches!(transport.as_str(), "STOPPED" | "NO_MEDIA_PRESENT") {
                     match soap(client, &control, AVTRANSPORT, "GetPositionInfo", "").await {
                         Ok(p) => (position_of(&p), tag(&p, "TrackDuration").and_then(parse_hms).filter(|d| *d > 0.0)),
@@ -407,13 +334,8 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         "PLAYING" => "playing".into(),
                         "PAUSED_PLAYBACK" | "PAUSED_RECORDING" => "paused".into(),
                         "TRANSITIONING" => "buffering".into(),
-                        // A renderer that reaches the end simply stops, so
-                        // "finished" and "stopped from the TV" arrive as one
-                        // state — and they must not stay one, or pressing stop
-                        // on the remote would advance the queue to the next
-                        // episode. The position decides: within the last few
-                        // seconds of a known duration it is the end of a film,
-                        // anything earlier is somebody stopping it.
+                        // "Finished" and "stopped from the TV" arrive as one state and must not stay one,
+                        // or a stop on the remote would start the next episode. The position decides.
                         "STOPPED" | "NO_MEDIA_PRESENT" => {
                             if s.duration <= 0.0 {
                                 s.duration = length_at_stop.unwrap_or(0.0);
@@ -427,11 +349,8 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 });
             }
             if let Ok(pos) = soap(client, &control, AVTRANSPORT, "GetPositionInfo", "").await {
-                // **`RelTime` is optional and plenty of renderers answer it with
-                // the literal `NOT_IMPLEMENTED`**, which parses as nothing and
-                // leaves the seekbar frozen at zero for the whole film. `AbsTime`
-                // carries the same number on a single-track stream, so it is the
-                // fallback rather than a second feature.
+                // `RelTime` is optional: many renderers answer it `NOT_IMPLEMENTED`, and `AbsTime`
+                // carries the same number on a single-track stream.
                 let time = position_of(&pos);
                 let dur = tag(&pos, "TrackDuration").and_then(parse_hms);
                 set_state(&poll_state, |s| {
@@ -439,10 +358,8 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         return;
                     }
                     if let Some(t) = time {
-                        // A pending paused seek outranks a report that has not
-                        // caught up with it; the moment one lands near the
-                        // target — or the deadline passes — the renderer is
-                        // believed again.
+                        // A pending paused seek outranks a report that has not caught up with it, until one
+                        // lands near the target or the deadline passes.
                         let stale = match s.seek_target {
                             Some((target, until)) => {
                                 if (t - target).abs() < 3.0 || std::time::Instant::now() > until {
@@ -467,16 +384,10 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 });
             }
             if let Some(rc) = &rendering {
-                // **A renderer having RenderingControl does not mean it will
-                // let us use it.** Measured on the LG: `GetVolume` answers UPnP
-                // **606 "Action not authorized"**, i.e. the service is present
-                // and closed to third-party senders. So the reading is
-                // authoritative in both directions — a failure marks the volume
-                // *unknown*, which disables the slider and routes keys and the
-                // wheel to the existing "volume lives on the TV's own remote"
-                // explanation, exactly as a Cast device with `controlType:
-                // fixed` does. Leaving a stale value there would show a slider
-                // that moves and changes nothing.
+                // A renderer having RenderingControl does not mean it lets us use it: the LG answers
+                // `GetVolume` with UPnP 606 "Action not authorized". A failure marks the volume
+                // unknown, which disables the slider and sends keys and wheel to the "volume lives on
+                // the TV's own remote" message.
                 let args = "<Channel>Master</Channel>";
                 let reading = match soap(client, rc, RENDERING_CONTROL, "GetVolume", args).await {
                     Ok(v) => {
@@ -492,18 +403,10 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         None
                     }
                 };
-                // **A reading of zero from a television that is audibly not
-                // silent is not a volume.** Measured on the LG: `GetVolume`
-                // answers 200 with `<CurrentVolume>0</CurrentVolume>` while the
-                // set plays at almost full, and the same action asked from
-                // curl comes back UPnP **606 "Action not authorized"** — the
-                // service is there and its Master channel is not wired to the
-                // speakers. So a level is trusted once a non-zero one has been
-                // seen, and until then the slider stays disabled and keys and
-                // wheel give the existing "volume lives on the TV's own remote"
-                // answer. A device that is genuinely at zero costs one such
-                // message; the alternative is a slider that moves and does
-                // nothing, or worse, one that jumps the room to full.
+                // Zero from a television that is audibly not silent is not a volume: the LG was also
+                // measured answering 200 with `CurrentVolume` 0 while playing at almost full. So a
+                // level is trusted once a non-zero one has been seen; otherwise the slider would move
+                // and do nothing, or jump the room to full.
                 set_state(&poll_state, |s| match reading {
                     Some(level) => {
                         if level > 0.0 {
@@ -540,37 +443,31 @@ pub async fn load(
         return Err("no such file".into());
     }
     let ip: std::net::IpAddr = ip.parse().map_err(|_| "bad device address".to_string())?;
-    // `cast_mime_for` answers for the Cast ladder, where anything but MP4 and
-    // WebM is prepared first — so its spelling for a container only this
-    // transport carries is a preference at most. Ask the renderer instead.
-    // **One decision, from the file's own extension, against one reading of
-    // the session**: the server's `Content-Type` and the DIDL are both this
-    // answer. The extension is the file system's (`clip.mov#1.mp4` is an MP4),
-    // never one parsed from a string that might hold a `#` or a `?`.
+    // Asked of the renderer: `cast_mime_for` answers for the Cast ladder, and is only a preference
+    // here. One decision for the server's `Content-Type` and the DIDL, by the file system's
+    // extension (`clip.mov#1.mp4` is an MP4), never one parsed from a URL.
     let mime = negotiate_mime(&advertised, &local_extension(&file), crate::cast::cast_mime_for(&file));
-    // **The server answers with the type the metadata names.** A renderer that
-    // is told `video/avi` in the DIDL and then gets another `Content-Type` on
-    // the fetch can take the mismatch for a file it does not play.
+    // The server answers with the type the metadata names: a renderer can take a mismatch for a
+    // file it does not play.
     let url = crate::cast::serve_one_file(cast_service, ip, &file, hidden, Some(mime)).await?;
     let mime = mime.to_string();
     let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
     let duration = media_duration(&file);
     let caption = attach_subtitle(cast_service, subtitle, &url).await;
-    // The privacy gate, as in `cast::load`: a hidden file's title stays here.
+    // The privacy gate: a hidden file's title stays here.
     let title = if hidden { None } else { title };
     let loaded = avtransport::load_url(service, ticket, &control, url, mime.clone(), size, duration, position, title, caption, false).await;
-    // The session may have ended while the file was being registered (see `cast::load`): the server
-    // made for it must not outlive it.
+    // The session may have ended while the file was being registered: the server made for it must
+    // not outlive it.
     if loaded.is_err() && service.inner.lock().unwrap_or_else(|p| p.into_inner()).session.is_none() {
         crate::cast::release_server(cast_service);
     }
-    // The type it went as, for the issue report: what the renderer was told is half of why it refused.
+    // The type it went as, for the issue report.
     loaded.map(|_| mime)
 }
 
-/// The same load for a URL somebody else registered — the torrent stream, where
-/// there is no file to open and the size and duration come from the torrent and
-/// from mpv instead of from a container header.
+/// The same load for a URL somebody else registered: the torrent stream, whose size and duration
+/// come from the torrent and from mpv.
 #[allow(clippy::too_many_arguments)]
 pub async fn load_url(
     service: &Arc<DlnaService>,
@@ -586,10 +483,8 @@ pub async fn load_url(
     let ticket = service.begin_load();
     let _turn = service.begin_turn(ticket).await.ok_or(SUPERSEDED)?;
     let (_, advertised, control) = renderer_snapshot(service)?;
-    // The torrent path arrives with a MIME the frontend picked from its own
-    // table; the renderer's list still gets the last word on how to spell it.
+    // The page picked the MIME from its own table; how to spell it is the renderer's list's word.
     let mime = negotiate_mime(&advertised, &extension_of(&url), &mime).to_string();
-    // The server answers with the type the metadata names, as for a local file (`load`).
     crate::cast::torrent_served_as(cast_service, &url, &mime);
     let duration = (duration > 0.0).then_some(duration);
     let caption = attach_subtitle(cast_service, subtitle, &url).await;
@@ -639,9 +534,8 @@ pub async fn load_converted(
     loaded.map(|_| mime.to_string())
 }
 
-/// The session's renderer, read once: its address, the types it advertised and its control URL,
-/// which names it to `avtransport::load_url` so a load cannot negotiate with one renderer and
-/// send to another.
+/// The session's renderer, read once: its address, the types it advertised and its control URL. The
+/// URL names it to `avtransport::load_url`, so a load cannot negotiate with one and send to another.
 fn renderer_snapshot(service: &Arc<DlnaService>) -> Result<(String, Vec<String>, String), String> {
     let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
     let device = &inner.session.as_ref().ok_or("not connected")?.device;
@@ -662,8 +556,7 @@ pub fn status(service: &Arc<DlnaService>, cast_service: &Arc<crate::cast::CastSe
         };
     };
     let s = session.state.lock().unwrap_or_else(|p| p.into_inner());
-    // Extrapolated between the renderer's one-second reports, exactly as the
-    // Cast status is, or the seekbar steps once a second.
+    // Extrapolated between the renderer's one-second reports, or the seekbar steps.
     let time = match (&s.reported_at, s.state.as_str()) {
         (Some(at), "playing") => s.time + at.elapsed().as_secs_f64(),
         _ => s.time,
@@ -676,8 +569,7 @@ pub fn status(service: &Arc<DlnaService>, cast_service: &Arc<crate::cast::CastSe
         volume: s.volume,
         muted: s.muted,
         volume_known: s.volume_known,
-        // A renderer with no RenderingControl cannot take a volume; one that has
-        // it is adjustable, and DLNA has no "fixed" declaration to read.
+        // DLNA has no "fixed" declaration to read: no RenderingControl is what says it.
         volume_fixed: session.device.rendering_url.is_none(),
         fetches: crate::cast::server_hits(cast_service),
         device: Some(session.device.name.clone()),
@@ -697,14 +589,8 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
     };
     let client = http();
     match action.as_str() {
-        // **The optimism has to be armed before the round trip, not after it.**
-        // A SOAP call to the television takes a few hundred milliseconds, and
-        // the frontend polls twice a second: set the state afterwards and a
-        // poll lands in the gap, reads the state the command is in the middle
-        // of changing, and the button flips to the new icon, back to the old
-        // one and forward again. Arming first closes the window; a refusal
-        // rolls the state back, which is the only reason the previous value is
-        // captured at all.
+        // The optimistic state is armed before the round trip: a SOAP call takes a few hundred
+        // milliseconds, and a poll in the gap would flip the button back. A refusal rolls it back.
         "play" | "pause" => {
             let playing = action == "play";
             let previous = arm(&state, if playing { "playing" } else { "paused" });
@@ -723,9 +609,7 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
         }
         "seek" => {
             let target = value.unwrap_or(0.0).max(0.0);
-            // Same rule as above, and for the knob rather than the icon: the
-            // position is claimed before the call, or a poll in the gap drags
-            // it back to where the film was.
+            // Claimed before the call, as above, or a poll in the gap drags the knob back.
             let was_paused = {
                 let s = state.lock().unwrap_or_else(|p| p.into_inner());
                 s.state == "paused"
@@ -736,16 +620,8 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
                 s.settle_until = Some(std::time::Instant::now() + SETTLE);
             });
             if was_paused {
-                // **This renderer refuses to seek while paused** — measured,
-                // UPnP 501 "Action Failed" — so the standard controller remedy
-                // applies: resume, seek, pause again. Verified end to end
-                // against the television: the position moves, the state comes
-                // back paused and the TV fetches the new byte range. It costs a
-                // fraction of a second of playback, which is the honest price
-                // of a seek on a device that has no other way to do one; the
-                // alternative is a seekbar that refuses to work whenever the
-                // film is paused, which is when a viewer most often reaches for
-                // it.
+                // The measured renderer refuses to seek while paused (UPnP 501 "Action Failed"):
+                // resume, seek, pause again, at the price of a fraction of a second of playback.
                 let _ = soap(client, &control, AVTRANSPORT, "Play", "<Speed>1</Speed>").await;
                 tokio::time::sleep(Duration::from_millis(150)).await;
                 let seeked = seek_to(client, &control, &state, target).await;
@@ -753,15 +629,14 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
                 // Paused again whatever the seek did: the Play above started the film.
                 let paused = soap(client, &control, AVTRANSPORT, "Pause", "").await;
                 set_state(&state, |s| {
-                    // Only what the renderer did is held against its reports. A refused seek
-                    // leaves the position to the next report, a refused Pause the state: either
-                    // held, the knob or the icon would claim for two minutes what never happened.
+                    // Only what the renderer did is held against its reports: a refused seek leaves the
+                    // position to the next report, a refused Pause the state.
                     if seeked.is_ok() {
                         s.time = target;
                         s.reported_at = Some(std::time::Instant::now());
                     }
-                    // The hold is this seek's or none: one left by an earlier paused seek would
-                    // otherwise turn away the reports of where this one went.
+                    // This seek's hold or none: one left by an earlier paused seek would turn away the
+                    // reports of where this one went.
                     s.seek_target = (seeked.is_ok() && paused.is_ok()).then(|| (target, std::time::Instant::now() + PAUSED_SEEK_HOLD));
                     if paused.is_ok() {
                         s.state = "paused".into();
@@ -781,9 +656,7 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
             let level = (value.unwrap_or(0.0).clamp(0.0, 1.0) * 100.0).round() as u32;
             let args = format!("<Channel>Master</Channel><DesiredVolume>{level}</DesiredVolume>");
             if let Err(e) = soap(client, &rc, RENDERING_CONTROL, "SetVolume", &args).await {
-                // Refused (606 on the measured television): stop claiming the control exists,
-                // so the slider disables itself on the next poll instead of
-                // moving without effect.
+                // Refused: stop claiming the control exists, so the slider disables itself.
                 set_state(&state, |s| s.volume_known = false);
                 return Err(e);
             }
@@ -796,12 +669,11 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
                 "<Channel>Master</Channel><DesiredMute>{}</DesiredMute>",
                 if on { 1 } else { 0 }
             );
-            // Armed before the round trip, as play and pause are: a poll in the gap would report the
-            // old mute and the button would flip back. A refusal rolls it back — to a value the
+            // Armed before the round trip, as play and pause are. A refusal rolls back to a value the
             // renderer confirmed, since the press before this one has had its answer.
             let _one_at_a_time = mute_gate.lock().await;
-            // A press that waited behind a slow one is for the session it was made in: one that
-            // ended (or was replaced) meanwhile is not sent to its renderer.
+            // A press that waited behind a slow one is not sent to the renderer of a session that
+            // ended or was replaced meanwhile.
             let current = service.inner.lock().unwrap_or_else(|p| p.into_inner()).session.as_ref().is_some_and(|s| Arc::ptr_eq(&s.state, &state));
             if !current {
                 return Err("not connected".into());
@@ -820,21 +692,17 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
     Ok(())
 }
 
-/// Stop the renderer and tear the session down; returns the last position, so
-/// the handback to mpv lands where the television was.
+/// Stop the renderer and tear the session down; returns the last position, for the handback to mpv.
 pub async fn disconnect(service: &Arc<DlnaService>, cast_service: &Arc<crate::cast::CastService>) -> Result<f64, String> {
-    // The LAN server is shared with the Cast transport and was left running
-    // when a DLNA session ended: the token outliving its session is the one
-    // thing this server promises not to do.
+    // The LAN server is shared with the Cast transport, and a token must not outlive its session.
     crate::cast::release_server(cast_service);
     // Every load still talking to the renderer is superseded, and the command it has on the wire is
     // waited for: a `Play` from a load still retrying must not start the television after its Stop.
     service.begin_load();
     let _turn = service.loading.lock().await;
-    // Again once the load in flight has left its turn: one that was registering a file when the
-    // server went above brought a server up for itself, and it skipped its own release because
-    // the session was still there. No newer load can have registered anything yet: it waits for
-    // this turn.
+    // Again once the load in flight has left its turn: it may have brought a server up for itself
+    // and skipped its own release because the session was still there. A newer load waits for this
+    // turn, so nothing of its is taken down.
     crate::cast::release_server(cast_service);
     let session = {
         let mut inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
@@ -868,17 +736,12 @@ pub fn shutdown(service: &Arc<DlnaService>, cast_service: &Arc<crate::cast::Cast
 
 // ---- Diagnosis --------------------------------------------------------------
 
-/// One line of a device report.
-///
-/// **`id` rather than a title**: this report is shown to a viewer, in a
-/// localized window, and Rust cannot reach the dictionary — the same split the
-/// macOS menu lives with. So the check names itself with a stable id the
-/// frontend translates, and `detail` carries what only this side knows: the
-/// addresses, the lists, the device's own error text. Data, not prose.
+/// One line of a device report, in data rather than prose: a stable `id` the page translates, and in
+/// `detail` what only this side knows (addresses, lists, the device's own error text).
 #[derive(serde::Serialize, Debug)]
 pub struct CheckLine {
     pub id: String,
-    /// ok | warn | fail | info — the report colors its rule from this.
+    /// ok | warn | fail | info
     pub state: String,
     pub detail: String,
 }
@@ -891,18 +754,10 @@ fn line(id: &str, state: &str, detail: impl Into<String>) -> CheckLine {
     }
 }
 
-/// Everything this player can learn about a device without playing anything.
-///
-/// The reason it exists: when a cast fails on someone else's television, the
-/// difference between "the network cannot reach it", "the receiver refused the
-/// file" and "the device does not do this at all" is invisible from the outside
-/// and decides everything. Every check here is one we already make somewhere in
-/// the normal flow — this is those checks, run on demand, with their answers
-/// written down instead of consumed.
-///
-/// It deliberately stops short of playing: launching an app on a television to
-/// answer a diagnostic question is a surprise, and the fetch test that needs it
-/// is a separate, announced step.
+/// Everything this player can learn about a device without playing anything: the checks the normal
+/// flow makes, with their answers written down, to tell "the network cannot reach it" from "the
+/// receiver refused the file" and "the device does not do this". Launching an app on a television to
+/// answer a question would be a surprise; the fetch test is a separate, announced step.
 pub async fn diagnose(ip: String, cast_port: Option<u16>, dlna_location: Option<String>) -> Vec<CheckLine> {
     let mut out = Vec::new();
     let Ok(addr): Result<IpAddr, _> = ip.parse() else {
@@ -910,8 +765,7 @@ pub async fn diagnose(ip: String, cast_port: Option<u16>, dlna_location: Option<
         return out;
     };
 
-    // Which of our own interfaces would serve this device, and therefore which
-    // one the television has to be able to reach back on.
+    // Our interface that would serve this device: the address the television must reach back on.
     match crate::cast::lan_ip_for_device(addr) {
         Some(local) => out.push(line("subnet", "ok", local.to_string())),
         None => out.push(line("subnet", "fail", String::new())),
@@ -975,8 +829,6 @@ pub async fn diagnose(ip: String, cast_port: Option<u16>, dlna_location: Option<
         }
     }
 
-    // The two capabilities users notice missing, both read from the device's own
-    // description rather than discovered by failing.
     if let Some(scpd) = renderer.avtransport_scpd.as_ref().filter(|u| trust::check_url(u).is_ok()) {
         if let Ok(r) = client.get(scpd).timeout(Duration::from_secs(5)).send().await {
             let xml = r.text().await.unwrap_or_default();

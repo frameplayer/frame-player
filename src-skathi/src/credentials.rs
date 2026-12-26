@@ -1,24 +1,14 @@
-//! Secrets kept by the system for this user: the macOS login keychain (a generic password) and the
-//! Windows Credential Manager (a generic credential). The OpenSubtitles session and, when the viewer
-//! asks for it, the password (`opensubtitles.rs`).
+//! Secrets kept by the system for this user, under version 2's own identifier: the macOS login
+//! keychain and the Windows Credential Manager. The OpenSubtitles session and, when the viewer asks
+//! for it, the password (`opensubtitles.rs`); plugins' secrets.
 //!
-//! Version 1 keeps the same two items through the `keyring` crate. Here they are written with what
-//! the crate already links (`security-framework` under Skathi on macOS, `windows-sys` on Windows), so
-//! the port adds no crate; the items are version 2's own, under its identifier
-//! (`app.frameplayer2.<service>`), and nothing of version 1's is read.
-//!
-//! Every call here may block: on macOS a read can put the system's prompt on screen (a development
-//! build gets one whenever its signature changes). Callers run it on the blocking pool, never on the
-//! page's thread. A test build keeps the items in memory and touches neither store.
+//! Every call may block (on macOS a read can put the system's prompt on screen), so callers run it
+//! on the blocking pool, never on the page's thread. A test build keeps the items in memory.
 
-/// The service an item is filed under: the app's identifier and what it is for. A run with a data
-/// folder of its own (`FPUI_DATA_DIR`: a test run, an isolated development run) files its items
-/// under a service of its own as well, named after that folder, so it never reads or replaces the
-/// installed player's sign-in.
-///
-/// A portable copy's plugins are its own the same way: their list is in its folder, and removing one
-/// there must not take the secret of the same plugin in the installed player. The OpenSubtitles
-/// items keep the name portable copies have filed them under.
+/// The service an item is filed under. A run with a data folder of its own (`FPUI_DATA_DIR`) files
+/// under one named after that folder, so it never touches the installed player's sign-in; a
+/// portable copy's plugins do too, or removing one there would take the installed player's secret.
+/// The OpenSubtitles items keep the name portable copies have filed them under.
 fn service(of: &str) -> String {
     let own = std::env::var_os("FPUI_DATA_DIR")
         .or_else(|| crate::commands::portable_root().filter(|_| of.starts_with("plugin.")).map(|root| root.as_os_str().to_os_string()));
@@ -36,12 +26,9 @@ fn service_for(of: &str, data_dir: Option<&std::ffi::OsStr>) -> String {
     }
 }
 
-/// The secret filed under `service` / `account`, or `None` where there is none.
-///
-/// A window opened by another player has no account of the first player's (guest.rs): it reads
-/// none, files none and removes none. Two processes on one item would undo each other's sign-in
-/// and sign-out, and a token read here could be revoked or renewed behind the first player's back.
-/// A sign-in made in such a window lasts in its memory, and is reported as not kept.
+/// The secret filed under `service` / `account`, or `None` where there is none. A guest window
+/// (guest.rs) reads none, files none and removes none: two processes on one item would undo each
+/// other's sign-in, and a token could be renewed behind the first player's back.
 pub fn get(of: &str, account: &str) -> Result<Option<String>, String> {
     if crate::guest::is_guest() {
         return Ok(None);

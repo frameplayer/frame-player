@@ -1,11 +1,9 @@
-// When an animated move of the window has really ended. Skathi's `setBounds` with `animate` says
-// nothing at its end, and its last step lands some frames after the duration asked for (measured:
-// 250 to 275 ms into a glide of 240 ms). What follows a glide must not reach the window before that
-// step: the shape's hold did, in every start, and Skathi then fitted the window to the new ratio at
-// a width the animation had not finished (KNOWN-ISSUES 59). Pure: the window is read by the caller.
+// When an animated move of the window has really ended. Skathi's `setBounds` with `animate` says nothing at
+// its end, and its last step lands some frames after the duration asked for (250 to 275 ms into 240). What
+// follows a glide, the shape's hold, must not reach the window before that step (KNOWN-ISSUES 59). Pure.
 
 export interface GlideSample {
-  /** When the window was read, ms on any one clock. */
+  /** Ms on any one clock. */
   at: number;
   width: number;
   height: number;
@@ -14,7 +12,6 @@ export interface GlideSample {
 export type GlideEnd =
   /** The animation has time left, or the window is still moving. */
   | 'wait'
-  /** The window has the size asked for. */
   | 'there'
   /** The window stopped at another size: something else has it (a drag, a pinch, a limit, the screen). */
   | 'still'
@@ -22,20 +19,15 @@ export type GlideEnd =
   | 'late';
 
 /**
- * A size within this of the one asked for is that size: the window takes whole points, and half a point is
- * asked for whenever a physical size is odd. Not a whole point: the animation's last step but one is that
- * near (1318x553 on the way to 1318x552, measured), and it is not the end.
+ * Within half a point of the size asked for: the window takes whole points. Not a whole point: the
+ * animation's last step but one is that near.
  */
 export const GLIDE_SLACK = 0.5;
-/** No change for this long after the duration: the animation is over, wherever the window is. */
+/** No change for this long after the duration: the animation is over. */
 export const GLIDE_QUIET_MS = 80;
-/** Past the duration by this much, nobody is waited for any longer. */
 export const GLIDE_LIMIT_MS = 500;
 
-/**
- * What the samples taken since a glide began say of it. `due` is when its duration ends; `samples` are in
- * the order they were taken, the last one being the window now.
- */
+/** `due` is when the glide's duration ends; `samples` are in the order they were taken, the last one being the window now. */
 export function glideEnd(asked: { width: number; height: number }, due: number, samples: readonly GlideSample[]): GlideEnd {
   const last = samples[samples.length - 1];
   if (!last || last.at < due) return 'wait';

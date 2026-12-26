@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/// The races of the lookup: an answer on its way when the history is cleared, when the viewer says
-/// "Don't look up", when a subtitle hash names the title, when the service throttles.
+/// The races of the lookup: an answer on its way when something else decides.
 const h = vi.hoisted(() => ({
   dropped: [] as ((matches: (id: string) => boolean) => void)[],
   forgotten: [] as ((items: readonly { id: string; path: string; dur: number }[]) => (() => void) | void)[],
@@ -66,8 +65,8 @@ function deferred<T>() {
 /** Let the queue, its pacing and its gaps run. */
 const settle = () => vi.advanceTimersByTimeAsync(20_000);
 
-// One fake clock for the file: the pacing remembers when the next request may go, and a clock set
-// back between tests would make it wait.
+// One fake clock for the file: the pacing remembers when the next request may go, and a clock set back would
+// make it wait.
 beforeAll(() => {
   vi.useFakeTimers();
 });

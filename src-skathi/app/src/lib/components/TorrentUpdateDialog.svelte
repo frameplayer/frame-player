@@ -1,18 +1,6 @@
 <script lang="ts">
-  /// Point a remembered torrent at its replacement magnet.
-  ///
-  /// The dialog leads with the *reason*, not the request. "Update" over an input
-  /// box is mysterious; "BitTorrent cannot add a file to a torrent" is the fact
-  /// that makes the whole errand make sense, and it is why the player cannot do
-  /// this by itself.
-  ///
-  /// The field focuses and selects itself here rather than being reached from
-  /// outside. It was a `bind:this` back to the page before this dialog became a
-  /// component, and the binding did not travel with the markup — leaving the
-  /// caller focusing an element nobody ever assigned, which is silent: an
-  /// optional chain on `undefined` is not an error, so the dialog simply opened
-  /// with nothing focused. Owning it here is also the only version that cannot
-  /// come apart again, since the element and the call are in one file.
+  /// Point a remembered torrent at its replacement magnet. It leads with the *reason*: BitTorrent cannot add a file to a
+  /// torrent, which is why the player cannot do this by itself.
   import Dialog from '$lib/components/Dialog.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { displayName } from '$lib/format';
@@ -21,8 +9,7 @@
 
   interface Props {
     known: RememberedTorrent;
-    /// True when the link box recognized a pasted magnet as this torrent's
-    /// successor, rather than the viewer having asked to update it.
+    /// The link box recognized a pasted magnet as this torrent's successor; the viewer did not ask to update it.
     suggested: boolean;
     /// The feed item a suggestion came from, when a feed found it.
     feedItem: string | null;
@@ -53,10 +40,7 @@
 
   let inputEl = $state<HTMLInputElement | undefined>();
 
-  // On mount, which is the only moment this dialog exists for: it is rendered
-  // only while open, so there is nothing to guard against re-running. A
-  // suggested magnet is selected rather than merely focused, so typing replaces
-  // it — that is the case where the viewer disagrees with the guess.
+  // Selected and not only focused: typing replaces a suggested magnet the viewer disagrees with.
   $effect(() => {
     inputEl?.focus();
     inputEl?.select();
@@ -103,12 +87,8 @@
     <div class="note ok"><Glyph name="check" />{t('torrent.update_keeps')}</div>
   {/if}
   {#snippet footer()}
-    <!-- The way out for a link that only LOOKS like an update: opening
-         it separately has to stay one click away, or a wrong guess by
-         `findSupersededTorrent` becomes a wall. -->
-    <!-- Not offered for a feed's own find: the stem match already ruled out
-         "a different release that looks alike", which is what this button is
-         the way out of. -->
+    <!-- The way out for a link that only LOOKS like an update (`findSupersededTorrent` guesses). Not for a feed's own find:
+         the stem match already ruled out a different release that looks alike. -->
     {#if suggested && !feedItem}
       <button
         class="btn-outline"

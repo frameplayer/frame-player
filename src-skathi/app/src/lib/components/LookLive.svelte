@@ -1,8 +1,6 @@
 <script lang="ts">
-  /// The look's live editor over a film (look-live.svelte.ts): every choice of the look in a panel at the
-  /// right, and the player under it as it is, playing. Beside the film and not a layer over it, as the
-  /// room's panel is: it dims nothing, and what is not under it can be pressed. Onboarding's panel has the
-  /// same choices over the demo, for a player with no film open.
+  /// The look's live editor over a film (look-live.svelte.ts): every choice of the look in a panel at the right, with the
+  /// player playing beside it. Not a layer over it: it dims nothing, and what is not under it can be pressed.
   import type { AppearanceKey } from '$lib/appearance';
   import LookChoices from '$lib/components/LookChoices.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
@@ -31,8 +29,8 @@
 
   const swallow = (e: Event) => e.stopPropagation();
 
-  /// Space and Enter on a button the keyboard is on press that button and are not the player's as well.
-  /// After a mouse press they stay the player's, as over onboarding's panel (input.svelte.ts).
+  /// Space and Enter on a button the keyboard is on press that button and are not the player's as well. After a mouse press
+  /// they stay the player's (input.svelte.ts).
   function onKey(e: KeyboardEvent) {
     if (e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
     if ((e.target as HTMLElement).matches('button:focus-visible')) e.stopPropagation();

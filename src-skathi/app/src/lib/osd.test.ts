@@ -1,7 +1,6 @@
 /**
- * The popup fades out instead of vanishing: when its time is up it leaves
- * `osd()` (nothing waits on the fade) but stays mounted as `osdPlate()` with
- * `leaving` for `LEAVE_MS`, and a new popup in the meantime takes the plate back.
+ * The popup fades out: when its time is up it leaves `osd()` but stays mounted as `osdPlate()` with `leaving` for
+ * `LEAVE_MS`, and a new popup meanwhile takes the plate back.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

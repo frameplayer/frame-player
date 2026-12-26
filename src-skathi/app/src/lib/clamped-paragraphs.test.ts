@@ -9,8 +9,9 @@ const rulesOf = (file: string): [string, string][] => {
 };
 const classes = (selector: string): string[] => selector.match(/\.[\w-]+/g) ?? [];
 
-// Skathi counts a clamp's lines over the whole text only where the text ends in an ellipsis; without one it counts
-// the wraps alone, and every paragraph after those are used up is one line cut at the edge (KNOWN-ISSUES 120).
+// Skathi counts a clamp's lines over the whole text only where it ends in an ellipsis; without one
+// it counts the wraps alone, and every paragraph after those is one line cut at the edge
+// (KNOWN-ISSUES 120).
 describe('a clamped text that keeps its line breaks', () => {
   it('ends in an ellipsis', () => {
     const clamped: string[] = [];

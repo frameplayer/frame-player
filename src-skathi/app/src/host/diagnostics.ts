@@ -1,4 +1,3 @@
-// The verbose log and the issue report.
 import { os } from 'skathi:os';
 
 import { call } from './calls';
@@ -21,14 +20,13 @@ export function debugLogSet(arg: { on: boolean }): Promise<LogState> {
 
 /**
  * A name a report must not carry, which `redact.ts` takes out of the text: this machine's, and the
- * televisions' own names the host read while it searched for them (`native:cast`'s `castSecrets`).
+ * televisions' own names (`castSecrets`).
  */
 export interface Secret {
   kind: 'home' | 'user' | 'host' | 'device';
   value: string;
 }
 
-/** The host's part of an issue report. */
 export interface HostReport {
   os: string;
   arch: string;
@@ -36,20 +34,17 @@ export interface HostReport {
   translated: boolean;
   secrets: Secret[];
   state: LogState;
-  /**
-   * The tail of the host's own log (`frameplayer.log`, where an installed copy sends stderr):
-   * 256 KiB, 1 MiB while the verbose log is on. A run whose stderr is a terminal has no lines, and
-   * `capture` says why.
-   */
+  /** The tail of the host's own log (`frameplayer.log`): 256 KiB, 1 MiB while the verbose log is on. A run
+   *  whose stderr is a terminal has no lines, and `capture` says why. */
   native: { lines: string[]; dropped: number; capture: string } | null;
-  /** The tail of the log file mpv was started with (the player's, or the one the viewer's mpv.conf named then); null without one. */
+  /** Of the file mpv was started with, the player's or the one the viewer's mpv.conf named; null without one. */
   mpvLog: { source: 'player' | 'mpv.conf'; tail: string; total: number; shown: number } | null;
   /** The FFmpeg the previews decode with, which is not mpv's. */
   ffmpeg: string | null;
   copy: { installed: boolean; portable: boolean } | null;
-  /** Windows: the graphics cards, the one chosen and the one in use. */
+  /** Windows only. */
   graphics: GraphicsCards | null;
-  /** The file "Open log folder" shows selected in its folder; null when there is none yet. */
+  /** What "Open log folder" shows selected; null when there is none yet. */
   logFile: string | null;
 }
 
@@ -60,7 +55,7 @@ export function diagCollect(): Promise<HostReport> {
       { kind: 'home', value: os.homedir },
       { kind: 'user', value: user },
       { kind: 'host', value: os.hostname },
-      // `name.local`, as the network has it, beside the bare name.
+      // `name.local`, as the network has it.
       { kind: 'host', value: os.hostname.split('.')[0] },
       ...(cast?.castSecrets() ?? []),
     ];

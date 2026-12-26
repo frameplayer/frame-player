@@ -1,15 +1,10 @@
 <script lang="ts">
-  /// "The torrent is about to go through a VPN — go past it?"
+  /// "The torrent is about to go through a VPN: go past it?" Asked at the first torrent of a run, and only when the system
+  /// route is really a tunnel (`askAboutVpn`). It says what the alternative costs: past the VPN, the swarm sees this
+  /// machine's own address.
   ///
-  /// Asked at the first torrent of a run, and only when the system route is
-  /// really a tunnel (see `askAboutVpn`) — a VPN that is installed but not
-  /// routing asks nothing. It leads with the fact, then the cost of the
-  /// alternative, because the alternative has one that is easy to miss: past the
-  /// VPN, the swarm sees this machine's own address.
-  ///
-  /// **Neither answer is the default button.** Enter does nothing here on
-  /// purpose: one of the two choices is about where traffic goes and what it
-  /// exposes, and a keystroke meant for something else must not make it.
+  /// **Neither answer is the default button**, and Enter does nothing: a keystroke meant for something else must not decide
+  /// what the traffic exposes.
   import Dialog from '$lib/components/Dialog.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { t } from '$lib/i18n.svelte';

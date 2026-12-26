@@ -1,23 +1,13 @@
-//! Windows: Velopack, the installer and updater.
+//! Velopack, the installer and updater.
 //!
 //! - [`startup`] is the first thing `main` does: Velopack's install / update / uninstall hooks run in
-//!   it, and the process exits there when it was started for one. Every hook writes a line to
-//!   `velopack.log` in the data folder ([`commands::data_dir`]), as does Velopack's own logging (the
-//!   `log` crate, its targets only;
-//!   every other target goes to stderr, `logs::install_logger`).
-//! - An installed copy (the payload beside the exe, [`commands::installed`]) has no console: when
-//!   nobody redirected stderr, stdout and stderr go to `frameplayer.log` in the data folder;
-//!   its tail is the issue report's native log ([`log_file`]).
-//! - The update itself is `update.rs`: the page checks, downloads and asks for the restart through
-//!   `native:mpv` (`updateCheck`, `updateDownload`, `updateState`, `updateApply`); [`close_for_update`]
-//!   is the end of the apply, the window closed the ordinary way so that mpv shuts down before the
-//!   files are swapped. `FPUI_UPDATE_FEED` names another feed; with `FPUI_UPDATE_DELAY` set
-//!   (seconds) one headless check downloads and applies by itself, as the earlier test builds did,
-//!   and `FPUI_UPDATE_APPLY=0` stops it after the download.
-//! - The install and update hooks register the player's file types and the uninstall hook takes
-//!   them back (shell.rs).
-//! - [`set_window`]: in an installed copy the window's first title is "Frame Player 2 <version>".
-//!   The interface sets its own title afterwards.
+//!   it, and the process exits there when it was started for one. The hooks also register the player's
+//!   file types and take them back (shell.rs).
+//! - `velopack.log` in the data folder ([`commands::data_dir`]) has a line per hook and Velopack's own
+//!   logging; every other `log` target goes to stderr (`logs::install_logger`).
+//! - The update itself is `update.rs`; [`close_for_update`] is the end of the apply. `FPUI_UPDATE_FEED`
+//!   names another feed; with `FPUI_UPDATE_DELAY` (seconds) one headless check downloads and applies by
+//!   itself, and `FPUI_UPDATE_APPLY=0` stops it after the download.
 
 use std::io::Write;
 use std::sync::atomic::{AtomicIsize, Ordering};
@@ -41,8 +31,9 @@ pub fn log(event: &str) {
 
 static LOG_FILE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
-/// `frameplayer.log` when this process sent its stderr there; `None` when stderr was left where it
-/// was (a terminal, a pipe, a file a test run chose), which the issue report then says.
+/// `frameplayer.log` when this process sent its stderr there, the issue report's native log; `None`
+/// when stderr was left where it was (a terminal, a pipe, a file a test run chose), which the
+/// report then says.
 pub fn log_file() -> Option<&'static std::path::Path> {
     LOG_FILE.get().map(|p| p.as_path())
 }
@@ -57,10 +48,9 @@ fn version() -> String {
 /// installed copy sends stdout and stderr to `frameplayer.log` in its data folder; the previous
 /// start's log is kept as `frameplayer.prev.log`. Hook runs (`--veloapp-*`) leave the logs alone.
 ///
-/// In a window another player opened (guest.rs), stderr on `NUL` counts as nobody's: it gets its
-/// stdio on `NUL` when the opener writes its own log, and then keeps a log in its own folder, as on
-/// macOS. `NUL` is a character device that is not a console. Any other start that was given `NUL`
-/// asked for no log, and has none.
+/// In a window another player opened (guest.rs), stderr on `NUL` (a character device that is not a
+/// console) counts as nobody's: the opener gives it that when it writes its own log. Any other
+/// start that was given `NUL` asked for no log, and has none.
 fn log_to_file() {
     use std::os::windows::io::IntoRawHandle;
     use windows::Win32::Foundation::HANDLE;
@@ -131,8 +121,7 @@ pub fn startup() {
     }
     let exe = std::env::current_exe().unwrap_or_default();
     log(&format!("start version {} exe {}", version(), exe.display()));
-    // A window opened by another player prepares no update either: the feed is not asked and
-    // nothing is downloaded, in the run without a window as in the page's calls.
+    // A window opened by another player asks no feed and downloads nothing.
     if let Some(why) = not_updatable() {
         log(&format!("update not looked for: {why}"));
         return;
@@ -147,9 +136,9 @@ pub fn not_updatable() -> Option<String> {
 }
 
 /// The file types (shell.rs), written by the install and update hooks for the executable they run
-/// as, which is the installed one. A portable copy's update hook writes them again only when the
-/// viewer had registered it, wholly (shell.rs `Ownership::All`): it never registers itself unasked,
-/// and a part left by an interrupted "off" is the page's to take back, not this hook's to redo.
+/// as, the installed one. A portable copy never registers itself unasked: its update hook writes
+/// them again only when the viewer had registered it wholly (`Ownership::All`); a part left by an
+/// interrupted "off" is the page's to take back.
 fn register_types() {
     if commands::portable_root().is_some() {
         match shell::exe() {
@@ -164,8 +153,8 @@ fn register_types() {
     }
 }
 
-/// The end of an apply: the window closed the ordinary way (Skathi's exit runs, mpv is destroyed,
-/// the process ends), and the updater, which waits for this process, swaps the files.
+/// The end of an apply: the window closed the ordinary way, so that mpv shuts down and the process
+/// ends; the updater waits for that and swaps the files.
 pub fn close_for_update() {
     log("closing the window for the update");
     let hwnd = HWND.load(Ordering::Relaxed);
@@ -180,8 +169,8 @@ pub fn close_for_update() {
     }
 }
 
-/// The window, once Skathi made it: kept for the update's close, and titled with the version in an
-/// installed copy.
+/// The window, once Skathi made it: kept for the update's close, and in an installed copy titled
+/// with the version until the interface sets its own title.
 pub fn set_window(hwnd: isize) {
     HWND.store(hwnd, Ordering::Relaxed);
     if !commands::installed() {

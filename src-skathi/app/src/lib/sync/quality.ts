@@ -1,26 +1,11 @@
 /**
- * How well each member is keeping up with the room, as one word.
+ * How well each member is keeping up with the room, as one word, judged by the member about
+ * themselves. Two things can be the trouble, with different answers:
  *
- * Two different things can make a member fall out of step, and the dot has to
- * say which, because they have different answers:
- *
- *   - **the network** — the round trip to the relay is long, uneven, or losing
- *     pings. That limits how tightly the room *can* be held (the deadband is
- *     derived from it, see `deadbandFor`) and it is nobody's fault in the room;
- *   - **playback** — the network to the relay is fine, but this player keeps
- *     having to be hauled back: it stalls on its source, or drifts so far that
- *     the reconciler gives up on bending the speed and seeks. That is a torrent
- *     starving or a machine that cannot decode the file in real time.
- *
- * Both are judged here, by the member about themselves, and only the verdict
- * travels: the relay stores the word without reading it (the rule `reason` and
- * `ContentRef` follow), so a new word is a frontend change and never a
- * redeploy, and a word this build has never heard of shows no dot rather than a
- * wrong one.
- *
- * A leaf with no plumbing, because every mistake here is a plausible color:
- * a dot that is yellow for two minutes after every remote seek looks exactly
- * like a dot that works.
+ * - **the network**: the round trip to the relay is long, uneven or losing pings, which limits
+ *   how tightly the room *can* be held;
+ * - **playback**: this player keeps having to be hauled back, because the source starves or the
+ *   machine cannot decode the file in real time.
  */
 
 /** Green, yellow, red. */
@@ -28,10 +13,7 @@ export type QualityLevel = 'good' | 'fair' | 'poor';
 /** Which of the two things is the trouble, when there is any. */
 export type QualityCause = 'net' | 'play';
 
-/**
- * What travels in `Member.link`. One word rather than two fields, because the
- * cause means nothing without a level and the level alone cannot be acted on.
- */
+/** What travels in `Member.link`. The relay does not read it. */
 export type LinkWord = 'good' | 'fair-net' | 'fair-play' | 'poor-net' | 'poor-play';
 
 const WORDS: ReadonlySet<string> = new Set<LinkWord>([
@@ -57,35 +39,17 @@ export function causeOf(word: LinkWord): QualityCause | null {
 
 // ---- the network ------------------------------------------------------------
 
-/**
- * Fewer samples than this and there is nothing to say yet. The clock estimator
- * sends eight pings half a second apart on joining, so this is the first two
- * seconds of a session — a dot that appears then is honest, one that appears
- * after a single round trip is a guess.
- */
+/** Fewer samples than this and there is nothing to say yet: the first two seconds of a session. */
 export const MIN_SAMPLES = 3;
 
 /**
- * The thresholds, and where they come from.
+ * Where the consequences begin; chosen, not measured over many networks.
  *
- * **The round trip** is tied to the drift band rather than picked: the band is
- * twice the clock uncertainty, which is half the fastest round trip, clamped at
- * 150 ms (`MAX_DEADBAND_S`). So up to a 150 ms round trip the room is held as
- * tightly as the arithmetic allows — that is "good" — and past it the band is
- * at its ceiling and the network is what limits the room. 400 ms is where a
- * pause pressed by somebody else is visibly late on this screen.
- *
- * **The spread** (median round trip minus the fastest) is the jitter. It does
- * not move the estimate much — the estimator takes the fastest half precisely
- * to ignore it — but it is what a connection about to drop looks like, and
- * Wi-Fi in the next room looks like it first.
- *
- * **A lost ping** is one with no answer after `LOST_AFTER_MS`. Over TCP nothing
- * is lost outright; an unanswered ping is a connection stalled for seconds,
- * which is worse news than any round trip.
- *
- * These are chosen, not measured against a population of networks — they are
- * where the consequences above begin, which is the part that matters.
+ * The round trip is tied to the drift band: past 150 ms `deadbandFor` is at its ceiling
+ * (`MAX_DEADBAND_S`), and the network is what limits the room. 400 ms is where somebody else's
+ * pause is visibly late. The spread (median minus fastest) is the jitter, which is what a
+ * connection about to drop looks like first. Over TCP a lost ping (`LOST_AFTER_MS`) is a connection
+ * stalled for seconds.
  */
 export const NET = {
   fairRtt: 150,
@@ -127,20 +91,15 @@ export function netFigures(rtts: readonly number[]): { rtt: number; spread: numb
 // ---- playback ---------------------------------------------------------------
 
 /**
- * How far back a disruption still counts. Two minutes: long enough that a
- * torrent stalling every minute reads as the problem it is, short enough that
- * one bad moment at the start of an episode is forgotten by the middle.
+ * How far back a disruption still counts: long enough for a torrent that stalls every minute, short
+ * enough to forget one bad moment.
  */
 export const DISRUPTION_WINDOW_MS = 120_000;
 
 /**
- * The verdict from disruptions — a stall on the source, or a seek the
- * reconciler had to make because bending the speed was not enough.
- *
- * **What counts as a disruption is the caller's to filter, and the filter is
- * the hard part**: the reconciler also seeks every time *somebody else* seeks,
- * and right after every file opens — both are the room working, not this
- * member failing. See `noteDisruption` in `apply.svelte.ts`.
+ * The verdict from disruptions: a stall on the source, or a seek the reconciler had to make. The
+ * caller leaves out what is the room working, such as somebody else's seek or a file just opened
+ * (`noteDisruption` in `apply.svelte.ts`).
  */
 export function playLevel(disruptions: readonly number[], now: number): QualityLevel {
   const recent = disruptions.filter((at) => now - at <= DISRUPTION_WINDOW_MS).length;
@@ -159,11 +118,8 @@ export function pruneDisruptions(disruptions: readonly number[], now: number): n
 const RANK: Record<QualityLevel, number> = { good: 0, fair: 1, poor: 2 };
 
 /**
- * The word for both halves: the worse of the two, and its cause.
- *
- * Network first on a tie, because a bad network is the likelier reason for the
- * playback trouble than the other way round — a member on a 600 ms round trip
- * who also seeks is seeking *because* of it.
+ * The word for both halves: the worse of the two, and its cause. Network first on a tie: a bad
+ * network is the likelier reason for the playback trouble than the other way round.
  */
 export function combine(net: QualityLevel | null, play: QualityLevel): LinkWord | null {
   if (net === null) return null;
@@ -172,11 +128,8 @@ export function combine(net: QualityLevel | null, play: QualityLevel): LinkWord 
 }
 
 /**
- * How long a better word has to hold before it is reported.
- *
- * Worse is reported at once — that is news — and better waits, because a value
- * sitting on a threshold would otherwise flip the dot (and broadcast a member
- * list to the whole room) every few seconds.
+ * How long a better word has to hold before it is reported; worse is reported at once. Otherwise a
+ * value on a threshold would send a member list to the whole room every few seconds.
  */
 export const UPGRADE_HOLD_MS = 20_000;
 
@@ -192,12 +145,11 @@ export const UNSETTLED: Settled = { word: null, pending: null, since: 0 };
 
 /** Fold one fresh verdict into what is shown. */
 export function settle(prev: Settled, next: LinkWord | null, now: number): Settled {
-  // Nothing to say yet, or the session started again: no hysteresis to keep.
+  // Nothing to say yet, or the session started again.
   if (next === null || prev.word === null) return { word: next, pending: null, since: now };
   if (next === prev.word) return { word: next, pending: null, since: now };
   const worse = RANK[levelOf(next)] > RANK[levelOf(prev.word)];
-  // A different cause at the same level is news too: it changes what the
-  // tooltip tells somebody to do.
+  // A different cause at the same level is news too.
   const sameLevel = levelOf(next) === levelOf(prev.word);
   if (worse || sameLevel) return { word: next, pending: null, since: now };
   if (prev.pending !== next) return { word: prev.word, pending: next, since: now };

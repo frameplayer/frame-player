@@ -16,8 +16,8 @@ export function signal<T>(): Signal<T> {
       };
     },
     emit(payload) {
-      // Handlers run inside the host's own callback: one that throws must not throw into it. The
-      // failure surfaces as an unhandled rejection, and the handlers after it are not run.
+      // One that throws must not throw into the host's own callback: the failure surfaces as an unhandled
+      // rejection, and the handlers after it are not run.
       try {
         for (const handler of [...handlers]) handler(payload);
       } catch (e) {

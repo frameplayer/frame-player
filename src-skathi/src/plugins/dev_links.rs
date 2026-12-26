@@ -1,11 +1,11 @@
 //! Developer mode's registrations: what `fp-plugin dev` writes so that the player runs a plugin from its
-//! author's folder and loads each new build of it without being pointed at the folder by hand.
+//! author's folder and loads each new build of it.
 //!
-//! The kit writes `<id>.json` (`{"id", "path", "build"}`) into one folder per user, the same whatever data
-//! folder this player runs with (a portable copy, `FPUI_DATA_DIR`), since the kit cannot know which player
-//! will read it: [`dir`]. The page reads the list only while the viewer switched developer mode on, asks
-//! once about a folder it does not run yet, and loads it again at every new `build`
-//! (`lib/plugins/dev-mode.svelte.ts`). Nothing here runs or approves anything: an entry is only an offer.
+//! The kit writes `<id>.json` (`{"id", "path", "build"}`) into one folder per user ([`dir`]), whatever data
+//! folder this player runs with (a portable copy, `FPUI_DATA_DIR`): the kit cannot know which player will read
+//! it. The page reads the list only in developer mode, asks once about a folder it does not run yet, and loads
+//! it again at every new `build` (`lib/plugins/dev-mode.svelte.ts`). An entry is only an offer: nothing here
+//! runs or approves anything.
 use std::io::Read;
 use std::path::{Path, PathBuf};
 

@@ -1,20 +1,17 @@
 /**
- * A plugin's own words: its name, its sections' titles, its reasons, in the viewer's language.
- *
- * A text of the manifest may be a key of the package's locales or the words themselves; a key with
- * no words in any language is shown as it is, which is what its author then sees and mends.
- *
- * Pure.
+ * A plugin's own words, in the viewer's language. A text of the manifest may be a key of the package's
+ * locales or the words themselves; a key with no words in any language is shown as it is, so that its author
+ * sees it.
  */
 import { cleanLine } from './film';
 import type { Locales, Manifest } from './types';
 
 const languages = (locales: Locales): string[] => Object.keys(locales ?? {}).sort().reverse();
 
-/** Every key in the viewer's language; for what that lacks, English, and then whatever language has it. */
+/** Every key in the viewer's language, else in English, else in whatever language has it. */
 export const stringsOf = (locales: Locales, locale: string): Record<string, string> => merged(locales, [...languages(locales).filter((l) => l !== 'en' && l !== locale), 'en', locale]);
 
-/** The same without the last step: what is asked where the manifest has words of its own to fall back on. */
+/** The same without the last step, where the manifest has words of its own to fall back on. */
 const knownOf = (locales: Locales, locale: string): Record<string, string> => merged(locales, ['en', locale]);
 
 function merged(locales: Locales, order: string[]): Record<string, string> {
@@ -52,7 +49,7 @@ export function sectionTitle(of: Package, locale: string, section: string): stri
   return found ? word(of, locale, `section.${section}`, found.title, 60) || pluginName(of, locale) : pluginName(of, locale);
 }
 
-/** The author's reason for a permission, or nothing: one without words is not shown as its key. */
+/** One without words is not shown as its key. */
 export function reasonWords(of: Package, locale: string, key: string | null): string {
   if (!key) return '';
   const said = own(stringsOf(of.locales, locale), key);

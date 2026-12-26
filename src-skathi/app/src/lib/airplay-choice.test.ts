@@ -1,7 +1,6 @@
 /**
- * Which way a file goes over AirPlay, and when a receiver has refused the
- * better way. Every branch here is a session that either plays with its
- * tracks or sits on AirPlay's splash screen, so each is pinned.
+ * Which way a file goes over AirPlay, and when a receiver has refused the better way. A wrong
+ * branch sits on AirPlay's splash screen.
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';

@@ -1,9 +1,6 @@
 /**
- * The feed's limited Markdown: `**bold**`, `*italic*`, `[text](https://…)` and
- * paragraphs separated by a blank line. Nothing else is markup, and HTML is
- * text — the result is a tree of spans the component draws with ordinary
- * text nodes, never `{@html}`.
- *
+ * The feed's limited Markdown: `**bold**`, `*italic*`, `[text](https://…)` and paragraphs separated by a
+ * blank line. Nothing else is markup, and HTML is text: the component draws a tree of spans, never `{@html}`.
  * A link to a host off the allow-list keeps its text and loses its address.
  */
 import { linkAllowed } from './hosts';
@@ -22,8 +19,7 @@ export function parseMd(src: string): Paragraph[] {
   return src
     .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n/)
-    // Each line trimmed once and joined: a regex around the newline rescanned a long run of spaces
-    // from every position in it (seconds for one signed paragraph of 64 KiB of spaces).
+    // Trimmed line by line: a regex around the newline takes seconds on a paragraph of 64 KiB of spaces.
     .map((p) =>
       p
         .split('\n')
@@ -90,7 +86,7 @@ function inline(s: string, bold: boolean, italic: boolean): Span[] {
   return out;
 }
 
-/** The closing `**`, past any escaped character (`\\**` is two stars of text). */
+/** Past any escaped character (`\\**` is two stars of text). */
 function findDoubleStar(s: string, from: number): number {
   for (let j = from; j < s.length - 1; j++) {
     if (s[j] === '\\') {
@@ -119,7 +115,6 @@ function mark(span: Span, bold: boolean, italic: boolean): Span {
   return span;
 }
 
-/** Adjacent spans that look the same become one — fewer nodes, same text. */
 function merge(spans: Span[]): Span[] {
   const out: Span[] = [];
   for (const s of spans) {
@@ -130,7 +125,7 @@ function merge(spans: Span[]): Span[] {
   return out;
 }
 
-/** The text a reader sees, for length limits. */
+/** For length limits. */
 export function plainText(src: string): string {
   return parseMd(src)
     .map((p) => p.map((s) => s.text).join(''))

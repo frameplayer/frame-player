@@ -1,10 +1,7 @@
 <script lang="ts">
-  /// The holiday hat, drawn over the "2" of the home screen's name (holiday-hat.ts says when). It is
-  /// placed in em, so it follows every size the name takes; the text itself does not change. The cap
-  /// sits high and leans right, so the digit's top stays readable: lit and shadowed sides on the cone,
-  /// its fold darker, a fur brim with tufts along its top, a round pompom, and a faint shadow under the
-  /// brim so that the white fur does not run into the white digit. The owner set the pose and the
-  /// placement by hand on 2026-12-13.
+  /// The holiday hat, drawn over the "2" of the home screen's name (holiday-hat.ts says when). Placed in em, so it follows
+  /// every size the name takes. The cap sits high and leans right, so the digit's top stays readable, and a faint shadow
+  /// under the brim keeps the white fur from running into the white digit. The pose is tuned by eye.
   const uid = $props.id();
   const cone = `hat-cone-${uid}`;
   const fur = `hat-fur-${uid}`;

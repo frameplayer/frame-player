@@ -1,5 +1,4 @@
 <script lang="ts">
-  /// The chapter list.
   import { tick } from 'svelte';
 
   import { formatTime } from '$lib/format';
@@ -20,18 +19,15 @@
 
   let el = $state<HTMLDivElement | undefined>();
 
-  /// The frame is taken a little into the chapter: a cut's first frame is black
-  /// as often as not.
+  /// The frame is taken a little into the chapter: a cut's first frame is often black.
   const INTO = 2;
   const pictures = $derived(canHaveStill(player.filePath) && player.videoW > 0);
   $effect(() => {
     if (el && pictures) return stillsInView(el);
   });
 
-  /// A film has dozens of chapters and the list opens scrolled to the top, so
-  /// the one being played is usually out of sight — which is the only entry the
-  /// viewer has a reference point for. `nearest` so an item already visible
-  /// does not scroll anything at all.
+  /// The chapter being played is usually out of sight in a list opened at the top. `nearest`, so an item already visible
+  /// does not scroll anything.
   $effect(() => {
     void tick().then(() =>
       el?.querySelector('.menu-item.sel')?.scrollIntoView({ block: 'nearest' }),

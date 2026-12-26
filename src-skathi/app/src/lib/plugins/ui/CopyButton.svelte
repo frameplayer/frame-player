@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// The player's own Copy button beside a value a plugin shows (`fp-code`, `fp-copy`). It copies `value`
-  /// at the viewer's press and at nothing else: the plugin is not told of it and has no way to the
-  /// clipboard of its own.
+  /// The player's own Copy button beside a value a plugin shows. It copies `value` at the viewer's press and
+  /// at nothing else: the plugin is not told of it and has no way to the clipboard of its own.
   import { t } from '$lib/i18n.svelte';
   import { Glyph } from './glyph';
 
@@ -12,7 +11,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   async function copy() {
-    // The value at the press, for the write and for what "Copied" is about: the plugin may change it meanwhile.
+    // The value at the press: the plugin may change it meanwhile.
     const pressed = value;
     try {
       await navigator.clipboard.writeText(pressed);

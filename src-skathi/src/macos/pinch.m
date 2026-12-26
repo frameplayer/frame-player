@@ -1,18 +1,15 @@
-// A trackpad pinch is the window's size, as in version 1 (macos_chrome.rs `watch_pinch`): a local monitor on
-// magnify events takes the gesture when it is the window's and sets the frame in the same turn of the main
-// thread. The arithmetic is pinch.rs `pinch_frame`; why the page does not do this is told there.
+// A trackpad pinch is the window's size: a local monitor on magnify events takes the gesture when it is the
+// window's and sets the frame in the same turn of the main thread. The arithmetic is pinch.rs `pinch_frame`.
 //
-// What a pinch means is decided once per gesture, at its first event: the page's last word
-// (`fpui_pinch_mode`: the setting, and whether the window is the picture's) and the Option key off the event.
-// A gesture that is not the window's goes on to Skathi, which hands the page a `wheel` with `ctrlKey` (the zoom).
+// What a pinch means is decided once per gesture, at its first event: the page's last word (`fpui_pinch_mode`)
+// and the Option key. A gesture that is not the window's goes on to Skathi, which hands the page a `wheel` with
+// `ctrlKey` (the zoom).
 //
-// Not every event sets a frame. One that waited for the main thread for a refresh or more has a newer one
-// in the queue behind it, and one that comes within half a refresh of the last frame is too soon: both only
-// add to the gesture's scale, and the frame they ask for is set by the next event or by a timer. Each frame
-// is the start frame scaled by the whole gesture, so a skipped one costs nothing. Half a refresh and not a
-// whole one, measured: the main thread is some milliseconds late to most events while the page redraws, a
-// whole refresh sent every second event to the timer, and the window then took 56 frames a second against 67
-// (FPUI_PINCH_SPACING=<part of a refresh>, 0.5 unset).
+// Not every event sets a frame. One that waited for the main thread for a refresh or more has a newer one queued
+// behind it, and one within half a refresh of the last frame is too soon: both only add to the gesture's scale,
+// and the next event or a timer sets the frame. Half a refresh, not a whole one: events come some ms late while
+// the page redraws, and a whole refresh loses frames (56 a second against 67; FPUI_PINCH_SPACING=<part of a
+// refresh>).
 //
 // FPUI_PINCH_LOG=1: every event and every frame the window takes, on the native clock.
 // FPUI_PINCH_DRIVE=<gesture>[;<gesture>…]: a stand-in for the trackpad, in process: magnify steps handed to
@@ -34,8 +31,8 @@ extern void *fpui_morph_window(void);
 extern int fpui_fs_owns_size(void);
 extern void fp_follow_step(void);
 
-// How far from the edges of the screen's visible area a pinch stops, in points (version 1's PINCH_MARGIN): at
-// the visible frame itself the window is at AppKit's zoomed frame, which reads as maximized.
+// How far from the edges of the screen's visible area a pinch stops, in points: at the visible frame itself
+// the window is at AppKit's zoomed frame, which reads as maximized.
 static const double kMargin = 24.0;
 
 static _Atomic int g_resizes;
@@ -57,9 +54,9 @@ static struct {
     double lastSet; // when the last frame was set, uptime seconds
 } g;
 
-// The window the picture is in now: the player's, or Skathi's panel that takes the page while the mini player
-// floats (morph.rs `fpui_morph_window`); the player's before the video's view is first attached. The panel is
-// another NSWindow, so a gesture over the mini player was never the "main" window's.
+// The window the picture is in now: the player's, or Skathi's panel (another NSWindow) that takes the page
+// while the mini player floats (morph.rs `fpui_morph_window`); the player's before the video's view is first
+// attached.
 static NSWindow *fp_picture_window(void) {
     NSWindow *w = (__bridge NSWindow *)fpui_morph_window();
     return w ?: (__bridge NSWindow *)fpui_fs_window();
@@ -260,7 +257,7 @@ void fpui_pinch_install(void (*report)(int), int native) {
     g_report = report;
     const char *drive = getenv("FPUI_PINCH_DRIVE");
     g_log = getenv("FPUI_PINCH_LOG") != NULL || drive != NULL;
-    // FPUI_PINCH=page: no monitor, the gesture is the page's as before.
+    // FPUI_PINCH=page: no monitor.
     if (native) [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMagnify handler:^NSEvent *(NSEvent *e) {
       NSEventPhase phase = e.phase;
       BOOL ours = fp_pinch_event(e.window, e.magnification, (phase & NSEventPhaseBegan) != 0, (phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) != 0,

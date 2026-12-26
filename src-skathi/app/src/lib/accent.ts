@@ -1,13 +1,11 @@
 /**
  * The accent, pure: the colors that go with one, the set to choose from and the rule for a color
- * that is not in the set (the viewer's own, the system's).
+ * that is not in the set (the viewer's own, the system's). Components read only the tokens, which
+ * `accent.svelte.ts` writes; `app.css` holds the violet's as the sheet's own values.
  *
- * A component never sees this. It reads the tokens (`tokens`) off the root element, where
- * `accent.svelte.ts` writes them; `app.css` holds the violet's as the sheet's own values.
- *
- * Everything is OKLCH: a hue and a lightness the eye agrees with, so the same rule holds for every
- * hue. The contrast each color keeps is asserted over the whole set and over every hue
- * (accent.test.ts): 4.5 for what stands on the fill and for colored text, 3 for lines and glyphs.
+ * Everything is OKLCH, so one rule holds for every hue. accent.test.ts asserts the contrast over
+ * the set and every hue: 4.5 for what stands on the fill and for colored text, 3 for lines and
+ * glyphs.
  */
 
 export interface Accent {
@@ -28,8 +26,8 @@ export interface States {
   ok: string;
 }
 
-/// The surfaces the rule is held against: a sheet, a card on it, the lightest fill of a control, and
-/// the glass bar over a white picture (measured: white on it is 5.2).
+/// The surfaces the rule is held against. GLASS is the glass bar over a white picture (white on it
+/// is 5.2).
 export const SHEET = '#1d1d23';
 export const CARD = '#2a2a31';
 export const CONTROL = '#34343c';
@@ -199,8 +197,7 @@ export const ACCENT_IDS = ['violet', 'orange', 'blue', 'cyan', 'emerald', 'red',
 export type AccentId = (typeof ACCENT_IDS)[number];
 
 /// Written out, so that a start computes nothing; the test holds each to the rule. The violet was
-/// chosen by eye and is not the rule's. `orange` is the terracotta #f97316 (2026-12-02; it was
-/// #f0903c): the id stays, so a stored choice of the old orange is the new one.
+/// chosen by eye and is not the rule's.
 export const ACCENTS: Record<AccentId, Accent> = {
   violet: { fill: '#6063f1', hover: '#5054de', line: '#818cf8', text: '#a5b4fc', on: '#ffffff' },
   orange: { fill: '#f97316', hover: '#ff9257', line: '#f97316', text: '#ff9a65', on: '#270900' },
@@ -225,8 +222,8 @@ const NEAR_TEXT = 0.045;
 const clear = (a: Accent, color: string) => Math.min(distance(a.line, color) / NEAR_LINE, distance(a.text, color) / NEAR_TEXT);
 
 /**
- * The states beside an accent: their own colors, and for one too near the accent its spare. The
- * glyph and the word beside a state stay in any case; this keeps the color from saying "chosen".
+ * The states beside an accent: their own colors, and for one too near the accent its spare, so that
+ * the color never says "chosen".
  */
 export function statesFor(a: Accent): States {
   const pick = (k: keyof States) => {
@@ -236,16 +233,15 @@ export function statesFor(a: Accent): States {
   return { error: pick('error'), warn: pick('warn'), ok: pick('ok') };
 }
 
-/** Near enough to be told apart from the accent by a component's reader: for the tests. */
+/** For the tests. */
 export function isClear(a: Accent, color: string, slack = 1): boolean {
   return clear(a, color) >= slack;
 }
 
 // ---- The primary button's three states ------------------------------------
 
-/// Under the pointer everything lightens (the owner's choice of «Детали 2», 15): a white veil of 10 %
-/// over what a control rests on, 16 % while it is pressed. The page's other controls take the veils
-/// as tokens (`--veil-hover`, `--veil-press` in app.css); the primary button's fill is counted here.
+/// Under the pointer everything lightens: a white veil over what a control rests on. The page's
+/// other controls take the veils as tokens (`--veil-hover`, `--veil-press` in app.css).
 export const VEIL_HOVER = 0.1;
 export const VEIL_PRESS = 0.16;
 
@@ -255,10 +251,9 @@ export function veiled(color: string, alpha: number): string {
 }
 
 /**
- * What the primary button rests, hovers and is pressed at. White on the fill: the rest is a step
- * darker than the fill, so that its press, the lightest of the three, still keeps 4.5:1 with white
- * (the violet rests at #4d4ad7-ish instead of #6063f1). A dark text on the fill: the fill itself, which
- * only gains on lightening. White, the accent without a color: #e4e4ea, a step under white.
+ * What the primary button rests, hovers and is pressed at. With white on the fill the rest is a
+ * step darker than the fill, so that the press, the lightest of the three, keeps 4.5:1. A dark text
+ * on the fill only gains on lightening, so there the rest is the fill itself.
  */
 export function primaryStates(a: Accent): { rest: string; hover: string; press: string } {
   let rest = a.fill;
@@ -277,10 +272,10 @@ export function primaryStates(a: Accent): { rest: string; hover: string; press: 
 const WATCHED_APART = 1.4;
 
 /**
- * A primary button that fills with how much was watched: `dim` is the whole of it, `seen` the watched
- * part over that. Dim is the rest mixed into the sheet, as far as what stands on the button still reads:
- * a white text allows the whole way, a dark one stops early, and there the watched part is lightened
- * until the two are told apart.
+ * A primary button that fills with how much was watched: `dim` is the whole of it, `seen` the
+ * watched part over that. Dim is the rest mixed into the sheet as far as what stands on the button
+ * still reads; a dark text stops that early, and the watched part is lightened until the two are
+ * told apart.
  */
 export function watchedStates(a: Accent): { dim: string; seen: string } {
   const { rest } = primaryStates(a);
@@ -354,10 +349,9 @@ export function parsePick(text: string | null): AccentPick {
   }
 }
 
-/** A color as the host says it. Anything else is no color. */
 export const systemColor = (v: unknown): string | null => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
 
-/** The accent of a pick. A system that says no color is the default's. */
+/** A system that says no color gets the default's. */
 export function accentFor(pick: AccentPick, system: string | null): Accent {
   if (pick.choice === 'own') return accentOfHue(pick.hue, pick.level);
   if (pick.choice === 'system') return system ? accentOfSystem(system) : ACCENTS[DEFAULT_ACCENT];

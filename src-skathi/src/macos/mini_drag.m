@@ -1,16 +1,11 @@
 // The mini player moved by hand, by us and not by the system (`fpui_mini_drag`).
 //
-// `-[NSWindow performWindowDragWithEvent:]` gives the window to the window server for the drag, and at the edge of
-// the screen that drag is macOS's own business: held there it tiles the window (half the screen: a mini player let go
-// of past the edge stayed 864x486 on a 1728 pt screen, over or instead of its way to the tab) and turns to the next
-// Space. The mini player is taken past the edge on purpose, to be put away, so it follows the pointer from here: each
-// drag event moves the frame, and the release ends it. An ordinary window keeps the system's drag and its tiling.
-// (Windows arranges it the same way, and is kept from it by the window's style: windows/morph.rs `set_role`.)
+// `-[NSWindow performWindowDragWithEvent:]` gives the window to the window server, which at the screen's edge tiles
+// it or turns to the next Space (KNOWN-ISSUES 122). The mini player is taken past the edge on purpose, so each drag
+// event moves its frame here. An ordinary window keeps the system's drag. (On Windows: windows/morph.rs `set_role`.)
 //
-// The drags are kept from the page, as the system's loop keeps them; the release goes on to it, and the click it may
-// make there is one both callers already expect after a drag (input.svelte.ts `suppressNextClick`, MiniTab.svelte).
-//
-// The tab past the edge is no window to resize either: its edges are the button's (`fpui_tab_lock`).
+// The drags are kept from the page; the release goes on to it, and the click it may make there is one both callers
+// expect after a drag (input.svelte.ts `suppressNextClick`, MiniTab.svelte).
 
 #import <Cocoa/Cocoa.h>
 

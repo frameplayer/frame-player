@@ -1,11 +1,6 @@
 <script lang="ts">
-  /// The catalog: a grid of titles, and one title's releases.
-  ///
-  /// Two views in one sheet rather than two dialogs, because they are one
-  /// errand — you are choosing a film and then choosing which copy of it — and
-  /// a second backdrop over the first would make going back look like leaving.
-  ///
-  /// Everything that *acts* lives in `catalog.svelte.ts`; this file draws.
+  /// The catalog: a grid of titles, and one title's releases, two views in one sheet: a second backdrop
+  /// would make going back look like leaving. What acts lives in `catalog.svelte.ts`; this file draws.
   import { tick, untrack } from 'svelte';
 
   import Dialog from '$lib/components/Dialog.svelte';
@@ -40,8 +35,7 @@
 
   interface Props {
     onclose: () => void;
-    /// Sends the viewer to the release server's address. The page's to do, as
-    /// every surface change is.
+    /// Sends the viewer to the release server's address.
     onSettings: () => void;
   }
 
@@ -50,9 +44,8 @@
 
   let { onclose, onSettings }: Props = $props();
 
-  /// Back from the settings with an address in the field: ask for the page
-  /// that was waiting on it. `idle` with a title open happens only when there
-  /// was nowhere to ask (`loadReleases`).
+  /// Back from the settings with an address in the field: ask for the page that was waiting on it. `idle`
+  /// with a title open happens only when there was nowhere to ask (`loadReleases`).
   $effect(() => {
     if (catalog.hasIndexer && catalog.picked && catalog.releasePhase === 'idle') {
       void untrack(() => reloadReleases());
@@ -61,10 +54,8 @@
 
   let inputEl = $state<HTMLInputElement | undefined>();
 
-  /// Typing is not a search. A query fires while the fingers are still moving,
-  /// and every one of them is a request to somebody else's server — so the
-  /// keystrokes are collected first. 350ms is the usual pause-between-words
-  /// figure; Enter skips it for somebody who has finished typing and knows it.
+  /// Every query is a request to somebody else's server, so the keystrokes are collected first. Enter
+  /// skips the wait.
   const TYPE_SETTLE_MS = 350;
   let typeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -79,16 +70,12 @@
     void runSearch();
   }
 
-  /// Focused on the way in: the panel exists to be typed into, and a field that
-  /// has to be clicked first puts a step in front of its only purpose.
   $effect(() => {
     void tick().then(() => inputEl?.focus());
   });
 
-  /// The head of a title's page reads "2024 · Фантастика, боевик · 2 ч 09 мин · 16+ · ★ 7.4",
-  /// with whatever is missing simply absent — a row of separators around empty
-  /// strings is worse than a shorter line. `Parts` leaves out what is missing. The score is
-  /// TMDB's viewers', 0 for a title nobody has rated yet, which is not a score.
+  /// The head of a title's page: "2024 · Drama · 2 h 09 min · 16+ · ★ 7.4", without what is missing. The
+  /// score is TMDB's viewers', 0 for a title nobody has rated yet.
   const pickedMeta = $derived.by((): string[] => {
     const p = catalog.picked;
     if (!p) return [];
@@ -101,16 +88,13 @@
     );
   });
 
-  /// A release's dub list, capped. A rip carrying twelve voice-overs would
-  /// otherwise be the only row anybody can read on the screen.
   /// The "Tracks" button's tooltip, which says what a click would do now.
   function trackTip(tr: { phase: string } | undefined): string {
     if (tr?.phase === 'loading') return t('catalog.tracks_loading');
     return tr?.phase === 'ready' ? t('catalog.tracks_hide') : t('catalog.tracks_tip');
   }
 
-  /// What a stream is besides its facts, as words of the row: forced, for the hard of hearing,
-  /// a commentary.
+  /// What a stream is besides its facts, as words of the row.
   function marks(tr: ProbedTrack): string[] {
     return [
       tr.forced ? t('catalog.tracks_forced') : '',
@@ -119,6 +103,7 @@
     ].filter(Boolean);
   }
 
+  /// A release's dub list, capped: a rip with twelve would take the row.
   function voicesOf(r: Release): string {
     if (!r.voices.length) return '';
     return r.voices.length > 3
@@ -135,17 +120,10 @@
   {onclose}
 >
   {#if catalog.suppressed}
-    <!-- The metadata service reports the catalog as unavailable. One level
-         above the address, since an instance may need the panel to stop for
-         reasons unrelated to which indexer it points at — and clearing the
-         address alone would leave a panel that still looks like it should
-         work. Its own sentence when one was supplied, a generic one
-         otherwise. -->
+    <!-- The metadata service reports the catalog as unavailable: one level above the release server's address,
+         with its own sentence when it sent one. -->
     <div class="cat-empty">{catalog.suppressedNotice || t('catalog.unavailable')}</div>
   {:else if !catalog.picked}
-    <!-- The grid. The field stays at the top of it rather than becoming a
-         header of its own: a search box IS what this view is, and framing it
-         separately would make the panel look like it has a toolbar. -->
     {#if catalog.hasMeta || catalog.hasIndexer}
     <input
       class="link-input"
@@ -163,21 +141,15 @@
     {/if}
 
     {#if catalog.hasMeta && !catalog.hasIndexer}
-      <!-- Said before a title is picked, not only after: browsing a grid that
-           can never lead to a release and finding out on the last step is the
-           one order this must not happen in. -->
+      <!-- Before a title is picked, not only after: the last step is the wrong place to find this out. -->
       <div class="cat-note">{t('catalog.no_source_note')}</div>
     {/if}
 
     {#if !catalog.hasMeta && !catalog.hasIndexer}
-      <!-- Neither answers, and the one the viewer can do anything about is the address of a release
-           server, which is not set: said as exactly that (beta.67 opened with "the service is
-           unavailable" over it). -->
+      <!-- Of the two that do not answer, the viewer can set the address of a release server: said as that. -->
       {@render releaseList()}
     {:else if !catalog.hasMeta}
-      <!-- No metadata service answering. Said once, at the top, rather than as
-           an error over an empty grid: nothing is broken, the panel simply has
-           no pictures and searches the indexer directly. -->
+      <!-- Nothing is broken: the panel has no pictures and searches the indexer directly. -->
       <div class="cat-note">{t('catalog.no_key_hint')}</div>
       {@render releaseList()}
     {:else if catalog.phase === 'loading'}
@@ -196,10 +168,8 @@
           <button class="cat-card" onclick={() => void pickTitle(item)}>
             <span class="cat-poster" class:empty={!item.poster}>
               {#if item.poster}
-                <!-- The failure handler is what decides where posters come
-                     from: a blocked TMDB CDN looks exactly like an image that
-                     will not load, and one such event flips every poster in the
-                     panel to the proxy. -->
+                <!-- The failure handler decides where posters come from: a blocked TMDB CDN looks like an image
+                     that will not load, and one such event flips every poster to the proxy. -->
                 <img
                   src={posterUrl(item.poster)}
                   alt=""
@@ -209,9 +179,7 @@
                 />
               {/if}
               {#if item.kind === 'tv'}
-                <!-- Series and films sit in one grid, and which is which
-                     changes what the next screen offers (a season picker or
-                     not). A badge says so before the click rather than after. -->
+                <!-- Series and films sit in one grid, and which is which changes what the next screen offers. -->
                 <span class="cat-badge">{t('catalog.series')}</span>
               {/if}
             </span>
@@ -240,8 +208,7 @@
     </div>
 
     <div class="cat-head">
-      <!-- The poster is the way to the title's page on TMDB: the cast, the trailers, the reviews,
-           which the catalog does not show. -->
+      <!-- The poster is the way to the title's page on TMDB: the cast, the trailers, the reviews. -->
       <button
         class="cat-poster cat-poster-big cat-poster-link"
         class:empty={!p.poster}
@@ -270,10 +237,7 @@
     </div>
 
     {#if p.seasons.length > 1}
-      <!-- Pills rather than a dropdown: this picks one of several named values,
-           which is what `.segmented` is for everywhere else in the player. It
-           scrolls sideways for a show with twenty seasons — the row is the one
-           place a long series must not reshape the sheet. -->
+      <!-- Scrolls sideways: a long series must not reshape the sheet. -->
       <div class="cat-seasons">
         <div class="segmented">
           {#each p.seasons as s (s)}
@@ -292,25 +256,12 @@
     {@render releaseList()}
   {/if}
 
-  <!-- **Required by the TMDB API terms (§3), not decoration.** The sentence is
-       theirs and must be reproduced as written; it belongs in an About or
-       Credits section, and the panel that draws their data is the one place a
-       viewer will read it. Shown only when there is a key, because with none
-       nothing here came from TMDB and claiming otherwise would be its own kind
-       of wrong.
-
-       §3 asks for the logo as well as the sentence, kept *less prominent than
-       the marks that primarily describe or identify Your Application* — which
-       the size does here, against a 42px product name on the start screen and
-       the mark in the title bar.
-
-       **Their file, referenced rather than inlined, and unaltered.** It is a
-       trademark: it is served as-is from `static/tmdb.svg` instead of being
-       pasted into this component, so nothing here can quietly change its
-       colors, and its internal `linearGradient id` cannot collide with
-       another SVG on the page. No opacity or filter is applied for the same
-       reason — the size is what makes it subordinate, not a treatment of the
-       mark. Only the height is set, so its own proportions decide the width. -->
+  <!-- **Required by the TMDB API terms (§3), not decoration.** The sentence is theirs and must be reproduced
+       as written, where their data is drawn; without a key nothing here came from TMDB. The logo is asked
+       for too, less prominent than the marks that identify the application, which its size makes it.
+       It is a trademark: their file, served as it is from `static/tmdb.svg` and not inlined, so nothing here
+       can change its colors, and with no opacity or filter. Only the height is set, so its own proportions
+       decide the width. -->
   {#if catalog.hasMeta}
     <div class="cat-attr">
       <img class="cat-attr-logo" src="/tmdb.svg" alt="TMDB" />
@@ -320,30 +271,16 @@
 </Dialog>
 
 {#snippet gridHead()}
-  <!-- **Rendered by the loading branch as well as the loaded one, and that is
-       the point of it being a snippet.** The heading is 35px of layout; drawing
-       it only once the data arrives pushes the whole grid — and the
-       attribution under it — down by that much at the moment everything else
-       settles, which is the jump the skeletons exist to remove. Keeping the
-       condition in one place is what stops the two branches drifting apart
-       again: they were two copies, and the copy without the heading is exactly
-       how this was missed the first time. -->
+  <!-- Drawn by the loading branch as well as the loaded one: a heading that comes with the data would push the
+       whole grid down. -->
   {#if !catalog.query.trim()}
     <div class="cat-section">{t('catalog.trending')}</div>
   {/if}
 {/snippet}
 
 {#snippet sortRow(label: string)}
-  <!-- The count and the order on one line: the order is a real choice here,
-       because "the best copy" and "the copy that will actually download" are
-       different questions and the list answers whichever is asked. Right of the
-       label rather than above the list, so it reads as a property of the
-       heading instead of as another section.
-
-       Drawn while the releases are still loading too, with the pills live: they
-       only set state, so choosing an order before the answer arrives works —
-       and a control that appears with the data would move every row down by the
-       difference between a plain line and a row of pills. -->
+  <!-- Drawn while the releases are still loading too, with the pills live (they only set state): a control
+       that comes with the data would move every row down. -->
   <div class="cat-section cat-sortrow">
     <span>{label}</span>
     <div class="segmented cat-sort">
@@ -355,10 +292,6 @@
     </div>
   </div>
 
-  <!-- The filters on their own row under the order, because they answer a
-       different question: the order is "show me these differently", a filter is
-       "show me fewer of these". Putting five controls on one line would also
-       overflow the sheet at the Russian labels. -->
   <div class="cat-filters">
     <span class="cat-filter-label">{t('catalog.min_quality')}</span>
     <div class="segmented cat-floor">
@@ -384,23 +317,13 @@
 {/snippet}
 
 {#snippet skeletonGrid()}
-  <!-- **A placeholder that is the size of the answer, not a spinner.** The
-       attribution sits below whatever this branch renders, so a one-line
-       spinner puts the TMDB logo just under the search field and the arriving
-       grid then shoves it four rows down — a bright mark jumping half the
-       sheet. Occupying roughly the final height is the whole point; the
-       animation is secondary.
-
-       Twenty because that is what the service returns: TMDB pages both trending
-       and search at twenty, so this is the real count rather than a guess, and
-       the grid resolves to the same number of rows it will have. -->
+  <!-- A placeholder that is the size of the answer, not a spinner: the attribution sits below, and would jump
+       when the grid arrives. Twenty because TMDB pages both trending and search at twenty. -->
   <div class="cat-grid" aria-busy="true" aria-label={t('catalog.searching')}>
     {#each { length: 20 }, i (i)}
       <div class="cat-card">
         <span class="cat-poster skel" {@attach skelPulse}></span>
-        <!-- Two lines, the second shorter, because that is the shape of a title
-             above a year. Uneven widths keep a block of twenty from reading as
-             a table. -->
+        <!-- Uneven widths keep a block of twenty from reading as a table. -->
         <span class="skel skel-line" {@attach skelPulse} style="width: {70 + ((i * 37) % 26)}%"></span>
         <span class="skel skel-line short" {@attach skelPulse}></span>
       </div>
@@ -418,8 +341,7 @@
 
 {#snippet releaseList()}
   {#if !catalog.hasIndexer}
-    <!-- Nowhere to look is not an error: nothing failed, there is one setting
-         to fill in, and the button goes straight to it. -->
+    <!-- Not an error: there is one setting to fill in, and the button goes straight to it. -->
     <div class="cat-empty cat-nosource">
       <p>{t('catalog.no_source')}</p>
       <button class="btn-outline" onclick={onSettings}>{t('catalog.no_source_btn')}</button>
@@ -434,18 +356,14 @@
   {:else if catalog.releases.length}
     {@render sortRow(t('catalog.releases', { count: catalog.visibleReleases.length }))}
     {#if catalog.visibleReleases.length === 0}
-      <!-- Everything was filtered out. Deliberately not the same sentence as
-           "the indexer found nothing": one of these is the viewer's own doing
-           and undoable, and saying so is the difference between a dead end and
-           a control they can move back. -->
+      <!-- Not the same sentence as "nothing was found": this is the viewer's own doing, and undoable. -->
       <div class="cat-empty">{t('catalog.all_filtered', { count: catalog.filteredOut })}</div>
     {/if}
     <div class="cat-releases">
       {#each catalog.sortedReleases as r (releaseKey(r))}
         {@const tracks = catalog.tracks[releaseKey(r)]}
-        <!-- One strip holding two controls, so the strip is a box rather than one button: the
-             release itself, which plays it, and "Tracks" at its end, which only reads it. What
-             was read opens under both, in the same card. -->
+        <!-- A box with two controls: the release itself, which plays it, and "Tracks" at its end, which only
+             reads it. What was read opens under both, in the same card. -->
         <div class="rel-row" class:open={!!tracks && tracks.phase !== 'loading'}>
           <div class="rel-line">
             <button
@@ -456,10 +374,7 @@
               <span class="rel-main">
                 <span class="rel-title">{r.title}</span>
                 <span class="rel-meta">
-                  <!-- Seeders first and colored, because on a torrent that is the
-                       difference between watching now and waiting — every other
-                       figure here is a property of the file, this one is a
-                       property of whether it will arrive. -->
+                  <!-- Seeders first and colored: the difference between watching now and waiting. -->
                   <span class="rel-seed" class:dead={r.seeders === 0}>
                     {t('catalog.seeders', { count: r.seeders })}
                   </span>
@@ -485,9 +400,8 @@
               {#if tracks?.phase === 'loading'}<span class="rel-spin" {@attach spin}></span>{/if}
               <span>{t('catalog.tracks')}</span>
             </button>
-            <!-- The tags after "Tracks", and still the release: a click on them plays it, as the
-                 rest of the strip does. Out of the tab order and hidden from assistive technology,
-                 since the strip's first button already is that control. -->
+            <!-- Still the release: a click on the tags plays it. Out of the tab order and hidden from assistive
+                 technology, since the strip's first button already is that control. -->
             <button
               class="rel-tagbox"
               tabindex="-1"
@@ -548,11 +462,7 @@
 {/snippet}
 
 <style>
-  /* The attribution required by the TMDB terms. Quiet and last, which is what
-     "less prominent than the marks that identify Your Application" asks for,
-     but never hidden behind a hover or a fold — it has to be readable wherever
-     their data is shown. Separated by the same hairline the settings footer
-     uses, so it reads as a footnote to the panel rather than as a row of it. */
+  /* The attribution required by the TMDB terms: quiet and last, but never behind a hover or a fold. */
   .cat-attr {
     margin-top: 16px;
     padding-top: 10px;
@@ -562,28 +472,19 @@
     line-height: 1.45;
   }
 
-  /* Only the height is set: the mark is 489×35.4, so letting the width follow
-     keeps its own proportions rather than imposing ours. 13px of height puts it
-     at ~180px wide — legible, and an order of magnitude below the 42px product
-     name on the start screen, which is what "less prominent" asks for.
-     `display: block` so the sentence sits under it rather than beside it; a
-     180px logo and two lines of text on one row would leave the text in a
-     column too narrow to read. */
+  /* Only the height is set, so the mark keeps its own proportions (489×35.4); 13px keeps it less prominent than
+     the application's own. `display: block`, so the sentence sits under it. */
   .cat-attr-logo {
     display: block;
     height: 13px;
-    /* **The ratio has to be stated, and `width: auto` alone is not enough.**
-       The file carries a `viewBox` and no `width`/`height` attributes, so it has
-       no intrinsic size for `auto` to resolve against — measured in a WKWebView
-       harness, `height: 13px; width: auto` rendered a 13×13 square with nothing
-       painted in it. The numbers are the viewBox's own, so the mark keeps its
-       proportions rather than being given ours. */
+    /* The file has a `viewBox` and no `width`/`height`, so `width: auto` alone draws a 13×13 square with
+       nothing in it. The numbers are the viewBox's own. */
     aspect-ratio: 489.04 / 35.4;
     width: auto;
     margin-bottom: 8px;
   }
 
-  /* A note that is not an error: no key in this build, nothing to fix. */
+  /* A note that is not an error. */
   .cat-note,
   .cat-empty {
     color: #77777f;
@@ -608,9 +509,7 @@
     margin: 10px 2px 10px;
   }
 
-  /* The heading and its order control on one line, the control pushed right.
-     `baseline` rather than `center`, so the label sits on the same line as the
-     pill text instead of being nudged by the pill's own padding. */
+  /* `baseline`, so the label sits on the line of the pill text. */
   .cat-sortrow {
     display: flex;
     align-items: baseline;
@@ -618,10 +517,8 @@
     gap: 12px;
   }
 
-  /* `.segopt` is `flex: 1`, which here would stretch two pills across the whole
-     sheet. Written to beat the base rule rather than left to source order —
-     app.css and this file are separate stylesheets and the order between them
-     is the bundler's, which is the fight this project has now lost twice. */
+  /* `.segopt` is `flex: 1`, which would stretch the pills across the sheet. Written to beat the base rule: the
+     order between app.css and this file is the bundler's. */
   .cat-sort {
     flex: none;
     padding: 2px;
@@ -633,12 +530,10 @@
     font-size: 11.5px;
   }
 
-  /* As many posters of 150px as the sheet holds, centered: never stretched, or a
-     search that returns two titles draws each across half the sheet, and a
-     poster that wide stops being a poster. Counted from the window's width (the
-     sheet's is the window's less 48px, and 42px of it is padding) into `fr`
-     tracks under a max-width, because a px track, which `auto-fill` would want,
-     is divided by the display's scale (KNOWN-ISSUES 54). */
+  /* As many posters of 150px as the sheet holds, centered and never stretched, or a search with two results
+     draws each across half the sheet. Counted from the window's width (the sheet's is the window's less 48px,
+     and 42px of it is padding) into `fr` tracks under a max-width, because a px track, which `auto-fill` would
+     want, is divided by the display's scale (KNOWN-ISSUES 54). */
   .cat-grid {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -709,8 +604,7 @@
     cursor: pointer;
   }
 
-  /* A poster is 2:3, which is the one thing that must not be inherited from
-     `.card-poster` — that is 16:9 because it frames a decoded video frame. */
+  /* Upright, unlike a card's 16:9 still. */
   .cat-poster {
     position: relative;
     display: block;
@@ -736,8 +630,6 @@
     outline-offset: 1px;
   }
 
-  /* Over the poster's own corner, so it reads as a label on the picture rather
-     than as a row of the caption below it. */
   .cat-badge {
     position: absolute;
     left: 6px;
@@ -749,10 +641,8 @@
     font-size: 10.5px;
   }
 
-  /* The two card captions are `.card-name` and `.card-left` from app.css —
-     shared with the recents rail, where they were declared. Only the truncation
-     ancestors are ours, and both halves are needed or the ellipsis never
-     fires. */
+  /* The captions are `.card-name` and `.card-left` from app.css; both halves here are needed, or the ellipsis
+     never comes. */
   .cat-card .card-name,
   .cat-card .card-left {
     min-width: 0;
@@ -834,9 +724,7 @@
     line-height: 1.5;
   }
 
-  /* The row scrolls rather than wrapping: a show with twenty seasons would
-     otherwise make the picker three rows tall and push the releases — the thing
-     the page is for — below the fold. */
+  /* Scrolls rather than wrapping: twenty seasons would push the releases below the fold. */
   .cat-seasons {
     margin-top: 16px;
     overflow-x: auto;
@@ -845,11 +733,8 @@
     display: flex;
   }
 
-  /* `.segopt` is `flex: 1`, which divides the row between however many seasons
-     there are — at twenty that is 25px a pill. Inside a scrolling row each one
-     wants its own width instead. Written to beat the base rule rather than left
-     to source order, since app.css and this file are separate stylesheets and
-     the order between them is the bundler's. */
+  /* `.segopt` is `flex: 1`, which divides the row between the seasons: at twenty, 25px a pill. Written to beat the
+     base rule, as `.cat-sort`. */
   .cat-seasons .segmented {
     flex: none;
     min-width: 100%;
@@ -861,12 +746,7 @@
     padding-right: 12px;
   }
 
-  /* The filters, under the order rather than beside it: five controls on one
-     line overflow the sheet at the Russian labels, and the two rows answer
-     different questions anyway — "show these differently" against "show fewer
-     of these". Wrapping rather than scrolling, because unlike the season picker
-     this row has a fixed, small number of controls and a second line costs
-     nothing. */
+  /* The filters on a row of their own: five controls on one line overflow the sheet at the Russian labels. */
   .cat-filters {
     display: flex;
     align-items: center;
@@ -880,10 +760,7 @@
     font-size: 11.5px;
   }
 
-  /* Same override as `.cat-sort`: `.segopt` is `flex: 1`, which here would
-     stretch four pills across the sheet. Written to beat the base rule rather
-     than left to source order — app.css and this file are separate stylesheets
-     and the order between them is the bundler's. */
+  /* As `.cat-sort`. */
   .cat-floor {
     flex: none;
     padding: 2px;
@@ -895,11 +772,7 @@
     font-size: 11.5px;
   }
 
-  /* A boolean, so neither a pill row nor a switch: those are "one of several
-     named values" and "a setting that stands", and this is a filter you flip
-     while reading a list. Deliberately not accent when on — accent means
-     selected/primary, and a filter being active is a state of the list rather
-     than a choice among alternatives. */
+  /* Not in the accent when on: a filter is a state of the list, not a choice among alternatives. */
   .cat-toggle {
     padding: 5px 11px;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -928,8 +801,7 @@
     gap: 4px;
   }
 
-  /* A release with its "Tracks" at the end of the strip, and the streams under both once read:
-     one card, which the strip lights as a whole. */
+  /* A release with its "Tracks" at the end of the strip, and the streams under both once read: one card. */
   .rel-row {
     display: flex;
     flex-direction: column;
@@ -969,8 +841,7 @@
     cursor: default;
   }
 
-  /* A pill at the end of the strip, beside the tags and quieter than the release it belongs to:
-     reading a release is the second thing a row does, playing it the first. */
+  /* Quieter than the release it belongs to: playing it is the first thing a row does. */
   .rel-tracks {
     display: flex;
     flex: none;
@@ -1078,11 +949,7 @@
     min-width: 0;
   }
 
-  /* The tracker's own title, which is the only place the rip's provenance is
-     written — truncated rather than wrapped, because two-line rows in a list of
-     forty stop being scannable, and the full string is in the tooltip-free
-     `title` of nothing: it is what the next screen (the torrent picker) shows
-     in full anyway. */
+  /* Truncated rather than wrapped: two-line rows in a list of forty cannot be scanned. */
   .rel-title {
     display: block;
     min-width: 0;
@@ -1107,14 +974,12 @@
     color: #86b782;
   }
 
-  /* Nobody is serving this. Dimmed rather than red: it is not an error, it is a
-     release that will take a while or never start, and the viewer may still
-     pick it deliberately. */
+  /* Nobody is serving this. Dimmed rather than red: it may start later, and may be picked deliberately. */
   .rel-seed.dead {
     color: #77777f;
   }
 
-  /* A warning beside the count it qualifies, not an error: such a release is often found. */
+  /* A warning, not an error: such a release is often found. */
   .rel-bare {
     flex: none;
     color: var(--warn);
@@ -1143,34 +1008,18 @@
     font-size: 10.5px;
   }
 
-  /* The skeleton's own fill. Sitting on the sheet's `rgba(16,16,22,0.97)` it
-     has to be a lightening rather than a darkening, like every other resting
-     surface in the player. */
   .skel {
     background: rgba(255, 255, 255, 0.07);
     border-radius: 6px;
-    /* Pulsing the *whole block* rather than a thin stroke: the note on the
-       torrent list's delete cross is about a 1.4px glyph, where taking a layer
-       off full opacity makes the engine re-rasterize and the mark visibly
-       twitches. A 150px slab has no such edge to shimmer.
-
-       Alternating rather than looping, so there is no jump back at the seam,
-       and it stops the moment the data lands — the objection to the catalog
-       button's gradient (permanent motion in the corner of the eye) does not
-       apply to something that exists for half a second. The pulse itself is
-       `skelPulse`, a Web Animation canceled when the skeleton goes (see
-       `$lib/loop`): a CSS one kept running on the removed blocks. */
+    /* Pulsed by `skelPulse`, a Web Animation canceled when the skeleton goes (`$lib/loop`): a CSS one kept
+       running on the removed blocks. */
   }
 
-  /* `.cat-poster` already carries the 2:3 ratio and the radius, so a skeleton
-     card is the real card's geometry with nothing in it — which is what makes
-     the grid resolve to the height it will actually have. */
   .cat-card .cat-poster.skel {
     background: rgba(255, 255, 255, 0.07);
   }
 
-  /* Matched to `.card-name`: 12.5px text on a 6px top margin gives ~18px of
-     line box, so the bar plus its margin occupies the same room the title will. */
+  /* Matched to `.card-name`: the bar and its margin take the ~18px the title will. */
   .skel-line {
     display: block;
     height: 9px;
@@ -1178,19 +1027,15 @@
     border-radius: 4px;
   }
 
-  /* The year line under the title — `.card-left` is 11.5px and short.
-     The 9px margin is not symmetry with the line above it, it is arithmetic:
-     measured in a WKWebView harness against the built stylesheet, a 7px margin
-     left each skeleton card 2px shorter than the real one, which across four
-     rows put the attribution 8px out. At 9px the two grids measure the same. */
+  /* The year line (`.card-left`). The 9px margin is what makes the card as tall as the real one: at 7px it is 2px
+     shorter, 8px over four rows. */
   .skel-line.short {
     width: 34%;
     height: 8px;
     margin-top: 9px;
   }
 
-  /* One release row: 9px of padding top and bottom around a 12.5px title and an
-     11.5px meta line, which is the 48px this stands in for. */
+  /* One release row: 9px of padding around a 12.5px title and an 11.5px meta line. */
   .skel-rel {
     height: 48px;
     border-radius: 9px;

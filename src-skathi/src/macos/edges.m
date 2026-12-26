@@ -1,14 +1,10 @@
-// The resize cursor at the mini player's edges while another application is the active one.
+// The resize cursor at the mini player's edges while another application is the active one (KNOWN-ISSUES 85).
 //
-// AppKit shows it from tracking areas of the window's frame view that are active only in the active application
-// (`NSTrackingActiveInActiveApp`, read in process: options 0x4042, the frame 3 pt out on every side). The mini
-// player is a nonactivating panel that lives next to another application, so its edges showed the resize cursor
-// only once it had been clicked (the owner, beta.73), though the edge took a drag either way; Windows shows it
-// always. Here a tracking area of ours that is always active asks AppKit's own frame view whether the pointer is in
-// its resize region (`_isInResizeRegion:`, the region its drag answers to), and sets the cursor for that edge or
-// corner while it is. GPUI sets the page's cursor for a hovered nonactivating panel on every move and frame (an
-// arrow over the picture), so while the pointer is in the region that cursor stands in for GPUI's. With the
-// application active nothing here acts: AppKit's own areas do. Only Skathi's panel, the mini player's window.
+// AppKit's tracking areas for it are active only in the active application (`NSTrackingActiveInActiveApp`), though
+// an edge of the nonactivating panel takes a drag either way. An always-active tracking area of ours asks AppKit's
+// frame view whether the pointer is in its resize region (`_isInResizeRegion:`) and sets the cursor for that edge.
+// GPUI sets the page's cursor on every move and frame, so while the pointer is in the region ours stands in for
+// GPUI's. With the application active nothing here acts. Only Skathi's panel, the mini player's window.
 
 #import <Cocoa/Cocoa.h>
 #import <objc/message.h>

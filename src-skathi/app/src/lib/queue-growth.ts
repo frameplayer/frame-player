@@ -9,18 +9,11 @@ export interface QueueInsert {
 }
 
 /**
- * The inserts that put `fresh` paths into `queue` (mpv's playlist, in its
- * order) where they sort in `ordered` (the folder as the queue was built from
- * it): each goes in front of the first entry after it in the folder that is
- * queued, or at the end when none is. Each `at` counts the inserts before it,
- * so they are run in the order given.
+ * The inserts that put `fresh` paths into `queue` (mpv's playlist) where they sort in `ordered` (the
+ * folder): each goes in front of the first queued entry after it, or at the end. Each `at` counts the
+ * inserts before it, so they are run in the order given. At most `room` are planned.
  *
- * At most `room` are planned (the queue's free places); each `at` depends only
- * on the inserts before it, so the plan for fewer is a prefix of the plan for
- * more.
- *
- * Only `fresh` paths are placed — files that were not in the folder when it was
- * last read. A file that was there and is not queued stays out: the viewer
+ * `fresh`: not in the folder when it was last read. One that was and is not queued stays out: the viewer
  * removed it, or it fell outside the queue's limit.
  */
 export function queueInserts(

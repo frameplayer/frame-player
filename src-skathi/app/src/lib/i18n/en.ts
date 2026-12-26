@@ -1,7 +1,4 @@
-/**
- * The English interface strings. Held to the Russian key set by `satisfies`:
- * a missing key, or one the Russian does not have, is a type error.
- */
+/** Held to the Russian key set by `satisfies`. */
 import type { MessageKey } from './ru';
 
 export const en = {
@@ -98,7 +95,7 @@ export const en = {
   'catalog.failed': 'The search failed',
   'catalog.no_key_hint':
     'The metadata service is unreachable, so there are no posters or descriptions — the search goes straight to the releases.',
-  // Verbatim from the TMDB terms — see the note beside the Russian entry.
+  // Verbatim from the TMDB terms: see the Russian entry.
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
   // The attribution the databases' license asks for, beside TMDB's.
@@ -240,8 +237,7 @@ export const en = {
   'skip.credits': 'Skip credits',
   'skip.ad': 'Skip ad',
   'skip.next_episode': 'Next episode',
-  // The skip button counting down to taking itself: {action} is one of the
-  // labels above.
+  // {action} is one of the labels above.
   'skip.auto_in': '{action} in {seconds} s',
   'skip.watch_intro': 'Watch intro',
   'skip.watch_recap': 'Watch recap',
@@ -2039,7 +2035,6 @@ export const en = {
   'covers.season_eps': 'episodes in season {season}: {n}',
   'covers.not_aired': 'not aired yet',
   'covers.not_aired_on': 'airs {date}',
-  // Plugins: the settings' list, the questions the viewer is asked, and a plugin's section.
   'set.tab_plugins': 'Plugins',
   'sec.plugins': 'Installation',
   'sec.plugins_installed': 'Installed',

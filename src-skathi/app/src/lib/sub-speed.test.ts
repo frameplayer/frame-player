@@ -1,7 +1,5 @@
 /**
- * `sub-speed` is a ratio whose direction is easy to get backwards, and backwards
- * doubles the drift instead of removing it — a mistake that passes every glance
- * at the first minute of a film.
+ * `sub-speed` is a ratio whose direction is easy to get backwards, which doubles the drift instead of removing it.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -18,9 +16,8 @@ import {
 
 describe('subSpeedFactor', () => {
   it('stretches a PAL subtitle onto an NTSC film video', () => {
-    // mpv shows subtitle time (video − delay) / factor: a line at 60 s in the
-    // 25 fps subtitle belongs at 62.56 s of the 23.976 fps video. Measured in
-    // mpv 0.41 with exactly that line.
+    // mpv shows subtitle time (video − delay) / factor: a line at 60 s in the 25 fps subtitle belongs at 62.56 s of
+    // the 23.976 fps video (measured in mpv 0.41).
     const factor = subSpeedFactor(25, 23.976);
     expect(factor).toBeCloseTo(25 / NTSC_FILM, 9);
     expect(60 * factor).toBeCloseTo(62.56, 2);

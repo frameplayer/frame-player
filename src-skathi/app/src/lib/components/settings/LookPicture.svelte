@@ -1,11 +1,7 @@
 <script lang="ts">
-  /// The player in small, over the rows of Settings → Appearance: the one picture of the look, with every
-  /// choice of it in force. It shows the bar's material, width, density and transport, the seek preview, the
-  /// accent on a glyph that is on, the glyphs' style and the seekbar's thickness; the theme is the sheet
-  /// around it, and the bar that follows it. The choices under it are plain rows: a picture on each card was the same star a dozen times.
-  ///
-  /// Where everything stands is `look-picture.ts`; here it is drawn at the width there is, and a change of
-  /// look moves each part to its new place.
+  /// The player in small, over the rows of Settings → Appearance: the one picture of the look, with every choice of it in
+  /// force, so the choices under it are plain rows. Where everything stands is `look-picture.ts`; here it is drawn at the
+  /// width there is, and a change of look moves each part to its new place.
   import { untrack } from 'svelte';
   import { resolve, titleInBar, withPick, type BarStyle } from '$lib/appearance';
   import { APP_NAME } from '$lib/app-name';
@@ -194,8 +190,8 @@
     opacity: 1;
   }
 
-  /* Out first and fast, with everything else waiting for it: the row spreads to the window's sides, and
-     went through the panel's edge on its way while the panel was still there. */
+  /* Out first and fast, with everything else waiting for it: the row spreads to the window's sides, through the panel's
+     edge if the panel is still there. */
   .classic .lp-panel {
     opacity: 0;
     transition: opacity 0.14s ease;

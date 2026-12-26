@@ -1,8 +1,6 @@
 <script lang="ts">
-  /// A text field of a settings row, which is saved when the viewer has
-  /// finished with it: on Enter and on leaving it, and only if it was changed.
-  /// Not on every keystroke, since half an address is an address too; and by
-  /// hand, since a text field has no `change` event here.
+  /// A text field of a settings row, saved on Enter and on leaving it, and only if it was changed: half an address is an
+  /// address too. By hand, since a text field has no `change` event here.
   interface Props {
     value: string;
     placeholder?: string;
@@ -32,8 +30,7 @@
   aria-label={label}
   onblur={(e) => commit(e.currentTarget)}
   onkeydown={(e) => {
-    // No `stopPropagation`: a key typed here already belongs to the field
-    // (`onKeydown` in input.svelte.ts), and Escape must still close the sheet.
+    // No `stopPropagation`: Escape must still close the sheet (`onKeydown` in input.svelte.ts).
     if (e.key === 'Enter') commit(e.currentTarget);
   }}
 />

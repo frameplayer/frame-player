@@ -1,32 +1,13 @@
-//! The pictures of plugins kept on disk between runs of the player: the second place [`super::gate`] looks, after
-//! its memory and before the server.
+//! The pictures of plugins kept on disk between runs: the second place [`super::gate`] looks, after its memory.
+//! A folder per installation (`Record::vault`; 0, from before vaults, keeps nothing), each picture in a file
+//! named by a digest of the vault and the address. No address and no cookie is written down. Whoever can read
+//! the folder can read the vault in the state too, and test a guess of an address against a file's name:
+//! accepted.
 //!
-//! Filed by installation. Each installation of a plugin has a random number of its own (`Record::vault`); its
-//! pictures are in a folder named by that number, each in a file named by a digest of the number and the picture's
-//! address. Nothing of an address is written down, nor the cookies that went with it: a file holds the picture, and a
-//! header with its kind and length, when its server last gave or confirmed it, the validators to ask it again by
-//! (unless one names the address, [`names_the_address`]), the certificates it was held to, and a digest of the number
-//! and the cookies. An installation from before there were vaults (0) keeps its pictures in memory only.
-//!
-//! The number lies in the player's state, which whoever can read this folder can read as well: they can test a
-//! guess of an address against a file's name offline. That is accepted; the pictures themselves lie here as they are.
-//!
-//! Kept only while the history keeps anything about the address (`thumbs::is_private`), and written through the
-//! thumbnails' gate with the purge count taken before the picture was fetched (`commit_cache_write`), its temporary
-//! file made under that gate as well: "Clear history" empties the folder ([`Place::clear`]), and so does a whitelist
-//! that makes links private (`thumbs::forget_private_thumbs`), since a file does not say its address; a write under
-//! way then neither lands nor makes anything after it. A removed installation's folder goes with the rest of its removal
-//! ([`Place::drop_vault`]), and one that no installation has goes in a run's clean-up ([`Place::sweep`]).
-//!
-//! A picture is asked for by one request at a time in this player (the gate's `under_way`), from its file read to what
-//! its server's answer does to that file: a picture written over it, its header given a new time
-//! ([`Place::confirm`]), or the file deleted ([`Place::delete`]). So what a request does to the file is never undone by
-//! another request's answer about the same picture, and the file needs nothing to tell one picture from another.
-//!
-//! All of it stays under [`KEPT_BYTES`]: counted once a run, then by what is written and deleted, every change of
-//! the files made in one turn ([`Place::turn`]) so that a count of the folder is never overtaken by a change it did
-//! not see. Past that, or after a write that failed, the least lately used go: a file's modification time is when it
-//! was last used.
+//! Every write goes through the thumbnails' purge gate (`commit_cache_write`), its temporary file included, so
+//! nothing lands or is made after "Clear history". The gate asks for a picture by one request at a time
+//! (`under_way`), so a file needs nothing to tell one picture from another. The rest:
+//! `docs/rules/v2-plugins.md`.
 
 use std::fs;
 use std::io::{Read as _, Seek as _, Write as _};
@@ -54,13 +35,13 @@ pub(crate) const MODIFIED_MAX: usize = 64;
 const MAGIC: &[u8; 4] = b"FPK1";
 const HEADER_MAX: usize = 64 * 1024;
 
-/// What a picture is kept with, beside its bytes. A field it does not know is passed over when read: a header written
-/// by an earlier build, with a `version` the pictures once had, is read as one of this build's.
+/// What a picture is kept with, beside its bytes. A field it does not know is passed over: earlier builds wrote
+/// a `version`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Header {
     pub kind: String,
     /// When its server last gave it or confirmed it (a `304`), in seconds since 1970. The file's modification
-    /// time is something else: when the picture was last used.
+    /// time is when the picture was last used.
     pub fetched: u64,
     pub etag: Option<String>,
     pub modified: Option<String>,
@@ -73,8 +54,7 @@ pub(crate) struct Header {
 }
 
 impl Header {
-    /// When its server last gave or confirmed it, as a time: none for a number no clock holds, which no file of ours
-    /// was written with.
+    /// None for a number no clock holds.
     fn fetched_at(&self) -> Option<SystemTime> {
         UNIX_EPOCH.checked_add(Duration::from_secs(self.fetched))
     }
@@ -86,7 +66,6 @@ pub(crate) struct Stored {
     /// The header's kind, as the bytes themselves say it.
     pub kind: &'static str,
     pub bytes: Vec<u8>,
-    /// The header's `fetched`, as a time.
     pub fetched: SystemTime,
 }
 
@@ -95,7 +74,7 @@ pub(crate) struct Stored {
 pub(crate) struct Rules {
     /// Whether anything may be kept about this address: the history is on, and keeps links.
     pub keeps: fn(&str) -> bool,
-    /// The purge count a write notes before its picture is fetched.
+    /// The purge count, noted before a picture is fetched.
     pub epoch: fn() -> u64,
     /// Runs the commit only while nothing purged the caches since the count, under the purges' gate.
     pub commit: fn(&str, u64, &mut dyn FnMut() -> bool) -> bool,
@@ -122,8 +101,8 @@ pub(crate) fn player() -> &'static Place {
     PLACE.get_or_init(|| Place::at(crate::commands::cache_dir().join("plugin-pictures"), PLAYER))
 }
 
-/// Once a run, at the first picture: the clean-up, on a thread of its own. `vaults` reads every installation the
-/// state has; when it cannot be read, no folder is taken for one of nobody's.
+/// Once a run, at the first picture: the clean-up, on a thread of its own. Where `vaults` cannot read the
+/// state, no folder is taken for nobody's.
 pub(crate) fn start_once(vaults: fn() -> Option<Vec<u64>>) {
     static STARTED: OnceLock<()> = OnceLock::new();
     // A test's folder is shared by every test of the run, whose plugins the state does not know.
@@ -148,8 +127,7 @@ fn digest(vault: u64, text: &str) -> String {
     hex(ctx.finish().as_ref())
 }
 
-/// The cookies that went with a picture, as they are compared: a digest under the vault, so that a session is never
-/// written down.
+/// The cookies that went with a picture, as they are compared: a session is never written down.
 pub(crate) fn cookies_digest(vault: u64, cookies: Option<&str>) -> Option<String> {
     cookies.map(|c| digest(vault, c))
 }
@@ -158,8 +136,8 @@ pub(crate) fn seconds(at: SystemTime) -> u64 {
     at.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// The names of ours, and nothing else is touched: a folder of a vault (16 hexadecimal digits), a picture (64 and
-/// `.pic`), a temporary file of one (64, a dot, 16 and `.tmp`).
+/// Nothing but a name of ours is touched: a vault's folder (16 hexadecimal digits), a picture (64 and `.pic`),
+/// its temporary file (64, a dot, 16 and `.tmp`).
 fn hex_of(text: &str, digits: usize) -> bool {
     text.len() == digits && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -176,14 +154,11 @@ fn temp_name(name: &str) -> bool {
     name.strip_suffix(".tmp").and_then(|rest| rest.split_once('.')).is_some_and(|(stem, tail)| hex_of(stem, 64) && hex_of(tail, 16))
 }
 
-/// Whether a server's validator names the address of the picture it was given for. An `ETag` is the server's own text,
-/// and a server may write the address into it, as it was asked or decoded: such a one is not written down. Looked
-/// for, in either form and in any case: the address, its host, its path and its query, which together say where the
-/// picture is. A single part of the path or value of the query is not looked for on its own: servers echo the version
-/// an address carries as their `ETag` (Jellyfin answers with its image's `tag`, a CDN with the content hash in the
-/// file's name), which names no place, and taking it for the address would cost every such picture its validator. A
-/// validator left out costs at most the picture fetched whole again past its hour; one kept that named the address
-/// would name it to whoever can read the folder.
+/// Whether a server's validator names the address of the picture: an `ETag` is the server's own text, and one
+/// that does is not written down. Looked for, as asked and decoded, in any case: the address, its host, its
+/// path and its query. Not a single part of the path or a value of the query: servers echo the version an
+/// address carries (Jellyfin's image `tag`, a CDN's content hash), which names no place, and every such picture
+/// would lose its validator.
 pub(crate) fn names_the_address(validator: &str, address: &str) -> bool {
     let mut parts = vec![address.to_string()];
     if let Ok(url) = reqwest::Url::parse(address) {
@@ -244,13 +219,11 @@ impl Place {
         (self.rules.keeps)(address)
     }
 
-    /// The purge count a write notes before its picture is fetched.
     pub(crate) fn epoch(&self) -> u64 {
         (self.rules.epoch)()
     }
 
-    /// The turn every change of the folder's files is made in (a file moved into place or deleted, a folder made or
-    /// removed, a clean-up from its count to its last deletion), with the count it keeps. Taken after the purges'
+    /// The turn every change of the folder's files is made in, with the count it keeps. Taken after the purges'
     /// gate and after the plugins' state, never before either: nothing is waited for while it is held.
     fn turn(&self) -> MutexGuard<'_, Option<u64>> {
         self.count.lock().unwrap_or_else(|e| e.into_inner())
@@ -264,10 +237,10 @@ impl Place {
         self.folder(vault).join(format!("{}.pic", digest(vault, address)))
     }
 
-    /// The picture kept for this address, checked whole: its header read, its time one a clock holds, its length the
-    /// header's and within [`MAX_PICTURE`] as a fetched one is, its bytes a picture of the header's kind by `valid` (the
-    /// gate's own measure and limits). Anything wrong with it is no picture, and its file goes. Not marked used: that
-    /// is the caller's once the way to it is checked ([`Self::used`]).
+    /// The picture kept for this address, checked whole: its time one a clock holds, its length the header's
+    /// and within [`MAX_PICTURE`], its bytes of the header's kind by `valid` (the gate's measure). Anything
+    /// wrong with it is no picture, and its file goes. Not marked used: the caller checks the way to it first
+    /// ([`Self::used`]).
     pub(crate) fn read(&self, vault: u64, address: &str, valid: impl Fn(&[u8]) -> Option<&'static str>) -> Option<Stored> {
         if vault == 0 || !self.keeps(address) {
             return None;
@@ -302,7 +275,7 @@ impl Place {
         Some((header, all.get(8 + length..)?))
     }
 
-    /// A picture read and found to be the one its way leads to now: used now, for the clean-up's order.
+    /// Used now, for the clean-up's order.
     pub(crate) fn used(&self, vault: u64, address: &str) {
         let file = self.file_of(vault, address);
         if real_file(&file).is_none() {
@@ -313,11 +286,10 @@ impl Place {
         }
     }
 
-    /// Keeps a picture its server has just given, over whatever is kept for the address, in a temporary file of this
-    /// writer's own that is moved into place: the last whole file wins. Asked of the history, and committed through
-    /// its gate with `epoch`, the purge count taken before the picture was fetched; the temporary file is made under
-    /// that gate too. `still` is asked under that gate just before the move: whether the installation in the state is
-    /// still the one the picture was fetched for. Whether it landed.
+    /// Keeps a picture its server has just given, over whatever is kept for the address: a temporary file of
+    /// this writer's own, moved into place under the history's gate with `epoch`, the purge count taken before
+    /// the picture was fetched. `still` is asked just before the move: whether the installation in the state is
+    /// still the one it was fetched for. Whether it landed.
     pub(crate) fn write(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool) -> bool {
         if vault == 0 || !self.keeps(address) {
             return false;
@@ -331,8 +303,8 @@ impl Place {
         let Some(folder) = dest.parent() else { return false };
         let stem = digest(vault, address);
         let temp = folder.join(format!("{stem}.{:016x}.tmp", random()));
-        // Made under the purges' gate: a clear that came first leaves nothing made, and one that comes after takes
-        // the file with its folder, so nothing of a picture whose history was cleared is written where a name leads.
+        // Made under the purges' gate too: a clear that came first leaves nothing made, and one that comes
+        // after takes the file with its folder.
         let mut made = None;
         (self.rules.commit)(address, epoch, &mut || {
             let _turn = self.turn();
@@ -341,7 +313,6 @@ impl Place {
             made = Some(file);
             ok
         });
-        // Not let through: nothing is kept about the address now, or the caches were cleared since it was asked for.
         let Some(made) = made else { return false };
         let written = made.and_then(|mut out| {
             out.write_all(MAGIC)?;
@@ -359,8 +330,8 @@ impl Place {
         let size = (8 + header_bytes.len() + bytes.len()) as u64;
         let mut landed = false;
         (self.rules.commit)(address, epoch, &mut || {
-            // Asked before the turn is taken: it reads the plugins' state, whose lock a removal holds while it
-            // waits for the turn to delete the installation's folder.
+            // Before the turn is taken: it reads the plugins' state, whose lock a removal holds while it waits
+            // for the turn.
             if !still() {
                 return false;
             }
@@ -383,8 +354,7 @@ impl Place {
         true
     }
 
-    /// The header as it is written down. Its validators are its server's text: one that names the address is left
-    /// out, and the picture is then asked for again by the other, or whole.
+    /// The header as it is written down: a validator that names the address is left out.
     fn kept_header(header: &Header, address: &str) -> Header {
         Header {
             etag: header.etag.clone().filter(|etag| !names_the_address(etag, address)),
@@ -393,13 +363,11 @@ impl Place {
         }
     }
 
-    /// A picture its server confirmed (a `304`): its header written again in place with the new time, the picture left
-    /// as it is, so that a confirmation does not copy the picture. Only over the header it confirms, the same but for
-    /// the time, and only by one of the same length, which every header of this build's has while the time has ten
-    /// digits (until 2286); one written by an earlier build is written whole with its picture ([`Self::write`]). Under
-    /// the purges' gate as a write is, so nothing is renewed of a picture whose history was cleared since `epoch` or
-    /// whose address is private now; and it makes no file, so one deleted meanwhile stays deleted. Whether it was
-    /// renewed.
+    /// A picture its server confirmed (a `304`): its header written again in place with the new time, the
+    /// picture not copied. Only over the header it confirms, the same but for the time, and only one of the
+    /// same length (every one of this build's until 2286, while the time has ten digits); another is written
+    /// whole ([`Self::write`]). It makes no file, so one deleted meanwhile stays deleted. Under the purges'
+    /// gate, as a write is. Whether it was renewed.
     pub(crate) fn confirm(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool) -> bool {
         if vault == 0 || !self.keeps(address) {
             return false;
@@ -407,7 +375,6 @@ impl Place {
         let header = Self::kept_header(header, address);
         let Ok(header_bytes) = serde_json::to_vec(&header) else { return false };
         let file = self.file_of(vault, address);
-        // Not let through, the same as not renewed.
         let mut in_place = Some(false);
         (self.rules.commit)(address, epoch, &mut || {
             in_place = Self::in_place(&file, &header, &header_bytes);
@@ -417,8 +384,8 @@ impl Place {
         in_place.unwrap_or_else(|| self.write(vault, address, epoch, &header, bytes, still))
     }
 
-    /// The header written over the one there when that one is `header` but for its time: whether it was, and `None`
-    /// when the two are of other lengths.
+    /// Whether the header there was `header` but for its time, and is written over; `None` when their lengths
+    /// differ.
     fn in_place(file: &Path, header: &Header, header_bytes: &[u8]) -> Option<bool> {
         let opened = real_file(file).and_then(|_| fs::File::options().read(true).write(true).open(file).ok());
         let Some(mut out) = opened else { return Some(false) };
@@ -437,8 +404,7 @@ impl Place {
         Some(out.seek(std::io::SeekFrom::Start(8)).and_then(|_| out.write_all(header_bytes)).is_ok())
     }
 
-    /// A temporary file that is not to land, and its folder when nothing else is in it: a removal may have taken it
-    /// while the file was written, and a write that made it for nothing leaves no empty folder behind.
+    /// A temporary file that is not to land, and its folder when nothing else is in it.
     fn discard(&self, temp: &Path) {
         let _turn = self.turn();
         let _ = fs::remove_file(temp);
@@ -447,13 +413,12 @@ impl Place {
         }
     }
 
-    /// The picture a request asked its server about again, which its server no longer gives, or gives only by a
-    /// redirect. The request is the only one for the picture until it has done this, so the file is the one it read.
+    /// Its server no longer gives the picture, or gives it only by a redirect. The request is the only one for
+    /// the picture, so the file is the one it read.
     pub(crate) fn delete(&self, vault: u64, address: &str) {
         self.remove(&self.file_of(vault, address));
     }
 
-    /// A file found not whole, or deleted for its server: in the turn, with the count.
     fn remove(&self, file: &Path) {
         let mut count = self.turn();
         Self::unlink(&mut count, file);
@@ -468,8 +433,8 @@ impl Place {
         }
     }
 
-    /// A folder of ours removed in the turn: the count loses what went, and only that when not all of it could. When
-    /// what went is not known, a folder that could not be listed, neither is the count: the next clean-up counts.
+    /// A folder of ours removed in the turn: the count loses what went. When that is not known, a folder that
+    /// could not be listed, neither is the count until the next clean-up.
     fn remove_folder(count: &mut Option<u64>, folder: &Path) -> std::io::Result<()> {
         let before = Self::size_of(folder);
         let removed = fs::remove_dir_all(folder);
@@ -494,7 +459,7 @@ impl Place {
         let mut count = self.turn();
         let meta = match fs::symlink_metadata(&folder) {
             Ok(meta) => meta,
-            // Not there, nor anything it could be in: nothing was kept. Any other error is no proof of that.
+            // Any other error is no proof that nothing was kept.
             Err(e) if not_there(&e) => return Ok(()),
             Err(e) => return Err(e),
         };
@@ -505,10 +470,10 @@ impl Place {
         Self::remove_folder(&mut count, &folder)
     }
 
-    /// "Clear history": every picture of every plugin. Called under the purges' gate, which a write under way then
-    /// finds closed to it. A folder that could not be removed stays counted, and the first error is the answer. A
-    /// folder that could not be listed, the root among them, is no proof that nothing is left: it is an error, and
-    /// the count is not known until the next clean-up counts it. A root that is not there holds nothing.
+    /// "Clear history": every picture of every plugin. Called under the purges' gate, which a write under way
+    /// then finds closed to it. What could not be removed stays counted, and the first error is the answer; a
+    /// folder that could not be listed is no proof that nothing is left, so it is an error too, and the count
+    /// is not known.
     pub(crate) fn clear(&self) -> std::io::Result<()> {
         let mut count = self.turn();
         let (folders, listed) = self.folders();
@@ -523,15 +488,12 @@ impl Place {
         failed.map_or(Ok(()), Err)
     }
 
-    /// A run's clean-up: the folders of installations no longer there (`vaults`, when the state can be read), the
-    /// temporary files of writes that never finished, then what is past its time or over the size, counting it all.
+    /// A run's clean-up: the folders of installations no longer there, the temporary files of writes that never
+    /// finished, then what is past its time or over the size, counting it all.
     ///
-    /// The folders are listed before the state is read. A folder is made only for an installation the state named
-    /// when its picture was asked for, and a vault is never another installation's, so one listed that the state
-    /// read after does not name is a removed installation's; read the other way round, a plugin installed between
-    /// the two would lose the folder its first pictures were just kept in.
+    /// The folders are listed **before** the state is read: the other way round, a plugin installed between the
+    /// two would lose the folder its first pictures were just kept in.
     pub(crate) fn sweep(&self, vaults: impl FnOnce() -> Option<Vec<u64>>) {
-        // One that could not be listed waits for the next run; the count below says it is not known.
         let (folders, _) = self.folders();
         if let Some(vaults) = vaults() {
             let mut count = self.turn();
@@ -544,8 +506,7 @@ impl Place {
         self.trim(None);
     }
 
-    /// The real folders of ours, never one a link leads to, and whether the root was listed whole: a root that is not
-    /// there holds none, and any other error leaves what it holds unknown.
+    /// The real folders of ours, never one a link leads to, and whether the root was listed whole.
     fn folders(&self) -> (Vec<(u64, PathBuf)>, std::io::Result<()>) {
         let mut out = Vec::new();
         let entries = match fs::read_dir(&self.root) {
@@ -574,7 +535,7 @@ impl Place {
         (out, listed)
     }
 
-    /// The bytes of the pictures in a folder, as the count has them; an error when it cannot be listed.
+    /// The bytes of the pictures in a folder, as the count has them.
     fn size_of(folder: &Path) -> std::io::Result<u64> {
         let entries = match fs::read_dir(folder) {
             Ok(entries) => entries,
@@ -591,11 +552,10 @@ impl Place {
         Ok(size)
     }
 
-    /// What is past its time goes (a temporary file, a picture not used in [`UNUSED_FOR`]), then, when all of it is
-    /// over [`KEPT_BYTES`], the least lately used down to [`TRIMMED_TO`]; the count is what is left. All of it in one
-    /// turn: a picture that landed while the folders were read would otherwise be counted by its write and then lost
-    /// to the total written over it, and one deleted meanwhile counted again. A folder that could not be listed, the
-    /// root among them, leaves the count unknown rather than short. `limit` is a test's own.
+    /// What is past its time goes, then, over [`KEPT_BYTES`], the least lately used down to [`TRIMMED_TO`]; the
+    /// count is what is left. All of it in one turn, or a picture that landed or went while the folders were
+    /// read would be counted wrong. A folder that could not be listed leaves the count unknown rather than
+    /// short. `limit` is a test's own.
     fn trim(&self, limit: Option<u64>) {
         let mut count = self.turn();
         let now = SystemTime::now();
@@ -647,7 +607,7 @@ impl Place {
         *count = listed.is_ok().then_some(total);
     }
 
-    /// A test's: the file's confirmation moved into the past, as if it had been kept that long.
+    /// As if the picture had been kept that long.
     #[cfg(test)]
     pub(crate) fn backdate(&self, vault: u64, address: &str, by: Duration) {
         let file = self.file_of(vault, address);
@@ -668,7 +628,7 @@ impl Place {
         Self::split(&head).map(|(header, _)| header)
     }
 
-    /// A test's: every folder (with no bytes) and every file in them, by name.
+    /// Every folder (with no bytes) and every file in them, by name.
     #[cfg(test)]
     pub(crate) fn files(&self) -> Vec<(String, Vec<u8>)> {
         let mut out = Vec::new();
@@ -681,7 +641,7 @@ impl Place {
         out
     }
 
-    /// A test's: some picture of `vault`'s, kept whatever the history says. Its file.
+    /// Some picture of `vault`'s, kept whatever the history says. Its file.
     #[cfg(test)]
     pub(crate) fn keep_any(&self, vault: u64, address: &str) -> PathBuf {
         let open = Place::at(self.root.clone(), Rules { keeps: |_| true, epoch: || 0, commit: |_, _, commit| commit() });
@@ -696,14 +656,13 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    /// A folder of the test's own: nothing another test does reaches it.
     fn place(name: &str) -> Place {
         let root = std::env::temp_dir().join(format!("fp-kept-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         Place::at(root, OPEN)
     }
 
-    /// Rules with the history on and nothing purged: a picture is any bytes beginning with `PIC`.
+    /// The history on and nothing purged; a picture is any bytes beginning with `PIC`.
     const OPEN: Rules = Rules { keeps: |_| true, epoch: || 0, commit: |_, _, commit| commit() };
     fn valid(bytes: &[u8]) -> Option<&'static str> {
         bytes.starts_with(b"PIC").then_some("image/png")
@@ -820,8 +779,7 @@ mod tests {
         for validator in &named {
             assert!(names_the_address(validator, address), "{validator}");
         }
-        // The version the address carries, echoed (Jellyfin's image `tag` is its `ETag`), names no place, and neither
-        // does a part of the path on its own.
+        // The version the address carries, echoed, names no place, nor does a part of the path on its own.
         for validator in ["\"feedface99\"", "\"v1\"", "W/\"5f3c-1a2b\"", "Tue, 01 Dec 2026 10:00:00 GMT", "\"300\"", "\"Primary\""] {
             assert!(!names_the_address(validator, address), "{validator}");
         }

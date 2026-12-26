@@ -8,22 +8,9 @@ use super::dirs::{folder_for, is_info_hash, Dirs};
 use super::{LocalFile, TorrentService, TorrentStatus};
 
 impl TorrentService {
-    /// Which stretches of a file are already on disk, as fractions of it.
-    ///
-    /// This is what turns a torrent's seekbar from a promise into a map: the
-    /// viewer can see where a jump lands instantly and where it means waiting,
-    /// which is the question the bar is actually being read for. It is also what
-    /// makes previews possible before the file is complete — a position inside
-    /// one of these ranges can be decoded, one outside cannot.
-    ///
-    /// **No fork of librqbit was needed for it, contrary to first appearances.**
-    /// `with_chunk_tracker` is `pub(crate)`, but `Api::api_dump_haves` is
-    /// public and hands the same bitmap out. Under librqbit 8 it did so as a
-    /// `format!("{:?}")` of a `BitSlice`, which this scanned back into a
-    /// `Vec<bool>` — undignified rather than fragile, since the format was
-    /// pinned by Cargo.lock and a parse failure cost the map and nothing else.
-    /// 9.x returns the bitfield itself with the piece count beside it, so the
-    /// scanner and its test are gone.
+    /// Which stretches of a file are already on disk, as fractions of it: the seekbar's map of what plays
+    /// at once, and where a preview may be decoded. The bitmap comes from `Api::api_dump_haves`, since
+    /// `with_chunk_tracker` is `pub(crate)`.
     pub async fn buffered(
         &self,
         info_hash: &str,
@@ -45,8 +32,7 @@ impl TorrentService {
         let Ok((bits, pieces)) = dump else {
             return Vec::new();
         };
-        // A bitfield is rounded up to a whole byte, so anything past the piece
-        // count is padding rather than a piece nobody has.
+        // A bitfield is rounded up to a whole byte: past the piece count is padding.
         let have: Vec<bool> = bits.iter().take(pieces as usize).map(|b| *b).collect();
 
         handle
@@ -64,23 +50,12 @@ impl TorrentService {
             .unwrap_or_default()
     }
 
-    /// The local path of a torrent file, and whether all of it is there.
+    /// The local path of a torrent file, and whether all of it is there: what the storyboard and the
+    /// posters decode.
     ///
-    /// This is what lets the seekbar storyboard and the start-screen posters
-    /// work for a torrent at all. They were gated off for every network source
-    /// on the grounds that decoding the whole file in the background would pull
-    /// it down a second time in an order unrelated to playback — true for a
-    /// stream, and no longer true here: the data is an ordinary file on this
-    /// disk, so decoding it costs nothing.
-    ///
-    /// `complete` is not a nicety, and the caller must respect it. librqbit
-    /// creates every file at full length and the filesystem makes it **sparse**,
-    /// so reading a stretch that has not arrived returns *zeros* rather than
-    /// failing — decoding one would not hang, it would quietly produce black
-    /// frames and green mush. So the background storyboard, which walks a file
-    /// start to end, may only run on a complete file; single frames may be
-    /// decoded from an incomplete one, but only at a position `buffered()` says
-    /// is there.
+    /// The caller must respect `complete`: the file is **sparse** at full length, and a stretch that has
+    /// not arrived reads as *zeros*. So the background storyboard may only run on a complete file; single
+    /// frames may be decoded from an incomplete one at a position `buffered()` says is there.
     pub async fn local_path(&self, dirs: &Dirs, info_hash: &str, index: usize) -> Option<LocalFile> {
         if !is_info_hash(info_hash) {
             return None;
@@ -145,21 +120,14 @@ impl TorrentService {
     }
 }
 
-/// librqbit's `Speed::mbps` is mebi*bytes* per second (`SpeedEstimator::mbps`
-/// is `bps / 1024 / 1024`, and `Speed::as_bytes` multiplies it back), not
-/// megabits — reading it as megabits showed about an eighth of the real rate.
-/// The panel and the watch-together readiness check both want bytes per second.
+/// librqbit's `Speed::mbps` is mebi*bytes* per second (`Speed::as_bytes` multiplies it back), not
+/// megabits.
 fn bytes_per_sec(mib_per_sec: f64) -> f64 {
     mib_per_sec * 1_048_576.0
 }
 
-/// Turn a piece bitmap into the fractions of ONE file that are present.
-///
-/// Pieces are laid over the whole torrent, so the first and last piece of a file
-/// are usually shared with its neighbors — the intersection below is what stops
-/// a shared piece from claiming bytes that belong to the file next door.
-/// Adjacent runs are merged, because a seekbar wants a handful of bands rather
-/// than two thousand hairlines.
+/// Turn a piece bitmap into the fractions of ONE file that are present. A file's first and last piece are
+/// usually shared with its neighbors, hence the intersection; adjacent runs are merged.
 fn file_ranges(have: &[bool], piece_len: u64, offset: u64, len: u64) -> Vec<(f64, f64)> {
     if piece_len == 0 || len == 0 {
         return Vec::new();
@@ -188,11 +156,8 @@ fn file_ranges(have: &[bool], piece_len: u64, offset: u64, len: u64) -> Vec<(f64
     out
 }
 
-/// Is this file of the torrent completely on disk?
-///
-/// Read from the verified piece state that initialization has just produced —
-/// `file_progress` is populated in the paused state too, so this is answerable
-/// before the torrent has spoken to anyone.
+/// Is this file of the torrent completely on disk? From the verified piece state: `file_progress` is
+/// populated in the paused state too, so before the torrent has spoken to anyone.
 pub(super) fn file_complete(handle: &Arc<ManagedTorrent>, index: usize) -> bool {
     let Ok(Some(len)) = handle.with_metadata(|m| m.file_infos.get(index).map(|f| f.len)) else {
         return false;
@@ -205,8 +170,7 @@ pub(super) fn file_complete(handle: &Arc<ManagedTorrent>, index: usize) -> bool 
 mod tests {
     use super::*;
 
-    /// One MiB/s from librqbit is 1 048 576 bytes a second — the figure its own
-    /// `Speed::as_bytes` gives — not the 125 000 a megabit would be.
+    /// One MiB/s from librqbit is 1 048 576 bytes a second, not the 125 000 a megabit would be.
     #[test]
     fn speed_is_mebibytes() {
         assert_eq!(bytes_per_sec(1.0), 1_048_576.0);
@@ -214,10 +178,8 @@ mod tests {
         assert_eq!(bytes_per_sec(0.0), 0.0);
     }
 
-    /// Pieces cover the whole torrent, so a file's first and last are usually
-    /// shared with its neighbors. Getting that intersection wrong would draw
-    /// buffer that belongs to another file — and, worse, let a thumbnail be
-    /// decoded from a hole.
+    /// A file's first and last piece are usually shared with its neighbors: the intersection wrong would draw
+    /// another file's buffer, or let a thumbnail be decoded from a hole.
     #[test]
     fn buffered_ranges() {
         // 10-byte pieces. The file sits at 15..35, so it spans pieces 1..=3 and

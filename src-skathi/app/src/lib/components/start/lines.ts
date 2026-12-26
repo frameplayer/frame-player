@@ -22,13 +22,8 @@ export function leftLine(group: RecentGroup): string[] {
   return group.episode ? [episodeCode(group.episode), left] : [left];
 }
 
-/**
- * What a card is pointing at, for its tooltip.
- *
- * A torrent episode's path is a loopback address whose port is this run's and
- * whose hash is unreadable; what identifies the episode is its name inside the
- * torrent, and the torrent's own name is the context worth adding.
- */
+/** What a card is pointing at, for its tooltip. A torrent episode's path is a loopback address with this run's port and an
+ * unreadable hash, so it is named by its file inside the torrent, after the torrent's own name. */
 export function cardTip(item: RecentItem): string {
   const ref = parseTorrentUrl(item.path);
   // A plugin's film is filed under the plugin's own key for it, which says nothing to anybody.

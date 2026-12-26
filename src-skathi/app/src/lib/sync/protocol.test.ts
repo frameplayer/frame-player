@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-// Vite's `?raw`, the same way `format.test.ts` reads `shared/path-under.txt`:
-// it keeps the fixture a build-time dependency rather than a path resolved at
-// run time, so a file that moved fails the build instead of the assertion.
+// Vite's `?raw`, so a file that moved fails the build instead of the assertion.
 import FIXTURE_RAW from '../../../../../shared/sync-protocol.txt?raw';
 
 import {
@@ -21,12 +19,8 @@ import {
 // ---- the shared contract ----------------------------------------------------
 
 /**
- * The half of the field-name contract this side owns.
- *
- * The compiler already proves `PROTOCOL_FIELDS` names every key of every
- * interface (see the `Complete<>` assertions in protocol.ts); this proves the
- * same lists match the ones Go produces. Both halves are needed — one without
- * the other is a contract with a single signature.
+ * The compiler proves `PROTOCOL_FIELDS` names every key of every interface; this proves the lists
+ * match the ones Go produces.
  */
 describe('the wire matches shared/sync-protocol.txt', () => {
   const fixture = new Map<string, string[]>();
@@ -37,9 +31,7 @@ describe('the wire matches shared/sync-protocol.txt', () => {
     fixture.set(name.trim(), fields.trim().split(','));
   }
 
-  // A file that moved, or was reformatted so every line reads as a comment,
-  // would otherwise pass in silence — the one way a shared contract quietly
-  // stops being one.
+  // A file that moved, or whose every line reads as a comment, would otherwise pass in silence.
   it('parsed the fixture at all', () => {
     expect(fixture.size).toBeGreaterThanOrEqual(12);
   });
@@ -57,10 +49,7 @@ describe('the wire matches shared/sync-protocol.txt', () => {
 
 // ---- room codes -------------------------------------------------------------
 //
-// The same cases as `server/internal/wire/code_test.go`, because this is one
-// behavior written twice: the player normalizes what somebody types so the
-// relay is asked about a code that can exist, and the relay normalizes again so
-// a disagreement costs a refusal rather than the wrong room.
+// The same cases as `services/relay/internal/wire/code_test.go`: one behavior written twice.
 
 describe('normalizeCode', () => {
   it.each([
@@ -69,8 +58,6 @@ describe('normalizeCode', () => {
     ['  ABC123  ', 'ABC123', 'pasted with space around it'],
     ['ABC-123', 'ABC123', 'read aloud, written with a dash'],
     ['A B C 1 2 3', 'ABC123', 'spelled out one character at a time'],
-    // The whole reason for Crockford's alphabet: what a person types when they
-    // are looking at the other glyph.
     ['ABCO23', 'ABC023', 'O read as zero'],
     ['ABCI23', 'ABC123', 'I read as one'],
     ['ABCl23', 'ABC123', 'lower-case L read as one'],
@@ -128,8 +115,7 @@ describe('positionAt', () => {
   });
 
   it('does not advance when nothing is playing', () => {
-    // `at` is stamped regardless, so without the content check the position of a
-    // film that does not exist would run away.
+    // `at` is stamped regardless of content.
     expect(positionAt({ ...emptyTimeline(), paused: false, at: 10_000 }, 999_000)).toBe(0);
   });
 
@@ -173,27 +159,18 @@ describe('shouldApply', () => {
   });
 
   it('refuses an older one', () => {
-    // The failure this exists for is silent and permanent: a peer that applied a
-    // stale snapshot sits at the wrong position with a healthy-looking room, and
-    // nothing later contradicts it.
     expect(shouldApply(at(4), at(3), false)).toBe(false);
     expect(shouldApply(at(400), at(1), false)).toBe(false);
   });
 
   it('takes an equal revision, which is the correction after a refusal', () => {
-    // `>=`, not `>`. A relay that refuses a guest's seek answers by re-sending
-    // the room's current timeline at the revision it already had — and that is
-    // exactly the message that pulls the guest back from the position they
-    // optimistically moved to. Dropping it as "not newer" would leave them
-    // somewhere the room is not, for good.
+    // `>=`, not `>`: a relay that refuses a guest's seek re-sends the timeline at the revision it
+    // already had, and that is what pulls the guest back.
     expect(shouldApply(at(7), at(7), false)).toBe(true);
   });
 
   it('always takes the handshake', () => {
-    // A `welcome` describes the room as it is now. It also covers the one case a
-    // revision cannot: a room that ceased to exist and was created afresh counts
-    // from zero again, and a client still holding the old count would otherwise
-    // reject every timeline it was ever sent.
+    // A room created afresh counts from zero again.
     expect(shouldApply(at(99), at(0), true)).toBe(true);
     expect(shouldApply(at(99), at(1), true)).toBe(true);
   });

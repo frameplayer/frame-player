@@ -1,11 +1,6 @@
-//! What the viewer decided about each plugin, kept by the host in `plugins/state.json`: whether it
-//! is on, which package they approved (by its hash, with the hosts and the permissions that package
-//! named), which addresses of their own they let it reach, at which level it runs, where it came
-//! from, and the names of the secrets it keeps.
-//!
-//! The host keeps this, not the page's storage, because the host is what enforces it: a request
-//! of a plugin is answered from this record alone, so nothing the page or a package on disk says
-//! later widens what was approved.
+//! What the viewer decided about each plugin, in `plugins/state.json`. The host keeps this, not the page's
+//! storage, because the host is what enforces it: a request of a plugin is answered from this record alone, so
+//! nothing the page or a package on disk says later widens what was approved.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -21,8 +16,8 @@ pub const MAX_ORIGINS: usize = 8;
 pub const MAX_ADDRESSES: usize = 4;
 pub const MAX_SECRETS: usize = 16;
 
-/// The isolate a plugin runs in, in Skathi's names: a VM of its own in the player's process, or a
-/// process of its own for a plugin the viewer does not trust.
+/// The isolate a plugin runs in, in Skathi's names: a VM in the player's process, or a process of its own for a
+/// plugin the viewer does not trust.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
@@ -31,8 +26,7 @@ pub enum Level {
     Process,
 }
 
-/// Where a package was installed from. Updates will need it (a file has nowhere to ask), and so will
-/// the viewer's other devices. A file's name and not its path: the folder says nothing to either.
+/// Where a package was installed from. A file's name and not its path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Source {
@@ -40,11 +34,9 @@ pub enum Source {
     File { name: String },
     /// Run from its author's folder and never copied (developer mode).
     Dev { path: PathBuf },
-    /// Downloaded from the address a link named (`frameplayer2://plugin/install?url=…&hash=…`), and
-    /// installed only because its files had the hash the link carried.
+    /// Downloaded from the address a link named, its files those of the hash the link carried.
     Link { url: String },
-    /// Downloaded from the address the signed catalog index gives for its id, its files those the index
-    /// names by their hash (`plugins/index.rs`).
+    /// Downloaded from the address the signed catalog index gives for its id (`plugins/index.rs`).
     Catalog { url: String },
 }
 
@@ -57,11 +49,10 @@ pub struct Record {
     /// The approved package's `hosts` and `userHosts`.
     pub hosts: Vec<String>,
     pub user_hosts: bool,
-    /// Its `mediaHosts`, as the viewer was shown them. A player that does not know the field leaves it out of
-    /// what it writes, so a plugin approved there comes here with none and is asked about again ([`Record::agreed`]).
+    /// Its `mediaHosts`, as the viewer was shown them. A player that does not know the field drops it, so a
+    /// plugin approved there is asked about again ([`Record::agreed`]).
     pub media_hosts: Vec<String>,
-    /// What the plugin may use now: what the approved package requires, and those of its optional
-    /// permissions the viewer said yes to.
+    /// What the approved package requires, and those of its optional permissions the viewer said yes to.
     pub permissions: Vec<Permission>,
     pub level: Level,
     /// Null only for a folder put into the plugins folder by hand.
@@ -70,31 +61,27 @@ pub struct Record {
     pub origins: Vec<String>,
     /// For a granted name, the addresses of the viewer's own network it led to when they agreed, each as an
     /// origin of the same scheme and port in digits (`http://192.168.1.20:8096`). A name reaches a private
-    /// address only so (Skathi's rule for an isolate, and the gate's): the viewer saw these digits.
+    /// address only so.
     pub addresses: BTreeMap<String, Vec<String>>,
-    /// The certificates the viewer accepted for a granted `https` origin that the system does not trust (a
-    /// server of their own with a certificate it made itself): the SHA-256 of the leaf, 64 small hex digits.
+    /// The certificates the viewer accepted for a granted `https` origin that the system does not trust: the
+    /// SHA-256 of the leaf, 64 small hex digits.
     pub pins: BTreeMap<String, Vec<String>>,
     /// The names of the secrets kept for the plugin: neither system store lists its items, and
     /// removing a plugin has to remove them.
     pub secrets: Vec<String>,
-    /// This installation's own part of the keychain's service name (`secret_store`): a random non-zero
-    /// number given when the record is made ([`Record::fresh`]) and kept by every update, so a plugin
-    /// installed again under the id files its secrets apart from the removed one's, and a cleaner that
-    /// stalled on the removed one can delete nothing of the successor's, in whichever process it runs.
-    /// 0 for a record written before there were vaults: its secrets are under the id alone.
+    /// This installation's own part of the keychain's service name (`secret_store`), random and kept by every
+    /// update: a cleaner that stalled on a removed plugin can delete nothing of its successor's. 0 for a record
+    /// from before vaults, whose secrets are under the id alone.
     pub vault: u64,
 }
 
-/// A random non-zero number, for a removal's generation and an installation's vault. Random rather than
-/// counted: a counter kept in the state starts again where the state was lost, and a stalled cleaner
-/// could then find its own number on somebody else's.
+/// Random rather than counted: a counter kept in the state starts again where the state was lost, and a stalled
+/// cleaner could then find its own number on somebody else's.
 fn nonzero() -> u64 {
     std::iter::repeat_with(rand::random::<u64>).find(|g| *g != 0).unwrap_or(1)
 }
 
 impl Record {
-    /// A record made for a plugin with none here: a vault of its own.
     pub fn fresh() -> Record {
         Record { vault: nonzero(), ..Record::default() }
     }
@@ -111,8 +98,8 @@ impl Record {
         }
     }
 
-    /// Whether these files, with everything their manifest names, are what the viewer agreed to. A developer's
-    /// folder is agreed to whatever is in it.
+    /// Whether these files, with everything their manifest names, are what the viewer agreed to; a developer's
+    /// folder always is.
     pub fn agreed(&self, manifest: &Manifest, hash: &str) -> bool {
         self.dev().is_some() || (self.approved == hash && self.media_hosts == manifest.media_hosts)
     }
@@ -122,8 +109,8 @@ impl Record {
         self.may(Permission::Net) || !self.media_hosts.is_empty()
     }
 
-    /// What the plugin may reach. Without `net` its script reaches nothing, and the player still loads from
-    /// the media hosts: those are the player's own requests, agreed to as a line of their own.
+    /// Without `net` its script reaches nothing, and the player still loads from the media hosts: those are its
+    /// own requests, agreed to as a line of their own.
     pub fn access(&self) -> Access {
         let dev = self.dev().is_some();
         let rules = |hosts: &[String]| hosts.iter().filter_map(|h| parse_host_rule(h, dev).ok()).collect::<Vec<_>>();
@@ -142,8 +129,7 @@ impl Record {
     }
 }
 
-/// What `state.json` is written as by this build. A later one may write what this one cannot read (another
-/// kind of source, a permission it does not know): it raises this when nothing older may write over it.
+/// A later build raises it when it writes what this one cannot read and must not write over.
 pub const FORMAT: u32 = 1;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,19 +138,15 @@ pub struct State {
     /// The [`FORMAT`] of the build that wrote it; 0 for one written before there was one.
     pub format: u32,
     pub plugins: BTreeMap<String, Record>,
-    /// Plugins removed whose stores and secrets (by name) are not known to be deleted yet. Nothing new
-    /// is installed under such an id.
+    /// Plugins removed whose stores and secrets are not known to be deleted yet. Nothing is installed under
+    /// such an id.
     pub leaving: BTreeMap<String, Leaving>,
 }
 
-/// One removal not finished yet: the names of the secrets it has to delete, the installation's vault
-/// they are filed under ([`Record::vault`]), and which removal it is.
-///
-/// The `generation` is new for every removal (`Leaving::new`), so a cleaner that stalled (on a keychain
-/// prompt) and finishes after another player completed this removal, installed a plugin under the id
-/// again and removed that one, finds another generation and leaves the later removal's record alone:
-/// the names alone would not tell, a successor keeps the same ones. A record written before there were
-/// generations reads as 0, which no new removal is given.
+/// One removal not finished yet: the names of the secrets it has to delete, the vault they are filed under, and
+/// which removal it is. The `generation` is new for every removal: a cleaner that stalled on a keychain prompt
+/// leaves a later removal under the id alone, which the names, the same for a successor, would not tell. 0 is a
+/// record from before generations.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "LeavingOnDisk")]
 pub struct Leaving {
@@ -204,25 +186,19 @@ impl From<LeavingOnDisk> for Leaving {
 }
 
 impl State {
-    /// The record as it is on disk. No file is a state with no plugin approved, and so is one that is
-    /// not JSON at all, once it is kept beside it. A file that is there and cannot be read now (another
-    /// program holds it) is an error: taken for an empty state, the next change would write that over
-    /// what the viewer decided about every plugin.
+    /// The record as it is on disk: empty where there is no file, and where it is not JSON at all, which is
+    /// then kept beside it. Everything else is an error, or the next change would write an empty state over
+    /// what the viewer decided: a file another program holds, and one a later version wrote (a newer
+    /// [`FORMAT`], a kind of source this one does not know), which stays as it is.
     ///
-    /// So is a JSON document this build does not understand: a later version wrote it (a newer
-    /// [`FORMAT`], a kind of source or a permission this one does not know) and the viewer went back to
-    /// this one. It stays where it is, as it is, and every call that needs the state fails with the
-    /// reason: nothing runs, and nothing is tidied, swept or removed on the word of an empty state.
-    ///
-    /// The file that is not JSON is moved aside only here, by a caller holding the turn between
-    /// processes (`Store::turn`); [`State::peek`] reads without it and moves nothing, or a reader could
-    /// put aside a state another player repaired and saved since it read the broken one.
+    /// Only by a caller holding the turn between processes (`Store::turn`): a reader without it
+    /// ([`State::peek`]) could put aside a state another player had just repaired.
     pub fn load(file: &Path) -> Result<State, String> {
         Self::read(file, true)
     }
 
-    /// [`State::load`] for a reader outside the turn: a file that is not JSON reads as the empty state
-    /// and stays where it is, for the next writer, who reads it again under the turn, to put aside.
+    /// [`State::load`] for a reader outside the turn: a file that is not JSON reads as empty and stays where it
+    /// is.
     pub fn peek(file: &Path) -> Result<State, String> {
         Self::read(file, false)
     }
@@ -256,15 +232,14 @@ impl State {
         disk::write(file, &bytes).map_err(|e| format!("saving the plugins' state: {e}"))
     }
 
-    /// Whether the plugin may act at all: on, and running the very package that was approved.
+    /// Whether the plugin may act at all: on, and approved.
     pub fn active(&self, id: &str) -> Option<&Record> {
         self.plugins.get(id).filter(|r| r.enabled && !r.approved.is_empty())
     }
 
-    /// Records the viewer's approval of a package, with the switches of the sheet they approved it on
-    /// (`choice`): one record, so no approval is ever saved without them. A grant to an address stays
-    /// only while the package still says it asks for such addresses, and a yes to an optional
-    /// permission while it is still asked for and the sheet did not take it back.
+    /// Records the viewer's approval of a package with the switches of its sheet (`choice`), in one record. A
+    /// grant to an address stays only while the package still asks for such addresses, a yes to an optional
+    /// permission while it is still asked for.
     pub fn approve(&mut self, manifest: &Manifest, hash: &str, choice: &Choice) {
         let record = self.plugins.entry(manifest.id.clone()).or_insert_with(Record::fresh);
         record.approved = hash.to_string();
@@ -281,19 +256,17 @@ impl State {
     }
 }
 
-/// The switches of a consent sheet for the permissions the package marks optional: what it gives and
-/// what it withholds. What it does not name stays as it was; a required permission is not switched.
+/// The switches of a consent sheet for the optional permissions. What it does not name stays as it was; a
+/// required permission is not switched.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choice {
     pub give: Vec<Permission>,
     pub refuse: Vec<Permission>,
-    /// "Install and switch on": a new plugin is installed on. Nothing to an update, which keeps its switch, and
-    /// nothing to an approval of files already there.
+    /// "Install and switch on", for a new plugin alone.
     pub on: bool,
 }
 
-/// An address a viewer may grant, in one spelling: `http://host:port` or `https://host:port`, the
-/// port always written, no path, no user. Anything else is refused.
+/// An address a viewer may grant, in one spelling: the port always written, no path, no user.
 pub fn normal_origin(input: &str) -> Result<String, String> {
     let url = reqwest::Url::parse(input.trim()).map_err(|e| format!("not an address: {e}"))?;
     if !matches!(url.scheme(), "http" | "https") {
@@ -307,8 +280,8 @@ pub fn normal_origin(input: &str) -> Result<String, String> {
     Ok(format!("{}://{}:{}", url.scheme(), host.to_ascii_lowercase(), port))
 }
 
-/// An address in digits of the viewer's own network, as an origin of `origin`'s scheme and port: what a granted
-/// name is allowed to lead to. Refused for a public address, which a name reaches without being granted it.
+/// An address in digits of the viewer's own network, as an origin of `origin`'s scheme and port. A public one
+/// is refused: a name reaches it without being granted it.
 pub fn private_origin(origin: &str, address: &str) -> Result<String, String> {
     let url = reqwest::Url::parse(origin).map_err(|e| format!("not an address: {e}"))?;
     let ip: std::net::IpAddr = address.trim().trim_start_matches('[').trim_end_matches(']').parse().map_err(|_| format!("{address} is not an address in digits"))?;
@@ -469,7 +442,7 @@ mod tests {
         assert!(State::load(&dir.join("other.json")).is_err());
         assert_eq!(std::fs::read_to_string(dir.join("other.json")).unwrap(), "{ not json");
         assert_eq!(State::load(&dir.join("missing.json")).unwrap(), State::default());
-        // There and not readable: a folder stands for a file another program holds.
+        // A folder stands for a file another program holds.
         std::fs::create_dir(dir.join("held.json")).unwrap();
         assert!(State::load(&dir.join("held.json")).is_err());
         let _ = std::fs::remove_dir_all(dir);

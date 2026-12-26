@@ -1,6 +1,5 @@
 <script lang="ts">
-  /// The facts of a title's page: texts and marks on one line, the page's dot between them. What `Parts` with
-  /// `wrap` draws, where a part may be more than a text.
+  /// The facts of a title's page on one line. As `Parts` with `wrap`, where a part may be more than a text.
   import Sep from '$lib/components/Sep.svelte';
   import MarkFace from './MarkFace.svelte';
   import type { Fact } from './schema';

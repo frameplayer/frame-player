@@ -1,15 +1,11 @@
-//! `native:share`: a local file sent to the room, from player to player (docs/ROADMAP-v2.md, V2-37).
+//! `native:share`: a local file sent to the room, from player to player (docs/ROADMAP-v2.md,
+//! V2-37). The work is the `share/` crate's; this module holds the one share this player is in, as
+//! its sender or as a guest. What the members say to each other goes through the relay, by the page
+//! (`app/src/lib/sync/share.svelte.ts`).
 //!
-//! The work is the `share/` crate's: the connections between the members, the film's torrent on
-//! loopback, its address for mpv. This module holds the one share this player is in, as its sender or
-//! as a guest, and answers the page, which talks to the room (`app/src/lib/sync/share.svelte.ts`):
-//! what the members say to each other goes through the relay, and the host never sees the relay.
-//!
-//! **Nothing here runs before the viewer said yes**: the page calls `share_send` from the sender's
-//! dialog and `share_take` from a guest's, and neither hashing nor a socket exists before that.
-//!
-//! Calls are started and answered by the `done` event, as `native:torrents` does it. Everything that
-//! changes by itself (hashing, the links, the speeds) is read with `share_status`.
+//! **Nothing here runs before the viewer said yes**: neither hashing nor a socket exists before
+//! `share_send` or `share_take`. Calls are answered by the `done` event; what changes by itself is
+//! read with `share_status`.
 use std::collections::HashMap;
 use std::fs::File;
 use std::future::Future;
@@ -540,8 +536,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The page's whole road, sender and guest being one process by turns is not possible (one share at
-    /// a time), so the guest here is the crate's own.
+    /// One share at a time in a process, so the guest here is the crate's own.
     #[test]
     fn a_file_is_offered_and_a_change_of_it_is_said() {
         crate::net_runtime::block_on(async {

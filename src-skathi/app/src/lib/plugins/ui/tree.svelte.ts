@@ -1,10 +1,9 @@
 /**
  * The page's copy of what a plugin draws: one `UiNode` for each tag and text, held to the schema.
  *
- * A batch is applied to plain fields, and the nodes it touched are announced once at its end
- * (`commit`), so a component never sees half of a batch, and a thousand operations on one list are one
- * change to it. Children are a linked list while a batch is applied (an insertion costs the same whatever
- * the length) and an array for the components.
+ * A batch is applied to plain fields, and the nodes it touched are announced once at its end (`commit`), so a
+ * component never sees half of a batch. Children are a linked list while a batch is applied and an array for
+ * the components.
  */
 import {
   coerce,
@@ -18,10 +17,7 @@ import {
 } from './schema';
 import { ROOT_ID, WireError, type WireSink } from './wire';
 
-/**
- * A value the viewer changes and the page therefore owns ("Values the viewer changes", `wire.ts`): the
- * text of a field, a switch, the chosen tab.
- */
+/** A value the viewer changes and the page therefore owns ("Values the viewer changes", `wire.ts`). */
 export class OwnedValue {
   value = $state.raw<string | boolean>('');
   /** Of the viewer's changes: the latest one, and the one the plugin has said it handled. */
@@ -39,7 +35,6 @@ export class OwnedValue {
     this.#send = send;
   }
 
-  /** The viewer changed it. */
   edit(value: string | boolean): void {
     if (value === this.value) return;
     this.#before ??= this.value;
@@ -49,14 +44,14 @@ export class OwnedValue {
     else this.#go();
   }
 
-  /** The viewer is done with it: whether they changed it. What the plugin alone changed is no change of theirs. */
+  /** Whether the viewer changed it since the last `left`. What the plugin alone changed is no change of theirs. */
   left(): boolean {
     const before = this.#before;
     this.#before = null;
     return before !== null && before !== this.value;
   }
 
-  /** Sends what waits now: something that depends on it follows (a form is sent). */
+  /** For when something that depends on it follows (a form is sent). */
   flush(): void {
     if (this.#waiting) this.#go();
   }
@@ -67,7 +62,6 @@ export class OwnedValue {
     if (!this.#flying) this.#seen = this.#made;
   }
 
-  /** The plugin has handled the changes up to `revision`. */
   saw(revision: number): void {
     if (revision <= this.#seen || revision > this.#made) return;
     this.#seen = revision;
@@ -96,7 +90,7 @@ export class UiNode {
   first: UiNode | null = null;
   last: UiNode | null = null;
   live = true;
-  /** In the announcement the batch under way will make, and whether its children changed. */
+  /** 1: in the announcement the batch under way will make; 2: its children changed too. */
   dirty: 0 | 1 | 2 = 0;
   /** The text it holds (`LIMITS.textUnits`), and what of it the plugin gave as the owned value. */
   units = 0;
@@ -108,7 +102,6 @@ export class UiNode {
   #kids: readonly UiNode[] = [];
   readonly listens = new Set<string>();
   readonly owned: OwnedValue | null = null;
-  /** The prop `owned` stands for. */
   readonly ownedName: string | null = null;
 
   constructor(id: number, tag: string | null, spec: TagSpec | undefined, drawn: boolean, send?: (node: UiNode, value: string | boolean, revision: number) => boolean) {
@@ -129,7 +122,6 @@ export class UiNode {
     return this.#props;
   }
 
-  /** The children that are drawn. */
   get kids(): readonly UiNode[] {
     void this.#version;
     return this.#kids;
@@ -172,14 +164,13 @@ export class UiNode {
   }
 }
 
-/** The words inside a tag that holds text alone. */
 export function textOf(node: UiNode): string {
   let out = '';
   for (const kid of node.kids) if (kid.tag === null) out += kid.text;
   return out.trim();
 }
 
-/** Every string a value holds, however deep: the path data of a mark's drawing in shapes is its longest. `coerce` made it, so it is no deeper than that. */
+/** Every string a value holds, however deep: `coerce` made it, so its depth is bounded. */
 function unitsOf(value: unknown): number {
   if (typeof value === 'string') return value.length;
   if (typeof value !== 'object' || value === null) return 0;
@@ -199,14 +190,10 @@ export class UiTree implements WireSink {
   readonly #nodes = new Map<number, UiNode>([[ROOT_ID, this.root]]);
   readonly #owners = new Set<OwnedValue>();
   #lastId = ROOT_ID;
-  /** The text of all its nodes. */
   #units = 0;
   #dirty: UiNode[] = [];
-  /**
-   * Something other than a card may have moved what follows it since this was last asked: a change of place
-   * among its siblings, a node put in or taken out, a text or a prop that can change its height. A grid of cards
-   * below it can then stand elsewhere with no size the observer watches changed (`scroller.ts`).
-   */
+  /** Something other than a card may have moved what follows it since this was last asked. A grid of cards
+   *  below it can then stand elsewhere with no size the observer watches changed (`scroller.ts`). */
   #reordered = false;
   readonly #allowedImage: (url: string) => boolean;
   readonly #sendOwned: (node: UiNode, value: string | boolean, revision: number) => boolean;
@@ -219,7 +206,7 @@ export class UiTree implements WireSink {
     this.#sendOwned = sendOwned;
   }
 
-  /** Live nodes, the surface itself not among them. */
+  /** The surface itself not among them. */
   get size(): number {
     return this.#nodes.size - 1;
   }
@@ -287,7 +274,7 @@ export class UiTree implements WireSink {
       if (drawn) this.#drop(`tag ${tag}`);
       drawn = false;
     } else if (drawn && !mayHold(parent.spec, tag)) {
-      // Text where no text goes is the space between two tags, as a rule: nothing to say about it.
+      // Text where no text goes is, as a rule, the space between two tags.
       if (tag !== null) this.#drop(`${tag} in ${parent.tag ?? 'the surface'}`);
       drawn = false;
     }
@@ -341,7 +328,7 @@ export class UiTree implements WireSink {
     if (!node.spec) return;
     const spec = propSpec(node.spec, name);
     if (!spec) return this.#drop(`prop ${node.tag}.${name}`);
-    // Which of the choices: the plugin's own word for one, never shown, and kept as `choices` keeps it.
+    // The plugin's own word for a choice, never shown, and kept as `choices` keeps it.
     const choice = name === node.ownedName && 'choices' in node.spec.props && typeof value === 'string' && value.length <= 200;
     const good = choice ? value : coerce(spec, value, this.#allowedImage);
     if (good === undefined) this.#drop(`value of ${node.tag}.${name}`);
@@ -411,12 +398,10 @@ export class UiTree implements WireSink {
     this.#get(id).owned?.saw(revision);
   }
 
-  /** Sends every change of the viewer's that waits for the plugin. */
   flushOwned(): void {
     for (const owned of this.#owners) owned.flush();
   }
 
-  /** The batch is whole: the components hear of it. */
   commit(): void {
     const dirty = this.#dirty;
     this.#dirty = [];

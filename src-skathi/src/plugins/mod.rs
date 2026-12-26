@@ -1,29 +1,11 @@
-//! Plugins: packages of somebody else's code the viewer installs into the player, kept in the data
-//! folder's `plugins/`, one folder each, named after the plugin's id.
+//! Plugins: packages of somebody else's code, one folder each in the data folder's `plugins/`, named after the
+//! plugin's id. Nothing in the player is written for a particular plugin. The code runs in a Skathi isolate the
+//! page makes; the host hands it over as text and never executes it.
 //!
-//! **Nothing in the player is written for a particular plugin.** The host knows a plugin by its
-//! manifest (`manifest.rs`), keeps its package (`package.rs`), keeps what the viewer decided about it
-//! (`state.rs`) and answers, for a plugin that is on, what its code cannot do for itself: two small
-//! stores of its own (`values.rs`, under `plugin-data/<id>/`) and secrets in the system's store
-//! (`credentials.rs`, under `plugin.<id>.<vault>`, one vault per installation). The code runs in a Skathi isolate the page makes: the host
-//! hands it over as text and never executes it. Requests are the isolate's own `fetch`, granted from
-//! [`access::Access::patterns`]; what the player fetches for a plugin, its pictures and its films, goes
-//! through [`gate`].
-//!
-//! **A plugin that is off does nothing here either.** Every call but the list, the inspection of a
-//! package, the switches and the removal asks the record first: no store, no secret, no cookies for a
-//! plugin the viewer has not switched on, or one that did not declare the permission.
-//!
-//! **`state.json` is the truth and the folders follow it.** An installation, an update and a removal go
-//! one way: the folder in place is set aside, the new one put there, the state saved, and then
-//! `Store::settle` deletes what was set aside, or puts it back where the state was not saved. The same
-//! step at the next change or the next start finishes or undoes a change the player was ended in. What a
-//! removed plugin kept, its partition included, is named in the state (`State::leaving`) until it is
-//! deleted, and nothing is installed or switched on under its id before that.
-//!
-//! **Developer mode** (`Store::dev_folder`): a plugin run from its author's folder, never copied, its
-//! files the approved ones whatever they are, with plain HTTP and this machine among the hosts its
-//! manifest may name. Choosing the folder is the consent.
+//! - **A plugin that is off does nothing here**: every call but the list, the inspection, the switches and the
+//!   removal asks the record first.
+//! - **`state.json` is the truth and the folders follow it** (`Store::settle`), which also finishes or undoes a
+//!   change the player was ended in. The rest: `docs/rules/v2-plugins.md`.
 pub mod access;
 pub mod dev_links;
 pub mod failure;
@@ -61,8 +43,7 @@ const MAX_SECRET: usize = 2 * 1024;
 pub struct Store {
     /// `<data>/plugins`: a folder per plugin, and `state.json`.
     pub root: PathBuf,
-    /// `<data>/plugin-data`: a folder per plugin for what it stores, apart from its package so that
-    /// an update replaces the one and keeps the other.
+    /// `<data>/plugin-data`: what each plugin stores, apart from its package so that an update keeps it.
     pub data: PathBuf,
     /// Deletes the partition of a plugin's isolates, its cookies with it, or says why it could not.
     pub drop_partition: fn(&str) -> Result<(), String>,
@@ -94,9 +75,8 @@ pub struct Info {
     pub labels: BTreeMap<String, Labels>,
     pub hash: String,
     pub enabled: bool,
-    /// The viewer approved exactly these files, with everything their manifest names. False for a folder put
-    /// there by hand, for one changed since, and for one approved in a player that did not show the viewer its
-    /// `mediaHosts` ([`Record::agreed`]); always true in developer mode.
+    /// The viewer approved exactly these files, with everything their manifest names ([`Record::agreed`]); always
+    /// true in developer mode.
     pub approved: bool,
     pub origins: Vec<String>,
     /// For a granted name, the addresses of the viewer's network it may lead to, as origins in digits.
@@ -104,7 +84,7 @@ pub struct Info {
     /// The certificates the viewer accepted, by `https` origin: SHA-256 fingerprints, 64 small hex digits.
     pub pins: BTreeMap<String, Vec<String>>,
     pub level: Level,
-    /// Where it was installed from; null for a folder put there by hand and for a package not installed.
+    /// Null for a folder put there by hand and for a package not installed.
     pub source: Option<Source>,
     /// What the isolate's `net.fetch` is granted: the hosts and the granted addresses as URLPatterns, and no
     /// media host.
@@ -136,17 +116,14 @@ pub struct Labels {
 pub struct Inspection {
     pub plugin: Info,
     pub installed: Option<Info>,
-    /// What the sheet shows of the plugin it would replace, as one value ([`incumbent_of`]): handed
-    /// back with the viewer's yes, and the installation refused if the record is another by then.
+    /// The replaced plugin's record as the sheet shows it ([`incumbent_of`]): handed back with the viewer's yes.
     pub incumbent: String,
 }
 
-/// The record under a package's id as the consent sheet showed it, as one value: what an update carries
-/// over (the switch, the level, the optional permissions said yes to, the granted addresses and their
-/// certificates) and which files it was given to. Another player on the same data folder can change
-/// the record while the sheet is up, and an installation against the changed one would carry over
-/// grants the viewer was never shown. The secrets' names are left out: they are no grant, and a running
-/// plugin may keep a new one meanwhile.
+/// The record under a package's id as the consent sheet showed it, as one value. Another player on the same data
+/// folder can change the record while the sheet is up, and an installation over the changed one would carry over
+/// grants the viewer was never shown. The secrets' names are left out: they are no grant, and a running plugin
+/// may keep a new one meanwhile.
 fn incumbent_of(record: Option<&Record>) -> String {
     let Some(record) = record else { return "none".into() };
     let shown = Record { secrets: Vec::new(), ..record.clone() };
@@ -166,7 +143,7 @@ fn labels_of(locales: &BTreeMap<String, Texts>, manifest: &Manifest) -> BTreeMap
     locales
         .iter()
         .map(|(lang, texts)| {
-            // A text of the manifest may itself be a key of the locales (`words.ts`): its words come under the usual key.
+            // A text of the manifest may itself be a key of the locales (`words.ts`).
             let either = |canonical: &str, text: Option<&String>| texts.get(canonical).or_else(|| texts.get(text?)).cloned();
             let sections = manifest.sections.iter().filter_map(|s| Some((s.id.clone(), either(&format!("section.{}", s.id), Some(&s.title))?))).collect();
             let reasons = manifest.permissions.iter().filter_map(|p| p.reason.as_ref()).filter_map(|key| Some((key.clone(), texts.get(key)?.clone()))).collect();
@@ -212,42 +189,38 @@ fn info_of(package: &Package, record: Option<&Record>) -> Info {
     }
 }
 
-/// One change at a time, whichever store it is for: a test's stores take turns with the same lock.
-/// Never held over the system's secret store, which can wait on a prompt.
+/// One change at a time. Never held over the system's secret store, which can wait on a prompt.
 static LOCK: Mutex<()> = Mutex::new(());
 
 fn locked() -> MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// How long a change waits for another player on the same data folder (a second copy opened with
-/// `open -n`, a development build sharing the folder) to finish its own: a read and a write of the
-/// state, a package written, a partition dropped. One held longer is a process stopped while it holds
-/// it, and the change is refused (`Kind::Locked`) instead of waited for with nothing able to end the wait.
+/// How long a change waits for another player on the same data folder (`open -n`, a development build) to finish
+/// its own. One held longer is a process stopped while it holds it: the change is refused (`Kind::Locked`).
 const STATE_WAIT: Duration = Duration::from_secs(5);
 
-/// A change's turn: this process's [`LOCK`], then the lock between processes on `.state.lock` beside
-/// the state, both held until it is dropped. [`LOCK`] comes first, so a thread of this process never
-/// waits on the file for another of its own.
+/// A change's turn: [`LOCK`], then the lock between processes on `.state.lock`. In that order, so a thread of
+/// this process never waits on the file for another of its own.
 struct Turn {
     _across: std::fs::File,
     _held: MutexGuard<'static, ()>,
 }
 
-/// A cleaning begun ([`Store::begin_cleaning`]): the removal it is of, and how dropping the partition went.
+/// A cleaning begun ([`Store::begin_cleaning`]).
 struct Cleaning {
     leaving: Leaving,
     partition: Result<(), String>,
 }
 
-/// One writer of plugins' secrets at a time, so that what a removal deletes is all there is and is not
-/// a later plugin's. Taken before [`LOCK`], never while it is held.
+/// One writer of plugins' secrets at a time, so that a removal deletes all there is and nothing of a later
+/// plugin's. Taken before [`LOCK`], never while it is held.
 fn secrets_turn() -> MutexGuard<'static, ()> {
     static TURN: Mutex<()> = Mutex::new(());
     TURN.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// What developer mode asks of [`Store::dev_link`]: a folder the viewer just said yes to, or a new build of one already running.
+/// A folder the viewer just said yes to, or a new build of one already running ([`Store::dev_link`]).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum DevLink {
     Accept,
@@ -264,14 +237,13 @@ impl Store {
         self.root.join("state.json")
     }
 
-    /// The turn to read the state and write it back ([`Turn`]): without the lock between processes,
-    /// another player's save between this one's read and its write would be lost to it (a revoked
-    /// address back, a plugin switched off on again), and its half-done change taken for one to undo.
+    /// The turn to read the state and write it back: without the lock between processes another player's save in
+    /// between would be lost (a revoked address back), and its half-done change taken for one to undo.
     fn turn(&self) -> Result<Turn, String> {
         let held = locked();
         let path = self.root.join(".state.lock");
-        // Only a wait that ran out is another player's doing; a folder or a lock file that cannot be made,
-        // opened or locked is the disk's, which trying again does not change.
+        // Only a wait that ran out is another player's doing; anything else is the disk's, and trying again
+        // does not change it.
         let unlocked = |e: std::io::Error| -> String {
             let kind = if e.kind() == std::io::ErrorKind::WouldBlock { failure::Kind::Locked } else { failure::Kind::Unwritable };
             failure::Failure::new(kind, format!("the plugins' state cannot be locked: {e}")).into()
@@ -288,8 +260,8 @@ impl Store {
         State::peek(&self.state_file())
     }
 
-    /// Every plugin with a record or a folder here, for deciding what else may go: an error where
-    /// either cannot be read, and a folder counts because a broken state begins empty.
+    /// Every plugin with a record or a folder here, for deciding what else may go: an error where either cannot
+    /// be read, and a folder counts because a broken state begins empty.
     pub fn ids(&self) -> Result<BTreeSet<String>, String> {
         let _held = locked();
         let mut ids: BTreeSet<String> = State::peek(&self.state_file())?.plugins.into_keys().collect();
@@ -317,11 +289,9 @@ impl Store {
         done
     }
 
-    /// Makes the folders what `state` says. What a change set aside is deleted where the state is of
-    /// after it: the approved files are in its place, or its plugin is removed (`State::leaving`).
-    /// Otherwise it goes back, and what the change put there goes: also a folder no record is of, and
-    /// the empty one that says nothing was there. One that cannot be put back or read now stays for
-    /// the next time.
+    /// Makes the folders what `state` says. What a change set aside is deleted where the state is of after it: the
+    /// approved files are in its place, or its plugin is removed. Otherwise it goes back, and what the change put
+    /// there goes. One that cannot be put back or read now stays for the next time.
     fn settle(&self, state: &State) {
         for (id, aside) in disk::asides(&self.root) {
             let dir = self.root.join(&id);
@@ -345,8 +315,8 @@ impl Store {
         }
     }
 
-    /// At the start of a run: what the last one left half done. The deletion of secrets may wait on the
-    /// system's prompt, so it has a thread of its own.
+    /// At the start of a run: what the last one left half done. Deleting secrets may wait on the system's prompt,
+    /// hence a thread.
     pub fn tidy(&self) {
         let state = {
             // Never another player's change half done: what it set aside would be put back.
@@ -371,37 +341,32 @@ impl Store {
         }
     }
 
-    /// The part of a cleaning that goes by the id, inside one turn: the removal the state names now
-    /// (its generation is the cleaner's from here on), its partition, its package, its data. No plugin
-    /// is installed under an id that is `leaving`, so nothing deleted here is a later one's, whichever
-    /// player cleans and however late (another may have finished this removal already).
+    /// The part of a cleaning that goes by the id, inside one turn. No plugin is installed under an id that is
+    /// `leaving`, so nothing deleted here is a later one's, whichever player cleans and however late.
     fn begin_cleaning(&self, id: &str) -> Result<Option<Cleaning>, String> {
         let failed = |e: String| format!("what the removed plugin {id} kept is not deleted yet: {e}");
         let _turn = self.turn()?;
         let Some(leaving) = State::load(&self.state_file())?.leaving.remove(id) else { return Ok(None) };
         let partition = (self.drop_partition)(id);
-        // The package as well, where it could not be deleted at once: without the id in
-        // `leaving` it would be one to put back.
+        // The package too, where it could not be deleted at once: without the id in `leaving` it would be put back.
         for (_, aside) in disk::asides(&self.root).into_iter().filter(|(of, _)| of == id) {
             std::fs::remove_dir_all(aside).map_err(|e| failed(e.to_string()))?;
         }
         disk::set_aside(&self.data.join(id)).map_err(|e| failed(e.to_string()))?;
-        // Moved aside is not deleted: this id's data, also what an earlier try moved aside, must be
-        // gone before the removal is acknowledged, or the next plugin under the id is installed beside it.
+        // Moved aside is not deleted: this id's data must be gone before the removal is acknowledged, or the
+        // next plugin under the id is installed beside it.
         for (_, aside) in disk::asides(&self.data).into_iter().filter(|(of, _)| of == id) {
             std::fs::remove_dir_all(aside).map_err(|e| failed(e.to_string()))?;
         }
         disk::sweep(&self.data);
-        // The pictures kept for its pages, by the removed installation's vault: a later one under the id has another.
+        // By the removed installation's vault: a later one under the id has another.
         kept_on_disk::player().drop_vault(leaving.vault).map_err(|e| failed(e.to_string()))?;
         Ok(Some(Cleaning { leaving, partition }))
     }
 
-    /// The keychain's part, outside the turn (it can wait on the system's prompt), and the record. Each
-    /// secret is deleted only while the state, read in a turn just before, still names the very removal
-    /// the cleaning began on, and the record goes only if it still does: a cleaner that stalled and
-    /// comes back after another player finished this removal, installed under the id and removed that
-    /// plugin too, leaves the later removal's record, and its secrets, to the later removal's cleaner.
+    /// The keychain's part, outside the turn (it can wait on the system's prompt), and the record. Each secret is
+    /// deleted, and the record goes, only while the state still names the very removal the cleaning began on: a
+    /// stalled cleaner must leave a later removal under the id to that removal's own.
     fn finish_cleaning(&self, id: &str, cleaning: Cleaning) -> Result<(), String> {
         let failed = |e: String| format!("what the removed plugin {id} kept is not deleted yet: {e}");
         let generation = cleaning.leaving.generation;
@@ -424,18 +389,15 @@ impl Store {
         })
     }
 
-    /// One secret of a removal, from the removed installation's own vault: a successor under the id has
-    /// another, so this deletes nothing of its, however long after the check above it runs and in
-    /// whichever process (`secrets_turn` is this process's alone).
+    /// One secret of a removal, from the removed installation's own vault: a successor under the id has another, so
+    /// this deletes nothing of its, however late and in whichever process.
     fn delete_left(id: &str, leaving: &Leaving, key: &str) -> Result<(), String> {
         crate::credentials::delete(&secret_store(id, leaving.vault), key)
     }
 
-    /// Inside the change that puts a plugin here, after it was found to be the one the sheet allowed
-    /// (`state` is read in the same turn): a new one finds neither stores nor a partition, also where
-    /// the state that knew of an old one was lost. A record owns what is kept under the id; a folder
-    /// without one owns nothing of it. Read in the same turn as the write, no other player can have
-    /// installed the id in between, so nothing deleted here is a successor's.
+    /// Inside the change that puts a plugin here (`state` is read in the same turn): a new one finds neither stores
+    /// nor a partition, also where the state that knew of an old one was lost. A folder without a record owns
+    /// nothing kept under its id.
     fn make_room(&self, id: &str, state: &State) -> Result<(), String> {
         if state.plugins.contains_key(id) {
             return Ok(());
@@ -445,8 +407,8 @@ impl Store {
         (self.drop_partition)(id).map_err(|e| format!("the cookies of an earlier plugin {id} are not deleted yet: {e}"))
     }
 
-    /// Deletes the partition of a plugin that is not here (no record, no folder), asked in the turn that
-    /// deletes it: an installation under the id between a sweep's first look and this keeps its own.
+    /// Deletes the partition of a plugin that is not here (no record, no folder), asked in the turn that deletes it:
+    /// one installed since the sweep's first look keeps its own.
     pub fn drop_orphan_partition(&self, id: &str) -> Result<(), String> {
         let dir = self.dir_of(id)?;
         let _turn = self.turn()?;
@@ -477,23 +439,22 @@ impl Store {
         allowed(&self.state()?, id, None)
     }
 
-    /// What a film of the plugin's may reach now, the plugin switched on or not: a film goes on when its
-    /// plugin is switched off under it. Nothing for one that was removed.
+    /// What a film of the plugin's may reach now, the plugin switched on or not: a film goes on when its plugin is
+    /// switched off under it.
     fn film_access(&self, id: &str) -> Result<access::Access, String> {
         self.state()?.plugins.get(id).map(Record::access).ok_or_else(|| format!("the plugin {id} is not here"))
     }
 
-    /// What the player may load for a plugin that is on, its pictures and its films: an error for one it
-    /// loads nothing for. The answer is [`access::Access::player_may_load`]'s to give, never the script's.
+    /// What the player may load for a plugin that is on. The answer is [`access::Access::player_may_load`]'s to
+    /// give, never the script's.
     pub fn load_access(&self, id: &str) -> Result<access::Access, String> {
         let record = self.active(id)?;
         if record.loads() { Ok(record.access()) } else { Err(format!("the plugin {id} has no permission \"net\" and no media hosts")) }
     }
 
-    /// Every folder of the plugins folder, a plugin or not (one that cannot be read is listed with
-    /// the reason, so a viewer who put it there sees why nothing came of it), and every plugin with a
-    /// record, whose folder may be elsewhere (developer mode) or gone: it can still be removed. An error
-    /// where the state or the folder cannot be read now, which says nothing of any plugin.
+    /// Every folder of the plugins folder, one that cannot be read with its reason, and every plugin with a record,
+    /// whose folder may be elsewhere (developer mode) or gone: it can still be removed. An error where the state or
+    /// the folder cannot be read, which says nothing of any plugin.
     pub fn list(&self) -> Result<Vec<Info>, String> {
         let _held = locked();
         let state = State::peek(&self.state_file())?;
@@ -513,45 +474,37 @@ impl Store {
         }
     }
 
-    /// The plugin a package with this id would replace, with what it would take over: its switch, its
-    /// store, its addresses. Those were given to the approved files, so where others stand in their
-    /// place, or none, a package is not installed over the record until the viewer removes it.
+    /// The plugin a package with this id would replace. Its switch, store and addresses were given to the approved
+    /// files: where others stand in their place, or none, nothing is installed until the viewer removes it.
     fn installed(&self, id: &str, state: &State) -> Result<Option<Info>, String> {
         let Some(record) = state.plugins.get(id) else { return Ok(None) };
         let info = self.info(id, Some(record));
-        // By the files alone: one whose media hosts were never shown is updated like any other, and its
-        // sheet, finding it not approved, shows everything the new package asks for.
+        // By the files alone: one whose media hosts were never shown is updated like any other, and its sheet,
+        // finding it not approved, shows everything the new package asks for.
         if info.approved || (info.error.is_none() && info.hash == record.approved) { Ok(Some(info)) } else { Err(format!("the files of the installed {id} are gone or changed: remove it first")) }
     }
 
-    /// A package at `path` (a `.fpplugin` file or a folder), read and not installed. One older than the
-    /// plugin installed under its id is refused here already, before the viewer is asked.
+    /// A package at `path` (a `.fpplugin` file or a folder), read and not installed. An older one is refused here
+    /// already, before the viewer is asked.
     pub fn inspect(&self, path: &Path) -> Result<Inspection, String> {
         let package = Package::read(path)?;
         let id = &package.manifest.id;
         let state = self.state()?;
         let installed = self.installed(id, &state)?;
         not_older(installed.as_ref(), &package)?;
-        // What is asked about is this package: whether the one installed was approved says nothing of it.
         Ok(Inspection { plugin: info_of(&package, None), installed, incumbent: incumbent_of(state.plugins.get(id)) })
     }
 
-    /// Installs the package at `path`, which must still be the one the viewer was shown (`hash`,
-    /// from [`Store::inspect`]), over the record the sheet showed (`incumbent`, from the same
-    /// inspection: [`failure::Kind::Changed`] if it is another now). Installing is approving: the sheet they confirmed named its hosts
-    /// and its permissions. A new plugin is installed switched off unless the sheet's answer was to switch it on
-    /// too (`choice.on`), in the same change, so nothing put under the id since is ever switched on by it; an update keeps the switch, the
-    /// level, the store and the granted addresses; the sheet's switches of optional permissions
-    /// (`choice`) are saved with the approval. It takes the place of one in developer mode.
+    /// Installs the package at `path`, which must still be the one the viewer was shown (`hash`), over the record the
+    /// sheet showed (`incumbent`; [`failure::Kind::Changed`] if it is another now). Installing is approving. A new
+    /// plugin is off unless `choice.on`; an update keeps the switch, the level, the store and the granted addresses.
     pub fn install(&self, path: &Path, hash: &str, incumbent: &str, choice: &Choice) -> Result<Info, String> {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         self.put(path, hash, incumbent, choice, Source::File { name }, true)
     }
 
-    /// Installs a package the player downloaded for a link or from the catalog ([`fetch`]), as
-    /// [`Store::install`] does, with where it came from and the sheet's switches (`choice`) in the same
-    /// change. Never over a plugin in developer mode: a link any web page can aim at does not replace
-    /// the folder somebody is writing a plugin in.
+    /// [`Store::install`] of a package downloaded for a link or from the catalog ([`fetch`]). Never over a plugin in
+    /// developer mode: a link any web page can aim at does not replace the folder somebody is writing a plugin in.
     pub fn install_fetched(&self, path: &Path, hash: &str, incumbent: &str, choice: &Choice, source: Source) -> Result<Info, String> {
         self.put(path, hash, incumbent, choice, source, false)
     }
@@ -564,14 +517,12 @@ impl Store {
         speaks(&package.manifest)?;
         let id = &package.manifest.id;
         let dir = self.dir_of(id)?;
-        // Nothing one removed under its id kept is left.
         self.clean(id)?;
         let record = self.change(|s| {
             nothing_left(s, id)?;
             if !over_dev && s.plugins.get(id).and_then(Record::dev).is_some() {
                 return Err(format!("the plugin {id} runs from a developer's folder: a link does not replace it"));
             }
-            // The sheet's yes was to replacing the record it showed, with what that record carried over.
             if incumbent_of(s.plugins.get(id)) != incumbent {
                 let detail = format!("the installed {id} changed while its sheet was up: the viewer is asked again");
                 return Err(failure::Failure::new(failure::Kind::Changed { id: id.clone() }, detail).into());
@@ -589,27 +540,25 @@ impl Store {
         Ok(info_of(&package, Some(&record)))
     }
 
-    /// The sheet's record for a test that is not about it: the one under the package's id now.
+    /// The sheet's record for a test that is not about it.
     #[cfg(test)]
     pub(crate) fn incumbent_now(&self, path: &Path) -> String {
         let id = Package::read(path).map(|p| p.manifest.id).unwrap_or_default();
         self.state().map(|s| incumbent_of(s.plugins.get(&id))).unwrap_or_default()
     }
 
-    /// [`Store::install`] over the record as it is now, for a test that is not about the sheet's record.
     #[cfg(test)]
     pub(crate) fn install_now(&self, path: &Path, hash: &str, choice: &Choice) -> Result<Info, String> {
         self.install(path, hash, &self.incumbent_now(path), choice)
     }
 
-    /// [`Store::install_fetched`] the same way.
     #[cfg(test)]
     pub(crate) fn install_fetched_now(&self, path: &Path, hash: &str, choice: &Choice, source: Source) -> Result<Info, String> {
         self.install_fetched(path, hash, &self.incumbent_now(path), choice, source)
     }
 
-    /// Developer mode's registrations (`dev_links`), each with what this player's record says of that plugin
-    /// and that very folder. A state that cannot be read is an error, and nothing is done with them.
+    /// Developer mode's registrations (`dev_links`), each with what this player's record says of that plugin and that
+    /// very folder.
     pub fn dev_links(&self) -> Result<Vec<dev_links::Link>, String> {
         let state = self.state()?;
         Ok(dev_links::read(&dev_links::dir(), |id, path| match state.plugins.get(id) {
@@ -618,18 +567,16 @@ impl Store {
         }))
     }
 
-    /// Runs a plugin from its author's folder, switched on. Called again for the same folder it
-    /// reads the manifest again. Refused for a plugin that is installed or runs from another folder: its
-    /// store, its cookies and its secrets would be handed to other files under the same name.
+    /// Runs a plugin from its author's folder, switched on; called again it reads the manifest again. Refused for one
+    /// that is installed or runs from another folder: its store, cookies and secrets would go to other files.
     pub fn dev_folder(&self, path: &Path) -> Result<Info, String> {
         self.dev_folder_as(path, None)
     }
 
-    /// [`Store::dev_folder`] for developer mode's registration of `id` (`dev_links`): refused when the folder
-    /// now holds another plugin. `Accept` (the viewer's yes) is refused over any record of `id`: the question
-    /// was asked of a plugin with none, and one made since was decided elsewhere. `Reload` is a new build loaded with no question, so it is refused too unless,
-    /// in the same turn that writes, the record runs `id` from this very folder and is switched on: a plugin the
-    /// viewer switched off or removed meanwhile is not brought back by a build.
+    /// [`Store::dev_folder`] for a registration of `id` (`dev_links`), refused when the folder now holds another
+    /// plugin. `Accept` is refused over any record of `id`: the question was asked of a plugin with none. `Reload`
+    /// asks nobody, so the record must run `id` from this very folder, switched on: a build does not bring back a
+    /// plugin the viewer switched off or removed.
     pub fn dev_link(&self, path: &Path, id: &str, how: DevLink) -> Result<Info, String> {
         self.dev_folder_as(path, Some((id, how)))
     }
@@ -652,8 +599,6 @@ impl Store {
                 Some((_, DevLink::Reload)) if !s.plugins.get(&id).is_some_and(|r| r.enabled && r.dev() == Some(path.as_path())) => {
                     return Err(format!("the plugin {id} no longer runs from this folder, switched on"));
                 }
-                // The question was put for a plugin with no record: one made meanwhile (another player, a switch
-                // turned off there) is not overruled by a yes to something else.
                 Some((_, DevLink::Accept)) if s.plugins.contains_key(&id) => {
                     return Err(format!("the plugin {id} changed while you were deciding: start again"));
                 }
@@ -675,13 +620,11 @@ impl Store {
         Ok(info_of(&package, Some(&record)))
     }
 
-    /// Switches a plugin on or off. On, `hash` is the package the viewer agreed to: the files on
-    /// disk must still be it, and it becomes the approved one (a folder put there by hand is
-    /// approved here, by the same sheet an installation shows), with that sheet's switches of optional
-    /// permissions (`choice`) in the same record: an approval never stands without them. Off ignores it.
+    /// Switches a plugin on or off. On, `hash` is the package the viewer agreed to: the files on disk must still be
+    /// it, and it becomes the approved one, with the sheet's optional permissions (`choice`) in the same record. Off
+    /// ignores both.
     pub fn set_enabled(&self, id: &str, on: bool, hash: &str, choice: &Choice) -> Result<Info, String> {
         if !on {
-            // Off whatever became of the files: a package that cannot be read is still switched off.
             let dir = self.dir_of(id)?;
             let record = self.change(|s| {
                 if let Some(record) = s.plugins.get_mut(id) {
@@ -694,14 +637,13 @@ impl Store {
         self.clean(id)?;
         let (package, record) = self.change(|s| {
             nothing_left(s, id)?;
-            // Read here, after what an earlier change left half done was put right: that may take files away.
+            // Read here, after `change` put right what an earlier one left half done: that may take files away.
             let package = self.package(id, s.plugins.get(id))?;
             speaks(&package.manifest)?;
             if package.hash() != hash && s.plugins.get(id).and_then(Record::dev).is_none() {
                 return Err("the plugin's files changed since they were looked at".into());
             }
-            // A folder put there by hand owns nothing kept under its id (a state that was lost may have
-            // known an earlier plugin's store): the same room an installation makes.
+            // A folder put there by hand owns nothing kept under its id.
             self.make_room(id, s)?;
             s.approve(&package.manifest, &package.hash(), choice);
             let record = s.plugins.entry(id.to_string()).or_default();
@@ -720,8 +662,7 @@ impl Store {
         })
     }
 
-    /// The viewer's answer about a permission the plugin marked optional: in the settings, or on the
-    /// sheet they installed it with, when it is still off. Of approved files, on or off.
+    /// The viewer's answer about a permission the plugin marked optional. Of approved files, on or off.
     pub fn set_permission(&self, id: &str, permission: Permission, on: bool) -> Result<(), String> {
         let package = self.package(id, self.state()?.plugins.get(id))?;
         self.change(|s| {
@@ -742,22 +683,18 @@ impl Store {
         })
     }
 
-    /// Removes a plugin and everything kept for it: its package (never an author's folder), its
-    /// stores, its secrets, its partition, what was granted to it. May block on the system's secret store.
-    ///
-    /// A package that is held (on Windows, a file open in it) keeps the plugin whole, to be removed
-    /// again. What it kept does not: that is tried again at the next start, and before anything is
-    /// installed under its id.
+    /// Removes a plugin and everything kept for it: its package (never an author's folder), stores, secrets,
+    /// partition and grants. May block on the system's secret store. A package that is held (on Windows, a file open
+    /// in it) keeps the plugin whole; what it kept is tried again at the next start and before anything is installed
+    /// under its id.
     pub fn remove(&self, id: &str) -> Result<(), String> {
         let dir = self.dir_of(id)?;
-        // A folder put there by hand where a plugin was removed: with that removal still named in the
-        // state, one that fails here would pass for done, and its files would go.
+        // A folder put there by hand where a plugin was removed: with that removal still named in the state, one
+        // that fails here would pass for done, and its files would go.
         self.clean(id)?;
         self.change(|s| {
             nothing_left(s, id)?;
             disk::set_aside(&dir).map_err(|e| format!("removing the plugin: {e}"))?;
-            // A removal of its own (`nothing_left` found no earlier one): a cleaner still on an earlier
-            // removal acknowledges nothing of this, and its secrets stay in this installation's vault.
             let (secrets, vault) = s.plugins.remove(id).map(|r| (r.secrets, r.vault)).unwrap_or_default();
             s.leaving.insert(id.to_string(), Leaving::new(secrets, vault));
             Ok(())
@@ -769,8 +706,8 @@ impl Store {
         Ok(())
     }
 
-    /// The code to run: only for a plugin that is on, and only while its files are the approved
-    /// ones. In developer mode the files as they are now, whose manifest becomes the record.
+    /// The code to run: only for a plugin that is on, and only while its files are the approved ones. In developer
+    /// mode the files as they are now, whose manifest becomes the record.
     pub fn source(&self, id: &str) -> Result<Code, String> {
         let record = self.active(id)?;
         let package = self.package(id, Some(&record))?;
@@ -781,9 +718,8 @@ impl Store {
             }
             speaks(&package.manifest)?;
             self.change(|s| {
-                // Still the developer's folder these files were read from, as approved when they were:
-                // another player may have replaced it with a package meanwhile, whose approval this
-                // reading must not overwrite.
+                // Another player may have replaced the developer's folder with a package meanwhile, whose approval
+                // this reading must not overwrite.
                 let now = allowed(s, id, None)?;
                 if now.dev() != record.dev() || now.approved != record.approved {
                     let detail = format!("the plugin {id} changed while its files were read");
@@ -796,10 +732,9 @@ impl Store {
         Ok(Code { main: package.script().to_string(), locales: package.locales(), hash })
     }
 
-    /// Lets a plugin reach an address the viewer gave it. The page asks the viewer first, in the
-    /// player's own words; here only a plugin whose approved manifest says `userHosts` is granted any.
-    /// `addresses`: for a name, the addresses of the viewer's network they were shown it leads to (each in
-    /// digits, a public one refused), added to those it was allowed before; the newest are kept.
+    /// Lets a plugin whose approved manifest says `userHosts` reach an address; the page asks the viewer first.
+    /// `addresses`: for a name, the addresses of the viewer's network they were shown it leads to (in digits, a
+    /// public one refused), added to those allowed before; the newest are kept.
     pub fn grant_origin(&self, id: &str, address: &str, addresses: &[String]) -> Result<Vec<String>, String> {
         let origin = normal_origin(address)?;
         let name = reqwest::Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
@@ -860,8 +795,8 @@ impl Store {
         })
     }
 
-    /// What a name resolves to that is an address of a private network, in digits: what the viewer is shown,
-    /// and asked about, before the name is allowed to lead there. Nothing for an address in digits.
+    /// What a name resolves to on a private network, in digits: shown to the viewer before the name is allowed to
+    /// lead there. Nothing for an address in digits.
     pub fn private_addresses(origin: &str) -> Result<Vec<String>, String> {
         use std::net::ToSocketAddrs;
         let url = reqwest::Url::parse(&normal_origin(origin)?).map_err(|e| e.to_string())?;
@@ -882,18 +817,16 @@ impl Store {
         Ok(out)
     }
 
-    /// Whether the player may load `address` for the plugin, and so whether a film's cookies are looked up for
-    /// it: those its jar holds for that very host, and no other server's (`film_cookies`).
+    /// Whether the player may load `address` for the plugin, and so whether a film's cookies are looked up for it
+    /// (`film_cookies`).
     pub fn player_may_load(&self, id: &str, address: &str) -> Result<(), String> {
         let url = reqwest::Url::parse(address).map_err(|e| format!("not an address: {e}"))?;
         self.load_access(id)?.player_may_load(&url).map(|_| ())
     }
 
-    /// Reads or changes one of the plugin's stores, the record asked in the same turn ([`Store::turn`],
-    /// between processes too): a plugin removed meanwhile, by this player or another on the folder,
-    /// does not get its folder back, and two players setting different keys both keep theirs — a
-    /// store is read and written back whole. A read takes the turn as well, since reading a broken
-    /// store puts it aside.
+    /// Reads or changes one of the plugin's stores, the record asked in the same turn: a plugin removed meanwhile
+    /// does not get its folder back, and two players setting different keys both keep theirs (a store is written back
+    /// whole). A read takes the turn too, since reading a broken store puts it aside.
     fn values<R>(&self, who: Who, synced: bool, change: bool, f: impl FnOnce(&mut Values) -> Result<R, String>) -> Result<R, String> {
         let _turn = self.turn()?;
         let id = who.id;
@@ -947,8 +880,7 @@ impl Store {
         if value.len() > MAX_SECRET {
             return Err(format!("a secret holds {} KiB", MAX_SECRET / 1024));
         }
-        // The name is recorded first: a secret the record does not know would outlive the plugin. A
-        // removal from here on waits for its turn and finds the secret under that name.
+        // The name is recorded first: a secret the record does not know would outlive the plugin.
         let _turn = secrets_turn();
         let (new, vault) = self.change(|s| {
             who.allowed(s, Some(Permission::Secrets))?;
@@ -968,9 +900,8 @@ impl Store {
         if kept.is_err() && new && crate::credentials::delete(&store, key).is_ok() {
             self.forget_secret(id, vault, key)?;
         }
-        // Another player on the folder may have removed the plugin, and finished cleaning its vault,
-        // while this write waited on the keychain: `secrets_turn` is this process's alone. The secret
-        // would then be in a vault no record names any more, so the writer deletes it itself.
+        // Another player may have removed the plugin and cleaned its vault while this write waited on the
+        // keychain (`secrets_turn` is this process's alone): no record names the secret, so the writer deletes it.
         if kept.is_ok() && !self.state()?.plugins.get(id).is_some_and(|r| r.vault == vault) {
             crate::credentials::delete(&store, key)?;
             return Err(format!("the plugin {id} was removed while its secret was written"));
@@ -988,8 +919,8 @@ impl Store {
         self.forget_secret(id, vault, key)
     }
 
-    /// Takes a secret's name out of the record, only while the record is still the installation whose
-    /// vault the secret was deleted from: a successor under the id keeps the names of its own.
+    /// Takes a secret's name out of the record, only while it is still the installation whose vault the secret was
+    /// deleted from.
     fn forget_secret(&self, id: &str, vault: u64, key: &str) -> Result<(), String> {
         self.change(|s| {
             if let Some(record) = s.plugins.get_mut(id).filter(|r| r.vault == vault) {
@@ -1002,11 +933,9 @@ impl Store {
 
 /// Who a plugin's native call comes from: the plugin, and the files its isolate was started with.
 ///
-/// The page names an isolate `<id>#<hash>` (`instanceName`, `grants.ts`), the hash being the approved
-/// files it runs, and Skathi hands that name to every call. An update can replace the files while another
-/// player on the same data folder still runs the old ones: its isolate's calls name the old hash, and are
-/// refused by the successor's record ([`Who::allowed`], in the same reading as the call's own check), so
-/// the old code never acts under a record — a permission, a secret — approved for other files.
+/// The page names an isolate `<id>#<hash>` (`instanceName`, `grants.ts`), the hash of the files it runs. Another
+/// player on the same data folder can replace the files while this one still runs the old ones: their calls are
+/// refused, so old code never acts under a record approved for other files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Who<'a> {
     pub id: &'a str,
@@ -1049,11 +978,9 @@ fn allowed(state: &State, id: &str, permission: Option<Permission>) -> Result<Re
     }
 }
 
-/// A package is never installed over a later version of its plugin, by any way in: an older one may
-/// have a hole the later one closed, and a link or a file that puts it back would reopen it. Going back
-/// is removing the plugin and installing the older one, which the viewer does on purpose. Refused as a
-/// kind of its own ([`failure::Kind::Older`]) by every way in, a file included: the viewer is owed which
-/// versions, and what to do, in their language.
+/// A package is never installed over a later version of its plugin, by any way in: a link or a file would reopen
+/// a hole the later one closed. Going back is removing the plugin first, which the viewer does on purpose; hence
+/// a kind of its own ([`failure::Kind::Older`]), in their language.
 fn not_older(installed: Option<&Info>, package: &Package) -> Result<(), String> {
     let Some(installed) = installed else { return Ok(()) };
     let (Ok(have), Ok(new)) = (semver::Version::parse(&installed.version), semver::Version::parse(&package.manifest.version)) else { return Ok(()) };
@@ -1067,10 +994,8 @@ fn not_older(installed: Option<&Info>, package: &Package) -> Result<(), String> 
     Ok(())
 }
 
-/// Keeps the certificates of the origins still granted, directly or as an address a granted name leads
-/// to, and only those: an address two names share keeps its pin while either is granted, and one that
-/// left the record (revoked, or pushed out of a name's last [`MAX_ADDRESSES`]) does not come back pinned
-/// with it, without the viewer being asked again.
+/// Keeps the certificates of the origins still granted, directly or as an address a granted name leads to, and
+/// only those: one that left the record must not come back pinned without the viewer being asked again.
 fn prune_pins(record: &mut Record) {
     let granted: BTreeSet<String> = record.origins.iter().cloned().chain(record.addresses.values().flatten().cloned()).collect();
     record.pins.retain(|o, _| granted.contains(o));
@@ -1089,16 +1014,14 @@ fn check_secret_key(key: &str) -> Result<(), String> {
     valid_secret_key(key).then_some(()).ok_or_else(|| format!("not a secret's name: {key}"))
 }
 
-/// The part of the system's service name a plugin's secrets are filed under (`credentials.rs`): the id
-/// and the installation's vault ([`Record::vault`]), so no two installations under one id share one.
-/// Vault 0 is a record of before vaults, whose secrets are under the id alone.
+/// The service name a plugin's secrets are filed under (`credentials.rs`): the id and the installation's vault
+/// ([`Record::vault`]). Vault 0 is a record from before vaults, whose secrets are under the id alone.
 fn secret_store(id: &str, vault: u64) -> String {
     if vault == 0 { format!("plugin.{id}") } else { format!("plugin.{id}.{vault:016x}") }
 }
 
-/// What this build of the player can decode, by FFmpeg's own codec names: what a plugin tells a
-/// media server so that the server sends a stream the player can play, and transcodes only what it
-/// cannot. mpv decodes with the same libraries the host links.
+/// What this build can decode, by FFmpeg's codec names: what a plugin tells a media server so that it transcodes
+/// only what the player cannot play. mpv decodes with the same libraries the host links.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Capabilities {
     pub video: Vec<String>,
@@ -1483,8 +1406,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// The lock a second player on the same data folder takes: another handle on the same file, as
-    /// another process would have.
+    /// The lock a second player on the same data folder takes: another handle on the same file.
     fn other_players_lock(store: &Store, wait: Duration) -> Option<std::fs::File> {
         let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(store.root.join(".state.lock")).unwrap();
         disk::lock_within(&file, wait).ok().map(|()| file)
@@ -1514,7 +1436,6 @@ mod tests {
         assert_eq!(now.level, Level::Process);
         assert!(now.origins.is_empty(), "the revoked address does not come back");
 
-        // One that holds it past the wait refuses the change, which writes nothing.
         let held = other_players_lock(&store, Duration::ZERO).unwrap();
         let refused = store.set_level(id, Level::Vm).unwrap_err();
         assert_eq!(refused, failure::Failure::new(failure::Kind::Locked, "").wire());
@@ -1541,8 +1462,8 @@ mod tests {
 
     #[test]
     fn a_late_cleaner_deletes_nothing_of_a_plugin_installed_under_the_id_since() {
-        // Another player, at the moment this one drops the removed plugin's partition: it finishes the
-        // removal and installs a successor under the id, with something kept, if the state lets it.
+        // Another player, at the moment this one drops the removed plugin's partition: it installs a successor under
+        // the id, if the state lets it.
         static ROOT: Mutex<Option<(PathBuf, PathBuf)>> = Mutex::new(None);
         static SUCCEEDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         fn other_player(id: &str) -> Result<(), String> {
@@ -1606,8 +1527,8 @@ mod tests {
 
     #[test]
     fn a_cleaner_past_its_check_deletes_nothing_of_a_successor_whose_secret_has_the_same_name() {
-        // A cleaner of another player passed its last check (its removal still `leaving`) and waits on
-        // the keychain; meanwhile the removal is finished, a successor installed and its secret kept.
+        // A cleaner of another player passed its last check and waits on the keychain; meanwhile the removal is
+        // finished, a successor installed and its secret kept.
         let (store, dir) = store("vault");
         let id = "org.example.vault";
         let hash = running(&store, &dir, id, false, ALL);
@@ -1659,8 +1580,7 @@ mod tests {
         let successor = store.state().unwrap().plugins[id].vault;
         assert_eq!(crate::credentials::get(&secret_store(id, successor), "token").unwrap().as_deref(), Some("successor"));
 
-        // The successor removed in its turn, its partition held: the second cleaner, back, leaves that
-        // removal's record, and the removal's own cleaning finishes it later.
+        // The successor removed in its turn, its partition held: the second cleaner leaves that removal's record.
         let held = Store { drop_partition: |_| Err("held".into()), ..store.clone() };
         held.remove(id).unwrap();
         let later = store.state().unwrap().leaving[id].clone();

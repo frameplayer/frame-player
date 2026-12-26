@@ -1,15 +1,14 @@
 /**
- * Where things stand on the home screen, as arithmetic: which of the three layouts a window of this
- * size gets, what its cards and its columns measure, and which tab is up. Everything here follows
- * from the window and from how much there is to show, never from what a card holds or a picture
- * that arrives, so the first frame is the last one.
+ * Where things stand on the home screen, as arithmetic: the layout, the sizes of its cards and
+ * columns, the tab. All of it follows from the window and from how much there is to show, never
+ * from a picture that arrives, so the first frame is the last one.
  *
  * Pure: the sizes are CSS pixels, the drawing is StartScreen's.
  */
 
 export const HOME_LAYOUTS = ['center', 'columns', 'classic'] as const;
 /// `center`: the name in the middle, a panel with two tabs along the bottom. `columns`: the name at
-/// the left, what was watched at the right. `classic`: one centered column, as in version 1.
+/// the left, what was watched at the right. `classic`: one centered column.
 export type HomeLayout = (typeof HOME_LAYOUTS)[number];
 
 /// "Continue watching", "Recently watched", the torrents.
@@ -25,21 +24,19 @@ export function asTab(raw: unknown): HomeTab {
   return HOME_TABS.includes(raw as HomeTab) ? (raw as HomeTab) : 'recent';
 }
 
-/** The tab that is up: the one remembered, while it has something, else the first that has; null with nothing in any. */
+/** The tab that is up: the one remembered, while it has something, else the first that has. */
 export function tabIn(wanted: HomeTab, has: HomeHas): HomeTab | null {
   if (has[wanted]) return wanted;
   return HOME_TABS.find((tab) => has[tab]) ?? null;
 }
 
-/** The tabs drawn: those with something in them. */
 export function tabsOf(has: HomeHas): HomeTab[] {
   return HOME_TABS.filter((tab) => has[tab]);
 }
 
 /**
- * The two other layouts show the torrents as a section of their own, and the two lists of what was
- * watched as tabs over one rail: which of those is up. The same remembered tab as the centered
- * layout's, so that a change of layout keeps it.
+ * The two other layouts show the torrents as a section of their own and the two lists as tabs over
+ * one rail: which of those is up. The remembered tab is the centered layout's too.
  */
 export function listIn(wanted: HomeTab, has: Pick<HomeHas, 'recent' | 'seen'>): 'recent' | 'seen' {
   return has.seen && (wanted === 'seen' || !has.recent) ? 'seen' : 'recent';
@@ -49,39 +46,30 @@ export function listIn(wanted: HomeTab, has: Pick<HomeHas, 'recent' | 'seen'>): 
 export const GAP = 16;
 /// Between torrent cards, across and down.
 export const TORRENT_GAP = 12;
-/// A torrent's card, the same everywhere: the width gives way only where two would not stand side by
-/// side otherwise. Its picture is 16:9 at the card's full height, whatever the width; the text takes
-/// what is left.
+/// A torrent's card: narrower only where two would not stand side by side otherwise. Its picture is
+/// 16:9 at the card's full height.
 export const TORRENT_W = 340;
 export const TORRENT_H = 108;
 export const TORRENT_PICTURE = (TORRENT_H * 16) / 9;
-/// The least a card may be and still hold its lines: the picture and 120px of text.
 export const TORRENT_MIN = TORRENT_PICTURE + 120;
-/// The centered layout's large recent card, in a tall window: as tall with its caption as two rows of
-/// torrents, which is why it is a number of its own and not the torrent card's width.
+/// The centered layout's recent card in a tall window: with its caption, as tall as two rows of
+/// torrents.
 const LARGE_CARD = 320;
-/// Under a frame: the progress line with its gaps (`StillBar`, 6 + 5 + 2), the line of the name,
-/// the line of what is left.
+/// Under a frame: the progress line with its gaps (`StillBar`, 6 + 5 + 2), the name, what is left.
 export const CAPTION = 56;
 
 /// A window this tall has the panel of the centered layout at its larger size.
 const TALL = 720;
 
-/// The least a card of the rail is made in a short window: below it the name and the line of what
-/// is left have too little to stand on, and the window scrolls instead.
+/// The least a card of the rail is in a short window: below it the window scrolls instead.
 export const CARD_MIN = 140;
-/// What stands above the rail and below it in a window that does not scroll (not `low`), by `size`:
-/// measured in the running app (getBoundingClientRect, 2026-12-15) rather than added up from the
-/// stylesheets, so a change there is a change here. The title bar is 48; the name block with its
-/// buttons is 233 (227 when narrow, its line of ways being shorter); a heading over the rail is
-/// 34 and 12 under it.
-/// - Centered, paged: 48 + the name block + 12 (`.center-top`'s padding) + 34 + 12 above, 22 (the
-///   page's padding) below.
+/// What stands above and below the rail in a window that does not scroll, by `size`, measured in
+/// the running app: a change in the stylesheets is a change here. The title bar is 48, the name
+/// block 233 (227 when narrow), a heading over the rail 34 and 12 under it.
+/// - Centered: 48 + the name block + 12 (`.center-top`) + 34 + 12 above, 22 below.
 /// - Classic: 48 + the page's top padding (24 wide, 12 otherwise) + the name block + the gap (26
-///   wide, 20 otherwise) + 34 + 12 above, 32 (the page's padding) below. What follows the rail there
-///   (the torrents) is reached by scrolling, as before.
-/// The notes that can stand in the name's place (history off, the covers' question) are not counted:
-/// while one is up the rail may be cut, and it scrolls.
+///   wide, 20 otherwise) + 34 + 12 above, 32 below. The notes that can stand in the name's place
+///   are not counted: the rail may then be cut.
 const ABOVE_RAIL: Record<'center' | 'classic', Record<HomeSize['size'], number>> = {
   center: { wide: 339, mid: 339, narrow: 333 },
   classic: { wide: 377, mid: 359, narrow: 353 },
@@ -89,8 +77,8 @@ const ABOVE_RAIL: Record<'center' | 'classic', Record<HomeSize['size'], number>>
 const BELOW_RAIL: Record<'center' | 'classic', number> = { center: 22, classic: 32 };
 
 /**
- * The card of a rail in a window that is not tall enough for `full`: as wide as lets the frame and
- * its caption (`cardHeight`) fit in `room`, never under `CARD_MIN` nor over `full`.
+ * The card of a rail in a window not tall enough for `full`: as wide as lets the frame and its
+ * caption fit in `room`, within `CARD_MIN` and `full`.
  */
 function fitCard(full: number, room: number): number {
   const fits = Math.floor(((room - CAPTION) * 16) / 9);
@@ -105,12 +93,11 @@ export interface HomeSize {
   size: 'wide' | 'mid' | 'narrow';
   /// So low that the screen scrolls from its top.
   low: boolean;
-  /// The window's side margin.
   pad: number;
   /// A card of the rail, and the rail itself.
   card: number;
   rail: number;
-  /// The rail's frames are larger than a small frame is decoded.
+  /// The frames are larger than a small one is decoded.
   large: boolean;
   /// The rail's visible width, its own margins included, and those margins.
   view: number;
@@ -133,8 +120,7 @@ export function homeSize(chosen: HomeLayout, w: number, h: number): HomeSize {
   const pad = { wide: 40, mid: 24, narrow: 20 }[size];
   const low = h < 400;
   const base = { layout, size, low, pad, large: false, aside: 0 } as const;
-  /// A short window that does not scroll: the rail's card made to fit under what stands above it.
-  /// A low one scrolls from its top, and keeps its card.
+  /// A low window scrolls from its top, and keeps its card.
   const fit = (full: number, at: 'center' | 'classic') => (low ? full : fitCard(full, h - ABOVE_RAIL[at][size] - BELOW_RAIL[at]));
 
   if (layout === 'center') {
@@ -143,7 +129,8 @@ export function homeSize(chosen: HomeLayout, w: number, h: number): HomeSize {
     return {
       ...base,
       card,
-      // A torrent's card is one of these (`TorrentCard`, `tall`): the panel's height is one number whichever tab is up.
+      // `TorrentCard`, `tall`, is one of these: the panel's height is one number whichever tab is
+      // up.
       rail: cardHeight(card),
       large: tall,
       view: w,
@@ -185,18 +172,17 @@ export function homeSize(chosen: HomeLayout, w: number, h: number): HomeSize {
   };
 }
 
-/// The steps a card's width is rounded up to, in device pixels: a few sizes rather than one per
-/// window width, and never so far over the drawn size that it is drawn below 0.8 of it, where
-/// Skathi's resampler keeps a second, smaller copy of the picture besides the decode. Finer under
-/// `POSTER_FINE`, where one coarse step would be more than that.
+/// The steps a card's width is rounded up to, in device pixels. The drawn size never falls below
+/// 0.8 of the decoded one, where Skathi keeps a second, smaller copy of the picture; hence the
+/// finer step under `POSTER_FINE`.
 const POSTER_STEP = 64;
 const POSTER_FINE = 320;
 const POSTER_MAX = 960;
 
 /**
  * The width to ask a card's picture at: its CSS width at the display's scale, rounded up to a step.
- * **A poster is decoded at the size it is drawn**: Skathi keeps the decoded pixels of every picture it
- * shows besides the texture, and a picture drawn below 0.8 of its size gets a second copy on top.
+ * A poster is decoded at the size it is drawn, because Skathi keeps the decoded pixels besides the
+ * texture.
  */
 export function posterWidth(cssWidth: number, scale: number): number {
   const device = Math.max(1, cssWidth) * (scale > 0 ? scale : 1);
@@ -209,12 +195,11 @@ export function inView(x: number, size: Pick<HomeSize, 'view' | 'card'>): number
   return Math.ceil((x + size.view) / (size.card + GAP)) + 1;
 }
 
-/** A rail's length: `count` things of one width, its margins included. */
+/** Margins included. */
 export function railLength(count: number, width: number, gap: number, pad: { left: number; right: number }): number {
   return count > 0 ? pad.left + count * width + (count - 1) * gap + pad.right : 0;
 }
 
-/** A card of the whole list: its column's width. */
 export function gridCard(body: number, columns: number): number {
   return (body - (columns - 1) * GAP) / columns;
 }
@@ -227,8 +212,8 @@ export function torrentGrid(body: number, count: number): { columns: 1 | 2; widt
 }
 
 /**
- * Which card an arrow key leads to from `at`, in a rail of `rows` filled a column at a time, or
- * null where there is none that way.
+ * Which card an arrow key leads to from `at`, in a rail of `rows` filled a column at a time; null
+ * where there is none.
  */
 export function railStep(key: string, at: number, count: number, rows: number): number | null {
   let to: number;

@@ -1,16 +1,14 @@
 /**
- * What the viewer forgot here, kept so that a later import from version 1 does not bring it back:
- * when the whole history was cleared, and when single videos were removed from it.
+ * What the viewer forgot here, kept so that a later import from version 1 does not bring it back.
  *
- * A removed video is filed under a hash of its identity, never the identity itself: for a file that
- * is its path, and a list of forgotten paths would be the history the viewer asked to be rid of. A
- * mark answers one question, "was this forgotten, and when", for an identity somebody else names.
+ * A removed video is filed under a hash of its identity, never the identity itself: a list of forgotten paths
+ * would be the history the viewer asked to be rid of.
  *
  * A leaf, like `merge.ts`, which reads it before the page's modules run.
  */
 export const FORGOTTEN_KEY = 'frameplayer.forgotten';
 
-/** How many single videos are remembered by name; older removals are covered by `before`. */
+/** Single videos remembered by name; older removals are covered by `before`. */
 const LIMIT = 2000;
 
 export interface Forgotten {
@@ -19,14 +17,14 @@ export interface Forgotten {
   /** A video's mark → when it was forgotten, ms. */
   ids: Record<string, number>;
   /**
-   * The time of the newest mark that was dropped for room, ms; 0 for none. Which videos those were
-   * is no longer known, so nothing version 1 wrote up to then comes over: an old entry lost is the
-   * lesser harm against a forgotten one coming back.
+   * The time of the newest mark dropped for room, ms; 0 for none. Which videos those were is no longer known,
+   * so nothing version 1 wrote up to then comes over: an old entry lost is the lesser harm against a
+   * forgotten one coming back.
    */
   before: number;
 }
 
-/** FNV-1a, twice with different offsets: 64 bits, which is plenty for a few hundred marks. */
+/** FNV-1a, twice with different offsets: 64 bits. */
 export function markOf(id: string): string {
   let a = 0x811c9dc5;
   let b = 0x01000193;
@@ -58,7 +56,7 @@ export function parseForgotten(raw: string | null | undefined): Forgotten {
   }
 }
 
-/** When this video was forgotten here, ms: by itself or with everything; 0 for never. */
+/** By itself or with everything, ms; 0 for never. */
 export function forgottenAt(forgotten: Forgotten, id: string): number {
   return Math.max(forgotten.cleared, forgotten.before, forgotten.ids[markOf(id)] ?? 0);
 }
@@ -72,11 +70,10 @@ function update(change: (forgotten: Forgotten) => void) {
     const stored: Forgotten = { cleared: forgotten.cleared, ids: Object.fromEntries(marks.slice(0, LIMIT)), before };
     localStorage.setItem(FORGOTTEN_KEY, JSON.stringify(stored));
   } catch {
-    // localStorage unavailable: a later import may bring the entry back, which is the lesser loss.
+    // localStorage unavailable: a later import may bring the entry back.
   }
 }
 
-/** One video was removed from the history. */
 export function noteForgotten(id: string, now = Date.now()) {
   update((f) => {
     const mark = markOf(id);
@@ -85,12 +82,11 @@ export function noteForgotten(id: string, now = Date.now()) {
   });
 }
 
-/** The removal was taken back. */
 export function unnoteForgotten(id: string) {
   update((f) => delete f.ids[markOf(id)]);
 }
 
-/** The whole history was cleared: every single mark is older than this and goes. */
+/** Every single mark is older than this and goes. */
 export function noteCleared(now = Date.now()) {
   update((f) => {
     // Never earlier than what was forgotten before it (a clock set back): those stay forgotten.

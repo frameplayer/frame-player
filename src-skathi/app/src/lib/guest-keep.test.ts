@@ -1,7 +1,7 @@
 /**
- * The first player keeping what an additional window handed over, end to end: the screening of a
- * links list must hold for as long as the player keeps the guest's value, including when its own
- * later write is taken for "the value it had before" and the guest's is put back.
+ * The first player keeping what an additional window handed over: the screening of a links list
+ * holds for as long as the guest's value does, also when it is put back over this window's own
+ * later write.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,8 +41,8 @@ describe('a links list a guest handed over whole', () => {
     );
     await keepGuestChanges();
     expect(JSON.parse(localStorage.getItem(LINKS)!)).toEqual(['https://example.com/a']);
-    // This window opens the same link again: it writes the list it had before the guest's change,
-    // and the guest's value is put back — as it was screened, never with the magnet.
+    // This window writes the list it had before the guest's change, and the guest's value is put
+    // back as it was screened.
     rememberLink('https://example.com/a');
     expect(localStorage.getItem(LINKS)).not.toContain('magnet:');
   });
@@ -94,13 +94,13 @@ describe('a links list a guest handed over whole', () => {
   });
 });
 
-/** Another window: the storage as this player had it, `there` done in it, and what it hands over given back to `here`. */
+/** The storage as this player had it, `there` done in it, and what it hands over given back to
+ *  `here`. */
 describe('a saved playlist played in another window', () => {
   const [A, B, C] = ['/films/a.mkv', '/Private/b.mkv', '/films/c.mkv'];
   const items = [A, B, C].map((src) => ({ src }));
   let id = '';
 
-  /** Runs `there` over a copy of the storage, then `here` in this window, then keeps what the other one hands over. */
   async function apart(there: () => void, here: () => void | Promise<void>) {
     const before = snapshot();
     const put = (all: Map<string, string>) => {

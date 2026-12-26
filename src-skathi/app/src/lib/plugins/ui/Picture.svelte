@@ -1,6 +1,6 @@
 <script lang="ts">
-  /// A plugin's picture in a box whose size is known before it arrives, and what stands there without it.
-  /// `src` is where the page loads it from (`Surface.pictureAt`), not the plugin's word for it.
+  /// A plugin's picture in a box whose size is known before it arrives. `src` is where the page loads it from
+  /// (`Surface.pictureAt`), not the plugin's word for it.
   import { loading } from './ahead-pictures';
   import { Glyph, type GlyphName } from './glyph';
 
@@ -8,7 +8,6 @@
     src: string | null;
     width: number | string;
     height?: number;
-    /// Instead of a fixed height.
     ratio?: string;
     alt?: string;
     /// In the place of a picture that is not there.

@@ -1,23 +1,18 @@
 /**
- * When the start screen gives mpv's memory back, and in which way: the pure
- * half of `mpv-idle.svelte.ts`.
- *
- * mpv that has played keeps what it needed for the film after the film is
- * closed: its graphics device and the memory the driver holds for it, the
- * window-sized drawables, the last file's packets. `unloadPlayer` (session.ts)
- * ends it, and the next open creates another, as the first open did.
+ * When the start screen gives mpv's memory back, and in which way: the pure half of
+ * `mpv-idle.svelte.ts`. After a film mpv keeps its graphics device, window-sized drawables and the
+ * last file's packets, so `unloadPlayer` (session.ts) ends it.
  */
 
 export interface UnloadPlan {
-  /// `mpv`: the render context and mpv itself. `context`: the render context
-  /// alone, a variant kept to measure the first against.
+  /// `mpv`: the render context and mpv itself. `context`: the render context alone, for measuring.
   what: 'mpv' | 'context';
   /// How long the start screen stands first.
   afterMs: number;
 }
 
-/// `FPUI_GLASS_MPV_UNLOAD`: `off`, `<seconds>` or `context:<seconds>`. Anything
-/// else, nothing included, is the default.
+/// `FPUI_GLASS_MPV_UNLOAD`: `off`, `<seconds>` or `context:<seconds>`; anything else is the
+/// default.
 export function unloadPlan(spec: string, fallback: UnloadPlan | null): UnloadPlan | null {
   const s = spec.trim();
   if (s === 'off') return null;
@@ -28,9 +23,7 @@ export function unloadPlan(spec: string, fallback: UnloadPlan | null): UnloadPla
   return { what: context ? 'context' : 'mpv', afterMs: seconds * 1000 };
 }
 
-/// What stands between the start screen and mpv having nothing to do. Every
-/// field is a reason to keep it: something plays, is being opened, or is
-/// likely to be in a moment.
+/// What keeps mpv on the start screen: something plays, is being opened, or is likely to be soon.
 export interface MpvUse {
   file: boolean;
   opening: boolean;
@@ -46,9 +39,8 @@ export function mpvIdle(ready: boolean, startScreen: boolean, use: MpvUse): bool
   return ready && startScreen && !Object.values(use).some(Boolean);
 }
 
-/// Somebody asked for mpv this recently: an open may still be on its way to it
-/// (the durations of a drop's audio, a look at the folder) with nothing yet to
-/// show for it in `MpvUse`.
+/// Somebody asked for mpv this recently: an open may be on its way with nothing yet to show in
+/// `MpvUse`.
 export const WANTED_MS = 5000;
 
 /// How much longer to wait, 0 to unload now.

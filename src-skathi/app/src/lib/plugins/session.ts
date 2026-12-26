@@ -1,54 +1,44 @@
 /**
- * One plugin's code, running: an isolate from its creation to its end.
+ * One plugin's code, running: an isolate from its creation to its end. No runes and no host: `seam.ts` hands
+ * it the isolator.
  *
- * The plugin's module is called by name (`fpStart`, `fpMount`, …) and answers; what it draws comes
- * back as messages. **Every call has a time it must be answered in.** The isolate's own limit stops
- * code that never yields; a promise that never settles is not that, and nothing else would notice
- * it. One slow answer is a slow server, three in a row with no answer between them is a plugin that
- * is no longer there (`silent`).
+ * **Every call has a time it must be answered in.** The isolate's own limit stops code that never yields, not
+ * a promise that never settles. One slow answer is a slow server; `SILENT_AFTER` in a row is a plugin that is
+ * no longer there (`silent`).
  *
- * **There is one end.** Whatever it was (the code closed itself, ran out of time or memory, the
- * process crashed, the player stopped it), `ended` is told once, every call waiting is rejected, and
- * nothing the isolate still sends is listened to. `stop` works at any moment of the start, and its
- * promise is the isolate's actual end: the same plugin is not started again before that, or two
- * isolates would write one partition. An end stopped code does not honor (as a loop over host
- * constructors at `vm` did before argon-chat/skathi#443 was fixed) is waited for `GONE_MS` and no
- * longer; `stuck` then says so: it still holds the plugin's partition, so `manager.ts` starts the plugin no more until it goes.
- *
- * No runes and no host: `seam.ts` hands it the isolator, the tests a pretended one.
+ * **There is one end.** Whatever it was, `ended` is told once, every call waiting is rejected, and nothing
+ * the isolate still sends is listened to. `stop` works at any moment of the start, and its promise is the
+ * isolate's actual end: started again before that, two isolates would write one partition. An isolate that
+ * does not honor its end is waited for `GONE_MS`; `stuck` then says that it still holds the partition, and
+ * `manager.ts` starts the plugin no more until it goes.
  */
 import { asObject, cleanLine } from './film';
 import type { CreateOptions, IsolateExit, IsolateLike, IsolatorLike, ModuleLike, NetworkEvent } from './seam';
 
-/** To be created, loaded and through its own start. */
 export const START_MS = 20_000;
-/** How long after its end the isolate's last word is waited for (argon-chat/skathi#443: it may never come). */
+/** How long after its end the isolate's last word is waited for: it may never come. */
 export const GONE_MS = 10_000;
-/** For one call to be answered. */
 export const CALL_MS = 30_000;
 /** How long after a refused call the isolate's own word of its end is waited for. */
 const END_MS = 500;
 const SILENT_AFTER = 3;
 /** After something was asked of the plugin: whether its thread still turns. The isolate's own limit misses
- * code that spins in host constructors (argon-chat/skathi#443), and a call's time is a slow server's. */
+ *  code that spins in host constructors, and a call's time is a slow server's. */
 export const BEAT_MS = 4_000;
 /** What it has to answer in, twice over: a machine that slept lets one timer fire late, not two. */
 export const BEAT_WAIT_MS = 4_000;
-/** After it answered, for as long as something holds it (a page of its, its film): code may begin to spin by
- * itself, in a timer or at a server's answer. One held by nothing is stopped for being idle, and is not asked. */
+/** The beat while something holds it (its page, its film): code may begin to spin by itself, in a timer or at
+ *  a server's answer. One held by nothing is stopped for being idle, and is not asked. */
 export const HELD_BEAT_MS = 30_000;
-/** Messages in one second past which the page is not listening to a plugin but being held by it. */
+/** In one second. */
 const FLOOD = 3000;
 
 export type EndReason =
   | IsolateExit['reason']
-  /** It stopped answering. */
   | 'silent'
-  /** It sent more than anybody reads. */
   | 'flood'
-  /** Its code did not load, or its own start failed. */
   | 'start'
-  /** This machine cannot run it at the level the viewer chose. */
+  /** It cannot run at the level the viewer chose on this machine. */
   | 'unsupported'
   /** The player refused its grants. */
   | 'denied'
@@ -68,32 +58,28 @@ export class PluginEndedError extends Error {
 }
 
 export interface SessionHooks {
-  /** A message of the isolate's, unread. */
   message(data: unknown): void;
   log(level: 'info' | 'warn' | 'error', text: string): void;
   /** What the host refused of its connections: told to the player and never to the plugin. */
   network?(event: NetworkEvent): void;
-  /** Something of the player's uses it now. */
   held(): boolean;
-  /** The end, whoever made it. */
   ended(end: SessionEnd): void;
 }
 
 export interface Launch {
   options: CreateOptions;
   code: string;
-  /** What `fpStart` is given. */
   init: unknown;
 }
 
 const text = (e: unknown): string => cleanLine(e instanceof Error ? e.message : String(e), 500);
 
 export class Session {
-  /** Resolves when the plugin is through its own start; rejects with the end when it never gets there. */
+  /** Rejects with the end when the plugin never gets through its start. */
   readonly ready: Promise<void>;
-  /** Resolves when nothing of it runs any more, or when that was waited for long enough. Never rejects. */
+  /** Nothing of it runs any more, or that was waited for long enough. Never rejects. */
   readonly gone: Promise<void>;
-  /** It was ended and did not go: something of it runs on, until the player is started again or it ends after all. */
+  /** It was ended and did not go: something of it runs on. */
   stuck = false;
   end: SessionEnd | null = null;
   /** What `fpStart` answered: which of its parts the plugin has. */
@@ -110,7 +96,7 @@ export class Session {
   #second = 0;
   #count = 0;
   #beat: ReturnType<typeof setTimeout> | undefined;
-  /** The beat waited for is the slow one, of a plugin nothing was asked of. */
+  /** The beat waited for is the slow one (`HELD_BEAT_MS`). */
   #resting = false;
 
   constructor(
@@ -126,7 +112,6 @@ export class Session {
       };
     });
     const started = this.#start(isolator, launch);
-    // The isolate's own end, when one was made; nothing to wait for when it never was.
     void started.created.then(
       (isolate) => isolate.exited.then(this.#settle, this.#settle),
       () => this.#settle(),
@@ -167,13 +152,14 @@ export class Session {
       } catch (e) {
         if (e instanceof PluginEndedError) throw e;
         const refused = (e as { code?: unknown })?.code;
-        // At `process` such an end may reject the call with a plain error, no code on it: the isolate says which it was.
+        // At `process` such an end may reject the call with a plain error, no code on it: the isolate says
+        // which it was.
         if (refused === undefined && this.#isolate && !(e instanceof LateError)) {
           await this.#within(new Promise<never>(() => {}), END_MS, '').catch(() => {});
           if (this.end) throw new PluginEndedError(this.end);
         }
         if (refused === 'unsupported' || refused === 'denied') stage = refused;
-        // An end of the isolate's own (`timeout`, `memory`) rejects the call first and is reported a moment after.
+        // An end of the isolate's own rejects the call first and is reported a moment after.
         else if (refused === 'timeout' || refused === 'memory' || refused === 'crashed' || refused === 'closed') stage = refused;
         this.#finish({ reason: stage, detail: text(e) });
         void this.#terminate(created);
@@ -250,7 +236,7 @@ export class Session {
     return this.gone;
   }
 
-  /** Once for everything asked of it in a while: a module it already has is asked for again, which only its own thread answers. */
+  /** Asks for a module it already has, which only its own thread answers. Once for everything asked of it in a while. */
   #watch(resting = false): void {
     if (this.end || (this.#beat !== undefined && !this.#resting)) return;
     clearTimeout(this.#beat);
@@ -271,7 +257,8 @@ export class Session {
           if (this.hooks.held()) this.#watch(true);
         },
         () => {
-          // Ended, and its end is a moment behind; or ended by its own limit and spinning on, when that end never comes.
+          // Ended, and its end is a moment behind; or ended by its own limit and spinning on, when that end
+          // never comes.
           if (this.end) return;
           clearTimeout(this.#beat);
           this.#beat = setTimeout(spins, END_MS);
@@ -280,26 +267,23 @@ export class Session {
     }, resting ? HELD_BEAT_MS : BEAT_MS);
   }
 
-  /** Something of the player's began to use it: from now on it is looked after, with nothing asked of it. */
+  /** Something of the player's began to use it: from now on it is asked for signs of life. */
   held(): void {
     // One that is starting is asked when it is through.
     if (this.#module) this.#watch(true);
   }
 
-  /** Whether something of it may run still, after its end. */
   get going(): boolean {
     return !this.#gone;
   }
 
-  /** Whether the plugin's module has this function. Known once it is ready. */
+  /** Known once it is ready. */
   can(name: string): boolean {
     return this.#module?.exports.includes(name) ?? false;
   }
 
-  /**
-   * Calls the plugin, after its start. Rejects when it refuses, is late, or ends. `counted`: whether being late
-   * counts towards `SILENT_AFTER`; not for a call the player cuts short by its own choice.
-   */
+  /** Calls the plugin, after its start. Rejects when it refuses, is late, or ends. `counted`: whether being
+   *  late counts towards `SILENT_AFTER`; not for a call the player cuts short. */
   async call(name: string, args: readonly unknown[], ms = CALL_MS, counted = true): Promise<unknown> {
     await this.ready;
     this.#check();
@@ -321,7 +305,7 @@ export class Session {
     }
   }
 
-  /** One message to the isolate; nothing when it is gone. */
+  /** Nothing when it is gone. */
   post(message: unknown): void {
     if (this.end || !this.#isolate) return;
     try {
@@ -340,7 +324,7 @@ export class Session {
 
 class LateError extends Error {}
 
-/** The event's own fields, read as what they are: it is the host's, and still not taken as it came. */
+/** The host's event, and still not taken as it came. */
 function readNetwork(event: unknown): NetworkEvent {
   const e = asObject(event);
   const word = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');

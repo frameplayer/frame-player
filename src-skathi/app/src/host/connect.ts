@@ -1,5 +1,5 @@
-// The host's own events into the subscriptions the page and the shell hold. Called once, at start
-// (`shell/start.ts`), in two parts that keep the order the registrations have always had.
+// The host's own events into the subscriptions of the page and the shell. Called once, at start
+// (`shell/start.ts`), in two parts whose order matters.
 import { isMagnetArg, linksArrived, menuActions, quitAsked } from './app';
 import { signal } from './events';
 import { fileArrived, fileLaunched } from './files';
@@ -11,9 +11,9 @@ import { systemAccentChanged } from './system';
 import { windowResizing } from './window';
 
 /**
- * macOS, fullscreen without a Space: the host shows the title bar while the pointer is at the top edge
- * (fullscreen.m, "The title bar"), also above the window, in the strip beside a camera housing, where
- * the page sees no pointer. `true` while the bar is there.
+ * macOS, fullscreen without a Space: `true` while the title bar is shown because the pointer is at the top
+ * edge, also in the strip beside a camera housing, where the page sees no pointer (fullscreen.m, "The title
+ * bar").
  */
 export const titleBarAtTop = signal<boolean>();
 /** Windows: subtitles or the OSD reach above the overlay band, so the overlay takes the whole video. */
@@ -23,38 +23,34 @@ export const overlayBand = signal<number>();
 
 export function connectHostEvents(): void {
   mpv.on('event', (payload) => mpvEvents.emit(payload as unknown as MpvEvent));
-  // A render call that runs long, and its end (render_watch.rs).
+  // Its beginning, once it runs long, and its end (render_watch.rs).
   mpv.on('render-busy', (p) => renderBusy.emit(p?.done ? 0 : Number(p?.since ?? 0)));
   // Now Playing's commands (media keys, Control Center, AirPods).
   mpv.on('remote', (command) => remoteCommands.emit(command as RemoteCommand));
-  // macOS: the green button and AppKit's menu item (fullscreen.rs), handed to the page's own command so
+  // macOS: the green button and AppKit's menu item (fullscreen.rs), through the page's own command so that
   // every way into fullscreen takes one path.
   mpv.on('fullscreen', () => menuActions.emit('fullscreen'));
-  // macOS: an item of the menu bar by its id (app_menu.rs), "Settings…" and its Cmd+comma among them.
+  // macOS: an item of the menu bar by its id (app_menu.rs).
   mpv.on('menu', (p) => menuActions.emit(String(p?.id ?? '')));
-  // macOS: a quit that asks no window to close (quit.rs): the host waits for `quitReady`.
+  // The host waits for `quitReady` (quit.rs).
   mpv.on('quit', () => quitAsked.emit());
   mpv.on('topbar', (payload) => titleBarAtTop.emit(!!payload?.on));
-  // macOS: a live resize by the pointer (live_resize.rs), which hides the bars for its length.
+  // macOS: hides the bars for its length (live_resize.rs).
   mpv.on('resizing', (p) => windowResizing.emit(!!p?.on));
-  // The system's accent color (accent.rs on either system).
   mpv.on('accent', (p) => systemAccentChanged.emit(String(p?.color ?? '')));
-  // macOS: files from Finder, Open With or the Dock while running, in the host's list (app.rs).
+  // macOS: from Finder, Open With or the Dock while running.
   mpv.on('open', () => fileArrived.emit());
-  // Windows: a second launch handed to this instance (`"singleInstance"`), a file from Explorer
-  // among them. macOS sends none: the host takes the system's files itself (above).
-  // A link to the player (`frameplayer2://`) rides the same event, as its `url`.
-  // So does a `magnet:` picked to open with the player (the player is a candidate for the scheme), as an
-  // argument of the second launch: not a path, so not among its `paths`.
+  // Windows: a second launch handed to this instance (`"singleInstance"`): files from Explorer, a link to the
+  // player as its `url`, or a `magnet:` as an argument, since it is no path. macOS sends none.
   appLaunch?.addEventListener('launch', (e) => {
     const launch = e as Event & { paths?: readonly string[]; url?: string | null; argv?: readonly string[] };
     fileLaunched(launch.paths ?? []);
     const links = [...(launch.url ? [launch.url] : []), ...(launch.argv ?? []).filter(isMagnetArg).map((a) => a.trim())];
     if (links.length) linksArrived(links);
   });
-  // macOS: a window this player opened asks it for another (guest_ask.rs).
+  // A guest asks for another window (guest_ask.rs).
   mpv.on('window', () => windowAsked.emit());
-  // macOS: a link to the player the system handed the host while running (app.rs), in its list.
+  // macOS: the host keeps the links in its list (app.rs).
   mpv.on('link', () => {
     linksArrived(optional.takePendingLinks?.() ?? []);
   });

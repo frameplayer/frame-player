@@ -1,6 +1,4 @@
 <script lang="ts">
-  /// Settings → About: which player this is and where it lives, what it is made
-  /// of, and reporting a problem, beside the version it is about.
   import AppMark from '../AppMark.svelte';
   import TmdbNote from '../TmdbNote.svelte';
   import { openUrl } from '$host/app';
@@ -17,14 +15,11 @@
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
 
   interface Props {
-    /// Raises the third-party notices, which are a layer above this sheet. A
-    /// callback rather than reaching for `overlays`: no component in this
-    /// project opens a dialog by itself — the page owns the surface stack.
+    /// Raises the third-party notices, a layer above this sheet.
     onLicenses: () => void;
     /// Raises the issue report, a layer above this sheet like the notices.
     onReport: () => void;
-    /// Read by the dialog when it opens, so About is complete whichever tab
-    /// the sheet was opened on.
+    /// Read by the dialog when it opens, whichever tab that is on.
     appVersion: string | null;
     /// The Skathi that draws this sheet. The name is version 1's.
     webviewVersion: string | null;
@@ -32,9 +27,8 @@
 
   let { onLicenses, onReport, appVersion, webviewVersion }: Props = $props();
 
-  /// The About links are links — they go somewhere — but a click on an anchor
-  /// inside the web view would navigate the web view itself, so it is handed to
-  /// the system browser instead. The href stays for what it says on hover.
+  /// A click on an anchor would navigate the page itself, so it is handed to the system browser. The href stays for
+  /// what it says on hover.
   function openLink(e: MouseEvent, url: string) {
     e.preventDefault();
     void openUrl(url).catch(() => {});
@@ -45,8 +39,7 @@
   let crash = $state(true);
   if (!isGuestWindow) void crashEnabled().then((on) => (crash = on));
 
-  /// What the update row says under its name: the check under way, its answer, or the release found
-  /// (by it, by the check at launch or by the title bar's).
+  /// The check under way, its answer, or the release found by any check.
   const updateLine = $derived.by(() => {
     if (updater.checking) return t('set.update_checking');
     // A failed check is said even while a release found earlier keeps its button.
@@ -57,11 +50,6 @@
   });
 </script>
 
-<!-- The website and the repository are here because nothing else in the player
-     named them — a viewer who wanted the project page had to find it through a
-     search. The licenses open in a layer above this sheet rather than revealing
-     a file: a .md has no reliable handler on Windows. Revealing the file is
-     still offered, inside that dialog. -->
 <div class="set-group">{t('sec.about')}</div>
 <div class="set-panel about">
   <div class="about-top">
@@ -110,9 +98,8 @@
       </a>
     </div>
   </div>
-  <!-- The same steps as the title bar's button once a release is found: download, then restart.
-       Not in a window another player opened: the update is that player's (the host refuses it
-       here, and the page never checks), and the switch would be a setting that is not kept. -->
+  <!-- The same steps as the title bar's button: download, then restart. Not in a window another player opened: the
+       update is that player's (the host refuses it here), and the switch would not be kept. -->
   {#if !isGuestWindow}
   <SettingRow id="set.update_check" hint={updateLine}>
     {#if updater.ready}
@@ -134,11 +121,9 @@
     onclick={() => setAutoDownload(!updater.auto)}
   />
   {/if}
-  <!-- The announcement feed, beside the updates it is news of: off, the player makes no request for it
-       at all (announce.svelte.ts). -->
+  <!-- Off, the player makes no request for the feed at all (announce.svelte.ts). -->
   <SwitchRow id="set.news" hint={t('set.news_hint')} on={announce.enabled} onclick={() => setNewsEnabled(!announce.enabled)} />
-  <!-- How many people use the player (activity.svelte.ts), with the last report whole, as it was sent.
-       Not in a window another player opened: that one reports nothing. -->
+  <!-- With the last report whole, as it was sent (activity.svelte.ts). A window another player opened reports nothing. -->
   {#if !isGuestWindow}
     <SwitchRow id="set.activity" hint={t('set.activity_hint')} on={activity.on} onclick={() => setActivity(!activity.on)}>
       {#snippet more()}
@@ -158,9 +143,7 @@
   <div class="about-databases">{t('skip.databases_notice')}</div>
 </div>
 
-<!-- The switch is here as well as in the report itself because the order of use
-     is "turn it on, reproduce, collect": somebody following that from an
-     issue's instructions meets it here first. -->
+<!-- Here as well as in the report itself: "turn it on, reproduce, collect" starts here. -->
 <div class="set-group">{t('sec.report')}</div>
 <div class="set-panel">
   <SwitchRow
@@ -216,8 +199,7 @@
     flex: none;
   }
 
-  /* The tag stands on the middle of the name's line (beta.67: inline, it sat on the baseline with its
-     box hanging under it). */
+  /* A flex row: inline, the tag sits on the baseline with its box hanging under it. */
   .about-name {
     display: flex;
     align-items: center;

@@ -1,21 +1,16 @@
-// The arithmetic of the brighter text over an HDR picture (hdr-text.svelte.ts, which says what it is for):
-// the tones above SDR white, and the shades' alphas for Windows' half-float window.
+// The arithmetic of the brighter text over an HDR picture (hdr-text.svelte.ts).
 
-/** The level, in multiples of SDR white: fixed (the owner, by eye on both systems, 2026-12-07), not
- *  following the picture. */
+/** In multiples of SDR white: fixed by eye on both systems, not following the picture. */
 export const HDR_TEXT_LEVEL = 1.8;
 
-/** An sRGB hex color (`#rrggbb`) with its light multiplied by `level`, as a relative `color(from … srgb-linear …)`:
- *  the engine converts the hex to linear light and scales it, and the result stays in `srgb-linear`, the one form
- *  Skathi keeps above white without a step (hdr-text.svelte.ts). Measured against the conversion written out here
- *  before (2026-12-09, macOS, an HDR10 picture): 10-bit captures at 1.8 byte for byte the same; at 0.5, where an
- *  8-bit capture sees every tone, 4 pixels 1 level apart (the old four decimals). */
+/** An sRGB hex color (`#rrggbb`) with its light multiplied by `level`. The result stays in `srgb-linear`, the
+ *  one form Skathi keeps above white without a step (`hsl()` has one at l = 1). */
 export function brighter(hex: string, level: number): string {
   return `color(from ${hex} srgb-linear calc(r * ${level}) calc(g * ${level}) calc(b * ${level}))`;
 }
 
-/** The tones the rules use: today's white, text (#e8e8ec), dimmer text (#d6d6de), and the title bar's
- *  mark in two flat colors (its cream triangle, the middle of its amber corners: AppMark.svelte). */
+/** White, text, dimmer text, and the title bar's mark in two flat colors (its cream triangle, the middle of
+ *  its amber corners: AppMark.svelte). */
 export const TONES: readonly (readonly [string, string])[] = [
   ['--hdr-white', '#ffffff'],
   ['--hdr-text', '#e8e8ec'],
@@ -24,8 +19,8 @@ export const TONES: readonly (readonly [string, string])[] = [
   ['--hdr-mark-edge', '#f0843a'],
 ];
 
-/** The share of the picture a black layer at alpha a lets through in Windows' 8-bit window over an HDR10
- *  picture (measured with patches at 203, 400 and 1000 nits alike). */
+/** The share of an HDR10 picture a black layer at alpha a lets through in Windows' 8-bit window (measured,
+ *  alike at 203, 400 and 1000 nits). */
 const SHARE_8BIT: readonly (readonly [number, number])[] = [
   [0, 1],
   [0.2, 0.67],
@@ -39,8 +34,8 @@ const SHARE_8BIT: readonly (readonly [number, number])[] = [
   [1, 0],
 ];
 
-/** The alpha a black layer needs in Windows' half-float window to let through what `a` lets through in
- *  the 8-bit one: 1 - the 8-bit share, interpolated between the measured points. */
+/** The alpha that lets through in Windows' half-float window what `a` does in the 8-bit one: 1 - the 8-bit
+ *  share, interpolated between the measured points. */
 export function halfFloatAlpha(a: number): number {
   const x = Math.min(1, Math.max(0, a));
   for (let i = 1; i < SHARE_8BIT.length; i++) {

@@ -2,17 +2,10 @@
  * The play queue: mpv's playlist, the folder that fills it, and the posters the
  * end-of-file screen shows for the neighboring entries.
  *
- * Two things here are not obvious and both are load-bearing.
- *
- * **The end of a file is a moment we own.** `keep-open=always` in the player's
- * initial options stops mpv at the end of *every* entry, not just the last one
- * (which is all `yes` does), so advancing is ours to do — with a countdown the
- * viewer can cancel, and with the wrap that `loop-playlist` would otherwise
- * perform invisibly.
- *
- * **A queue is only ever built from a single opened file.** Dropping five files
- * is an explicit selection and stays exactly that; opening one episode is the
- * case where the rest of the folder is wanted.
+ * `keep-open=always` stops mpv at the end of *every* entry, so advancing is
+ * ours, with a countdown the viewer can cancel, and so is the wrap of
+ * `loop-playlist`. A folder queue is built from a single opened file only:
+ * several dropped together are an explicit selection.
  */
 
 import { audioTrackNumbers, containerTitles as containerTitlesHost, folderEntries, pathsExist } from '$host/files';
@@ -47,38 +40,31 @@ export interface PlaylistEntry {
   index: number;
   /// The path as mpv holds it, which is what we handed to `loadfile`.
   path: string;
-  /// What to show. A real name when there is one — mpv's, or the container's
-  /// read ahead — otherwise the file name tidied by `displayName`.
+  /// mpv's name or the container's read ahead, otherwise the file name tidied by `displayName`.
   title: string;
-  /// True when the title came from the file rather than from its name. Only
-  /// the others are worth opening, and only once.
+  /// The title came from the file rather than from its name; the others are worth opening, once.
   named: boolean;
 }
 
-/// Upper bound on the queue built from a folder, counting the opened file.
-/// A season is tens of files; a downloads folder can hold thousands, and every
-/// entry is a `loadfile` command plus a row in the panel.
+/// Upper bound on the queue built from a folder, counting the opened file: a downloads folder can hold
+/// thousands, and every entry is a `loadfile` command plus a row in the panel.
 const QUEUE_LIMIT = 300;
 
-/// Where in an unseen file to grab the poster for the end-of-file card. Far
-/// enough in to be past a black frame or a distributor logo, and short enough
-/// that any real episode reaches it.
+/// Where in an unseen file to grab the poster, in seconds: past a black frame or a distributor's logo.
 const POSTER_AT = 60;
 
-/// Posters are blobs; keeping every one ever decoded would leak a URL per file
-/// visited. Only the neighbors of the current entry are ever shown.
+/// Posters are blobs, and only the neighbors of the current entry are ever shown.
 const POSTER_CACHE = 6;
 
 const PREFS_KEY = 'frameplayer.playlist';
 
 class PlaylistState {
   entries = $state<PlaylistEntry[]>([]);
-  /// What stands before and after the stretch mpv holds, which is always around the film that plays: of a season or
-  /// a list longer than mpv is given, and past an entry mpv cannot open (a torrent waiting its turn, queue-ref.ts).
-  /// Empty for every other queue.
+  /// What stands before and after the stretch mpv holds around the film that plays: of a queue longer
+  /// than mpv is given, and past an entry mpv cannot open (a torrent waiting its turn, queue-ref.ts).
   before = $state.raw<PlaylistEntry[]>([]);
   after = $state.raw<PlaylistEntry[]>([]);
-  /// The entry being taken out while it plays, for the one after it: not in the season that one is queued in.
+  /// The entry being taken out while it plays: left out of the queue the one after it is put in.
   dropped: string | null = null;
   /// The queue as the viewer knows it, all of it.
   all = $derived<readonly PlaylistEntry[]>(this.before.length || this.after.length ? [...this.before, ...this.entries, ...this.after] : this.entries);
@@ -90,25 +76,24 @@ class PlaylistState {
   queueFolder = $state(true);
   /// Roll on to the next entry by itself when a file ends.
   autoAdvance = $state(true);
-  /// How long until the "Skip intro" (and recap) offer and the credits' are taken by themselves, null for the
-  /// button alone (`skip-rules.ts`). The credits' holds only while `autoAdvance` is on.
+  /// How long until the "Skip intro" (and recap) offer and the credits' are taken by themselves, null
+  /// for the button alone (`skip-rules.ts`). The credits' only while `autoAdvance` is on.
   skipIntro = $state<SkipWait>(SKIP_DEFAULTS.skipIntro);
   skipCredits = $state<SkipWait>(SKIP_DEFAULTS.skipCredits);
   /// The first episode of a season keeps its opening, whatever the wait.
   keepFirstIntro = $state(SKIP_DEFAULTS.keepFirstIntro);
-  /// Read a few minutes of a plugin's episodes over the network to find their openings and credits
-  /// (`skip-detect.svelte.ts`): this one's start and end, and the next one's. Never on a metered connection.
+  /// Read the start and end of a plugin's episodes over the network to find their openings and credits
+  /// (`skip-detect.svelte.ts`). Never on a metered connection.
   skipOverNetwork = $state(true);
-  /// Offer the openings, recaps and credits marked in two open databases, where nothing was found in the
-  /// file itself (`skip-databases.svelte.ts`).
+  /// Offer the openings, recaps and credits of two open databases, where the file itself gave nothing
+  /// (`skip-databases.svelte.ts`).
   skipDatabases = $state(true);
 
   get hasQueue(): boolean {
     return player.playlistCount + this.before.length + this.after.length > 1;
   }
 
-  /// Something to go back to and on to, as the two buttons and the system's controls ask. Round the ends of a queue
-  /// that repeats they do not go.
+  /// Something to go back to and on to; round the ends of a queue that repeats the buttons do not go.
   get hasPrevious(): boolean {
     return player.playlistPos > 0 || this.before.length > 0;
   }
@@ -139,8 +124,7 @@ type PlaylistPrefs = Pick<PlaylistState, 'queueFolder' | 'autoAdvance' | 'skipIn
 
 export function setPlaylistPref<K extends keyof PlaylistPrefs>(key: K, value: PlaylistPrefs[K]) {
   (playlist as PlaylistPrefs)[key] = value;
-  // Off: a look already reading the folder must not add to the queue after it.
-  // The queue already built stays the folder's (`queueFromFolder`).
+  // Off: a look already reading the folder must not add to the queue after it. The queue already built stays.
   if (key === 'queueFolder' && !value) forgetFolder(true);
   try {
     localStorage.setItem(
@@ -162,20 +146,18 @@ export function setPlaylistPref<K extends keyof PlaylistPrefs>(key: K, value: Pl
 
 // ---- Reading the queue ----------------------------------------------------
 
-/// Same guard as the track and chapter lists: a read is dozens of sequential
-/// round-trips, and several things ask for one.
 const queueReads = latest();
 
 /// The read started last: the one whose list is published.
 let lastRead: Promise<void> = Promise.resolve();
 
-/// mpv's playlist is being written again around its film (`rebuildAround`): a part of it is nobody's to see.
+/// mpv's playlist is being written again (`rebuildAround`): a part of it is nobody's to see.
 let rebuilding = false;
-/// A long season is on its way into mpv (`queuePluginFilms`, `rebuildAround`): what the viewer takes out meanwhile
-/// waits for it, or the list it was begun with would bring it back.
+/// A long season is on its way into mpv: what the viewer takes out meanwhile waits for it, or the list
+/// it was begun with would bring it back.
 let writing: Promise<unknown> | null = null;
-/// What the viewer adds, takes out and moves within what mpv holds, one after another: until the list has been read
-/// again, `playlist.all` is not the queue they made.
+/// The viewer's changes within what mpv holds, one after another: until the list has been read again,
+/// `playlist.all` is not the queue they made.
 let editing: Promise<unknown> | null = null;
 
 async function writeSeason<T>(work: () => Promise<T>): Promise<T> {
@@ -204,9 +186,7 @@ export async function queueSettled(): Promise<void> {
   await queueWritten();
 }
 
-/// Read mpv's playlist into `playlist.entries`. Resolves once a list at least
-/// as new as this call is published: a read overtaken by a later one waits
-/// for that one (`latest` drops the older list).
+/// Read mpv's playlist into `playlist.entries`. A read overtaken by a later one waits for that one.
 export async function loadPlaylist(): Promise<void> {
   let read = readPlaylist();
   lastRead = read;
@@ -222,14 +202,11 @@ async function readPlaylist() {
   const list = await readList('playlist', async (base, index) => {
     const path = await getStr(`${base}/filename`);
     if (!path) return null;
-    // mpv fills `playlist/N/title` from `media-title`, and only for entries it
-    // has actually opened — so everything ahead of the playhead is unnamed
-    // until it plays. `containerTitles` is the same answer fetched early.
+    // mpv fills `playlist/N/title` only for entries it has opened; `containerTitles` is the same
+    // answer fetched early.
     const title = await getStr(`${base}/title`);
     const known = title || containerTitles.get(path) || queuedTitleOf(path) || queuedNameOf(path) || null;
-    // `displayName`, not a bare basename: a path is written for sorting, not
-    // for reading. Not `fileStem` either, which sanitizes for use as a FILE
-    // name and would turn "Show: Part 1" into "Show_ Part 1" on screen.
+    // Not `fileStem`, which sanitizes for a FILE name: "Show: Part 1" would become "Show_ Part 1".
     return {
       index,
       path,
@@ -246,33 +223,26 @@ async function readPlaylist() {
 
 // ---- Reading titles out of the files --------------------------------------
 
-/// Container titles found so far, by path. Session-only: the read is cheap
-/// enough not to be worth a store, and a store would be one more place the
-/// privacy rules have to be enforced.
+/// Container titles found so far, by path. Not stored: a store would be one more place for the privacy
+/// rules.
 const containerTitles = new Map<string, string>();
 
-/// Paths already looked at, so a file with no title tag is not reopened every
-/// time the playlist changes.
+/// Paths already looked at, titled or not.
 const titlesTried = new Set<string>();
 
 let titleTimer: ReturnType<typeof setTimeout> | undefined;
 
-/// Delay before naming the queue. The read is fast (measured 0.10 ms per file
-/// against a warm cache) but it is still I/O, and the seconds right after a
-/// file opens belong to the file that is opening.
+/// Naming the queue is I/O, if fast (0.10 ms a file, warm cache), and the seconds right after a file
+/// opens belong to that file.
 const TITLE_READ_DELAY = 1200;
 
 function scheduleTitleRead() {
   clearTimeout(titleTimer);
-  // A queue of one is the ordinary case and has nothing to list, so it does not
-  // pay for this at all.
   if (playlist.entries.length < 2) return;
   titleTimer = setTimeout(() => void readQueueTitles(), TITLE_READ_DELAY);
 }
 
-/// Read now rather than on the timer — the panel is open and the names are
-/// being looked at. Anything already tried is skipped, so this is free once
-/// the delayed pass has run.
+/// The panel is open: read now rather than on the timer.
 export function ensureQueueTitles() {
   clearTimeout(titleTimer);
   void readQueueTitles();
@@ -294,8 +264,7 @@ async function readQueueTitles() {
     found = true;
   });
   if (!found) return;
-  // Rewritten in place rather than re-read: mpv has nothing new to say, and a
-  // full `loadPlaylist` is dozens of round-trips for a change we already have.
+  // Rewritten in place: a full `loadPlaylist` is dozens of round-trips.
   playlist.entries = playlist.entries.map((e) => {
     const title = e.named ? null : containerTitles.get(e.path);
     return title ? { ...e, title, named: true } : e;
@@ -310,21 +279,16 @@ async function getStr(prop: string): Promise<string | null> {
 // ---- Neighbors -----------------------------------------------------------
 
 /**
- * The entry `offset` steps away, wrapping when the queue repeats: in all of the queue, what mpv does not hold too.
- *
- * The wrap is computed here rather than left to mpv: with `keep-open=always`
- * mpv never advances on its own, so `loop-playlist` never fires and "repeat
- * all" would otherwise do nothing at all.
- */
-/**
- * How long the end screen counts down before starting the next entry.
- *
- * Here rather than in either place that reads it, because both must agree: the
- * page arms a timer with it and the card draws a progress sweep of exactly that
- * duration. Two copies would drift and the bar would finish early or late.
+ * How long the end screen counts down before starting the next entry, in ms. The
+ * page arms a timer with it and the card draws a sweep of the same length.
  */
 export const ADVANCE_MS = 5000;
 
+/**
+ * The entry `offset` steps away in all of the queue. The wrap is computed here:
+ * under `keep-open=always` mpv never advances on its own, so `loop-playlist`
+ * never fires.
+ */
 export function neighbor(offset: number): PlaylistEntry | null {
   const { all, before } = playlist;
   const target = placeFrom(all.length, before.length + player.playlistPos, offset, player.loopMode === 'all');
@@ -332,9 +296,9 @@ export function neighbor(offset: number): PlaylistEntry | null {
 }
 
 /**
- * Whether mpv cannot be told to go to this entry: it is opened by the player, and the queue put around it again. A
- * torrent's file waiting by reference (queue-ref.ts), and one queued by its address whose torrent is not the one
- * playing: the session may have let go of that torrent, and the address then answers nothing.
+ * Whether the player opens this entry instead of mpv, and puts the queue around it again: a torrent's
+ * file waiting by reference (queue-ref.ts), and one of a torrent that is not the one playing, whose
+ * address may answer nothing by now.
  */
 export function opensApart(path: string): boolean {
   if (isQueuedRef(path)) return true;
@@ -348,21 +312,20 @@ export function entryApart(entry: PlaylistEntry): boolean {
 }
 
 /**
- * What an entry is, whatever it is played from at the moment: a torrent's file by its reference and never by its
- * address, which is another one the next time the torrent is opened. It is also what stands for the entry in the
- * queue once its torrent is not the one playing. Two entries of the queue are the same film when this is the same.
+ * What an entry is, whatever it is played from: a torrent's file by its reference, since its address is
+ * another one the next time the torrent is opened. Two entries are the same film when this is the same.
  */
 export function waitingPath(path: string): string {
   const torrent = parseTorrentUrl(path);
   return torrent ? queuedRef(torrent.infoHash, torrent.index) : path;
 }
 
-/// The entry of a chosen queue last asked for, by its path: which one failed, when mpv is too quick to say.
+/// The entry of a chosen queue last asked for: which one failed, when mpv is too quick to say.
 export const queueAim = { path: null as string | null };
 
 /**
- * Going to an entry mpv holds is an open like any other: claimed at once, so that a torrent still being looked for,
- * or a file on its way, does not come up over the newer choice.
+ * Going to an entry is an open like any other: claimed at once, so that an older one on its way does not come up
+ * over it.
  */
 function claimQueue(): Attempt {
   const run = beginOpen();
@@ -370,13 +333,13 @@ function claimQueue(): Attempt {
   return run;
 }
 
-/// The last step to a neighbor. Steps are relative, so a second press quick on the first adds to it and does not
-/// replace it: what stands is that nothing but steps has been asked for since.
+/// The last step to a neighbor. A second press quick on the first adds to it, so what counts is that
+/// nothing but steps has been asked for since.
 let steps: Attempt | null = null;
-/// The entry the steps so far lead to, and where mpv stood when it was worked out: until mpv is heard to have moved,
-/// the next step is counted from there.
+/// The entry the steps so far lead to, and where mpv stood then: until mpv is heard to have moved, the
+/// next step is counted from there.
 let stepAim: { index: number; from: number; at: number } | null = null;
-/// A step mpv never answered is not counted from for longer.
+/// How long a step mpv never answered is counted from.
 const STEP_AIM_MS = 1500;
 
 /** The entry a step leads to, those still on their way to mpv counted in. */
@@ -389,7 +352,7 @@ export function stepTarget(dir: 1 | -1): PlaylistEntry | null {
   return target === null ? null : (all[target] ?? null);
 }
 
-/** Claims a step to the entry `index` (`stepTarget`). The answer says whether it is still wanted. */
+/** Claims a step to the entry `index`. The answer says whether it is still wanted. */
 export function claimStep(index: number): () => boolean {
   steps = claimQueue();
   stepAim = { index, from: player.playlistPos, at: performance.now() };
@@ -397,8 +360,8 @@ export function claimStep(index: number): () => boolean {
 }
 
 /**
- * Whether going back onto this entry is opened by the player: a link in a queue of the viewer's. mpv goes on from a
- * dead one forward only, to the film the viewer has just left; opened here, mpv has nothing after it until it is up.
+ * Whether going back onto this entry is opened by the player: a link in a queue of the viewer's. mpv
+ * goes on from a dead one forward only, to the film the viewer has just left.
  */
 export function opensBack(path: string, step: QueueStep): boolean {
   return step === -1 && queueOrigin === 'chosen' && isNetworkSource(path) && !parseTorrentUrl(path) && !isPluginRef(path);
@@ -414,14 +377,14 @@ export function placeAmong(list: readonly { path: string }[], path: string, near
   return best;
 }
 
-/** Switch to a queue entry and play it. False: mpv refused to (the queue changed under the entry),
- * and the file it has is left as it was — not unpaused on the next one's account. `step`: the way the
- * queue was going, where the next one after a dead entry is; none for an entry that was picked. */
+/** Switch to a queue entry and play it. False: mpv refused to, and the file it has is left as it was,
+ * not unpaused. `step`: the way the queue was going, where the next one after a dead entry is; none for
+ * an entry that was picked. */
 export async function playEntry(entry: PlaylistEntry, step: QueueStep = null): Promise<boolean> {
-  // A plugin's episode is queued by its reference, never by an address that may have expired: its plugin is asked
-  // for the film now (`openPluginRef`), and the queue is built again around what it answers (`queuePluginFilms`).
+  // A plugin's episode is queued by its reference: its plugin is asked for a fresh address, and the
+  // queue is built again around it (`queuePluginFilms`).
   if (isPluginRef(entry.path)) {
-    // Not a press: the end-of-file countdown plays the next one too, and a press is what lets a plugin open a page.
+    // Not a press, which is what lets a plugin open a page: the countdown plays the next one too.
     if ((await openPluginRef(entry.path, undefined, false)) !== 'opened') return false;
     await setProperty('pause', false).catch(() => {});
     return true;
@@ -438,11 +401,9 @@ export async function playEntry(entry: PlaylistEntry, step: QueueStep = null): P
   if (!there) return false;
   if (entryApart(there)) return openQueued(there, step);
   queueAim.path = entry.path;
-  // The previous picture goes dark before mpv is told, not while it is
-  // already opening the next one — see curtain.svelte.ts.
-  // A queue built from one folder shares one answer, but a selection dropped
-  // from several does not — so the entry's own folder is asked for alongside.
-  // The poster of the file being left is taken meanwhile (before-close.ts).
+  // The previous picture goes dark before mpv is told (curtain.svelte.ts). A selection may come from
+  // several folders, so the entry's own is asked for its external tracks. The poster of the file
+  // being left is taken meanwhile (before-close.ts).
   await Promise.all([raiseCurtain(), pointAtExternalTracks(entry.path), beforeClose()]);
   if (run.stale) return false;
   if (step === null) entryPicked(there.path);
@@ -451,16 +412,14 @@ export async function playEntry(entry: PlaylistEntry, step: QueueStep = null): P
     () => false,
   );
   if (!opened) return false;
-  // `keep-open` paused us at the end of the previous file, and pause survives a
-  // file change — without this the next episode opens on a still frame.
+  // `keep-open` paused us at the end of the previous file, and pause survives a file change.
   if (!run.stale) await setProperty('pause', false).catch(() => {});
   return true;
 }
 
 /**
- * Whether the file is not there any more, asked for a queue that was chosen: its files come from many places and
- * a saved list outlives them. mpv would say nothing and go on forward, whichever way the queue was going. A
- * folder's queue was read from the folder and is not asked about.
+ * Whether the file of a chosen queue is gone: a saved list outlives its files, and mpv would go on
+ * forward without a word, whichever way the queue was going. A folder's queue is not asked about.
  */
 export async function goneFromChosen(path: string): Promise<boolean> {
   if (queueOrigin !== 'chosen' || !isLocalFile(path)) return false;
@@ -470,17 +429,13 @@ export async function goneFromChosen(path: string): Promise<boolean> {
 // ---- Posters --------------------------------------------------------------
 
 /**
- * Decode one frame of a file that is not open, for the end-of-file card.
- *
- * One decode at a time and only for a card about to be shown: this is the same
- * budget the start screen keeps, for the same reason — a keyframe decode
- * competes with playback (see the storyboard notes in .claude/rules/thumbnails.md).
+ * Decode one frame of a file that is not open, for the end-of-file card: one at
+ * a time, since a decode competes with playback (.claude/rules/thumbnails.md).
  */
 let posterInFlight = false;
 
 export async function ensurePoster(path: string) {
-  // A poster is decoded out of the file; a stream has none to decode, and
-  // asking would mean pulling the video down a second time.
+  // For a stream it would mean pulling the video down a second time.
   if (isNetworkSource(path) || isPluginRef(path)) return;
   if (playlist.posters[path] || posterInFlight) return;
   posterInFlight = true;
@@ -517,16 +472,10 @@ export function dropPosters() {
 // ---- Building a queue from the folder -------------------------------------
 
 /**
- * Put `entries` around the one at `at`, which is already loading.
- *
- * The opened entry keeps its natural position rather than becoming entry zero:
- * the ones that sort before it are inserted ahead of it, so "previous episode"
- * means what it says. `insert-at` is mpv 0.38+; on anything older the insert
- * fails and the queue is simply forward-only, which is worth having anyway.
- *
- * The list is truncated *around* `at` rather than from the end: in a folder of
- * thousands — or a torrent holding an entire series — the episodes that matter
- * are its neighbors.
+ * Put `entries` around the one at `at`, which is already loading and keeps its
+ * natural position. `insert-at` is mpv 0.38+; without it the queue is forward-only.
+ * The list is truncated *around* `at`: in a folder of thousands the episodes that
+ * matter are its neighbors.
  */
 async function queueAround(entries: string[], at: number, what: string, limit = QUEUE_LIMIT, run?: Attempt, alone = false) {
   if (at < 0 || entries.length < 2) return;
@@ -538,8 +487,7 @@ async function queueAround(entries: string[], at: number, what: string, limit = 
   }
 
   await putAround(chosen, at - from, () => !!run && !hasTheList(run));
-  // Awaited: the end of a short file asks for the queue once this returns
-  // (`growFolderQueue`), and must see the entries it added.
+  // Awaited: `growFolderQueue` must see the entries added here.
   await loadPlaylist();
 }
 
@@ -561,9 +509,8 @@ async function putAround(chosen: string[], here: number, over: () => boolean) {
   }
 }
 
-/// Read the opened file's folder: the files of its kind (a song's songs, an
-/// episode's videos — a folder holding a film and its soundtrack is two
-/// queues, not one). Empty when the folder could not be read.
+/// The files of the opened one's kind in its folder: a folder holding a film and its soundtrack is two
+/// queues. Empty when the folder could not be read.
 async function folderOfKind(openedPath: string, audio: boolean): Promise<string[]> {
   const siblings = await folderEntries({ path: openedPath }).catch(() => [] as string[]);
   const kind = audio ? AUDIO_EXTENSIONS : VIDEO_EXTENSIONS;
@@ -578,11 +525,9 @@ async function inQueueOrder(found: string[], audio: boolean): Promise<string[]> 
     : [...found].sort((a, b) => naturalOrder.compare(baseName(a), baseName(b)));
 }
 
-/// The folder the queue was built from, kept so that files appearing in it
-/// later join the queue: a season still downloading in another program, with
-/// the first episodes already being watched. `known` is every file of the
-/// kind seen in the folder since the watch began, normalized (`normalizePath`):
-/// one that left the folder and came back is not new.
+/// The folder the queue was built from, so that files appearing in it later join the queue. `known`:
+/// every file of the kind seen since the watch began, normalized (`normalizePath`); one that left and
+/// came back is not new.
 interface FolderWatch {
   opened: string;
   audio: boolean;
@@ -592,27 +537,23 @@ let watched: FolderWatch | null = null;
 let watchTimer: ReturnType<typeof setInterval> | undefined;
 /// Each `queueFolder`, so one that finishes after a later open does nothing.
 let folderGen = 0;
-/// The look in progress and the watch it is for, so a second asker (the end
-/// of a file) waits for its answer — only while that watch is still the one.
+/// The look in progress and the watch it is for: a second asker waits for its answer.
 let growing: { w: FolderWatch; answer: Promise<boolean> } | null = null;
-/// Told whenever a look added files (the end screen, which may be waiting on
-/// the last file of the folder for a next one). Set by `onFolderGrew`.
+/// Told whenever a look added files: the end screen may be waiting for a next one.
 let grew: (() => void) | null = null;
 
 export function onFolderGrew(f: () => void) {
   grew = f;
 }
-/// The first build of the queue, while it runs: a short file can end before it.
+/// The first build of the queue, while it runs.
 let building: Promise<void> | null = null;
 
-/// How often the queued folder is read again. A directory listing, filtered
-/// in memory; the tags of an album are read only when something new is there.
+/// How often the queued folder is read again: a directory listing, filtered in memory.
 const FOLDER_LOOK_MS = 10_000;
 
-/// How the queue came about: built from the folder of the one file opened, chosen (several files, a
-/// torrent's, a playlist), or not known yet — another open has begun and `playlist.entries` may still
-/// be the queue it replaces. Kept apart from the watch: "Queue the folder" switched off stops the
-/// watch, and the queue it built stays as it is.
+/// How the queue came about: from the folder of the one file opened, chosen (several files, a
+/// torrent's, a playlist), or not known yet, while `playlist.entries` may be the queue being replaced.
+/// Apart from the watch: "Queue the folder" switched off stops the watch, not the queue.
 export type QueueOrigin = 'folder' | 'chosen' | 'pending';
 let queueOrigin: QueueOrigin = 'chosen';
 
@@ -625,17 +566,17 @@ let listOwner: Attempt | null = null;
 let listGen = 0;
 
 /**
- * Whether the open `run` may still write its queue. Not only while it is the newest: going to another entry of that
- * very queue claims the player too, and the queue it goes through must be whole. Over once another open's film is
- * handed to mpv (`forgetFolder`, from `beforeLoad`).
+ * Whether the open `run` may still write its queue. Not only while it is the newest: going to another
+ * entry of that queue claims the player too. Over once another open's film is handed to mpv
+ * (`forgetFolder`, from `beforeLoad`).
  */
 const hasTheList = (run: Attempt): boolean => !run.stale || (listOwner !== null && widest(listOwner) === widest(run));
 
 /// The queue's own reset, by the open that has the list.
 const startQueue = () => forgetFolder(false, listOwner);
 
-/// The queue is no longer the folder's (another file or a selection opened). `keepQueue`: only the
-/// look stops, the queue it built stays (the setting switched off). `run`: the open that has mpv's list from here.
+/// Another file or a selection opened. `keepQueue`: only the look stops (the setting switched off).
+/// `run`: the open that has mpv's list from here.
 export function forgetFolder(keepQueue = false, run: Attempt | null = null) {
   if (!keepQueue) {
     listGen++;
@@ -668,26 +609,17 @@ async function buildFolderQueue(openedPath: string) {
   startQueue();
   const gen = folderGen;
   if (!playlist.queueFolder) return;
-  // A stream has no folder to look in. (`folder_entries` would take the URL for
-  // a path, read a directory that does not exist and fail — harmlessly, but
-  // there is no reason to ask.)
   if (isNetworkSource(openedPath)) return;
   const audio = isAudioPath(openedPath);
   const found = await folderOfKind(openedPath, audio);
   if (!found.length || gen !== folderGen) return;
   const videos = await inQueueOrder(found, audio);
   if (gen !== folderGen) return;
-  // `samePath`, never `===`: the two sides come from different places — a
-  // stored record or mpv's `path` against a directory read in Rust — and on
-  // Windows one mixed `E:/Videos\ep1.mkv` costs the whole queue in silence.
-  // `findIndex` answers −1, the caller returns without a word, and the player
-  // looks like it decided this folder holds no other episodes.
+  // `samePath`, never `===`: the two sides come from different places, and on Windows one mixed
+  // `E:/Videos\ep1.mkv` would cost the whole queue in silence.
   const at = videos.findIndex((p) => samePath(p, openedPath));
   if (at < 0) {
-    // The folder was read and the file we just opened is not in it — a path
-    // shape neither side expected, and previously the queue simply never
-    // appeared. Say so: this is the only way the next report arrives with the
-    // two strings that disagree.
+    // A path shape neither side expected: a report needs the two strings that disagree.
     console.warn('[playlist] opened file not found in its own folder', {
       openedPath,
       example: videos[0],
@@ -697,13 +629,9 @@ async function buildFolderQueue(openedPath: string) {
   // Watched even when it holds this file alone: the rest may be on its way.
   watched = { opened: openedPath, audio, known: new Set(found.map(normalizePath)) };
   queueOrigin = 'folder';
-  // Not while paused mid-file: a listing every 10 s of a paused film is what
-  // keeps an external or network disk from sleeping (7.5 operations a second
-  // measured on a folder of 3000 files), and the first tick after play resumes
-  // catches up. It keeps looking at the end — mpv pauses there too, and the end
-  // screen of the last file waits on these looks for the next one to arrive —
-  // and during a cast, which holds mpv paused on the file it handed over while
-  // the television plays: the cast advances along this same queue.
+  // Not while paused mid-file: the listing keeps an external or network disk from sleeping. It goes on
+  // at the end of a file (mpv pauses there too, and the end screen waits for a next one) and during a
+  // cast, which holds mpv paused and advances along this queue.
   watchTimer = setInterval(() => {
     if (!player.paused || player.eofReached || cast.active) void growFolderQueue();
   }, FOLDER_LOOK_MS);
@@ -711,18 +639,13 @@ async function buildFolderQueue(openedPath: string) {
 }
 
 /**
- * Put the files that appeared in the queued folder since it was last read
- * into the queue, each where it sorts. True when any was added.
- *
- * Only while a file of that folder is playing: a demo or anything opened
- * without `queueFolder` has a queue of its own. A file that was there before
- * and is not queued stays out — the viewer removed it, or the queue's limit
+ * Put the files that appeared in the queued folder into the queue, each where it
+ * sorts. True when any was added. Only while a file of that folder is playing. A
+ * file seen before and not queued stays out: the viewer removed it, or the limit
  * left it out.
  */
 export function growFolderQueue(): Promise<boolean> {
-  // The queue is still being built from the folder: its answer is whether
-  // that build gave this file a next one, or else whether a look after it
-  // (a file that came after the build read the folder) did.
+  // The answer is whether that build gave this file a next one, or else whether a look after it did.
   if (building) return building.then(() => neighbor(1) !== null || growFolderQueue());
   const w = watched;
   if (growing && growing.w === w) return growing.answer;
@@ -744,8 +667,7 @@ async function growFolder(w: FolderWatch): Promise<boolean> {
   const ordered = await inQueueOrder(found, w.audio);
   await loadPlaylist();
   if (watched !== w) return false;
-  // Places are worked out against this list, so it has to be the whole of
-  // mpv's: a read that failed (empty) or missed entries is left to the next look.
+  // Places are worked out against this list, so it must be the whole of mpv's: otherwise the next look.
   const playing = player.filePath;
   if (
     playlist.entries.length !== player.playlistCount ||
@@ -754,7 +676,7 @@ async function growFolder(w: FolderWatch): Promise<boolean> {
   ) {
     return false;
   }
-  // Known from here: placed now, or left out on purpose (no room).
+  // Known from here, placed or left out for want of room.
   for (const p of fresh) w.known.add(p);
   const inserts = queueInserts(
     ordered,
@@ -764,8 +686,7 @@ async function growFolder(w: FolderWatch): Promise<boolean> {
   );
   let added = 0;
   for (const { path, at } of inserts) {
-    // Something else opened meanwhile (`beforeLoad`): mpv's playlist is no
-    // longer the one these places were worked out for.
+    // Something else opened meanwhile: the places are for another list.
     if (watched !== w) break;
     try {
       await command('loadfile', at === null ? [path, 'append'] : [path, 'insert-at', String(at)]);
@@ -784,16 +705,9 @@ async function growFolder(w: FolderWatch): Promise<boolean> {
 }
 
 /**
- * Queue the rest of a torrent behind the file being opened.
- *
- * A torrent holding a season *is* a playlist — the roadmap's observation, and it
- * costs nothing here because a URL is only a string: nothing is downloaded until
- * mpv actually reads one, at which point the server selects that file (see the
- * module header in torrent/mod.rs). So a twelve-episode torrent produces a
- * twelve-entry queue that still only fetches the episode being watched.
- *
- * Ordered by the *path inside the torrent*, not the torrent's own file order,
- * which is whatever the person who packed it happened to use.
+ * Queue the rest of a torrent behind the file being opened. It costs nothing: the
+ * server selects a file only when mpv reads its URL (torrent/mod.rs). Ordered by
+ * the *path inside the torrent*, not by the torrent's own file order.
  */
 export async function queueTorrent(files: { path: string; url: string }[], openedUrl: string, run?: Attempt) {
   if ((run && !hasTheList(run)) || !playlist.queueFolder || files.length < 2) return;
@@ -808,9 +722,8 @@ export async function queueTorrent(files: { path: string; url: string }[], opene
 }
 
 /**
- * The queue undo brings a film back with, when it was chosen file by file: that list again around
- * the film already loading, in place of the folder a single opened file would queue. The whole of
- * it, as it was opened: the limit is for a queue nobody chose.
+ * The queue undo brings a film back with, when it was chosen file by file: that list again around the
+ * film already loading. The whole of it: the limit is for a queue nobody chose.
  */
 export async function queueChosen(paths: string[], openedPath: string, run: Attempt) {
   // One with torrents in it stands around the film as it did.
@@ -826,12 +739,10 @@ export async function queueChosen(paths: string[], openedPath: string, run: Atte
 }
 
 /**
- * A plugin's season around its film, already loading: the film at `at` by its address, the others by their
- * references (`plugin://…`), which mpv never opens itself; `playEntry` asks the plugin for each when it is played.
- * Chosen by the plugin, so it is queued whatever "Queue the folder" says, and never grows.
- *
- * mpv is given the part of a long season around the film, and the rest is kept here (`playlist.before`, `after`):
- * every episode opened is put in the middle of a part of its own, so the part follows the viewer by itself.
+ * A plugin's season around its film, already loading: the film at `at` by its address, the others by
+ * their references (`plugin://…`), which mpv never opens itself (`playEntry`). Queued whatever "Queue
+ * the folder" says, and never grows. mpv is given the part of a long season around the film; every
+ * episode opened gets a part of its own around it.
  */
 export async function queuePluginFilms(season: { path: string; title: string }[], at: number, run: Attempt) {
   if (!hasTheList(run)) return;
@@ -842,8 +753,7 @@ export async function queuePluginFilms(season: { path: string; title: string }[]
     if (hasTheList(run)) keepOutside(season, at);
   });
   if (!hasTheList(run)) return;
-  // A film that reached its end while its season was being queued is handled again, now with a next one,
-  // as when a folder grows (`onFolderGrew`).
+  // A film that reached its end meanwhile is handled again, now with a next one.
   grew?.();
 }
 
@@ -862,11 +772,11 @@ function noteNames(films: readonly QueuedFilm[]) {
 }
 
 /**
- * The viewer's own queue around its film at `at`, already loading, which stands in it by the address it plays from:
- * a saved playlist, or the queue as it was with one of its torrents opened (`queue-mix.svelte.ts`). mpv holds the part
- * around the film, as of a long season. `list`: the saved playlist it is. `alone`: mpv is given nothing after the film
- * until it is up (`opensBack`, `fillQueue`). `load` hands the film to mpv first, as a part of the same work: what the
- * viewer changes in the queue meanwhile waits for the new one. False: it did not, or another open has the list.
+ * The viewer's own queue around its film at `at`, already loading: a saved playlist, or the queue as
+ * it was with one of its torrents opened (`queue-mix.svelte.ts`). `list`: the saved playlist it is.
+ * `alone`: mpv is given nothing after the film until it is up (`opensBack`, `fillQueue`). `load` hands
+ * the film to mpv first, as a part of the same work, so the viewer's changes meanwhile wait for the new
+ * queue. False: it did not, or another open has the list.
  */
 export async function queueFilms(films: QueuedFilm[], at: number, list: string | null, run: Attempt, load?: () => Promise<boolean>, alone = false): Promise<boolean> {
   const written = await writeSeason(async () => {
@@ -897,10 +807,7 @@ let ownQueue = false;
 /** The queue is the viewer's own work (`queue-mix.svelte.ts`), not a torrent's or a plugin's files, nor a selection. */
 export const queueIsOwn = (): boolean => ownQueue && queueOrigin === 'chosen';
 
-/**
- * Adds to the end of the queue; what plays is not touched. The queue is the viewer's own from here: it no longer
- * grows with the folder it was built from, and undo brings it back as it is.
- */
+/** Adds to the end of the queue, which is the viewer's own from here: it no longer grows with its folder. */
 export async function appendToQueue(films: QueuedFilm[]) {
   await queueSettled();
   await edit(() => append(films));
@@ -913,12 +820,12 @@ async function append(films: QueuedFilm[]) {
   queueOrigin = 'chosen';
   ownQueue = true;
   noteNames(films);
-  // Past what mpv is given of a long queue, or an entry it cannot open: kept beside it, and in mpv's part once the
-  // queue gets there.
+  // Past what mpv is given of a long queue, or an entry it cannot open: kept beside it until the queue
+  // gets there.
   const apart = films.findIndex((f) => isQueuedRef(f.path));
   const room = playlist.after.length ? 0 : Math.min(apart < 0 ? films.length : apart, Math.max(0, QUEUE_LIMIT - player.playlistCount));
   let given = 0;
-  // One mpv refused is kept with those after it: past it they would stand before it.
+  // One mpv refused is kept with those after it, or it would stand behind them.
   for (; given < room; given++) {
     const taken = await command('loadfile', [films[given].path, 'append']).then(
       () => true,
@@ -937,8 +844,8 @@ async function append(films: QueuedFilm[]) {
   await loadPlaylist();
 }
 
-/// What mpv's playlist does not hold of the queue `season`, whose film at `at` plays, each with a number of its own
-/// for its place in it. By what mpv took, not by what it was given: an entry it refused is kept here, not lost.
+/// What mpv's playlist does not hold of the queue `season`, whose film at `at` plays. By what mpv took:
+/// an entry it refused is kept here, not lost.
 function keepOutside(season: readonly { path: string; title: string }[], at: number, alone = false) {
   const held = new Set(playlist.entries.map((e) => e.path));
   // And by where it stands: a film may be in a list twice.
@@ -951,9 +858,8 @@ function keepOutside(season: readonly { path: string; title: string }[], at: num
   playlist.after = apart(after, -2 - before.length);
 }
 
-/// Drop an entry. mpv renumbers what follows, so the list is re-read rather
-/// than patched — and removing the entry that is playing is allowed, because
-/// mpv handles it by moving on, which is what the viewer asked for.
+/// Drop an entry. mpv renumbers what follows, so the list is re-read; the entry that is playing may go
+/// too, and mpv moves on.
 export async function removeFromQueue(index: number): Promise<void> {
   if (queueBusy()) {
     const at = playlist.all.findIndex((e) => e.index === index);
@@ -968,8 +874,8 @@ export async function removeFromQueue(index: number): Promise<void> {
     playlist.after = playlist.after.filter((e) => e.index !== index);
     return;
   }
-  // mpv cannot move on by itself to a plugin's episode or a torrent waiting its turn, and may hold none after this
-  // one though the queue goes on: the next is opened first, and the queue it brings is without this one.
+  // mpv cannot move on by itself to an entry it does not hold or cannot open: the next is opened first,
+  // and the queue it brings is without this one.
   if (index === player.playlistPos && nextApart()) return leaveCurrent();
   await edit(async () => {
     await command('playlist-remove', [String(index)]).catch(() => {});
@@ -991,9 +897,9 @@ async function leaveCurrent(): Promise<void> {
 }
 
 /**
- * Takes the film that plays out of the queue, which goes on with the next one: opened first, and waited for, where mpv
- * cannot go on to it by itself. Where nothing after it opened, mpv lets go of it all the same: its file is to be
- * closed when this returns, or about to be (`trash.ts`).
+ * Takes the film that plays out of the queue, which goes on with the next one. Where nothing after it
+ * opened, mpv lets go of it all the same: its file is closed when this returns, or about to be
+ * (`trash.ts`).
  */
 export async function removePlaying(): Promise<void> {
   const path = player.filePath;
@@ -1002,7 +908,7 @@ export async function removePlaying(): Promise<void> {
   if (player.filePath !== path) return;
   if (nextApart()) await leaveCurrent();
   if (player.filePath !== path) return;
-  // Of the two the path is the later to hear of: a film handed to mpv has the list to itself.
+  // The path is the later of the two to change: a film handed to mpv has the list to itself.
   const held = await getProperty('path', 'string').catch(() => path);
   if (held !== path) return;
   await edit(async () => {
@@ -1014,14 +920,11 @@ export async function removePlaying(): Promise<void> {
 /** Puts the entry at `from` in the queue (`playlist.all`) at `to`. */
 export async function moveInQueue(from: number, to: number) {
   const { all, before, entries } = playlist;
-  // The places it was dragged between are of a list that is being written.
   if (queueBusy() || from === to || !all[from] || !all[to]) return;
   const held = (at: number) => at >= before.length && at < before.length + entries.length;
   if (!held(from) || !held(to)) return writeSeason(() => rebuildAround(movedTo(all, from, to)));
-  // mpv moves the entry so that it *takes the place of* index2, computed on
-  // the list as it stands. Moving down therefore needs one more: in
-  // [A,B,C,D], putting A at index 2 means `playlist-move 0 3` — with 2 it
-  // would land before C, at index 1.
+  // mpv puts the entry in the place of index2, counted on the list as it stands: moving down needs one
+  // more. In [A,B,C,D], A to index 2 is `playlist-move 0 3`.
   const at = from - before.length;
   const target = to - before.length;
   await edit(async () => {

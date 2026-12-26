@@ -52,8 +52,7 @@ pub type SenderMark = [u8; 16];
 #[derive(Clone, Copy, PartialEq)]
 pub enum Role {
     Sender,
-    /// Whose film this member takes. Anybody with the invitation may join and pass pieces on, and
-    /// only the one who wrote it says which film it is.
+    /// Whose film this member takes: only the one who wrote the invitation says which film it is.
     Guest(SenderMark),
 }
 

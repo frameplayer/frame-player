@@ -223,10 +223,9 @@ function readManifest(dir, dev) {
 }
 
 /**
- * Builds the plugin in `dir`: `{ manifest, files, map, warnings, inputs }`, `files` being the package's, in
- * memory, and `inputs` the author's own that are in the script.
- * Throws a `BuildError` with everything that is wrong. `dev`: hosts that only a folder may name (`localhost`).
- * `copy`: under an id and a name of its own (`dev-copy.mjs`).
+ * `{ manifest, files, map, warnings, inputs }`, `files` being the package's, in memory, and `inputs` the
+ * author's own that are in the script. Throws a `BuildError` with everything that is wrong. `dev`: hosts that
+ * only a folder may name (`localhost`). `copy`: under an id and a name of its own (`dev-copy.mjs`).
  */
 export async function build(dir, { dev = false, minify = false, copy = false } = {}) {
   const asked = resolve(dir);

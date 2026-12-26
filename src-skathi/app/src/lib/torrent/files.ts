@@ -11,21 +11,9 @@ import { parseTorrentUrl } from '../source';
 import { type TorrentFile, type TorrentInfo, torrent } from './state.svelte';
 
 /**
- * Subtitle files inside the torrent that belong to a given video.
- *
- * Worth having because torrents routinely ship them — Sintel carries ten — and
- * without this they sit in the file list unreachable, while the viewer goes
- * looking on OpenSubtitles for something already on their disk. `sub-add` takes
- * a URL, so each one is a request to our own server; they are a couple of
- * kilobytes, so fetching them costs nothing measurable.
- *
- * Matched by name rather than by "everything in the torrent", because a season
- * carries one set per episode and attaching all ninety would make the subtitle
- * menu useless. Three shapes cover what releases actually do: the same stem
- * (`Ep01.srt` beside `Ep01.mkv`), the stem plus a language tag (`Sintel.en.srt`
- * beside `Sintel.mp4`), and a subfolder named after the episode (`Subs/Ep01/…`).
- * A single-video torrent takes all of them — there is nothing else they could
- * belong to.
+ * Subtitle files inside the torrent that belong to a given video. By name, since a season carries a
+ * set per episode: the same stem (`Ep01.srt`), the stem plus a language tag (`Sintel.en.srt`), or a
+ * subfolder named after the episode (`Subs/Ep01/…`). A single-video torrent takes all of them.
  */
 export function torrentSubtitles(info: TorrentInfo, videoPath: string): TorrentFile[] {
   const subs = info.files.filter((f) => SUBTITLE_EXTENSIONS.includes(extensionOf(f.path)));
@@ -38,8 +26,7 @@ export function torrentSubtitles(info: TorrentInfo, videoPath: string): TorrentF
   if (!stem) return [];
   return subs.filter((f) => {
     const p = f.path.toLowerCase();
-    // `includes` rather than an exact match: the stem may be followed by a
-    // language tag, or be a path component of its own.
+    // Not an exact match: a language tag may follow, or the stem be a folder.
     return p.includes(stem);
   });
 }
@@ -52,16 +39,13 @@ export function torrentVideos(info: TorrentInfo): TorrentFile[] {
     .sort((a, b) => collator.compare(a.path, b.path));
 }
 
-/// Guard so one file's subtitles are attached once, not on every `file-loaded`
-/// (which fires again for a track change).
+/// One file's subtitles are attached once, not on every `file-loaded`, which fires again for a
+/// track change.
 let subsAttachedFor: string | null = null;
 
 /**
- * Attach the torrent's own subtitles for whatever just loaded.
- *
- * `auto` rather than `select`: mpv's `slang` should still decide which one wins,
- * exactly as it would for subtitles found beside a local file. Selecting the
- * first would override a preference the viewer has already expressed.
+ * Attach the torrent's own subtitles for whatever just loaded. `auto` rather than `select`: mpv's
+ * `slang` decides which one wins, as for subtitles beside a local file.
  */
 export async function attachTorrentSubtitles() {
   const url = player.filePath;

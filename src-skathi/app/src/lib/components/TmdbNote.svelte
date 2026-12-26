@@ -1,8 +1,7 @@
 <script lang="ts">
-  /// The attribution the TMDB terms ask for, outside the catalog's panel (which has its own): the
-  /// logo, served as-is from `static/tmdb.svg`, and their sentence. Settings, About is its one
-  /// standing place — TMDB's FAQ asks for an "About" or "Credits" section; the cover search and a
-  /// series' episode list draw it too. Quiet and last, as the catalog's is.
+  /// The attribution the TMDB terms ask for, outside the catalog's panel (which has its own): the logo, served as-is from
+  /// `static/tmdb.svg`, and their sentence. Settings, About is its one standing place: TMDB's FAQ asks for an "About" or
+  /// "Credits" section.
   import { t } from '$lib/i18n.svelte';
 </script>
 

@@ -1,45 +1,18 @@
 /**
- * The languages a viewer can ask for in a file — ROADMAP 25.
+ * The languages a viewer can ask for in a file, which are not the interface's: those OpenSubtitles
+ * serves and rips are tagged with. Another one can still be typed into mpv.conf.
  *
- * Every language choice in the player used to offer exactly two, and that was
- * never a decision about languages: it was **the UI translation set leaking
- * into content preferences**. The interface is localized in Russian and English
- * because there are two translations; what is being *watched* has nothing to do
- * with that, and anyone with Japanese audio and Polish subtitles was simply not
- * served.
- *
- * Three things this file is deliberately shaped by.
- *
- * **Each language is named in itself.** That is what every other player does,
- * and it is the only naming that works for the person looking for it: someone
- * hunting for Polish subtitles is looking for "Polski", not for "Польский".
- * It also keeps the list out of the `t()` dictionary, where 80 languages in two
- * translations would be 160 strings all saying the same thing — and where the
- * one entry a viewer actually needs would be the one nobody translated.
- *
- * **The 639-2 codes live here too, and they are the point.** A container tags
- * its tracks with whatever the muxer felt like: `rus`, `ru`, `ger` and `deu`
- * are all the same language, and mpv matches `--alang` entries against those
- * tags. So a chosen language expands to *all* of its spellings, adjacent, and
- * `LANG_ALIASES` — which the track-memory scoring in player.svelte.ts uses to
- * decide that the dub it remembered is the same one this episode calls
- * something else — is derived from the same rows rather than kept as a second
- * copy that drifts.
- *
- * **The list is finite and unapologetic about it.** These are the languages
- * OpenSubtitles serves and that rips are actually tagged with; a language not
- * here can still be typed into mpv.conf by hand, which is the escape hatch the
- * whole settings dialog is built around.
+ * Each is named in itself: someone hunting for Polish subtitles looks for "Polski". That also keeps
+ * the list out of the dictionaries. The 639-2 codes are here because a container carries whatever
+ * its muxer wrote (`ger`, `deu`) and mpv matches `--alang` against that tag.
  */
 
 export interface Language {
   /// ISO 639-1, the code mpv and OpenSubtitles both prefer.
   code: string;
-  /// The language named in itself.
   name: string;
-  /// ISO 639-2 spellings a container might carry. Both B and T variants where
-  /// they differ (ger/deu, fre/fra) — a muxer picks one and there is no telling
-  /// which.
+  /// ISO 639-2 spellings a container might carry, both the B and T variants where they differ
+  /// (ger/deu, fre/fra).
   iso2?: string[];
 }
 
@@ -111,30 +84,22 @@ export const LANGUAGES: Language[] = [
 const BY_CODE = new Map(LANGUAGES.map((l) => [l.code, l]));
 
 /**
- * ISO 639-2 → 639-1, derived from the table above rather than written twice.
- *
- * Used by the remembered-track scoring, where `jpn` and `ja` have to compare
- * equal — comparing by prefix would not do it, since they share one letter.
+ * ISO 639-2 → 639-1, from the table above. For the remembered track, where `jpn` and `ja` have to
+ * compare equal.
  */
 export const LANG_ALIASES: Record<string, string> = Object.fromEntries(
   LANGUAGES.flatMap((l) => (l.iso2 ?? []).map((code) => [code, l.code])),
 );
 
 /// The language named in itself, or the raw tag when it is not one we know.
-/// Never a placeholder: a tag we cannot name is still what the file says.
 export function languageName(code: string): string {
   return BY_CODE.get(code.toLowerCase())?.name ?? code;
 }
 
 /**
- * Where OpenSubtitles spells a language differently from mpv.
- *
- * The table above is in mpv's terms, and OpenSubtitles has no plain `zh`, `pt`
- * or `az`: it splits each by script or region and answers the bare code with
- * nothing — measured, zero results for `zh` and `pt` on a title with dozens in
- * `zh-cn`/`zh-tw` and `pt-pt`. Chinese is both scripts, because a viewer who
- * asked for Chinese reads either; Portuguese is Portugal's, since Brazil's has
- * its own row. Kyrgyz has no code there at all and stays as it is.
+ * Where OpenSubtitles spells a language differently: it splits `zh`, `pt` and `az` by script or
+ * region and answers the bare code with nothing. Chinese is both scripts, for its viewer reads
+ * either; Portuguese is Portugal's, since Brazil's has its own row.
  */
 const OPENSUBTITLES_CODES: Record<string, string> = {
   zh: 'zh-cn,zh-tw',
@@ -148,12 +113,8 @@ export function openSubtitlesLanguages(code: string): string {
 }
 
 /**
- * A preference list as mpv wants it.
- *
- * Each language expands to every spelling it has, and the spellings stay
- * **adjacent**: `--alang` is an ordered priority list, so `ru,rus,en,eng` means
- * "Russian however it is tagged, else English however it is tagged", while
- * grouping by spelling instead would let an `eng` track beat a `rus` one.
+ * A preference list as mpv wants it. The spellings of one language stay adjacent: `--alang` is an
+ * ordered priority list, and grouped otherwise an `eng` track would beat a `rus` one.
  */
 export function mpvLangValue(codes: string[]): string {
   return codes
@@ -165,13 +126,9 @@ export function mpvLangValue(codes: string[]): string {
 }
 
 /**
- * Read a stored `alang`/`slang` line back into a list of languages.
- *
- * Has to survive whatever is in the user's own mpv.conf, not only what this
- * dialog wrote: entries may be 639-2, may repeat, may be regional (`pt-BR`) and
- * may be a language this table has never heard of. Unknown codes are **kept**,
- * because the line is theirs and dropping an entry would silently change what
- * the player selects; they simply show up under their own tag.
+ * Read a stored `alang`/`slang` line back into a list of languages. The line may be the user's own:
+ * entries may be 639-2, repeat, or be unknown, and unknown codes are kept, or what the player
+ * selects would change.
  */
 export function parseLangList(value: string | null): string[] {
   if (!value) return [];
@@ -186,17 +143,9 @@ export function parseLangList(value: string | null): string[] {
 }
 
 /**
- * Languages matching what has been typed, best first.
- *
- * Matched on the endonym *and* on the codes, because both are things people
- * type: someone who knows the file is tagged `jpn` will type that rather than
- * hunt for 日本語 in a list they cannot read.
- *
- * Ranked rather than left in table order, because prefix-matching codes puts
- * near-misses above the obvious answer: measured, typing `ru` matched Romanian
- * first, through its own `rum` — alphabetically ahead of Russian and almost
- * certainly not what was meant. An exact code, then a name that starts with
- * what was typed, then everything else.
+ * Languages matching what has been typed, by their own names and by the codes. An exact code first,
+ * then a name that starts with it, then the rest: `ru` must not find Romanian first through its
+ * `rum`.
  */
 export function searchLanguages(query: string, exclude: string[] = []): Language[] {
   const q = query.trim().toLowerCase();

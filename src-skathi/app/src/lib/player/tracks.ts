@@ -1,7 +1,6 @@
 /**
- * Audio and subtitle tracks: reading the list (and any list property) through
- * sub-properties, matching a remembered track in another file, selecting,
- * attaching and removing.
+ * Audio and subtitle tracks: reading the list through sub-properties, matching a remembered track
+ * in another file, selecting, attaching and removing.
  */
 
 import { open } from '$host/dialogs';
@@ -18,11 +17,8 @@ import { AUDIO_EXTENSIONS, SUBTITLE_EXTENSIONS } from './files';
 import { player, type Track } from './state.svelte';
 
 /**
- * What a chosen track was, in terms that survive into the next episode.
- *
- * Deliberately not the id: track ids are positions inside one file, and the
- * Russian dub that is #2 in episode 1 is routinely #3 in episode 2. The index
- * is kept anyway, but only to break ties between otherwise equal candidates.
+ * What a chosen track was, in terms that survive into the next episode. Not the id, which is a
+ * position inside one file; the index only breaks ties.
  */
 export interface TrackDesc {
   lang: string | null;
@@ -39,18 +35,11 @@ export type TrackWish = TrackDesc | 'no';
 // ---- List properties ------------------------------------------------------
 
 /**
- * Reads a list property through its sub-properties.
+ * Reads a list property (`track-list`, `chapter-list`, `playlist`) through `<prop>/count` and
+ * `<prop>/N/<field>`, never as a node: the host layer has no `node` format. Entries the reader
+ * rejects drop out.
  *
- * IMPORTANT: the 'node' format in libmpv-wrapper 0.1.1 is broken (it writes an
- * mpv_node into a pointer variable -> stack corruption -> ACCESS_VIOLATION), so
- * a list is never read as a whole. Every list property in mpv is implemented
- * through the same helper on its side, which exposes `<prop>/count` and
- * `<prop>/N/<field>` in simple formats — so `chapter-list` and `playlist` are
- * readable exactly like `track-list`, and none of them needs a node.
- *
- * Entries the reader rejects (a missing mandatory field, a type we do not care
- * about) drop out; the caller keeps the sequence guard, because a read is dozens
- * of sequential round-trips and there are several reasons to start one.
+ * A read is dozens of sequential round-trips, so the caller keeps a sequence guard.
  */
 export async function readList<T>(
   prop: string,
@@ -67,17 +56,13 @@ export async function readList<T>(
 
 // ---- Tracks ---------------------------------------------------------------
 
-/// Bumped on every read of the track list. A read is dozens of sequential
-/// getProperty calls, there are several reasons to start one (file-loaded, a
-/// track-list/count change, opening the menu, switching a track), and the
-/// counter changes several times in a row as tracks keep appearing. Without the
-/// marker an earlier read can finish last and overwrite a fresh list.
+/// Several events start a read of dozens of sequential calls; an earlier one can finish last and
+/// must not overwrite a fresh list.
 const trackReads = latest();
 
 export async function loadTracks() {
   const run = trackReads.begin();
-  // mpv's own path, as `loadChapters` asks it: the `file-loaded` that starts a read can come before the path's
-  // notification, and the mirror would then name the previous file beside this one's tracks.
+  // mpv's own path, not the mirror: `file-loaded` can come before the path's notification.
   const of = await getProperty('path', 'string').catch(() => null);
   try {
     const count = (await getProperty('track-list/count', 'int64')) ?? 0;
@@ -89,8 +74,7 @@ export async function loadTracks() {
       const base = `track-list/${i}`;
       const type = await getProperty(`${base}/type`, 'string').catch(() => null);
       if (type === 'video') {
-        // Cover art is a video track to mpv — embedded, or `cover.jpg` found
-        // beside the file — and a picture to watch it is not.
+        // Cover art is a video track to mpv too, embedded or `cover.jpg` beside the file.
         const art = await getProperty(`${base}/albumart`, 'flag').catch(() => false);
         if (!art) pictures++;
         if (!art && (await getProperty(`${base}/dependent`, 'flag').catch(() => false))) layered = true;
@@ -99,10 +83,8 @@ export async function loadTracks() {
       if (type !== 'audio' && type !== 'sub') continue;
       const id = (await getProperty(`${base}/id`, 'int64').catch(() => null)) ?? 0;
       const decoded = (await getProperty(`${base}/selected`, 'flag').catch(() => false)) ?? false;
-      // mpv calls the second subtitle `selected` too; which slot a track is in
-      // is `main-selection` — 0 for `sid`, 1 for `secondary-sid` (measured on
-      // 0.41). It is unavailable for a track the `lavfi-complex` graph took,
-      // which is the audio mix, and there every track counts as the main one.
+      // mpv calls the second subtitle `selected` too; `main-selection` is the slot: 0 for `sid`, 1
+      // for `secondary-sid`. Unavailable for a track a `lavfi-complex` graph took.
       const slot =
         decoded && type === 'sub'
           ? await getProperty(`${base}/main-selection`, 'int64').catch(() => null)
@@ -111,25 +93,21 @@ export async function loadTracks() {
       const selected = decoded && !secondary;
       const rawTitle = await getProperty(`${base}/title`, 'string').catch(() => null);
       const rawLang = await getProperty(`${base}/lang`, 'string').catch(() => null);
-      // Closed captions carry no title and no language, so they used to show up
-      // as a bare "Track 1" — with no hint that picking it means captions
-      // positioned on a 32-column grid (hence the off-center, indented text)
-      // that also smear across seeks. Naming them is the honest minimum.
+      // Closed captions carry no title and no language, and look and seek unlike a subtitle: named.
       const codec = await getProperty(`${base}/codec`, 'string').catch(() => null);
       const forced = (await getProperty(`${base}/forced`, 'flag').catch(() => false)) ?? false;
       const external = (await getProperty(`${base}/external`, 'flag').catch(() => false)) ?? false;
       const path = external
         ? await getProperty(`${base}/external-filename`, 'string').catch(() => null)
         : null;
-      // A dub or subtitle from a release's subfolder is named after the folder
-      // rather than "mka" — see external-title.ts. Written over the raw fields,
-      // not only the label, because the remembered choice is matched on them.
+      // A track from a release's subfolder is named after the folder (external-title.ts). Written
+      // over the raw fields too, because the remembered choice is matched on them.
       const better = path && player.filePath ? externalTrackName(path, player.filePath, rawTitle, rawLang) : null;
       const title = better ? better.title : rawTitle;
       const lang = better ? better.lang : rawLang;
       const named = [title, lang].filter((x): x is string => !!x);
-      // The parts are what a menu draws, with its separator between them; the label is them as
-      // text, for the places that hold nothing else (the OSD, a tooltip, the cast panel).
+      // The parts are what a menu draws; the label is them as text (the OSD, a tooltip, the cast
+      // panel).
       const line =
         codec === 'eia_608' || codec === 'eia_708'
           ? [t('track.cc'), ...named]
@@ -180,17 +158,8 @@ export async function loadTracks() {
 }
 
 /**
- * ISO-639-2 to -1 for the languages that actually turn up in releases.
- *
- * MKV stores three-letter codes, plenty of files use two — and comparing by
- * prefix is not enough, because `jpn` and `ja` share only one letter. Anything
- * unlisted falls through lower-cased, which still matches like against like.
- *
- * The table now comes from `languages.ts`, so the codes the track scoring
- * compares and the codes the settings picker writes into `alang`/`slang` are
- * one list rather than two that drift. That is a data import with no state and
- * no imports of its own, so it does not bend the "player depends on nothing"
- * rule the *stateful* modules follow.
+ * ISO-639-2 to -1: MKV stores three-letter codes, many files two. The same table (`languages.ts`)
+ * as the one the settings write into `alang`/`slang`. Anything unlisted is only lower-cased.
  */
 function normLang(lang: string | null): string | null {
   if (!lang) return null;
@@ -208,19 +177,13 @@ export function describeTrack(track: Track, list: Track[]): TrackDesc & { forced
   };
 }
 
-/// Below this, the candidate shares nothing that identifies a track — neither
-/// the language nor the title — and guessing from a codec alone is worse than
-/// leaving mpv's own `alang`/`slang` choice alone.
+/// Below this the candidate shares neither the language nor the title, and mpv's own
+/// `alang`/`slang` choice is better than a guess from a codec.
 const MATCH_FLOOR = 60;
 
 /**
- * Best match for a remembered track in another file's list, with its score.
- *
- * Scored rather than compared for equality, because not one of these fields is
- * guaranteed to be present: releases exist with languages and no titles, with
- * titles and no languages ("Rus"/"Jap" as names), and with two tracks of the
- * same language distinguished only by codec. Equality on any single field
- * would therefore fail on a large share of real files.
+ * Best match for a remembered track in another file's list. Scored rather than compared, because
+ * any of the fields may be missing, and two tracks of one language may differ only by codec.
  */
 export function matchTrack(list: Track[], want: TrackDesc): { track: Track; score: number } | null {
   let best: { track: Track; score: number } | null = null;
@@ -231,8 +194,7 @@ export function matchTrack(list: Track[], want: TrackDesc): { track: Track; scor
     if (a && b && a === b) score += 100;
     if (want.title && track.title && want.title === track.title) score += 60;
     if (want.codec && track.codec === want.codec) score += 12;
-    // A forced track is a different thing from full subtitles — one carries the
-    // alien dialogue, the other the whole script. Never silently swap them.
+    // A forced track carries only the foreign dialogue: never swapped for full subtitles.
     if (want.forced === null) score += track.forced ? 0 : 5;
     else if (want.forced !== track.forced) score -= 50;
     // Position only breaks ties; on its own it means nothing across files.
@@ -242,17 +204,14 @@ export function matchTrack(list: Track[], want: TrackDesc): { track: Track; scor
   return best;
 }
 
-/// `osd: false` leaves the OSD to the caller: a television that refuses the track says so, and the
-/// label shown once mpv has switched would replace that refusal.
+/// `osd: false` leaves the OSD to the caller: a television's refusal must not be covered by the
+/// label.
 export async function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { osd?: boolean } = {}) {
   try {
-    // A track cannot be in both slots, and mpv answers a `sid` naming the
-    // second subtitle with success and no change (measured on 0.41). Picking
-    // it as the main one means the viewer wants it there, so the second slot
-    // gives it up first.
+    // A track cannot be in both slots: mpv answers a `sid` naming the second subtitle with success
+    // and no change.
     if (kind === 'sub' && track?.secondary) await command('set', ['secondary-sid', 'no']);
-    // Through command('set', ...): mpv's string parser is guaranteed to
-    // understand choice properties (aid/sid = number | "no" | "auto").
+    // mpv's string parser understands choice properties (aid/sid = number | "no" | "auto").
     await command('set', [kind === 'audio' ? 'aid' : 'sid', track ? String(track.id) : 'no']);
     if (opts.osd !== false) showOsd(track ? (track.parts ?? track.label) : t('osd.subs_off'));
     setTimeout(() => void loadTracks(), 200);
@@ -263,13 +222,9 @@ export async function selectTrack(kind: 'audio' | 'sub', track: Track | null, op
 }
 
 /**
- * The second subtitle: another track drawn at the same time, at the top of the
- * frame (`secondary-sub-pos` 0, mpv's default) and as plain text
- * (`secondary-sub-ass-override=strip`, mpv's default too, so it cannot fight
- * the main track's styling).
- *
- * The main track is never offered for it — mpv would accept the id and draw
- * nothing new — so the menu leaves it out rather than this refusing it.
+ * The second subtitle: another track drawn at the same time, as plain text
+ * (`secondary-sub-ass-override=strip`, mpv's default). The menu leaves the main track out: mpv
+ * would accept its id and draw nothing new.
  */
 export async function selectSecondSub(track: Track | null) {
   try {
@@ -283,9 +238,8 @@ export async function selectSecondSub(track: Track | null) {
 }
 
 /**
- * Add a subtitle file straight into the second slot. `sub-add … auto` adds it
- * without taking the main slot, and its id is found again by its path: the
- * command's result does not reach us (no node format, see `readList`).
+ * Add a subtitle file straight into the second slot. `auto` does not take the main one; the id is
+ * found by path, because the command's result does not reach the page.
  */
 export async function attachSecondSub(path: string): Promise<boolean> {
   try {
@@ -306,8 +260,7 @@ export async function attachSecondSub(path: string): Promise<boolean> {
 
 export async function attachTrack(kind: 'sub' | 'audio', path: string) {
   try {
-    // 'select' makes the new track the active one — dragging a subtitle file
-    // onto the window means "show these", not "add them to a list".
+    // 'select' makes the new track the active one.
     await command(kind === 'sub' ? 'sub-add' : 'audio-add', [path, 'select']);
     showOsd(t(kind === 'sub' ? 'osd.sub_added' : 'osd.audio_added'), { sub: baseName(path) });
     setTimeout(() => void loadTracks(), 200);
@@ -318,13 +271,8 @@ export async function attachTrack(kind: 'sub' | 'audio', path: string) {
 }
 
 /**
- * Detach an external subtitle track from the session.
- *
- * mpv's `sub-remove` works on external files only — an embedded track lives in
- * the container and taking it out would mean rewriting the video, which is not
- * a player's job. The caller is expected to have hidden the control for
- * anything else; this refuses as well, because the two would otherwise have to
- * be kept in step by hand.
+ * Detach an external subtitle track. mpv's `sub-remove` works on external files only, and the
+ * caller hides the control for the rest.
  */
 export async function removeSubTrack(track: Track): Promise<boolean> {
   if (!track.external) return false;

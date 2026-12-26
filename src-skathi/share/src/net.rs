@@ -115,8 +115,7 @@ pub enum NoPath {
 }
 
 impl Outside {
-    /// What was known before, for the kind of address nobody answered about this time: a question
-    /// that failed is not an address that changed.
+    /// What was known before, for the kind of address nobody answered about this time.
     pub fn or_before(mut self, before: &Self) -> Self {
         for a in &before.addrs {
             if !self.addrs.iter().any(|b| b.is_ipv6() == a.is_ipv6()) {
@@ -192,8 +191,7 @@ impl Local {
 
 impl Net {
     /// On a real socket. `loopback` offers 127.0.0.1 too, for two players on one machine. `device`:
-    /// every packet leaves by this interface and by no other (the torrents' route setting), over
-    /// IPv4, which is what such an interface is known by here.
+    /// every packet leaves by this interface only (the torrents' route setting), over IPv4.
     pub fn bind(keys: Arc<Keys>, loopback: bool, device: Option<&str>) -> Result<Self> {
         let (socket, only) = match device {
             Some(name) => {
@@ -268,8 +266,6 @@ impl Net {
         Offer { id: self.id, cert: self.print, addrs, sender: false }
     }
 
-    /// Ask each server where it sees this socket. More than one, because two different answers are
-    /// what tells a router that picks a port per destination.
     pub async fn outside(&self, servers: &[SocketAddr]) -> Outside {
         let asked = servers.iter().map(|s| self.ask(*s));
         let answers: Vec<SocketAddr> = futures_util::future::join_all(asked).await.into_iter().flatten().collect();

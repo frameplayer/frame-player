@@ -1,25 +1,14 @@
 /**
- * The look in force: the viewer's picks, what they resolve to, and the
- * attributes on the root element that the stylesheets read.
+ * The look in force: the viewer's picks, what they resolve to (`appearance.ts`), and the root
+ * element's attributes that the stylesheets read. Readers take `appearance.look` and never the
+ * picks.
  *
- * The rules are `appearance.ts` (pure, tested); this is their state. Readers
- * take `appearance.look` (the seven values in force) and never the picks, so
- * a choice that follows and one that was picked look the same to them.
+ * - `data-theme`; `data-bar-style`, and `data-glass` with it (`slang` the glass, `css` a blurred
+ *   plate, absent the classic bar);
+ * - `data-bar`: the panel bar's set of rules; `data-transport` and `data-density`: the layout of
+ *   any bar; `data-width="floating"`: a panel of its own width (bar-place.svelte.ts says where).
  *
- * What draws a look is the host's stylesheet, keyed on the root element:
- * - `data-theme`: the theme;
- * - `data-bar-style`: the control bar's style, and `data-glass` with it, the
- *   attribute the panel bar's rules have been keyed on since the prototype
- *   (`slang` the glass, `css` a blurred plate, absent the classic bar);
- * - `data-bar`: the panel bar's set of rules; `data-transport` (`center`,
- *   `left`) and `data-density` (`regular`, `compact`): the layout of any bar;
- *   `data-width="floating"`: a panel of its own width (bar-place.svelte.ts
- *   says where it stands), absent for a panel across the window.
- * The seek preview's place has no attribute: `SeekBar.svelte` writes it on the
- * preview itself.
- *
- * Version 1's window has no panel bar. Nothing calls `setAppearanceHost`
- * there, everything resolves to the classic look and no attribute is written.
+ * The seek preview's place has no attribute: `SeekBar.svelte` writes it on the preview itself.
  */
 
 import { tick, untrack } from 'svelte';
@@ -46,13 +35,11 @@ import { barOnScreen, moveBar, seekHeld, stopBarMotion } from './bar-motion';
 import { BAR_MOVED_EVENT } from './bar-place';
 import { reducedMotion } from './loop';
 
-/// What the host says about itself, once, at start.
 export interface AppearanceHost {
   /// Whether it can draw a panel bar over the picture.
   panel: boolean;
-  /// A developer's switches, which outrank the viewer's picks for the run:
-  /// the glass mode as the host was started with it (`''` is off), a bar
-  /// layout and a transport place by their attribute values.
+  /// A developer's switches, which outrank the viewer's picks for the run: the glass mode (`''` is
+  /// off), a bar layout and a transport place by their attribute values.
   env?: { glass?: string; bar?: string; transport?: string };
 }
 
@@ -70,12 +57,11 @@ function load(): Picks {
     const stored = localStorage.getItem(APPEARANCE_KEY);
     if (stored !== null) {
       const picks = parsePicks(stored);
-      // A profile stored with the one layout choice: written back as the two.
+      // A profile stored with the one layout choice is written back as the two.
       const text = serializePicks(picks);
       if (text !== stored) localStorage.setItem(APPEARANCE_KEY, text);
       return picks;
     }
-    // A profile from before the linked choices: what it shows stays as it is.
     const picks = migrate({ preview: localStorage.getItem(LEGACY_PREVIEW_KEY) });
     localStorage.setItem(APPEARANCE_KEY, serializePicks(picks));
     return picks;
@@ -89,27 +75,23 @@ class AppearanceState {
   host = $state<AppearanceHost>({ panel: false });
 
   caps = $derived<Caps>({ panel: this.host.panel && this.host.env?.glass !== '' });
-  /// The seven values in force.
   look = $derived<Appearance>(resolve(this.picks, this.caps));
-  /// The picks something else stands in the way of, each with what it is.
   waiting = $derived(waiting(this.picks, this.caps));
   /// What the last pick moved aside or brought back, said under the choices with a way to undo it;
   /// null when it moved nothing.
   moved = $state.raw<LookMoved | null>(null);
-  /// The look the bar is drawn in: `look`, but for the moment a fade takes to reach it (`apply`). What
-  /// sets the bar's own box and parts from script reads this one, or the bar would jump to its new width
-  /// before it has faded.
+  /// The look the bar is drawn in: `look`, but for the moment a fade takes to reach it (`apply`).
+  /// What sizes the bar from script reads this one, or the bar would jump to its new width before
+  /// it has faded.
   drawn = $state.raw<Appearance>(resolve({}, { panel: false }));
 
-  /// Whether the control bar is a panel with an edge. Under a developer's
-  /// glass switch it is whatever that switch drew.
+  /// Whether the control bar is a panel with an edge; a developer's glass switch decides by itself.
   get panel(): boolean {
     const forced = this.host.env?.glass;
     return forced !== undefined ? forced !== '' : this.drawn.bar !== 'minimal';
   }
 
-  /// A switch of look under way: the bar is faded out while its attributes
-  /// change (see `apply`).
+  /// The bar is faded out while its attributes change (see `apply`).
   switching = $state(false);
 }
 
@@ -119,11 +101,9 @@ function store() {
   try {
     localStorage.setItem(APPEARANCE_KEY, serializePicks(appearance.picks));
   } catch {
-    // the pick simply will not survive a restart
   }
 }
 
-/** The viewer picked a value: it stays until they reset it. */
 export function setAppearance<K extends AppearanceKey>(key: K, value: Appearance[K]) {
   const before = appearance.picks;
   appearance.picks = withPick(before, key, value);
@@ -144,14 +124,12 @@ export function undoMoved() {
   if (appearance.moved) restoreAppearance(appearance.moved.before);
 }
 
-/** The picks whole, as they were before. */
 export function restoreAppearance(picks: Picks) {
   appearance.picks = picks;
   appearance.moved = null;
   store();
 }
 
-/** Back to following. */
 export function resetAppearance(key: AppearanceKey) {
   const before = appearance.picks;
   appearance.picks = withoutPick(before, key);
@@ -172,8 +150,7 @@ export function setAppearanceHost(host: AppearanceHost) {
   appearance.host = host;
 }
 
-/// The root attributes of a look. Null removes one; an attribute a developer's
-/// switch owns is not in the list at all.
+/// Null removes an attribute; one a developer's switch owns is not in the list at all.
 function attributes(look: Appearance, host: AppearanceHost): Record<string, string | null> {
   const env = host.env ?? {};
   const out: Record<string, string | null> = { 'data-theme': look.theme };
@@ -195,18 +172,17 @@ function attributes(look: Appearance, host: AppearanceHost): Record<string, stri
   return out;
 }
 
-/// How long the bar takes to fade out before its attributes change, and the
-/// stylesheet's `[data-look-switch]` rule says the same.
+/// How long the bar fades out before its attributes change; the stylesheet's `[data-look-switch]`
+/// rule says the same.
 const SWITCH_MS = 140;
 
 /// The attributes a move takes the bar between (bar-motion.ts).
 const LAYOUT = new Set(['data-transport', 'data-density', 'data-width']);
 
 /**
- * Write a look's attributes. The first time at once, and so while the bar is
- * away. After that a change of the bar's layout moves it there
- * (bar-motion.ts); a change of its material, and any under reduced motion,
- * fades the bar out, changes it while it cannot be seen and fades it back in.
+ * The first time, and while the bar is away, at once. After that a change of the bar's layout moves
+ * it there (bar-motion.ts); a change of its material, and any under reduced motion, fades the bar
+ * out, changes it unseen and fades it back in.
  */
 function apply() {
   let first = true;
@@ -227,7 +203,6 @@ function apply() {
         if (value === null) root.removeAttribute(name);
         else if (root.getAttribute(name) !== value) root.setAttribute(name, value);
       }
-      // The glass is told where everything stands now, islands that came or went included.
       if (!first) window.dispatchEvent(new Event(BAR_MOVED_EVENT));
     };
     // The theme alone changes nothing of the bar.
@@ -260,8 +235,8 @@ function apply() {
 }
 
 /**
- * Start the standing effect. **Must be called from a component's
- * initialization** — see the `$effect` rule in docs/rules/frontend.md.
+ * **Must be called from a component's initialization**: see the `$effect` rule in
+ * docs/rules/frontend.md.
  */
 export function initAppearance() {
   apply();

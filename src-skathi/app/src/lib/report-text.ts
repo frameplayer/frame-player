@@ -1,11 +1,7 @@
 /**
- * The issue report's text, from parts already gathered — pure, so what may
- * appear in it can be tested without a player. Gathering is
- * `report.svelte.ts`'s; taking things *out* of the finished text is
- * `redact.ts`'s, and it runs over everything this produces.
- *
- * English on purpose, like the cast device check: it is read by whoever fixes
- * the bug, and an issue is searched in one language.
+ * The issue report's text, from parts `report.svelte.ts` has gathered; `redact.ts`
+ * runs over all of it. Pure. English on purpose: an issue is searched in one
+ * language.
  */
 
 export interface ReportParts {
@@ -30,14 +26,13 @@ export interface CompatLine {
   count: number;
 }
 
-/// `HH:MM:SS.mmm [level] [skathi compat] …`, as `console-log.ts` records a line: only the prefix is
-/// matched, so a line that merely quotes the words stays in the log.
+/// As `console-log.ts` records a line: only the prefix is matched, so a line that merely quotes the words
+/// stays in the log.
 const COMPAT = /^\S+ (\[[a-z]+\] \[skathi compat\].*)$/s;
 
 /**
- * Skathi's compatibility warnings (a CSS property or an API it does not have) say the same thing
- * every time the page does the same thing, and would bury the lines around them. They leave the
- * interface log and are listed once each, in the order first seen, with how often.
+ * Skathi's compatibility warnings repeat and would bury the lines around them: they leave the interface
+ * log and are listed once each, in the order first seen, with how often.
  */
 export function splitCompat(lines: string[]): { lines: string[]; compat: CompatLine[] } {
   const rest: string[] = [];
@@ -56,13 +51,9 @@ export function splitCompat(lines: string[]): { lines: string[]; compat: CompatL
 }
 
 /**
- * Settings, with only the values that cannot identify anyone.
- *
- * A setting is printed when its value is a flag, a number or a short word —
- * `encryption=prefer`, `fitToVideo=true` — and as `set`/`empty` otherwise, or
- * when its key says it is an address, a path, a credential or a name. That is
- * the shape of a choice rather than of a person: a proxy URL, a torrent
- * folder, a relay address and an indexer key all fail it twice over.
+ * Settings, with only the values that cannot identify anyone: a flag, a number or
+ * a short word is printed, anything else is `set` or `empty`, and so is a value
+ * whose key says it is an address, a path, a credential or a name.
  */
 const SENSITIVE_KEY = /key|token|secret|pass|proxy|url|dir|path|root|host|name|relay|indexer|tmdb|cdn|addr|device|offset/i;
 const PLAIN_WORD = /^[\w.+-]{1,24}$/;
@@ -85,8 +76,7 @@ export function describeValue(key: string, value: unknown, depth = 0): string {
   return 'set';
 }
 
-/// One line per store: `name: field=value field=value`. A store that is not
-/// JSON is one value under its own name.
+/// One line per store: `name: field=value field=value`.
 export function settingsLines(stores: Array<[string, string | null]>): string[] {
   const out: string[] = [];
   for (const [name, raw] of stores) {
@@ -95,7 +85,7 @@ export function settingsLines(stores: Array<[string, string | null]>): string[] 
     try {
       parsed = JSON.parse(raw);
     } catch {
-      // A bare string — `frameplayer.locale` is one.
+      // A bare string: `frameplayer.locale` is one.
     }
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const entries = Object.entries(parsed as Record<string, unknown>);
@@ -167,8 +157,7 @@ export function assemble(p: ReportParts): string {
   return out.join('\n');
 }
 
-/// What was taken out, in one line at the very end — appended after the
-/// redaction, which it describes.
+/// What was taken out, in one line, appended after the redaction it describes.
 export function redactedLine(counts: Record<string, number>): string {
   const parts = Object.entries(counts)
     .sort((a, b) => b[1] - a[1])
@@ -180,11 +169,8 @@ export type FeedbackKind = 'problem' | 'request';
 
 /**
  * What "Send" posts to the intake (`feedback.rs` packs it, `site/feedback/`
- * checks it): the viewer's words, the email if they gave one, and for a
- * problem the report exactly as the dialog shows it. A request carries no
- * report — it is about the player, not about this machine. The version and
- * the system go in the shapes the intake accepts, so a build named oddly is
- * not refused for its name.
+ * checks it). A request carries no report. The version and the system go in the
+ * shapes the intake accepts, so a build named oddly is not refused for its name.
  */
 export function feedbackBody(p: {
   kind: FeedbackKind;
@@ -209,13 +195,11 @@ export function feedbackBody(p: {
   });
 }
 
-/// Lines per element of the report's box. Skathi drew the box's text as one run on every frame of
-/// a scroll of the dialog: with a quarter of a megabyte in it, frames went from 8 to 21 ms (p50),
-/// 42 at p95 (beta.85, measured with `ylog`). In blocks, a block outside the box is not drawn.
+/// Lines per element of the report's box. A block outside the box is not drawn, while the text as one
+/// run was drawn on every frame of a scroll: with a quarter of a megabyte, 21 ms instead of 8 (p50).
 export const REPORT_BLOCK_LINES = 40;
 
-/// The report's text as blocks of whole lines, joined again by a line break between each two:
-/// `blocks.join('\n') === text`, so what is shown is still exactly what is sent.
+/// Blocks of whole lines with `blocks.join('\n') === text`: what is shown is exactly what is sent.
 export function textBlocks(text: string, lines = REPORT_BLOCK_LINES): string[] {
   const all = text.split('\n');
   const out: string[] = [];

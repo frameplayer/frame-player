@@ -1,8 +1,4 @@
-/**
- * The announcement feed's page half against the shared vectors — the same
- * files `announce.rs` tests the signature and the targeting with. The
- * signature is the host's alone here: version 2 carries no publishing tools.
- */
+/** The feed's page half against the shared vectors, the same files `announce.rs` tests the signature and the targeting with. */
 import { describe, expect, it } from 'vitest';
 
 import { readEntries, readEntry, units, localize, thumbnail, type Entry, type Problem } from './feed';

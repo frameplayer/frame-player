@@ -1,10 +1,7 @@
-//! The glass bar's switches (`FPUI_GLASS`) and the present stats (`FPUI_GLASS_STATS`).
-//!
-//! The bar itself is the page's: `liquid-plus` (`app/shaders/liquid-plus.slang`) with mpv's picture as the
-//! video layer's picture (backdrop.rs), or `backdrop-filter` for `css`. The native prototypes that once lived
-//! here (`native`, an NSVisualEffectView or NSGlassEffectView at the bar's box, and `mpv`, a blur drawn into
-//! mpv's drawable) were never a viewer's choice and are gone.
-//! FPUI_GLASS_STATS=1 prints the present command buffers' GPU time and the presented-time gaps (present_stats.m).
+//! The glass bar's switches (`FPUI_GLASS`) and the present stats (`FPUI_GLASS_STATS`). The bar itself is the
+//! page's: `liquid-plus` (`app/shaders/liquid-plus.slang`) over mpv's picture (backdrop.rs), or `backdrop-filter`
+//! for `css`. FPUI_GLASS_STATS=1 prints the present command buffers' GPU time and the presented-time gaps
+//! (present_stats.m).
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
@@ -15,10 +12,8 @@ extern "C" {
     fn fp_glass_take(out: *mut i64);
 }
 
-/// The glass bar's mode (`FPUI_GLASS`). Unset: `slang`, the default glass (Overrides.svelte's
-/// `liquid-plus` over the video, mpv's picture as the video layer's picture, backdrop.rs). `off`, `none` or `0`: no glass,
-/// and so do the retired `native` and `mpv`: the page would draw their panel with nothing behind it and without the
-/// bar's scrim.
+/// The glass bar's mode (`FPUI_GLASS`). Unset: `slang`, the default glass. `off`, `none` or `0`: no glass; so are
+/// `native` and `mpv`, which are gone: the page would draw their panel with nothing behind it.
 pub fn mode() -> &'static str {
     static M: OnceLock<String> = OnceLock::new();
     M.get_or_init(|| match std::env::var("FPUI_GLASS") {

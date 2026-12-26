@@ -1,19 +1,17 @@
 /**
  * An import that was asked for, waiting for the next start.
  *
- * The page's modules read their stores once, as they are evaluated, and write them back whole (the
- * window's settings at every close): values written under a running page would be read by nobody
- * and then overwritten. So the import step keeps what it took from version 1 under one key and
- * restarts the player, and `applyPending` — the first thing `main.ts` runs, before any module that
- * reads a store — merges it into the stores as they are then. An import that could not restart
- * lands at the next start all the same.
+ * The page's modules read their stores once, as they are evaluated, and write them back whole: values written
+ * under a running page would be read by nobody and then overwritten. So what was taken from version 1 is kept
+ * under one key, the player restarts, and `applyPending` (the first thing `main.ts` runs) merges it into the
+ * stores as they are then.
  *
  * A leaf: nothing here, or under it, reads a store while it is evaluated.
  */
 import { GROUPS, PREFIX, RULES, allowed, merge, screened, takenBy, unknownKeys, type Group, type Stored } from './merge';
 
 const PENDING_KEY = 'frameplayer.importPending';
-/** The last import: when, from what kind of copy, which groups, how much. No value of version 1's. */
+/** No value of version 1's in it. */
 export const IMPORTED_KEY = 'frameplayer.imported';
 
 export interface Imported {
@@ -21,9 +19,7 @@ export interface Imported {
   /** `installed` or `portable`. */
   kind: string;
   groups: Group[];
-  /** How many things each group brought. */
   taken: Partial<Record<Group, number>>;
-  /** Version 1's keys this player does not take, by name. */
   left: string[];
 }
 
@@ -35,8 +31,8 @@ interface Pending {
 }
 
 /**
- * Keep version 1's entries for the next start: only the keys that may come over, for these groups,
- * and nothing the privacy settings keep out (`screened`): this is this player's storage already.
+ * Only the keys that may come over, for these groups, and nothing the privacy settings keep out (`screened`):
+ * this is this player's storage already.
  */
 export function stashPending(kind: string, theirs: Stored, groups: ReadonlySet<Group>, ours: (key: string) => string | null) {
   const pending: Pending = { kind, groups: GROUPS.filter((g) => groups.has(g)), entries: screened(allowed(theirs, groups), ours), left: unknownKeys(theirs) };
@@ -44,9 +40,8 @@ export function stashPending(kind: string, theirs: Stored, groups: ReadonlySet<G
 }
 
 /**
- * The viewer forgot something while an import waits (a restart that did not happen): it goes from
- * what waits too, which would otherwise keep the path until the next start. `forgotten` says which
- * videos (one that was removed, a folder that was excluded); with none, the whole history was cleared.
+ * The viewer forgot something while an import waits: it goes from what waits too, which would otherwise keep
+ * the path until the next start. `forgotten` says which videos; with none, the whole history was cleared.
  */
 export function forgetInPending(forgotten?: (id: string) => boolean, only?: string) {
   try {
@@ -55,7 +50,7 @@ export function forgetInPending(forgotten?: (id: string) => boolean, only?: stri
     for (const [name, rule] of Object.entries(RULES)) {
       const perVideo = rule.kind === 'stamped' || ((rule.kind === 'map' || rule.kind === 'list') && rule.watched);
       const key = PREFIX + name;
-      // `only`: one store (a recent link removed is not its video forgotten).
+      // `only`: a recent link removed is not its video forgotten.
       if (!perVideo || (only && name !== only) || typeof pending.entries[key] !== 'string') continue;
       if (!forgotten) {
         delete pending.entries[key];
@@ -65,7 +60,7 @@ export function forgetInPending(forgotten?: (id: string) => boolean, only?: stri
       try {
         value = JSON.parse(pending.entries[key]);
       } catch {
-        // Not something the merge could take either, and the rest is still to be gone through.
+        // The merge could not take it either.
         delete pending.entries[key];
         continue;
       }
@@ -80,9 +75,9 @@ export function forgetInPending(forgotten?: (id: string) => boolean, only?: stri
   }
 }
 
-/** The import applied at this start, for the page to say so; null when there was none. */
+/** Null when there was none. */
 let applied: Imported | null = null;
-/** The folders that import excluded: kept here only, for the page to have the host's caches purged. */
+/** For the page to have the host's caches purged. */
 let excluded: string[] = [];
 export function excludedAtStart(): string[] {
   return excluded;
@@ -100,7 +95,7 @@ export function lastImport(): Imported | null {
   }
 }
 
-/** Merge a waiting import into the stores. Never throws: a start must not depend on it. */
+/** Never throws: a start must not depend on it. */
 export function applyPending(now = Date.now()): Imported | null {
   try {
     const raw = localStorage.getItem(PENDING_KEY);

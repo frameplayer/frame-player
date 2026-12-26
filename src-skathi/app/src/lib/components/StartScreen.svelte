@@ -1,15 +1,10 @@
 <script lang="ts">
-  /// The start screen: how to open something, what was being watched, and which
-  /// torrents are on disk, in one of three layouts the viewer chooses
-  /// (Settings, Appearance; `home-layout.ts` has their arithmetic).
+  /// The start screen: how to open something, what was being watched, and which torrents are on disk, in one of three
+  /// layouts the viewer chooses (`home-layout.ts` has their arithmetic).
   ///
-  /// This file is the frame the parts sit in (`start/NameBlock`, `start/Rail`,
-  /// the two kinds of card) and what is drawn outside the scrolling overlay: the
-  /// series' episodes, a card's menu, the way back from a removal, the drop
-  /// state. Everything that *opens* arrives as a prop: a file, a link or a
-  /// torrent all reach into the player, and this component deliberately knows
-  /// nothing about it. What the history does with a card (pin, remove, find its
-  /// file) is the history's own.
+  /// This file is the frame the parts of `start/` sit in, and what is drawn outside the scrolling overlay: the series'
+  /// episodes, a card's menu, the way back from a removal, the drop state. Everything that *opens* arrives as a prop;
+  /// what the history does with a card is the history's own.
   import { onDestroy, tick, untrack } from 'svelte';
 
   import { revealItemInDir } from '$host/app';
@@ -100,10 +95,7 @@
     torrentResume: (row: TorrentRow) => { name: string; pos: number; dur: number; index: number } | null;
     onOpenFile: () => void;
     onOpenLink: () => void;
-    /// Null while the catalog is switched off, which is the default — the
-    /// button is then not drawn at all rather than drawn and disabled. A
-    /// disabled control invites a click and then explains; an absent one is
-    /// honest about a feature nobody has turned on.
+    /// Null while the catalog is switched off: the button is then not drawn at all.
     onOpenCatalog: (() => void) | null;
     onOpenRoom: () => void;
     onOpenSettings: () => void;
@@ -142,24 +134,22 @@
   let windowH = $state(window.innerHeight);
   const size = $derived(homeSize(home.layout, windowW, windowH));
 
-  /// What the lists and the search are made of: all the history holds, or what lies in the folders
-  /// chosen for this screen. What asks about one source (a torrent's frame) reads the whole.
+  /// What the lists and the search are made of: all the history holds, or the folders chosen for this screen. What
+  /// asks about one source (a torrent's frame) reads the whole.
   const shown = $derived(shownOnHome(history.recent));
   /// What "continue watching" is made of; the rest of the list is in "Recently watched" alone.
   const listed = $derived(shown.filter((r) => !r.seenOnly));
-  /// The torrents' record by info hash, as it is now: read again whenever it is written, purged or
-  /// cleared (`history.stores`) and whenever the folder rules change (`rememberedTorrents` asks them).
-  /// What a card is called by and what a search finds it by come from here, never from the row's
-  /// snapshot, so erasing the record takes them off the screen at once.
+  /// The torrents' record by info hash, read again whenever it is written, purged or cleared (`history.stores`) and
+  /// whenever the folder rules change. What a card is called by and what a search finds it by come from here, never
+  /// from the row's snapshot, so erasing the record takes them off the screen at once.
   const records = $derived.by(() => {
     void history.stores;
     return new Map(rememberedTorrents().map((e) => [e.infoHash.toLowerCase(), e]));
   });
   const recordOf = (row: TorrentRow): RememberedTorrent | null => (row.info_hash ? (records.get(row.info_hash.toLowerCase()) ?? null) : null);
 
-  /// Each card called by its film where the catalog said which (`recentFilm`), as a torrent's own
-  /// card is: the torrents' record read once for the list rather than once a card. Then, where the
-  /// catalog names none, by the title the cover lookup accepted (`coverOfItem`; a question is not one).
+  /// Each card called by its film where the catalog said which (`recentFilm`), else by the title the cover lookup
+  /// accepted (a question is not one). The torrents' record is read once for the list, not once a card.
   function named(list: RecentGroup[]): RecentGroup[] {
     const lookup = coversOn();
     if (!lookup && !list.some((g) => g.head.id.startsWith('torrent:'))) return list;
@@ -191,15 +181,14 @@
   const listTabs = $derived<HomeTab[]>(has.recent && has.seen ? ['recent', 'seen'] : []);
   /// The list that is up, whichever the layout.
   const shownList = $derived(size.layout === 'center' ? tab : list);
-  /// The centered layout's panel and the rest of the screen are one window's height; the whole list,
-  /// and a low window, scroll from the top.
+  /// The panel and the rest of the screen are one window's height; the whole list, and a low window, scroll.
   const paged = $derived(size.layout === 'center' && !home.all && !size.low);
 
   /// What the cards of the screen are, in its order: what was found, everything, or the rail's.
   const cards = $derived(hits ?? (home.all ? pinnedFirst(groups) : ordered));
   const found = $derived(!query ? '' : t('start.search_hits', { n: (hits?.length ?? 0) + rows.length }));
 
-  /// How far the rails are scrolled: what is asked for follows it.
+  /// How far the rails are scrolled: which pictures are asked for follows it.
   let recentX = $state(0);
   let seenX = $state(0);
   let torrentX = $state(0);
@@ -214,10 +203,8 @@
   const grid = $derived(torrentGrid(size.body, torrents.length));
 
   const reach = $derived(inView(recentX, size));
-  /// The pictures of what is on screen, each at the width its card draws it (`posterWidth`): a
-  /// recent card of the rail or of the grid (the whole list, or a search outside the centered
-  /// layout), or a torrent's picture. An entry shown by two cards has one picture, so it is asked
-  /// once, at the wider of the two.
+  /// The pictures of what is on screen, each at the width its card draws it (`posterWidth`). An entry shown by two
+  /// cards has one picture, so it is asked once, at the wider of the two.
   const wanted = $derived.by((): PosterAsk[] => {
     const scale = window.devicePixelRatio || 1;
     const inGrid = home.all || (!!hits && size.layout !== 'center');
@@ -249,33 +236,30 @@
     untrack(() => void wantPosters(wanted));
   });
 
-  /// A torrent card with no frame of the film yet shows the catalog's picture of its title
-  /// (`catalogArt`); a torrent opened from the catalog before its origin kept one is looked up, once.
-  /// Run again when the catalog becomes askable (the panel read its configuration, the switch).
+  /// A torrent card with no frame of the film yet shows the catalog's picture of its title (`catalogArt`). Run again
+  /// when the catalog becomes askable.
   $effect(() => {
     if (!torrentsShown || !canLookUpArt()) return;
     const bare = torrents.filter((row) => !torrentFrame(history.recent, row.info_hash)?.poster);
     untrack(() => void lookUpCatalogArt(bare));
   });
 
-  /// A torrent added this run is looked up for its cover as a file entering the history is (covers):
-  /// never one only because the start screen showed it.
+  /// Only a torrent added this run is looked up for its cover, never one because the start screen showed it.
   $effect(() => {
     if (!coversOn()) return;
     const list = torrentRows;
     untrack(() => coverRowsEntered(list));
   });
 
-  /// What was kept from TMDB is read again before it is half a year old, the longest their terms
-  /// let it be kept (`renewCovers`): by the id already found, never by a name.
+  /// What was kept from TMDB is read again before it is half a year old, the longest their terms let it be kept: by
+  /// the id already found, never by a name.
   $effect(() => {
     void history.recent;
     void coversOn();
     untrack(renewCovers);
   });
 
-  /// The one question about covers, on the home screen, until it is answered: asked only where it
-  /// can mean something (the catalog on, the history kept, something on the screen to cover).
+  /// The one question about covers, until it is answered: asked only where it can mean something.
   const askCovers = $derived(
     catalog.enabled && !catalog.suppressed && catalog.coverLookup === null && history.prefs.enabled && (groups.length > 0 || torrentRows.length > 0),
   );
@@ -310,8 +294,7 @@
 
   // ---- Plugins ----
 
-  /// The sections of the plugins that are on, as ways in beside the catalog's. Their names are read
-  /// from the packages: no plugin runs to be listed here.
+  /// The names are read from the packages: no plugin runs to be listed here.
   const pluginWays = $derived(
     plugins.active.flatMap((plugin) =>
       (plugin.manifest.sections ?? []).map((section) => ({
@@ -410,8 +393,8 @@
     const list: MenuRow[] = [];
     if (group.missing) list.push({ glyph: 'folder', name: t('start.locate_file'), act: () => void locate(group) });
     if (group.series && !group.missing && !single) list.push({ glyph: 'list', name: t('start.episodes'), act: () => (home.series = group.key) });
-    // A file on disk only: a new window is started with paths, as the system would start it, and
-    // a torrent's remembered address is of a server that may be gone (`openRecent` finds it again).
+    // A file on disk only: a new window is started with paths, and a torrent's remembered address is of a server
+    // that may be gone.
     if (newWindow.available && !group.missing && isLocalFile(group.head.path)) {
       list.push({ glyph: 'play', name: t('start.new_window'), act: () => void openInNewWindow([group.head.path]) });
     }
@@ -437,8 +420,7 @@
     const known = row.known;
     const update = row.info_hash ? feedUpdates[row.info_hash] : undefined;
     const playing = torrentIsPlaying(row);
-    // Where the files are is a question these cards raise: the folder is in a cache directory under an
-    // info-hash name that nobody would find by browsing.
+    // The folder is in a cache directory under an info-hash name nobody would find by browsing.
     const list: MenuRow[] = [
       {
         glyph: 'folder',
@@ -475,12 +457,10 @@
     openMenu(row.folder, at, keyboard, list, t('start.torrent_delete_what'));
   }
 
-  /// What the undo plate leaves free at each side of the title bar: the bar's own clusters, and on
-  /// macOS the window's buttons, which are not of the page.
+  /// What the undo plate leaves free at each side: the title bar's own clusters, and the macOS window buttons.
   const undoSide = $derived(Math.max(chrome.barSide, IS_MAC ? 97 : 0));
 
-  /// The announcement feed's badge (announce.svelte.ts), when "What's new" has nothing to say: that
-  /// one is this copy's own and goes once its notes are opened.
+  /// The announcement feed's badge, when "What's new", which goes once its notes are opened, has nothing to say.
   function feedBadge() {
     const entry = startEntry();
     if (!entry) return undefined;
@@ -782,8 +762,7 @@
 {/snippet}
 
 <div class="overlay start scrollable" onfocusin={keepFocusInView}>
-  <!-- The padding lives on the inner wrapper: a scroll container's own bottom padding is not part of
-       what scrolls. -->
+  <!-- The padding lives on the inner wrapper: a scroll container's own bottom padding does not scroll. -->
   {#if !has.recent && !has.seen && !has.torrents}
     <div class="home-page alone {size.size}" class:low={size.low}>
       {@render nameBlock(false)}
@@ -855,9 +834,8 @@
 {/if}
 
 <style>
-  /* flex, not the grid inherited from .overlay: that one sizes the column from
-     its content, i.e. from the cards, and they would move as the pictures of
-     them arrive. Below the title bar (48px). */
+  /* flex, not .overlay's grid, which sizes the column from its content: the cards would move as their pictures arrive.
+     Below the title bar (48px). */
   .overlay.start {
     top: 48px;
     display: flex;
@@ -1106,8 +1084,7 @@
     top: 1px;
   }
 
-  /* Plain `fr` tracks: a length inside `minmax()` is divided by the display
-     scale in Skathi. */
+  /* Plain `fr` tracks: a length inside `minmax()` is divided by the display scale in Skathi. */
   .rgrid {
     display: grid;
     gap: 22px 16px;
@@ -1158,9 +1135,7 @@
     text-wrap: balance;
   }
 
-  /* In the title bar's empty middle, under the dialogs. The lists begin below the bar (48px) in every
-     layout, so nothing of them is ever under the plate: at the bottom it stood on the very cards the
-     next removal was about. */
+  /* In the title bar's empty middle, under the dialogs: no layout has anything of its lists there. */
   .undo {
     position: fixed;
     left: 50%;

@@ -1,6 +1,6 @@
-// What is done before the page runs, in the order it has always been done: the host's events
-// connected, the look's first attributes, the developer drivers (`src/dev`, each behind its own
-// `FPUI_*` switch), the window's wiring. Imported first by `main.ts`, for its side effects.
+// What is done before the page runs, in an order that matters: the host's events connected, the look's first
+// attributes, the developer drivers (`src/dev`, each behind its own `FPUI_*` switch), the window's wiring.
+// Imported first by `main.ts`, for its side effects.
 import { connectHostEvents, connectOverlayEvents, overlayBand, overlayFull, titleBarAtTop } from '$host/connect';
 import { beginTransition, fsAnimMs, fsQueued, setFullscreenSpace, transitionSettled } from '$host/fullscreen';
 import { alsoObserve } from '$host/mpv';
@@ -32,12 +32,10 @@ import { placeAtStoredFrame } from './stored-frame';
 import { windowTransition } from '$lib/window-transition';
 import { startWindowSize } from '$lib/window-size';
 
-// mpv's events, Now Playing's commands, the green button, the title bar at the top edge, a live resize.
 connectHostEvents();
 // macOS, fullscreen without a Space: the host shows the title bar while the pointer is at the top edge
-// (fullscreen.m, "The title bar"), also above the window, in the strip beside a camera housing, where the page
-// sees no pointer. The interface stays up for as long as the bar does: the window buttons are the page's to
-// show (`windowButtons`), and the bar without the page's own top bar under it would be three buttons on the picture.
+// (fullscreen.m, "The title bar"), also in the strip beside a camera housing, where the page sees no pointer.
+// The interface stays up for as long as the bar does, or it would be three buttons on the picture.
 let topbarPoke: ReturnType<typeof setInterval> | undefined;
 titleBarAtTop.on((on) => {
   clearInterval(topbarPoke);
@@ -48,23 +46,22 @@ titleBarAtTop.on((on) => {
   // Shorter than the shortest rest that hides the interface (chrome.svelte.ts `STOP_MS`).
   topbarPoke = setInterval(poke, 150);
 });
-// On a layer route the picture is a native layer under the page, so the window has to be
-// see-through wherever the page paints nothing.
+// On a layer route the picture is a native layer under the page, so the window is see-through wherever the
+// page paints nothing.
 try {
   if (mpv.layerRoute()) (appWindow as unknown as { backdrop: string }).backdrop = 'transparent';
 } catch {
   /* a host without the call */
 }
-// Windows: the remembered frame, asked for before the first paint (stored-frame.ts).
+// Before the first paint.
 placeAtStoredFrame();
-// The window's size for the stylesheets, before the first paint and outside the block below (lib/window-size.ts).
+// Before the first paint, and outside the block below.
 startWindowSize();
-// What stands over an HDR picture brighter than SDR white, and the window's HDR request (hdr-text.svelte.ts).
 installHdrText();
-// One block: a host without one of the calls a step makes ends the steps there, as it always has.
+// One block: a host without one of the calls a step makes ends the steps there.
 try {
   const g = glassMode();
-  // FPUI_GLASS_LOG=1 / FPUI_OSC_LOG=1: the control bar's hide and show, frame by frame (dev/osc-log.svelte.ts).
+  // FPUI_GLASS_LOG=1 / FPUI_OSC_LOG=1 (dev/osc-log.svelte.ts).
   if (typeof mpv.oscLog === 'function' && mpv.oscLog()) void import('../dev/osc-log.svelte').then((m) => m.installOscLog(mpv));
   installGlassDrive();
   applyLook(g);
@@ -101,18 +98,15 @@ try {
 } catch {
   /* a host without the call */
 }
-// Its own block too: the waits between files as they were (dev/open-timing.ts), whatever ended the steps above.
+// Its own block too, whatever ended the steps above.
 try {
   installOpenTiming();
 } catch {
   /* a host without the call */
 }
-// macOS: the traffic lights where version 1 has them. Its window grows the title bar to 66 pt with
-// an empty toolbar and lets AppKit place them; Skathi centers them in our 48 pt bar at (12, 17),
-// 7 pt left of version 1's and 2 pt lower. (19, 19) puts the three discs on version 1's pixels
-// (measured, window captures of both). Skathi's setter takes the close
-// button's origin in its title-bar container, keeps it across hide/show and fullscreen, and moves
-// the tracking areas with the buttons.
+// macOS: the traffic lights at version 1's place; Skathi alone centers them in our 48 pt bar 7 pt left of it
+// and 2 pt lower. The setter takes the close button's origin in its title-bar container, keeps it across
+// hide/show and fullscreen, and moves the tracking areas with the buttons.
 if (!IS_WINDOWS) {
   try {
     (appWindow as unknown as { setTrafficLightPosition(p: { x: number; y: number }): void }).setTrafficLightPosition({ x: 19, y: 19 });
@@ -123,12 +117,12 @@ if (!IS_WINDOWS) {
 // Windows: the overlay element (subtitles and mpv's OSD, Root.svelte) is the bottom third of the
 // video until the host sees text above that; the host then follows whatever size the element has.
 if (IS_WINDOWS) document.documentElement.toggleAttribute('data-sk-overlay-band', true);
-// Windows: rules for its text rasterizer only (Overrides.svelte, `font-dilation`).
+// For its text rasterizer (Overrides.svelte, `font-dilation`).
 if (IS_WINDOWS) document.documentElement.toggleAttribute('data-sk-windows', true);
 connectOverlayEvents();
 overlayFull.on((full) => document.documentElement.toggleAttribute('data-sk-overlay-full', full));
-// macOS, FPUI_OVL_BAND=auto (off by default): the overlay element becomes a bottom band of the
-// fraction of the window's height the host asks for, following what mpv drew.
+// macOS, FPUI_OVL_BAND=auto: the overlay element becomes a bottom band of the fraction of the window's height
+// the host asks for, following what mpv drew.
 overlayBand.on((f) => {
   const o = document.querySelector('sk-surface[name=overlay]') as HTMLElement | null;
   if (!o) return;
@@ -143,16 +137,15 @@ overlayBand.on((f) => {
   o.style.setProperty('height', `${(f * 100).toFixed(1)}%`);
 });
 
-// The glass bar's rectangle needs the picture's margins (glass-content.ts): observed with the page's own list.
+// For the glass bar's rectangle (glass-content.ts).
 alsoObserve(OSD_PROPERTIES);
 
-// The page's veil comes down before fullscreen is asked for (chrome.svelte.ts `presentVeil`), so
-// under the host's animation it is away for good, not per transition (Root.svelte).
+// The page's veil comes down before fullscreen is asked for (chrome.svelte.ts `presentVeil`), so under the
+// host's animation it is away for good, not per transition (Root.svelte).
 if (fsAnimMs > 0) document.documentElement.toggleAttribute('data-fs-anim-on', true);
-// Both ways and on both systems, the bars go before the transition and stay away after it until the
-// viewer moves the pointer or presses a key that raises them (chrome.svelte.ts `hushForTransition`).
-// Pointer reports during the transition plus 300 ms are not activity: the window changing under a
-// resting pointer sends one.
+// The bars go before the transition and stay away after it until the viewer moves the pointer or presses a
+// key that raises them (chrome.svelte.ts `hushForTransition`). Pointer reports during the transition plus 300
+// ms are not activity: the window changing under a resting pointer sends one.
 windowTransition.hushChrome = true;
 windowTransition.graceMs = (fsAnimMs > 0 ? fsAnimMs : 300) + 300;
 if (fsAnimMs > 0) windowTransition.begin = beginTransition;

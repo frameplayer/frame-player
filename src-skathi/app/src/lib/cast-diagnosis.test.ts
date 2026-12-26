@@ -1,8 +1,6 @@
 /**
- * The device check reads the description the row was found at. It used to work
- * the URL out of the control URL, which a Samsung's (`/upnp/control/AVTransport1`)
- * does not allow: the check read the origin, got an error page, and reported a
- * renderer called "?".
+ * The device check reads the description the row was found at: a Samsung's control URL
+ * (`/upnp/control/AVTransport1`) does not say where that is.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

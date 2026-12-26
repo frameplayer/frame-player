@@ -1,22 +1,10 @@
-//! `native:ytdlp`: yt-dlp, which mpv's ytdl hook runs to open a web page's video — where it is,
-//! whether it is the player's own copy, installing that copy and updating it.
+//! `native:ytdlp`: yt-dlp, which mpv's ytdl hook runs to open a web page's video. Our own copy is
+//! in the data folder's `bin/`, never version 1's. The page hands its path to mpv
+//! (`ytdl_hook-ytdl_path`, `lib/player/ytdlp.svelte.ts`) rather than the host putting it into
+//! `PATH`: mpv and Skathi read the environment from threads of their own.
 //!
-//! **Began as version 1's yt-dlp commands** (`ytdlp_path`, `ytdlp_status`, `ytdlp_install`,
-//! `ytdlp_update` in `src-tauri/src/lib.rs`). What differs: no Tauri (the calls are this module's,
-//! the download runs on `net_runtime.rs`); the copy is in version 2's data folder
-//! (`commands::data_dir`, `bin/`), so version 1's copy is never used or updated from here; the path is
-//! not prepended to `PATH` (mpv and Skathi read the environment from threads of their own, and
-//! changing it under them is not safe; the hook runs the absolute path it is given, which version 1
-//! measured); and on Windows yt-dlp runs with no console window of its own.
-//!
-//! The page hands the path to mpv itself (`ytdl_hook-ytdl_path` in `script-opts`,
-//! `lib/player/ytdlp.svelte.ts`), at the creation of mpv and after an install, so nothing here talks
-//! to mpv.
-//!
-//! How each call is answered: `ytdlp_status` only looks at a few paths, a moment of the disk, and is a
-//! `#[task]`; installing waits on the network and on running the download, updating on yt-dlp's own
-//! updater, so both are started with a number and answered by the `done` event `{id, ok, value |
-//! error}`, with the download's percent as the `progress` event between.
+//! `ytdlp_status` is a `#[task]`; installing and updating are started with a number and answered by
+//! the `done` event, with `progress` between.
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
@@ -78,22 +66,15 @@ fn sha256_hex(bytes: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Where our own copy goes: the data folder, because that is the only place we may write to
-/// afterwards. A binary inside a macOS `.app` cannot be replaced without invalidating the bundle's
-/// signature, and Velopack replaces the Windows install folder at every update; being able to
-/// overwrite it is the entire point, since yt-dlp updates itself in place.
+/// Our own copy goes to the data folder: yt-dlp updates itself in place, which would break a macOS
+/// bundle's signature, and Velopack replaces the Windows install folder.
 fn managed_path() -> PathBuf {
     crate::commands::data_dir().join("bin").join(BIN)
 }
 
-/// Every place yt-dlp may be, in the order they are believed: our own copy first (the one we can keep
-/// current, and a stale yt-dlp is the failure people actually hit), then the `PATH` this process
-/// got (a viewer who set it up deliberately wins over the guesses), then where people install it.
-///
-/// mpv's ytdl hook looks for `yt-dlp` in `PATH`, which is exactly what a GUI application does not
-/// have: launched from Finder or Explorer a process inherits the session's minimal environment, not
-/// the shell's, so a perfectly good `~/bin/yt-dlp` or `/opt/homebrew/bin/yt-dlp` is invisible to it.
-/// Hence probing these and handing mpv an absolute path.
+/// Every place yt-dlp may be, in order: our own copy (the one we can keep current), this process's
+/// `PATH`, then where people install it. A GUI application does not get the shell's `PATH`, so mpv
+/// is handed an absolute path.
 fn candidates(managed: PathBuf, path_var: Option<&std::ffi::OsStr>, home: Option<&Path>, local_app_data: Option<&Path>) -> Vec<PathBuf> {
     let mut list = vec![managed];
     if let Some(path) = path_var {
@@ -129,13 +110,9 @@ fn executable(_meta: &std::fs::Metadata) -> bool {
     true
 }
 
-/// The yt-dlp to use, or `None`.
-///
-/// Checked by looking, **not** by running. Running it would be the surer test, but measured on a
-/// macOS universal build `yt-dlp --version` takes **11 seconds**: the binary is a 36 MB PyInstaller
-/// bundle that unpacks itself and is checked by the system at every start. A broken binary is
-/// caught where it matters instead: the link fails and the dialog offers to install or update it.
-/// A downloaded copy IS run once, in `install`, where the wait is expected and worth it.
+/// The yt-dlp to use, or `None`. Checked by looking, **not** by running: `yt-dlp --version` takes
+/// 11 s on macOS, a PyInstaller bundle that unpacks itself. A broken one shows when the link fails;
+/// a downloaded copy is run once, in `install`.
 fn find() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
     let local = if cfg!(windows) { std::env::var_os("LOCALAPPDATA").map(PathBuf::from) } else { None };
@@ -145,10 +122,8 @@ fn find() -> Option<PathBuf> {
         .find(|p| runnable(p))
 }
 
-/// `{path, managed, version}` as version 1 answers it. `managed`: the copy is ours, and therefore the
-/// only one we may update (a Homebrew or pip install belongs to its package manager, and `-U` there
-/// either refuses or fights it). `version` is always null here: reading it means running yt-dlp,
-/// the 11-second call this path exists to avoid; it is said after an install or an update.
+/// `{path, managed, version}`. `managed`: the copy is ours, the only one we may update. `version`
+/// is always null: reading it means running yt-dlp.
 fn status() -> Value {
     let found = find();
     let managed = found.as_deref() == Some(managed_path().as_path());
@@ -216,23 +191,15 @@ impl Drop for Busy {
     }
 }
 
-/// Downloads yt-dlp into the data folder; the version it says it is.
-///
-/// Only the first copy is fetched here; keeping it current is yt-dlp's own job (`update`). The
-/// download is checked against `SHA2-256SUMS` of the latest release before anything runs it, the
-/// comparison yt-dlp's own updater makes (both are read from "latest": a release published between
-/// the two requests fails the check, and a second try gets a matching pair). It is then written
-/// beside our copy, run there once, and only a copy that runs replaces the one in place; a failure
-/// leaves an existing copy as it was. Writing the bytes ourselves means the file never gets macOS's
-/// `com.apple.quarantine`: that is applied by downloading applications through LaunchServices, not
-/// by a plain write.
+/// Downloads yt-dlp into the data folder; the version it says it is. Checked against the release's
+/// `SHA2-256SUMS` before anything runs it, then run once beside our copy; only a copy that runs
+/// replaces it. A plain write gets no `com.apple.quarantine`.
 async fn install() -> Result<String, String> {
     let _busy = Busy::take()?;
     download(managed_path()).await
 }
 
-/// `install`'s work, under a `Busy` its caller holds: fetched, checked against the release's
-/// checksum and published over `target` — nothing of what is already there is run.
+/// `install`'s work, under a `Busy` its caller holds. Nothing of what is already there is run.
 async fn download(target: PathBuf) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .user_agent(format!("FramePlayer/{}", env!("CARGO_PKG_VERSION")))
@@ -253,8 +220,7 @@ async fn download(target: PathBuf) -> Result<String, String> {
     let expected = sum_for(&sums, ASSET).ok_or_else(|| format!("no checksum for {ASSET} in the release"))?;
     let response = client.get(download_url()).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
 
-    // Streamed rather than collected in one call, so the button can show a figure: a button that
-    // says "downloading…" for a minute is indistinguishable from one that has hung.
+    // Streamed, so the button can show a figure.
     let total = response.content_length().unwrap_or(0);
     let mut bytes: Vec<u8> = Vec::with_capacity(total.min(256 << 20) as usize);
     let mut stream = response.bytes_stream();
@@ -276,12 +242,10 @@ async fn download(target: PathBuf) -> Result<String, String> {
     crate::net_runtime::spawn_blocking(move || publish(&target, &bytes)).await.map_err(|e| e.to_string())?
 }
 
-/// Puts `bytes` beside `target` under a name of their own, runs that, and moves it over `target`
-/// only once it said its version: a file of the right size can still be a build for the wrong
-/// architecture. On a failure the staged file goes and `target` is left as it was.
-///
-/// The staged name is this operation's own (the process and a counter): another player sharing the
-/// data folder can be doing the same at the same moment, and `Busy` only holds within one process.
+/// Puts `bytes` beside `target`, runs that, and moves it over `target` only once it said its
+/// version: a file of the right size can still be a build for the wrong architecture. On a failure
+/// `target` is left as it was. The staged name is this operation's own (the process and a counter):
+/// another player may share the data folder, and `Busy` only holds within one process.
 fn publish(target: &Path, bytes: &[u8]) -> Result<String, String> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -298,17 +262,10 @@ fn publish(target: &Path, bytes: &[u8]) -> Result<String, String> {
     Ok(version)
 }
 
-/// Updates our own copy with yt-dlp's own updater; the version after it.
-///
-/// Deliberately not a download: `-U` fetches the release, compares it with the SHA-256 in the
-/// `SHA2-256SUMS` published with it when that file has an entry for it (a release without one is
-/// installed unchecked: the updater only warns), and replaces the binary in place. The version is
-/// then read by running the new copy, as `install` does. Writing that ourselves would mean
-/// reimplementing what the people who ship it maintain.
-///
-/// A copy that does not run afterwards — broken by the update, or before it, so that `-U` could
-/// not start — is replaced the way `install` puts the first one there: a fresh download checked
-/// against the release's checksum, which never runs the broken binary.
+/// Updates our own copy with yt-dlp's own updater; the version after it. `-U` checks the release
+/// against its `SHA2-256SUMS` when that has an entry for the file (without one it only warns) and
+/// replaces the binary in place. A copy that does not run afterwards is replaced as `install` puts
+/// the first one there, without running the broken binary.
 async fn update() -> Result<String, String> {
     let _busy = Busy::take()?;
     let path = managed_path();

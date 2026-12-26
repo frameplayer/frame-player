@@ -1,24 +1,18 @@
 /**
- * Which plugins are running, and why.
+ * Which plugins are running, and why. No runes and no host, like `session.ts`.
  *
- * - **Started when something of a plugin's is first wanted**, never at the player's start: its
- *   section, its settings, a card of its film.
- * - **Held** by what uses it: a surface on screen, its film playing. Held by nothing, it is stopped
- *   after a while (`IDLE_MS`), and started again the next time.
- * - **Started again by itself** only while something holds it, only after an end that is not the
- *   code's own word (a crash, a limit, silence), and at most `RESTARTS` times in `RESTART_WINDOW_MS`.
- *   Otherwise it stays ended, said so where its interface was, until the viewer presses Restart.
- * - **No isolate outlives its plugin being switched off.** `stop` ends one at whatever point it is,
- *   and a start under way asks again after every wait whether the plugin may still run.
- * - **One isolate of a plugin at a time**: the next is made when the last is gone, because both
- *   would write one partition.
- * - **No more at once than the engine has room for** (`AT_ONCE`): one more ends the one unheld
- *   longest, rather than failing to start.
- * - **One that ran out of time or memory at `vm` runs in a process of its own from then on**, for as
- *   long as the player runs: there the system ends it. One that outlives its own end at `vm` (as a loop over
- *   host constructors did before argon-chat/skathi#443 was fixed) holds its partition, and is not started while it does (`stuck`).
- *
- * No runes and no host, like `session.ts`.
+ * - **Started when something of a plugin's is first wanted**, never at the player's start.
+ * - **Held** by what uses it: a surface on screen, its film playing. Held by nothing, it is stopped after
+ * `IDLE_MS`.
+ * - **Started again by itself** only while something holds it, only after an end that is not the code's own
+ * word (a crash, a limit, silence), and at most `RESTARTS` times in `RESTART_WINDOW_MS`.
+ * - **No isolate outlives its plugin being switched off.** `stop` ends one at whatever point it is, and a
+ * start under way asks again after every wait whether the plugin may still run.
+ * - **One isolate of a plugin at a time**: the next is made when the last is gone, because both would write
+ * one partition.
+ * - **One that ran out of time or memory at `vm` runs in a process of its own from then on**, for as long as
+ * the player runs: there the system ends it. One that outlives its own end at `vm` holds its partition, and
+ * is not started while it does (`stuck`).
  */
 import { PluginEndedError, Session, type EndReason, type Launch, type SessionEnd } from './session';
 import type { IsolatorLike, NetworkEvent } from './seam';
@@ -27,7 +21,7 @@ import type { Level } from './types';
 export const IDLE_MS = 5 * 60_000;
 export const RESTARTS = 3;
 export const RESTART_WINDOW_MS = 10 * 60_000;
-/** Before each of them: a plugin that falls at once does not spend its three in a second. */
+/** So that a plugin that falls at once does not spend its three in a second. */
 const RESTART_DELAY_MS = [0, 1000, 5000];
 /** Isolates Skathi has room for, by level. */
 export const AT_ONCE: Record<Level, number> = { vm: 16, process: 8 };
@@ -141,7 +135,7 @@ export class PluginManager {
       const launch = await this.deps.launch(id, entry.apart && isolator.supports('process').available);
       still();
       const { level } = launch.options;
-      // Asked again after each wait, and with nothing awaited between the last answer and the isolate.
+      // With nothing awaited between the last answer and the isolate.
       for (let full = this.#full(id, level); full; full = this.#full(id, level)) {
         await full;
         still();
@@ -165,7 +159,6 @@ export class PluginManager {
       this.#touch(id, entry);
       return session;
     } catch (e) {
-      // An end is reported where it happens (`#ended`); a start that never got an isolate is here.
       if (!session && entry.turn === turn) {
         const end: SessionEnd = { reason: e instanceof StuckError ? 'stuck' : 'start', detail: e instanceof Error ? e.message : String(e) };
         this.deps.log(id, 'error', `not started: ${end.detail}`);
@@ -175,24 +168,21 @@ export class PluginManager {
     }
   }
 
-  /** Null when one more isolate fits, else what to wait for: the one unheld longest goes. With none to spare the engine has the last word. */
+  /** Null when one more isolate fits, else what to wait for: the one unheld longest goes. With none to spare
+   *  the engine decides. */
   #full(id: string, level: Level): Promise<unknown> | null {
-    // One that was ended has its room until it is gone, and one that did not go (`stuck`) keeps it: its isolate
-    // still runs, and the engine counts it.
+    // An ended one keeps its room until it is gone; a stuck one still runs, and the engine counts it.
     const others = [...this.#entries].filter(([other, e]) => other !== id && e.level === level && (e.session || e.last?.going || e.last?.stuck));
     if (others.length < AT_ONCE[level]) return null;
-    // Waited for while its end may still come; a stuck one's wait is over already, and is not waited on again.
     const going = others.filter(([, e]) => !e.session && e.last?.going && !e.last.stuck);
     if (going.length) return Promise.race(going.map(([, e]) => e.gone));
     const idle = others.filter(([, e]) => e.session && !e.holds.size).sort(([, a], [, b]) => a.used - b.used);
     const spare = idle.find(([, e]) => !e.starting);
     if (spare) return this.stop(spare[0]);
-    // Whoever is still starting was asked for a moment ago: its turn first.
     return idle.length ? Promise.race(idle.map(([, e]) => e.starting?.catch(() => {}))) : null;
   }
 
   #ended(id: string, entry: Entry, session: Session | null, end: SessionEnd): void {
-    // `session` is null only when a start fails before its constructor returned, which it cannot.
     if (session && entry.session !== session) return;
     entry.session = null;
     clearTimeout(entry.idle);
@@ -214,29 +204,26 @@ export class PluginManager {
     const turn = entry.turn;
     entry.again = setTimeout(() => {
       entry.again = undefined;
-      // Let go of, switched off or started by somebody meanwhile.
       if (entry.turn !== turn || entry.session || entry.starting) return;
       if (!entry.holds.size || !this.deps.mayRun(id)) {
         this.deps.changed(id, { phase: 'failed', end, again: false });
         return;
       }
-      // Counted as it starts: one that was let go of before its time is no start.
+      // One that was let go of before its time is no start.
       entry.restarts.push(now);
       this.ensure(id).catch(() => {});
     }, delay);
   }
 
-  /** The viewer's Restart, and a start with new grants: an end and a start, whatever state it is in. */
+  /** The viewer's Restart, and a start with new grants. */
   async restart(id: string, byViewer = true): Promise<Session> {
     if (byViewer) this.#entry(id).restarts = [];
     this.stop(id);
     return this.ensure(id);
   }
 
-  /**
-   * Ends a plugin now. What holds it stays noted: its surfaces are still there to be drawn again.
-   * At once for everybody who asks (`live` is null when this returns); the promise is the isolate's own end.
-   */
+  /** Ends a plugin now; its holds stay noted, since its surfaces are there to be drawn again. `live` is null
+   *  when this returns; the promise is the isolate's own end. */
   stop(id: string): Promise<void> {
     const entry = this.#entries.get(id);
     if (!entry) return Promise.resolve();
@@ -274,7 +261,7 @@ export class PluginManager {
     this.#touch(id, entry);
   }
 
-  /** Its last isolate was ended and did not go (`Session.stuck`): its files may still be read by it. */
+  /** Its last isolate was ended and did not go: its files may still be read by it. */
   stuck(id: string): boolean {
     return this.#entries.get(id)?.last?.stuck ?? false;
   }
@@ -283,7 +270,6 @@ export class PluginManager {
     return (this.#entries.get(id)?.holds.size ?? 0) > 0;
   }
 
-  /** It was just used: counted from now. */
   #touch(id: string, entry: Entry): void {
     entry.used = ++this.#uses;
     clearTimeout(entry.idle);

@@ -1,4 +1,3 @@
-// The viewer's own fonts for subtitles: a folder in the data directory that mpv is pointed at.
 import { call } from './calls';
 import { mpv } from './native';
 

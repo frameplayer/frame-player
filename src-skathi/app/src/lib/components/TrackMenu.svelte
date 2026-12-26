@@ -1,7 +1,5 @@
 <script lang="ts">
-  /// The audio and subtitle track menus. They share their whole body — the list
-  /// plus the delay stepper — which the chapter menu does not, so one component
-  /// serves both and `kind` narrows it.
+  /// The audio and subtitle track menus: one body, the list and the delay stepper, which `kind` narrows.
   import { t } from '$lib/i18n.svelte';
   import { playback } from '$lib/playback.svelte';
   import { nudgeDeviceOffset, output, setDeviceOffset } from '$lib/audio-output.svelte';
@@ -71,28 +69,20 @@
     close();
   }
 
-  /// Several audio tracks can play at once — see "Several audio tracks at once"
-  /// in tracks.svelte.ts. The switch is offered only where there is something
-  /// to mix and something to mix it with.
+  /// Several audio tracks can play at once (tracks.svelte.ts). Offered only where there is something to mix.
   const canMulti = $derived(kind === 'audio' && player.audioTracks.length > 1 && playback.can.audioMix);
-  /// Ticks instead of a single choice. The ticks are ours rather than mpv's
-  /// `selected`: with every track in the graph, mpv calls all of them
-  /// selected (see tracks.svelte.ts).
+  /// Ticks instead of a single choice. They are ours, not mpv's `selected`: with every track in the graph mpv
+  /// calls all of them selected.
   const multi = $derived(kind === 'audio' && audioMix.multi);
   const mixCount = $derived(multi ? audioMix.ticked.length : 0);
 
-  /// The second subtitle has a page of its own inside this menu rather than a
-  /// second list under the first: the subtitle menu already runs on into the
-  /// delay and the frame-rate stretch, and a second copy of every track would
-  /// push all of it past the panel's height. One row on the first page says
-  /// what is in the slot; the page holds the choice, its own delay and the two
-  /// ways of bringing a file into it.
+  /// The second subtitle has a page of its own inside this menu: a second copy of every track would push the
+  /// delay and the frame-rate stretch past the panel's height.
   let page = $state<'main' | 'second'>('main');
   const subsOff = $derived(subs?.chosen === 'off');
   const second = $derived(kind === 'sub' && page === 'second');
   const secondOn = $derived(kind === 'sub' ? secondTrack() : undefined);
-  /// The main track is not offered for the second slot: mpv would take the id
-  /// and draw the same line once.
+  /// Without the main track: mpv would take the id and draw the same line once.
   const secondChoices = $derived(player.subTracks.filter((track) => !track.selected));
 </script>
 
@@ -105,8 +95,7 @@
 <div class="menu">
   <MenuBody>
     {#if second}
-    <!-- Back to the first page, not to the overflow panel: this page is a
-         level inside the subtitle menu. The row is MenuBack's own markup. -->
+    <!-- Back to the first page, not to the overflow panel. MenuBack's own markup. -->
     <button class="menu-item back" onclick={() => (page = 'main')}>
       <svg class="caret" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
         <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -133,9 +122,8 @@
     >
       {@render choice(t('osc.subs_off'), !secondOn)}
     </button>
-    <!-- Where the line goes, said once: at the top of the frame unless the
-         viewer has dragged it, and a viewer who picked it while looking at
-         the bottom one would otherwise think nothing happened. -->
+    <!-- At the top of the frame unless the viewer has dragged it: somebody looking at the bottom would think
+         nothing happened. -->
     <div class="cast-hint">{t(secondSub.place ? 'osc.sub2_moved' : 'osc.sub2_where')}</div>
     <div class="menu-sep"></div>
     <button class="menu-item track-action" onclick={() => { close(); void addSecondSubFile(); }}>
@@ -161,8 +149,7 @@
     {/if}
     <div class="menu-sep"></div>
     <div class="menu-title">{t('osc.delay')}</div>
-    <!-- The first page's stepper, on `secondary-sub-delay`: the second
-         subtitle is usually another release's file, off by its own amount. -->
+    <!-- On `secondary-sub-delay`: the second subtitle is usually another release's file, off by its own amount. -->
     <div class="delaybox">
       <div class="delayrow">
         <button class="speedopt" aria-label="-0.1" onclick={() => nudgeSecondDelay(-DELAY_STEP)}>−</button>
@@ -186,20 +173,16 @@
         <span class="mix-count">{t('osc.audio_count', { n: mixCount, total: player.audioTracks.length })}</span>
       {/if}
     </div>
-    <!-- Over DLNA the file went across with all its tracks and the choice
-         belongs to the television — its renderer declares no action for
-         audio at all (it has vendor ones for subtitles and 3D, so the
-         absence is a decision, not a gap). The list would otherwise keep
-         showing this player's selection, which is a claim we cannot back:
-         a switch made on the TV's own remote never reaches us. -->
+    <!-- Over DLNA the choice belongs to the television, whose renderer declares no action for audio: a selection
+         shown here would be a claim we cannot back, since a switch made on the TV's remote never reaches us. -->
     {#if !playback.can.trackChoice}
       <div class="cast-hint">{t('cast.tracks_on_tv')}</div>
     {:else if kind === 'sub' && !playback.can.subChoice}
       <div class="cast-hint">{t('cast.airplay_no_subs')}</div>
     {/if}
     {#if variants.length}
-      <!-- A plugin's film in other translations, subtitles or cuts, each a stream of its own: over the file's own tracks,
-           under a heading of their own, since a choice here changes the film's stream and those its track. -->
+      <!-- A plugin's film in other translations, subtitles or cuts. Under a heading of their own: a choice here changes the
+           film's stream, one among the file's tracks its track. -->
       {#each variants as variant (variant.id)}
         <button
           class="menu-item choice"
@@ -217,9 +200,7 @@
       {/if}
     {/if}
     {#each tracks as track (track.id)}
-      <!-- The × appears for external subtitle tracks only. An embedded one
-           cannot be removed without rewriting the video file, and mpv's
-           `sub-remove` refuses it too. -->
+      <!-- External subtitle tracks only: mpv's `sub-remove` refuses an embedded one. -->
       {#if kind === 'sub' && track.external}
         <div class="queue-row">
           <button
@@ -244,8 +225,7 @@
           </button>
         </div>
       {:else if multi}
-        <!-- Stays open on click, like the delay: a mix is put together by
-             ticking several rows while listening to the result. -->
+        <!-- Stays open on click: a mix is put together by ticking several rows while listening. -->
         {@const heard = audioMix.ticked.includes(track.id)}
         <button
           class="menu-item mix-item"
@@ -287,8 +267,7 @@
       </button>
       {#if playback.can.secondSub && player.subTracks.length}
         <div class="menu-sep"></div>
-        <!-- A way in, not a choice: it opens the second page and stays a row
-             of this list, with what the slot holds as its value. -->
+        <!-- A way in, not a choice, with what the slot holds as its value. -->
         <button class="menu-item second-row" onclick={() => (page = 'second')}>
           <span class="second-name">{t('osc.sub2')}</span>
           <span class="second-value"
@@ -300,11 +279,7 @@
         </button>
       {/if}
     {/if}
-    <!-- The choices end here and the actions begin. They used to run on as one
-         list of identical rows — "eng", "SDH • eng", "Off", "Add file…",
-         "Find subtitles…" — and a viewer reported not being able to tell at a
-         glance which rows were subtitles. The rule and the leading glyph are
-         what say it now: a choice is a name, an action is a verb with a mark. -->
+    <!-- The choices end here and the actions begin: a choice is a name, an action a verb with a mark. -->
     {#if kind === 'sub' || player.audioTracks.length > 0}
       <div class="menu-sep"></div>
     {/if}
@@ -325,12 +300,8 @@
     {/if}
     {#if canMulti}
       <div class="menu-sep"></div>
-      <!-- A mode, not an action: it changes what a click on a track does and
-           nothing that is heard, so it stays open and is drawn as a switch.
-           No hint line under it: the menu is anchored by its bottom edge, and
-           a line appearing below the switch would move it out from under the
-           cursor that just clicked it (the delay reset's rule). The ticks and
-           the count in the title say what the mode is. -->
+      <!-- A mode, not an action, so it stays open and is drawn as a switch. No hint line: the menu is anchored by its
+           bottom edge, and a line appearing would move the switch from under the cursor. -->
       <button
         class="menu-item multi-row"
         role="menuitemcheckbox"
@@ -342,22 +313,18 @@
       </button>
     {/if}
     <div class="menu-sep"></div>
-    <!-- With the device's row below it, "delay" alone would not say whose this
-         one is. -->
     <div class="menu-title">
       {kind === 'audio' && output.name ? t('osc.delay_file') : t('osc.delay')}
     </div>
-    <!-- Stays open on click: a delay is dialed in by repeated nudges while
-         watching the result, not chosen once from a list. -->
+    <!-- Stays open on click: a delay is dialed in by repeated nudges while watching the result. -->
     <div class="delaybox">
       <div class="delayrow">
         <button class="speedopt" aria-label="-0.1" onclick={() => onNudgeDelay(kind!, -DELAY_STEP)}>−</button>
         <span class="delayval">{formatDelay(fileDelay(kind!))}</span>
         <button class="speedopt" aria-label="+0.1" onclick={() => onNudgeDelay(kind!, DELAY_STEP)}>+</button>
         <span class="delaysep"></span>
-        <!-- Always rendered, only disabled: the menu is anchored by its bottom
-             edge, so a control appearing here would move the −/+ row the moment the
-             delay leaves zero — right under the cursor that is clicking it. -->
+        <!-- Always rendered, only disabled: the menu is anchored by its bottom edge, so a control appearing here would
+             move the −/+ row from under the cursor that is clicking it. -->
         <button
           class="speedopt delayreset"
           disabled={delayIsZero(fileDelay(kind!))}
@@ -368,8 +335,7 @@
       </div>
     </div>
     {#if kind === 'audio' && output.name}
-      <!-- The output device's own lag, kept for that device rather than for
-           this file — see audio-output.svelte.ts. -->
+      <!-- The output device's own lag, kept for that device rather than for this file (audio-output.svelte.ts). -->
       <div
         class="menu-title device-title"
         data-tip={t('osc.device_offset_tip')}
@@ -394,13 +360,9 @@
       </div>
     {/if}
     {#if kind === 'sub'}
-      <!-- The manual half of fitting a subtitle to the video's frame rate, for
-           when nobody told us the subtitle's: an external file, an embedded
-           track. A search result that knows its rate asks by itself (see
-           `fpsOffer`). A list rather than pills: three "25 → 23.976" labels
-           do not fit a 256px row, and a ticked list is how this menu already
-           picks one of several. Stays open, like the delay — the choice is
-           judged by watching the next line land. -->
+      <!-- The manual half of fitting a subtitle to the video's frame rate, for when nobody told us the subtitle's (a
+           search result that knows its rate asks by itself: `fpsOffer`). A list: three "25 → 23.976" pills do not fit a
+           256px row. Stays open, like the delay. -->
       <div class="menu-sep"></div>
       <div class="menu-title">{t('osc.sub_speed')}</div>
       <button
@@ -422,9 +384,8 @@
           {@render choice(presetLabel(preset), isPreset(player.subSpeed, preset))}
         </button>
       {/each}
-      <!-- A factor that is none of the above — fitted from a search result with
-           an unusual pair, or set in mpv.conf — is still shown, or the list
-           would claim nothing is in force. -->
+      <!-- A factor that is none of the above (fitted from a search result, set in mpv.conf) is still shown, or the
+           list would claim nothing is in force. -->
       {#if !isUnitSpeed(player.subSpeed) && !SUB_SPEED_PRESETS.some((p) => isPreset(player.subSpeed, p))}
         <div class="menu-item sel">{subSpeedLabel(player.subSpeed)}</div>
       {/if}
@@ -446,9 +407,7 @@
     flex: none;
   }
 
-  /* Name, the slot's value, a caret: the shape of the context menu's submenu
-     rows. Two classes against `.menu-item`'s `display: block`. The value is the
-     part that gives way when a long track name meets a narrow panel. */
+  /* Two classes, against `.menu-item`'s `display: block`. The value is what gives way in a narrow panel. */
   .menu-item.second-row {
     display: flex;
     align-items: center;
@@ -480,41 +439,27 @@
     color: var(--fg3);
   }
 
-  /* A speaker's name is the system's and can be long ("Колонка JBL Flip 5
-     (Hands-Free)"); it is cut rather than allowed to widen the panel. */
+  /* A speaker's name is the system's and can be long: cut rather than allowed to widen the panel. */
   .device-title {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  /* Delay stepper: the same pill row as the speed presets, because it is the
-     same job — a compact group of small actions. The value between them is a
-     readout, not a control, so it stays plain text rather than a third pill.
-
-     Reset is *inside* the row rather than a `.menu-item` below it, and the
-     reason is what hover exposed: a menu row is full-bleed and indented to line
-     its text up with the list, so next to a 6px-inset pill its highlight was a
-     different width and started at a different place — two shapes for one
-     setting. In the row it is a fourth cell of the same control, and the
-     divider is what says it belongs to the group without belonging to the
-     stepper. */
   .menu-title.counted {
     display: flex;
     justify-content: space-between;
     gap: 8px;
   }
 
-  /* Not uppercase: it is a reading, not a heading, and the accent says it is
-     the state of the list below rather than a label for it. */
+  /* Not uppercase: it is a reading, not a heading. */
   .mix-count {
     text-transform: none;
     letter-spacing: 0;
     color: var(--accent-text);
   }
 
-  /* Two classes against `.menu-item`'s one, so its `display: block` cannot win
-     by source order (the queue rows lost theirs that way). */
+  /* Two classes, or `.menu-item`'s `display: block` could win by source order. */
   .menu-item.mix-item,
   .menu-item.multi-row {
     display: flex;
@@ -522,11 +467,7 @@
     gap: 10px;
   }
 
-  /* An action under the list of choices: a leading glyph and a quieter label,
-     so it cannot be read as one more track. Quieter, not dim — `#6a6a74` is
-     what a disabled row looks like, and these always work. Full strength on
-     hover, like every row. Two classes against `.menu-item`'s one, for its
-     `display: block` (the same lesson as `.mix-item`). */
+  /* Quieter than a track, but not dim: `--fg3` is what a disabled row looks like. Two classes, as above. */
   .menu-item.track-action {
     display: flex;
     align-items: center;
@@ -552,10 +493,8 @@
     white-space: nowrap;
   }
 
-  /* Both the box and the switch are taller than a 13px line, and a row that
-     grows by their difference moved the whole list the moment the mode came
-     on. The negative margins hand the difference back: they are drawn at
-     their size and laid out at the text's. */
+  /* The box and the switch are taller than a 13px line. The negative margins hand the difference back, or the rows
+     would grow and move the list the moment the mode came on. */
   .mix-check {
     margin-block: -4px;
     flex: none;
@@ -588,8 +527,7 @@
     border-color: rgba(255, 255, 255, 0.6);
   }
 
-  /* The settings sheet's switch at menu-row size: 30×18 against 38×22, so it
-     sits inside a 13px row without making it taller. */
+  /* The settings sheet's switch at menu-row size. */
   .mini-switch {
     margin-block: -4px;
     flex: none;
@@ -627,12 +565,8 @@
     }
   }
 
-  /* The row's inset is the padding of a box around it, not a margin of its
-     own: on a page long enough to scroll (the second subtitle's is) the
-     scrollable area ends at the last child's border box, so a bottom margin
-     there was dropped and the stepper sat 6px off the panel's edge
-     against 14px at its sides. A padding is inside the border box and counts
-     wherever the page ends. */
+  /* The row's inset is the padding of a box around it: on a page long enough to scroll the scrollable area ends at the
+     last child's border box, so a bottom margin there would be dropped. */
   .delaybox {
     padding: 2px 8px 6px;
   }
@@ -647,8 +581,7 @@
     border-radius: var(--r1);
   }
 
-  /* The last row of a menu (the audio and the subtitle tracks end in one): as far from the bottom as
-     from the sides, 8px and the list's 6. */
+  /* The last row of a menu: as far from the bottom as from the sides, 8px and the list's 6. */
   .delaybox:last-child {
     padding-bottom: 8px;
   }
@@ -666,9 +599,7 @@
     line-height: 1;
   }
 
-  /* A hairline, not a gap: the stepper and the reset are one control and two
-     jobs, which is exactly what a divider says. Inset top and bottom so it
-     reads as a rule between cells rather than a border of the row. */
+  /* A hairline, not a gap: the stepper and the reset are one control and two jobs. */
   .delaysep {
     flex: 0 0 1px;
     align-self: stretch;
@@ -676,21 +607,8 @@
     background: var(--line-hi);
   }
 
-  /* Wider than the two glyph buttons because it holds a word, and at the list's
-     own size — it is text, not a symbol. `auto` rather than a fixed width so
-     "Сброс" and "Reset" each take what they need.
-
-     One word, not a sentence: the label was `Сбросить задержку`, which is right
-     for a menu row and wrong for a cell — the noun is already on the section
-     title above, and at 75px the word squeezed the readout hard enough to wrap
-     the unit onto a second line. Measured in the built stylesheet.
-
-     `align-self: stretch` is the other half of the shape. Writing `padding: 0
-     10px` for the horizontal inset silently took the vertical padding to zero,
-     so this cell was **12px tall inside a 27px row** — the long thin pill. It
-     now fills the row's content height like the two glyph buttons, and the text
-     is centered by the grid rather than by a padding that has to be kept in step
-     with theirs. */
+  /* It holds a word, so its width is `auto`, for each language's own. One word: a longer label squeezes the readout.
+     `align-self: stretch` gives it the row's height, which `padding: 0 12px` alone would take away. */
   .delayrow .speedopt.delayreset {
     flex: 0 0 auto;
     align-self: stretch;
@@ -700,8 +618,7 @@
     font-size: 12px;
   }
 
-  /* The readout may not wrap: it is the one part of the row whose width is not
-     ours to choose, and a second line would grow the whole control. */
+  /* It may not wrap: a second line would grow the whole control. */
   .delayval {
     white-space: nowrap;
   }

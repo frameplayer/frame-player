@@ -31,7 +31,7 @@
     tab?: boolean;
     /// A row of a large list (`size="l"`).
     large?: boolean;
-    /// A numbered list: the digits of its longest number; its column is as wide as that, two at the least.
+    /// The digits of a numbered list's longest number; its column is as wide as that, two at the least.
     digits?: number;
     /// Seen, not only drawn: a list draws a line or two beyond its view. Only a card in sight fetches ahead.
     sight?: boolean;
@@ -42,29 +42,25 @@
   const p = $derived(node.props as TagProps<'fp-card'>);
   const done = $derived(p.watched ? 1 : (p.progress ?? 0));
   const marks = $derived(p.marks ?? []);
-  /// A large row has room for its facts on a line of their own, under its words, where they close what is said
-  /// of the film; elsewhere they open the second line.
+  /// A large row has its facts on a line of their own, under its words; elsewhere they open the second line.
   const ownLine = $derived(row && large && marks.length > 0);
-  /// A play button over the picture's middle, where the plugin hears `play`: in a shelf or a grid, where the
-  /// picture is the card's top-left corner. A button inside the card's own would be a button in a button. The Tab
-  /// key comes to it after its card, and the arrows go on from it to the next card (`data-at`).
+  /// A play button over the picture's middle, where the plugin hears `play`. Beside the card's own button, not
+  /// in it: a button in a button is not allowed. The Tab key comes to it after its card, and the arrows go on
+  /// from it to the next card (`data-at`).
   const playable = $derived(!row && !p.disabled && node.hears('play'));
 
-  /// The pictures of the page this card opens (`prefetch`), wanted from the one queue while the card is in sight
-  /// (`ahead.ts`). Followed by their addresses alone, one string: a change of the card's other props (its progress)
-  /// leaves its place in the queue as it was.
+  /// The pictures of the page this card opens, wanted while the card is in sight (`ahead.ts`). One string of
+  /// their addresses, so that a change of the card's other props leaves its place in the queue.
   const me = {};
   const aheadOf = $derived((p.prefetch ?? []).map((src) => surface.pictureAt(src)).filter((src): src is string => !!src).join('\n'));
   $effect(() => {
     if (sight && aheadOf) return ahead.want(me, aheadOf.split('\n'));
   });
 
-  /// The plugin's own items (`menu`), in the start screen's card menu, lifted over the sheet. Its "…" opens it, as
-  /// do a right click, a Control-click, the menu key or Shift+F10 (`menuAsked`); a card that offers none has no "…", and
-  /// they do there what they did.
+  /// The plugin's own items (`menu`), in the start screen's card menu, lifted over the sheet. Opened by the
+  /// "…" or as `menuAsked` says; a card that offers none leaves those events alone.
   const items = $derived(menuOf(node));
   let menu = $state.raw<CardMenuState | null>(null);
-  /// The film and the items it was opened for (`offerOf`).
   let offered = '';
   let box = $state<HTMLElement | undefined>();
   let opens = $state<HTMLButtonElement | undefined>();
@@ -80,7 +76,6 @@
     show(how.by === 'pointer' ? { point: { x: how.x, y: how.y } } : { point: menuPoint(box.getBoundingClientRect()) }, keyboard);
   }
 
-  /// The "…" again closes the menu that hangs from it.
   function pressMore(e: MouseEvent & { currentTarget: HTMLElement }) {
     if (secondary(e)) return;
     if (menu?.anchor) menu = null;
@@ -94,7 +89,7 @@
       label: p.title,
       rows: items.map((item) => ({ key: item.id, name: item.label, glyph: iconOf(item.icon) ?? undefined, path: item.glyph, act: () => chooseItem(item.id) })),
       ...at,
-      // Escape gives the keyboard back to the card: to the button that had it, or to the card's own.
+      // Escape gives the keyboard back to the button of the card that had it, or to the card's own.
       opener: at.anchor ?? (keyboard && focused && box.contains(focused) ? focused : opens ?? undefined),
       keyboard,
       // A card in the settings' window has its menu there, not in the player's.
@@ -104,7 +99,6 @@
     const put = () => ([offered, menu] = [film, next]);
     if (!menu) put();
     else {
-      // One that was open goes first, with its own way back.
       menu = null;
       void tick().then(put);
     }
@@ -119,8 +113,8 @@
     surface.menu(node, id);
   }
 
-  /// On a Mac a Control-click is the secondary click: on a card with a menu it opens the menu (`contextmenu`), and is
-  /// not its press as well.
+  /// On a Mac a Control-click is the secondary click: it opens the menu (`contextmenu`), and is not the card's
+  /// press as well.
   const secondary = (e: MouseEvent): boolean => IS_MAC && e.ctrlKey && items.length > 0;
 </script>
 
@@ -131,7 +125,6 @@
 {/snippet}
 {#snippet facts()}{#each marks as mark, i (i)}<MarkFace {mark} plain="var(--fg2)" />{/each}{/snippet}
 
-<!-- The menu is asked for on the card, from either of its buttons. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="pcard"
@@ -162,10 +155,9 @@
       {#if row && done > 0 && !p.watched}<span class="pcard-edge">{@render bar()}</span>{/if}
       {#if p.watched}<span class="pcard-seen"><Glyph name="check" size={13} /></span>{/if}
     </span>
-    <!-- How far it was watched: in a grid or a shelf a line under the picture, as the home screen's card
-         has it (`StillBar`), its room kept when there is nothing to draw so the captions of a row stay
-         level (`CAPTION`, cards.ts). In a list nothing stands under the picture, and under the words it
-         read as an underline of them: there it lies along the picture's bottom edge. -->
+    <!-- How far it was watched. Under the picture in a grid or a shelf, its room kept when there is nothing
+         to draw so the captions of a row stay level (`CAPTION`, cards.ts). In a list along the picture's
+         bottom edge: under the words it would read as an underline of them. -->
     {#if !row}{@render bar()}{/if}
     <span class="pcard-text">
       <span class="pcard-title">{p.title ?? ''}</span>
@@ -232,7 +224,6 @@
     box-shadow: 0 0 0 2px var(--line-hi);
   }
 
-  /* Round, see-through, in the picture's middle, always there. */
   .pcard-play {
     position: absolute;
     display: flex;
@@ -266,7 +257,7 @@
     transform: scale(1.08);
   }
 
-  /* Under the progress line: 2px past its 5, which is drawn at 3. */
+  /* 2px past the progress line's 5, which is drawn at 3. */
   .pcard-text {
     display: block;
     width: var(--w);
@@ -295,8 +286,7 @@
     line-height: 17px;
   }
 
-  /* The "…" at the end of the title's line, as on the home screen's cards: the line's 20 are over the second line's 17,
-     and the button is 26 high. */
+  /* At the end of the title's line: its 20 are over the second line's 17, and the button is 26 high. */
   .pcard-menu {
     position: absolute;
     right: -4px;
@@ -319,8 +309,7 @@
     line-height: 14px;
   }
 
-  /* One thing to a corner: the badge top left, `corner` top right, the tick bottom right; a film seen
-     to the end has no progress line. On a poster of 80 the three did not fit two to the top. */
+  /* One thing to a corner: the badge top left, `corner` top right, the tick bottom right. */
   .pcard-corner {
     position: absolute;
     right: 6px;
@@ -386,8 +375,7 @@
     }
   }
 
-  /* In a list: on the picture's bottom edge, from side to side and cut by its corners, never a track floating
-     inside it. The badge and the corner are at the top, and a card with the tick has no line. */
+  /* In a list: on the picture's bottom edge, from side to side and cut by its corners. */
   .pcard-edge {
     position: absolute;
     inset: 0;
@@ -417,7 +405,6 @@
     border-radius: 0;
   }
 
-  /* A row: 8 around the picture, the words beside it. */
   .pcard.row .pcard-open {
     display: flex;
     align-items: center;
@@ -426,7 +413,7 @@
     padding: 8px;
   }
 
-  /* At a row's end, in its middle, with room of its own: the words end before it. */
+  /* The words end before it. */
   .pcard.row .pcard-menu {
     top: calc(50% - 13px);
     right: 8px;
@@ -456,7 +443,7 @@
     margin: 0;
   }
 
-  /* Never squeezed below their lines (Skathi shrinks a flex item past its content). */
+  /* Skathi shrinks a flex item past its content. */
   .pcard.row .pcard-text > * {
     flex-shrink: 0;
   }
@@ -480,8 +467,7 @@
     line-height: 18px;
   }
 
-  /* Two digits wide at the least, so that a list of nine has the column of a list of ninety, and held
-     close to its picture: the number is the row's, not a column of its own. */
+  /* Two digits wide at the least, so that a list of nine has the column of a list of ninety. */
   .pcard-place {
     flex: none;
     margin-right: -4px;
@@ -507,8 +493,7 @@
     line-height: 17px;
   }
 
-  /* A large row: a poster of a title's page (`LARGE`, cards.ts) and the words of a page rather than of a list
-     beside a film, standing from the poster's top as they do on that page. */
+  /* A large row (`LARGE`, cards.ts): the words of a title's page, standing from the poster's top. */
   .pcard.row.large .pcard-open {
     gap: 18px;
   }

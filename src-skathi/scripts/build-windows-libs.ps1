@@ -103,7 +103,7 @@ $amf = $amf -replace '\\', '/'
 function Write-Wrap([string]$name, [string]$text) {
   Set-Content -Path (Join-Path $sub "$name.wrap") -Value $text.Trim() -NoNewline:$false
 }
-# The ones the recipe pins. Each git wrap clones the whole history of nothing: one commit.
+# The ones the recipe pins, one commit each and no history.
 Write-Wrap 'ffmpeg' @"
 [wrap-git]
 url = $ffUrl
@@ -140,10 +140,9 @@ patch_directory = vpl
 [provide]
 dependency_names = vpl
 "@
-# No json-c: Fontconfig asks for it unconditionally and optionally (2.18 on, for nothing a library
-# needs), forcefallback then builds WrapDB's, and json-c 0.18 does not compile with this clang
-# ("Unable to determine size of ssize_t"). This stands in for it and provides nothing, so the
-# dependency is not found and Fontconfig goes without, as its build allows.
+# No json-c: Fontconfig asks for it optionally, forcefallback then builds WrapDB's, and json-c 0.18 does not
+# compile with this clang ("Unable to determine size of ssize_t"). This stands in and provides nothing, so
+# Fontconfig goes without it, as its build allows.
 New-Item -ItemType Directory -Path "$sub/json-c-none" | Out-Null
 Set-Content -Path "$sub/json-c-none/meson.build" -Value "project('json-c', 'c', version: '0')"
 Write-Wrap 'json-c' "[wrap-file]`ndirectory = json-c-none`n[provide]`ndependency_names = json-c"
@@ -319,9 +318,8 @@ $ff = @(
 ) + ($encoders | ForEach-Object { "-Dffmpeg:$($_)_encoder=enabled" }) + ($muxers | ForEach-Object { "-Dffmpeg:$($_)_muxer=enabled" })
 
 # --- configure and build ----------------------------------------------------------------------------
-# default_library: static for every subproject, shared for mpv itself (`:`, the top project) and for
-# FFmpeg (but not FFmpeg's own subprojects: ffmpeg-meson-static-deps.diff). mpv's CI builds mpv.exe; this builds libmpv, and
-# no tests.
+# default_library: static for every subproject, shared for mpv itself (`:`, the top project) and for FFmpeg
+# (but not FFmpeg's own subprojects: ffmpeg-meson-static-deps.diff). libmpv only: no mpv.exe, no tests.
 Push-Location $src
 try {
   meson setup build `

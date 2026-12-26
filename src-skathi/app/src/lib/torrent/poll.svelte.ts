@@ -15,47 +15,29 @@ import { markWatched, torrentFileName } from './remembered';
 import { keepTorrents } from './session';
 import { type TorrentStatus, torrent } from './state.svelte';
 
-/// How often the status is re-read while a torrent is playing.
-///
-/// One second, like the media info panel's bitrate refresh and for the same
-/// reason: these are figures a viewer watches move while deciding whether to
-/// wait, and a slower tick reads as a frozen readout.
+/// How often the status is re-read while a torrent is playing: a slower tick reads as frozen.
 const POLL_MS = 1000;
 
-/// Stretches of the playing file that are on disk, as fractions [0..1].
-///
-/// Read a little slower than the status: it is a map, not a counter, and the
-/// eye does not track a band creeping by half a percent. Cheap either way —
-/// measured, a seven-gigabyte season is ~5.6 KB of bitmap.
+/// How often the map of what is on disk is read.
 const BUFFER_POLL_MS = 2000;
 
-/// What has already been asked for, so the one-second poll does not re-send it
-/// every tick for the rest of the episode. Cleared whenever mpv's file changes:
-/// leaving a torrent pauses it, prefetch included (torrent/session.rs
-/// `reconcile`), and playing a complete episode of it again does not start it,
-/// so returning has to ask for the next episode again.
+/// What has already been asked for, so the poll does not send it every tick. Cleared whenever mpv's
+/// file changes: leaving a torrent pauses it, prefetch included (`reconcile` in
+/// torrent/session.rs), and returning has to ask again.
 const prefetched = new Set<string>();
 
-// A finish the history heard between two polls (a pause in the credits, then
-// the window closed): the mark is written there too. `markWatched` keeps one
-// entry per name, so hearing it twice is harmless.
+// A finish the history heard between two polls. `markWatched` keeps one entry per name, so hearing
+// it twice is harmless.
 onFinished((path) => {
   const ref = parseTorrentUrl(path);
   if (ref) markWatched(ref.infoHash, torrentFileName(ref.infoHash, ref.index, path));
 });
 
 /**
- * Get the next episode ready while the current one plays.
- *
- * **One ahead, and only once the current file is complete** — those two bounds
- * are what keep this from being the background download manager the rest of the
- * app refuses to be. Fetching further would fill the disk with episodes that may
- * never be watched; fetching earlier would take bandwidth from the thing on
- * screen, which is the one thing a player must never do.
- *
- * "Next" is the torrent's own order, not mpv's playlist: the playlist may hold a
- * folder, a drop of loose files or nothing at all, while the sequence a season
- * is watched in is the one `torrentVideos` already sorts.
+ * Get the next episode ready while the current one plays: **one ahead, and only once the current
+ * file is complete**. Further would fill the disk with what may never be watched, earlier would
+ * take bandwidth from the screen. "Next" is the torrent's own order, not mpv's playlist, which may
+ * hold anything.
  */
 async function prefetchNext(infoHash: string, index: number) {
   const info = torrent.info;
@@ -77,42 +59,25 @@ async function prefetchNext(infoHash: string, index: number) {
 let timer: ReturnType<typeof setInterval> | undefined;
 let bufferTimer: ReturnType<typeof setInterval> | undefined;
 
-/// Which run of the effect below owns the readout.
-///
-/// **A poll already in flight outlives the file it was asking about**, and that
-/// is not a rare race: a status read is a round trip into Rust and the timer
-/// fires every second, so closing a film catches one in the air often enough to
-/// be reported as ordinary behavior. Clearing the interval does nothing to a
-/// promise that has already been sent — it resolves afterwards, writes
-/// `torrent.status` back, and since the file is gone nothing will ever clear it
-/// again: the readout stays on screen over the start screen, permanently. The
-/// same guard `loadTracks()` carries, for the same reason.
+/// Which run of the effect below owns the readout. **A poll in flight outlives the file it asked
+/// about**: clearing the interval does not stop it, and its answer would leave the readout on the
+/// start screen for good.
 const polls = latest();
 
 /**
- * Follow whatever the player is playing.
+ * Follow whatever the player is playing, by `path`: the next episode is a playlist transition this
+ * module hears of in no other way.
  *
- * Driven by `path` rather than started when a magnet is opened, because moving
- * to the next episode of a torrent is a playlist transition that this module
- * never hears about otherwise — and because the answer for a local file is
- * simply "stop polling".
- *
- * `onFileComplete` fires while the file being watched is fully on disk. It is a
- * callback rather than a call into the thumbnail service, and that is the one
- * import this module must not have: the two were the only cycle in `src/`
- * (`thumbs` asks *this* module where the data is, through `positionBuffered`,
- * which is a fair question about torrent state; this module telling the
- * thumbnail service to start is not). Expect it on every poll while the file is
- * complete, so whatever it starts has to be idempotent.
+ * `onFileComplete` is called on every poll while the file being watched is fully on disk, so
+ * whatever it starts has to be idempotent. A callback, because importing the thumbnail service here
+ * is a cycle (`thumbs` asks this folder for `positionBuffered`).
  */
 export function trackTorrentPlayback(
   onFileComplete: () => void = () => {},
   held: () => readonly (string | null | undefined)[] = () => [],
 ) {
-  // What the page has open, which is what keeps the host's torrent session up
-  // (`keepTorrents`), derived from what is on screen: the torrent mpv plays,
-  // and what the page hands in (`held`: the picker's, a load under way — the
-  // opener's state).
+  // What the page has open keeps the host's torrent session up (`keepTorrents`): the torrent mpv
+  // plays, and what the page hands in (`held`: the picker's, a load under way).
   $effect(() => {
     const wanted = new Set<string>();
     const playing = player.filePath ? parseTorrentUrl(player.filePath) : null;
@@ -144,28 +109,19 @@ export function trackTorrentPlayback(
         });
         if (run.stale) return;
         torrent.status = status;
-        // Only a *live* torrent with nobody in its swarm is evidence of
-        // anything: `initializing` is librqbit hashing what is already on disk,
-        // where a peer count of zero is what it should be.
+        // Only a *live* torrent with nobody in its swarm is evidence: while `initializing` librqbit
+        // hashes what is on disk, and has no peers.
         if (status.state !== 'live' || status.peers > 0) torrent.peerlessSince = 0;
         else if (!torrent.peerlessSince) torrent.peerlessSince = Date.now();
-        // **Recorded here rather than where positions are written**, and that
-        // is the dependency direction rather than convenience: the position
-        // store must not know what a torrent is, while this poll already knows
-        // the info hash, the index and how far playback has got. It ticks once a
-        // second for exactly as long as a torrent is playing, which is precisely
-        // when an episode can become finished.
+        // Recorded here because the position store must not know what a torrent is.
         if (player.filePath && finishedAt(player.filePath, player.timePos, player.duration)) {
           markWatched(ref.infoHash, torrentFileName(ref.infoHash, ref.index));
         }
-        // The episode being watched is fully here, so the swarm is idle as far
-        // as this file goes — the moment to get the next one ready, and the only
-        // moment where doing so costs the current one nothing.
+        // The file is fully here, so getting the next one ready costs it nothing.
         if (status.file_size > 0 && status.file_done >= status.file_size) {
           void prefetchNext(ref.infoHash, ref.index);
-          // The file has become an ordinary one on disk. Announced from here
-          // because completion happens *during* playback — long after the
-          // `path` and `duration` events anything else would hang off.
+          // Announced from here because completion happens *during* playback, long after the `path`
+          // and `duration` events.
           onFileComplete();
         }
       } catch {

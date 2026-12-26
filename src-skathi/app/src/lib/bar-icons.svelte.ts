@@ -1,6 +1,5 @@
 /**
  * The control bar's glyph style in force (`bar-icons.ts`), stored only when it is not the default.
- * Changed in Settings → Appearance; not in onboarding, which has no room for it.
  */
 import { appearance } from './appearance.svelte';
 import { BAR_ICONS_KEY, barIconLine, parseBarIconStyle, type BarIconStyle } from './bar-icons';

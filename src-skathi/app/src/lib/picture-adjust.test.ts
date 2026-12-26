@@ -1,9 +1,6 @@
 /**
- * Which picture adjustment a file opens with, and where a change is written.
- *
- * Both ways of being wrong here are silent: a correction for one dark film
- * following the viewer into every other one, or a choice of "all files" that
- * every file obeys except the one it was made on.
+ * Which picture adjustment a file opens with, and where a change is written. Both ways of being wrong are silent: a
+ * correction for one film following into every other, or "all files" ignored by the file it was chosen on.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,8 +37,8 @@ function open(path: string) {
 }
 
 beforeEach(() => {
-  // Writes are debounced, and one left over from the previous test would land
-  // after the clear below. With no file, `restoreAdjust` only flushes.
+  // Writes are debounced, and one left over would land after the clear below. With no file, `restoreAdjust` only
+  // flushes.
   player.filePath = null;
   restoreAdjust();
   localStorage.clear();
@@ -129,7 +126,7 @@ describe('picture adjustments', () => {
   });
 
   it('reads a record from before hue as hue zero, and sends it', () => {
-    // Written by a release that had four sliders.
+    // An older record has four sliders.
     localStorage.setItem('frameplayer.picture', JSON.stringify({ brightness: 8, contrast: 0, saturation: 0, gamma: 0 }));
     open(A);
     expect(adjust.values).toEqual({ brightness: 8, contrast: 0, saturation: 0, gamma: 0, hue: 0 });
@@ -145,8 +142,7 @@ describe('picture adjustments', () => {
   });
 
   describe('moving to a scope that already holds other values', () => {
-    // The case as reported: tuned on its own, then a different global
-    // correction set in the settings, then "all files" picked in the panel.
+    // Tuned on its own, then another global correction set in the settings, then "all files" picked in the panel.
     function setUp() {
       open(A);
       setAdjust('brightness', 12);

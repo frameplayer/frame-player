@@ -1,11 +1,10 @@
 <script lang="ts">
-  /// "Find a cover…": the viewer names the film or the series a card is, when the lookup found nothing
-  /// or found the wrong thing. Each answer says its length against the file's, so two films of one
-  /// name are told apart by what is on the disk rather than by their posters. What the viewer picks
-  /// is kept as certain and never asked about again.
+  /// "Find a cover…": the viewer names the film or the series a card is, when the lookup found nothing or the wrong thing.
+  /// Each answer says its length against the file's, so two films of one name can be told apart. What the viewer picks is
+  /// kept as certain and never asked about again.
   ///
-  /// The search goes through the same gate as the lookup: nothing is sent for a file in an excluded
-  /// folder, nor while the switch is off.
+  /// The search goes through the same gate as the lookup: nothing is sent for a file in an excluded folder, nor while the
+  /// switch is off.
   import type { CoverDetails } from '$host/catalog';
   import Dialog from '$lib/components/Dialog.svelte';
   import Parts from '$lib/components/Parts.svelte';
@@ -121,7 +120,7 @@
         onclick={() => {
           if (kind === value) return;
           kind = value;
-          // A search under way is for the other kind: its answer is let go (`seq`) and this one asked.
+          // A search under way is for the other kind: its answer is dropped (`seq`).
           if (results || busy) void run();
         }}>{label}</button
       >

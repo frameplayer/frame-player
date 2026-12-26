@@ -1,16 +1,9 @@
 <script lang="ts">
-  /// The third-party notices, shown rather than pointed at.
+  /// The third-party notices, by name, with the license of each and its text one press away (`notices.ts`). LGPL-2.1
+  /// section 6 asks that the notice *accompany the distribution*, which the bundled file does; this is the readable form,
+  /// since on Windows a `.md` often has no handler to open it with.
   ///
-  /// This is the notice LGPL-2.1 section 6 asks for, and the obligation is to
-  /// *accompany the distribution* with it — which the bundled file already does.
-  /// What this dialog adds is the part a viewer can act on: revealing a 560 KB
-  /// markdown file in Finder is a location, not an answer, and on Windows a `.md`
-  /// often has no handler to open it with at all. So: what is shipped, by name,
-  /// with the license of each and its text one press away (`notices.ts`).
-  ///
-  /// Loaded on mount, so nothing is read while the dialog is shut — the file is
-  /// large and is opened rarely. Mounting *is* opening: the page renders this
-  /// only while `overlays.licenses` is set.
+  /// Read on mount: the file is large and opened rarely.
   import { tick } from 'svelte';
   import { thirdPartyNotices } from '$host/files';
   import { revealItemInDir } from '$host/app';
@@ -30,13 +23,13 @@
 
   let { onclose }: Props = $props();
 
-  /// As many answers as a list is read through; a narrower word finds the rest.
+  /// A narrower word finds the rest.
   const LIMIT = 80;
 
   let all = $state.raw<Notice[] | null>(null);
   let failed = $state(false);
-  /// What the notices showed in the settings' window, when the settings have just left it for the
-  /// sheet (`SettingsHost`), which makes a new dialog: the search and the notice that was open.
+  /// What the notices showed in the settings' window, when the settings have just left it for the sheet
+  /// (`SettingsHost`), which makes a new dialog.
   const carried = takeCarried('noticesQuery', 'notice');
   let query = $state(carried?.noticesQuery ?? '');
   let shown = $state.raw<Notice | null>(null);
@@ -86,8 +79,7 @@
     }
   }
 
-  /// Kept beside the text rather than instead of it: someone who wants to keep,
-  /// print or diff the notices needs the file, not a scroll area.
+  /// For somebody who wants to keep, print or diff the notices.
   async function reveal() {
     try {
       await revealItemInDir(await resolveResource('THIRD-PARTY-NOTICES.md'));
@@ -224,13 +216,8 @@
     font-size: 15px;
   }
 
-  /*
-   * `white-space: pre-wrap` rather than `pre`: the notices are hard-wrapped at
-   * about 80 columns already, but a license text is not guaranteed to be, and a
-   * single long line in a fixed-width sheet would give the whole dialog a
-   * horizontal scrollbar. `overflow-wrap` catches the URLs, which are the one
-   * thing in here with no spaces to break at.
-   */
+  /* `pre-wrap` rather than `pre`: a license text is not guaranteed to be hard-wrapped. `overflow-wrap` catches the
+     URLs. */
   .lic-text {
     margin: 0;
     padding: 12px;
@@ -242,9 +229,7 @@
     color: var(--fg2);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    /* The page sets `user-select: none`, which every child inherits — and a
-       license you cannot select is one you cannot quote or check. WebKit still
-       needs the prefixed property, so both are set. */
+    /* The page sets `user-select: none`, which every child inherits. */
     user-select: text;
     -webkit-user-select: text;
   }

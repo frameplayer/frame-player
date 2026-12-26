@@ -1,10 +1,7 @@
-//! A Cast receiver for the tests, on loopback: TLS with a throwaway self-signed certificate
-//! (`fixtures/`, made for this and good for nothing else), the four namespaces, LAUNCH, LOAD,
-//! status, the heartbeat, volume, STOP and CLOSE, and the ways a real receiver fails. Like a real
-//! one it **fetches the URL it is given**: a HEAD, a ranged GET and the whole file, and after a
-//! SEEK a range from the matching offset; what it asked and what it got is in its log.
-//!
-//! Nothing here is on any network but loopback, and nothing here is a television.
+//! A Cast receiver for the tests, on loopback only: TLS with a throwaway self-signed certificate
+//! (`fixtures/`), the four namespaces, and the ways a real receiver fails. Like a real one it
+//! **fetches the URL it is given**: a HEAD, a ranged GET and the whole file, and after a SEEK a range
+//! from the matching offset; what it asked and what it got is in its log.
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
@@ -112,10 +109,8 @@ pub(crate) fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
-/// One request as a receiver makes it, recorded.
-///
-/// Only ever on loopback (no test speaks to a device on the network): a URL whose host is not a
-/// loopback address is not fetched, and a redirect is not followed — it is the answer.
+/// One request as a receiver makes it, recorded. A URL whose host is not a loopback address is not
+/// fetched, and a redirect is not followed: it is the answer.
 pub(crate) async fn fetch(method: &str, url: &str, range: Option<&str>, headers: &[(&str, &str)]) -> Fetch {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     let client = CLIENT.get_or_init(|| {
@@ -371,8 +366,7 @@ async fn serve(stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, f
             }
             _ => true,
         };
-        // An answer that could not be sent (the sender has hung up) ends nothing: what it still
-        // sent is read to the end.
+        // The sender may have hung up: what it still sent is read to the end.
         let _ = ok;
     }
 }

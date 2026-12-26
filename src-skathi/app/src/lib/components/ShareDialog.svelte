@@ -1,10 +1,7 @@
 <script lang="ts">
-  /// "Send the film to the room?" and "Take the film from …?".
-  ///
-  /// Asked for every share, on both sides, and nothing is read, announced or connected before the yes
-  /// (`sync/share.svelte.ts`). Both say what the other people will see and what whoever runs the room
-  /// server could: the player takes the server's word for who is who. Closing it in any way is a no,
-  /// and there is no "do not ask again".
+  /// "Send the film to the room?" and "Take the film from …?", asked for every share, on both sides: nothing is read,
+  /// announced or connected before the yes (`sync/share.svelte.ts`). Both say what the other people will see and what
+  /// whoever runs the room server could: the player takes the server's word for who is who. Closing it in any way is a no.
   import { untrack } from 'svelte';
   import Dialog from '$lib/components/Dialog.svelte';
   import Parts from '$lib/components/Parts.svelte';

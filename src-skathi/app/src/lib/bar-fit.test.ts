@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { ROW_BREATH, centerDrift, rightFolds, sliderFolds, type RowFit } from './bar-fit';
 
-/// The panel bar's row as measured: 42px buttons, a 46px play, the slider's
-/// 104px (90 of bar, 8 of margins, one 6px gap), a speed button.
+/// As measured: 42px buttons, a 46px play, the slider's 104px (90 of bar, 8 of margins, one 6px
+/// gap), a speed button.
 const PANEL = { center: 142, left: 194, slider: 104, folded: 94 };
 
 const fit = (avail: number, over: Partial<RowFit> = {}): RowFit => ({
@@ -76,8 +76,7 @@ describe('sliderFolds, transport in the middle', () => {
   });
 
   it('gives one answer for one width, whichever state it is asked in', () => {
-    // `left` is the cluster with the slider in it either way, so the answer
-    // cannot flip back once it has acted.
+    // `left` includes the slider either way, so the answer cannot flip back once it has acted.
     const widths = [400, 480, 529, 530, 531, 600, 800];
     expect(widths.map((w) => sliderFolds(fit(w)))).toEqual(widths.map((w) => sliderFolds(fit(w))));
     expect(widths.map((w) => sliderFolds(fit(w)))).toEqual([true, true, true, false, false, false, false]);

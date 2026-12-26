@@ -1,28 +1,18 @@
 //! What the player downloads for a plugin: the package a link names
-//! (`frameplayer2://plugin/install?url=…&hash=sha256:…`), the one in the latest release of a GitHub
-//! repository (`?github=<owner>/<repository>`, [`super::github`]) or the catalog's entry for an id
-//! (`?catalog=<id>`), and the catalog's index itself ([`super::index`]).
+//! (`frameplayer2://plugin/install?url=…&hash=sha256:…`), the one in the latest release of a GitHub repository
+//! ([`super::github`]) or the catalog's entry for an id ([`super::index`]). A link is a surface any web page
+//! can aim at: the page asks the viewer first and calls this only after their press. Then:
 //!
-//! A link is a surface any web page can aim at, so nothing here runs on the link's word. The page asks
-//! the viewer first and calls this only after their press; then:
-//!
-//! - **HTTPS only, at every hop.** An address with a user name or a password is refused, and so is a
-//!   redirect to plain HTTP or to anything but HTTPS. At most [`MAX_HOPS`] redirects.
-//! - **Public addresses only, at every hop.** A name is resolved here and only a public address it
-//!   leads to is dialed (`gate::public_address`, the rule Skathi holds a plugin's `fetch` to); digits
-//!   are held to the same rule. A web page cannot make the player send a request into the viewer's own
-//!   network.
+//! - **HTTPS and public addresses only, at every hop** ([`checked_address`]), resolved here: a web page cannot
+//!   make the player send a request into the viewer's own network. At most [`MAX_HOPS`] redirects.
 //! - **No cookies, no proxy, no credentials**: the request says nothing of the viewer.
-//! - **At most [`MAX_PACKAGE`]**, the size the host reads a package to (`package.rs`), and within
-//!   [`TIME`] in all.
-//! - **The hash is the link's, or the signed index's, and it is checked before the viewer sees the
-//!   sheet**: a file that is not the one promised is deleted and refused. Installing then goes by the hash
-//!   the viewer was shown, as for a file (`Store::install_fetched`). A repository promises no hash: its
-//!   file is held to the size and the digest GitHub gives for it, and the sheet says where it came from.
+//! - **At most [`MAX_PACKAGE`]**, within [`TIME`] in all.
+//! - **The hash is the link's, or the signed index's, and is checked before the viewer sees the sheet.** A
+//!   repository promises no hash: its file is held to the size and the digest GitHub gives, and the sheet says
+//!   where it came from.
 //!
-//! One download at a time, and one waiting to be installed: a second link while one is on its way is
-//! refused, and a new download drops the one before it. Another player on the same cache keeps its own:
-//! each waits in its player's folder, held by a lock for that player's life ([`sweep`]).
+//! One download at a time, and one waiting to be installed: a second link meanwhile is refused, and a new
+//! download drops the one before it. Another player on the same cache keeps its own ([`sweep`]).
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,18 +36,17 @@ const MAX_HOPS: usize = 5;
 const TIME: Duration = Duration::from_secs(90);
 const DIAL_TIME: Duration = Duration::from_secs(15);
 
-/// How the link names the package's hash: the player's own hash of its files (`Package::hash`), with
-/// the name of the function before it so that another can follow.
+/// The player's own hash of the package's files (`Package::hash`), with the function's name so that another can
+/// follow.
 pub const HASH_PREFIX: &str = "sha256:";
 
-/// The 64 hex digits of a `sha256:<hex>` hash, lowercase; None for anything else.
+/// The 64 hex digits, lowercase; None for anything else.
 pub fn parse_hash(text: &str) -> Option<String> {
     let hex = text.trim().strip_prefix(HASH_PREFIX)?;
     (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| hex.to_ascii_lowercase())
 }
 
-/// What a download may be fetched from: `https:`, a host, no user name or password, and digits only
-/// when they are a public address. Checked for the first address and for every redirect.
+/// `https:`, a host, no user name or password, and digits only when they are a public address.
 pub fn checked_address(url: &Url) -> Result<(), Failure> {
     if url.scheme() != "https" {
         return Err(Failure::new(Kind::NotHttps, format!("{} is not HTTPS: a plugin is downloaded over HTTPS only", url.scheme())));
@@ -77,8 +66,7 @@ pub fn checked_address(url: &Url) -> Result<(), Failure> {
     Ok(())
 }
 
-/// What [`PublicNames`] says of a name that leads only into a private network, found again in the
-/// failed request's causes.
+/// A name that leads only into a private network, found again in the failed request's causes.
 #[derive(Debug)]
 struct PrivateName(String);
 
@@ -135,8 +123,7 @@ pub async fn get(url: &Url, cap: u64) -> Result<Vec<u8>, Failure> {
         .map_err(|_| Failure::new(Kind::Slow { host: host.clone() }, format!("{host} took too long")))?
 }
 
-/// As [`get`], every address on the way (the first and each redirect) held to `check` instead of
-/// [`checked_address`]: a request that must not leave one site.
+/// As [`get`], every address on the way held to `check` instead: a request that must not leave one site.
 pub async fn get_within(url: &Url, cap: u64, check: fn(&Url) -> Result<(), Failure>) -> Result<Vec<u8>, Failure> {
     let host = host_of(url);
     let client = client().map_err(|e| Failure::new(Kind::Unreachable { host: host.clone() }, e))?;
@@ -183,8 +170,7 @@ async fn follow(client: &reqwest::Client, mut url: Url, cap: u64, check: fn(&Url
     Err(Failure::new(Kind::BadRedirect { host: host.clone() }, format!("{host} leads on and on")))
 }
 
-/// A request that failed before an answer, or in the middle of one: a name of a private network, the
-/// time run out, or the server not reached.
+/// A request that failed before an answer, or in the middle of one.
 fn failed_request(host: &str, e: &reqwest::Error) -> Failure {
     let mut at: &dyn std::error::Error = e;
     loop {
@@ -216,11 +202,11 @@ pub enum Ask {
     /// `?github=<owner>/<repository>`: the plugin in its latest release ([`github::latest`]).
     Github { repository: String },
     /// `?catalog=<id>`: the address, the size and the hash are the signed index's, and must still be the
-    /// release the first question showed (`shown`: its hash and address, from `index::card`).
+    /// release the first question showed.
     Catalog { id: String, shown: Shown },
 }
 
-/// The release of a catalog entry the viewer was shown and pressed for: what the download is bound to.
+/// The release of a catalog entry the viewer pressed for: what the download is bound to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     pub hash: String,
@@ -245,8 +231,7 @@ struct Waiting {
     ticket: String,
     file: PathBuf,
     source: Source,
-    /// The record the sheet shows the package replacing ([`super::Inspection::incumbent`]): the installation
-    /// is refused if the record is another by the time the viewer says yes.
+    /// The record the sheet shows the package replacing ([`super::Inspection::incumbent`]).
     incumbent: String,
 }
 
@@ -257,16 +242,14 @@ fn waiting() -> MutexGuard<'static, Option<Waiting>> {
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
-/// Where downloads wait: a folder per player under it, emptied at each of that player's new downloads, so
-/// nothing outlives a crash for long.
+/// Where downloads wait: a folder per player under it, emptied at each of that player's new downloads.
 fn root() -> PathBuf {
     crate::commands::cache_dir().join("plugin-downloads")
 }
 
 /// In a player's folder: the file whose lock that player holds for its life.
 const OWNER: &str = ".owner";
-/// In the root: the lock held while a folder is made and claimed, and while the root is swept, so a
-/// sweep never finds a folder between the two.
+/// In the root: the lock held while a folder is made and claimed, and while the root is swept.
 const SWEEPING: &str = ".sweep";
 
 /// A folder of this process's own, and the open file that holds its lock.
@@ -289,12 +272,11 @@ fn folder() -> Result<PathBuf, String> {
     Ok(own.as_ref().map(|o| o.dir.clone()).unwrap_or_default())
 }
 
-/// The longest wait for the root's lock ([`SWEEPING`]): another player holds it while it makes a folder
-/// or sweeps a few, and one that has held it this long is stopped (a debugger, a suspended copy).
+/// The longest wait for the root's lock ([`SWEEPING`]): one that has held it this long is stopped.
 const SWEEP_WAIT: Duration = Duration::from_secs(2);
 
-/// The root's lock, or an error once [`SWEEP_WAIT`] is over: a blocking wait would hold the download
-/// sheet, which the viewer cannot close, for as long as the other player stays stopped.
+/// A blocking wait would hold the download sheet, which the viewer cannot close, while the other player stays
+/// stopped.
 fn sweeping(root: &Path) -> std::io::Result<std::fs::File> {
     std::fs::create_dir_all(root)?;
     let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join(SWEEPING))?;
@@ -302,10 +284,9 @@ fn sweeping(root: &Path) -> std::io::Result<std::fs::File> {
     Ok(lock)
 }
 
-/// A new folder in `root`, its owner's lock taken while no sweep runs. Without the root's lock there is
-/// no folder: made beside a sweep that holds it, the folder could be deleted before its owner's file is
-/// locked, and this player would keep a folder that is gone for its life. The download is refused
-/// instead, and the next one claims again.
+/// A new folder in `root`, its owner's lock taken while no sweep runs. Without the root's lock there is no
+/// folder: a sweep could delete it before its owner's file is locked. The download is refused, and the next one
+/// claims again.
 fn claim(root: &Path) -> Result<Own, String> {
     let failed = |e: std::io::Error| format!("{}: {e}", root.display());
     let _sweeping = sweeping(root).map_err(failed)?;
@@ -321,13 +302,9 @@ fn claim(root: &Path) -> Result<Own, String> {
     }
 }
 
-/// Empties `own` and deletes what players that no longer run left in `root`: a folder whose owner's
-/// lock can be had, and a loose file of the layout before folders. A folder whose lock is held is
-/// another player's, on the same cache (a development build beside the installed one, a second copy
-/// the single instance did not catch: `SK_SINGLE_INSTANCE=0`, `open -n`), and its download may be
+/// Empties `own` and deletes what players that no longer run left in `root`: a folder whose owner's lock can be
+/// had, and a loose file. One whose lock is held is another player's on the same cache, whose download may be
 /// waiting on a consent sheet: it stays, as does one whose lock the system cannot be asked about.
-/// No sweep while another player has held the root's lock past [`SWEEP_WAIT`]: what is left waits
-/// for the next download.
 fn sweep(root: &Path, own: &Path) {
     let Ok(_sweeping) = sweeping(root) else { return };
     let Ok(entries) = std::fs::read_dir(root) else { return };
@@ -341,8 +318,8 @@ fn sweep(root: &Path, own: &Path) {
             }
         } else if entry.file_name() == SWEEPING {
         } else if entry.file_type().is_ok_and(|t| t.is_dir()) {
-            // Under the sweep's lock no folder is between made and claimed: one without an owner's file
-            // was left by a player that ended there.
+            // Under the sweep's lock no folder is between made and claimed: one without an owner's file is left
+            // over.
             let ended = match std::fs::OpenOptions::new().write(true).open(path.join(OWNER)) {
                 Ok(owner) => owner.try_lock().is_ok(),
                 Err(e) => e.kind() == std::io::ErrorKind::NotFound,
@@ -356,9 +333,9 @@ fn sweep(root: &Path, own: &Path) {
     }
 }
 
-/// Downloads what `ask` names, checks it is the file promised and reads it as a package, for the
-/// consent sheet. Refused while another download is on its way. Run on the network runtime: the page's
-/// call is answered by an event (`plugins_module`), so no worker of Skathi's waits on a server.
+/// Downloads what `ask` names, checks it is the file promised and reads it as a package, for the consent sheet.
+/// Run on the network runtime, the page answered by an event (`plugins_module`): no worker of Skathi's waits on
+/// a server.
 pub async fn fetch(store: &Store, ask: Ask) -> Result<Fetched, String> {
     if BUSY.swap(true, Ordering::AcqRel) {
         return Err(Failure::new(Kind::Busy, "another plugin is being downloaded").into());
@@ -375,8 +352,8 @@ pub async fn fetch(store: &Store, ask: Ask) -> Result<Fetched, String> {
 }
 
 async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
-    // One deadline for all of it, the viewer waiting on a sheet they cannot close: the index, the
-    // download, and the index again for a link's attribution, which gets only what time is left.
+    // One deadline, the viewer waiting on a sheet they cannot close: the index, the download, and the index
+    // again for a link's attribution, which gets only what time is left.
     let deadline = tokio::time::Instant::now() + TIME;
     let late = || Failure::new(Kind::Slow { host: String::new() }, "the plugin took too long to download");
     let Download { url, promise, size, catalog_id, bytes } = tokio::time::timeout_at(deadline, download(&ask)).await.map_err(|_| late())??;
@@ -390,8 +367,8 @@ async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
         }
     }
     let package = Package::read_zip(&bytes).map_err(|e| match &promise {
-        // A release's own file, whole. Why it is refused is its author's to read, in the log: a manifest's
-        // words are not put before a viewer a link brought here.
+        // Why it is refused is its author's to read, in the log: a manifest's words are not put before a viewer
+        // a link brought here.
         Promise::File(_) => Failure::new(Kind::BadPackage, format!("the release's file is not a plugin package this player reads: {e}")),
         // Bytes that are not a package (a web page answered in its place) cannot be the files promised.
         Promise::Package(_) => {
@@ -406,8 +383,8 @@ async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
     if catalog_id.as_ref().is_some_and(|id| *id != package.manifest.id) {
         return Err(Failure::new(Kind::CatalogMismatch, "the file is not the one the catalog lists: it is another plugin").into());
     }
-    // A link's package is the catalog's when the signed index names these very files for its id.
-    // Not said where the index does not answer in the time left: the install itself does not need it.
+    // A link's package is the catalog's when the signed index names these very files for its id; not said where
+    // the index does not answer in the time left.
     let catalog = catalog_id.is_some()
         || tokio::time::timeout_at(deadline, index::entry(&package.manifest.id))
             .await
@@ -419,7 +396,7 @@ async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
     let ticket = format!("{:032x}", rand::rng().random::<u128>());
     let dir = folder()?;
     let file = dir.join(format!("{ticket}.fpplugin"));
-    // A write that fails can leave part of the file, which no ticket names: it goes now, not at the next download.
+    // A write that fails can leave part of the file, which no ticket names.
     if let Err(e) = std::fs::write(&file, &bytes) {
         let _ = std::fs::remove_file(&file);
         return Err(format!("{}: {e}", file.display()));
@@ -429,7 +406,6 @@ async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
         Ok(inspection) => inspection,
         Err(e) => {
             let _ = std::fs::remove_file(&file);
-            // An older version than the one installed is refused as its kind already (`not_older`).
             return Err(e);
         }
     };
@@ -447,12 +423,11 @@ async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
 enum Promise {
     /// The player's hash of the package's files: a link's, or the signed index's.
     Package(String),
-    /// The SHA-256 of the file itself, as GitHub gives it for a release; None where it gives none.
+    /// The SHA-256 of the file itself, as GitHub gives it for a release, if it does.
     File(Option<String>),
 }
 
-/// What an [`Ask`] came to: the file's address and bytes, what it must be, and what the catalog or the
-/// release says of it.
+/// What an [`Ask`] came to.
 struct Download {
     url: String,
     promise: Promise,
@@ -473,8 +448,8 @@ async fn download(ask: &Ask) -> Result<Download, Failure> {
         }
         Ask::Catalog { id, shown } => {
             let entry = index::entry(id).await?.ok_or_else(|| index::not_listed(id))?;
-            // The press was for the release its question showed. A later verified index may list another
-            // (a new version, another host): nobody is contacted for it before the viewer has seen it.
+            // A later verified index may list another release: nobody is contacted for it before the viewer has
+            // seen it.
             if !same_release(&entry, shown) {
                 let detail = format!("the catalog lists another release of {id} ({} at {}) than the one shown", entry.version, entry.package);
                 return Err(Failure::new(Kind::CatalogChanged { id: id.clone() }, detail));
@@ -492,13 +467,12 @@ async fn download(ask: &Ask) -> Result<Download, Failure> {
     Ok(Download { url, promise, size, catalog_id, bytes })
 }
 
-/// Whether the index's entry is the release a question showed: the same files from the same address.
 fn same_release(entry: &index::Entry, shown: &Shown) -> bool {
     entry.hash == shown.hash && entry.package == shown.package
 }
 
-/// A download cut off at the size the signed index or the release lists, below the most a package may be, is a file
-/// other than the listed one, not one too large for a plugin.
+/// A download cut off at the listed size, below the most a package may be, is a file other than the listed one,
+/// not one too large for a plugin.
 fn beyond_listed(failure: Failure, listed: Option<u64>, other: Kind) -> Failure {
     if matches!(failure.kind, Kind::TooLarge { .. }) && listed.is_some_and(|size| size < MAX_PACKAGE) {
         failure.with_kind(other)
@@ -507,14 +481,12 @@ fn beyond_listed(failure: Failure, listed: Option<u64>, other: Kind) -> Failure 
     }
 }
 
-/// Installs the download `ticket` names, if it is still the package of the sheet (`hash`) and the
-/// record it replaces is still the one the sheet showed, with that sheet's switches of optional
-/// permissions (`choice`) saved in the same change as the approval.
+/// Installs the download `ticket` names, if it is still the package of the sheet (`hash`) over the record the
+/// sheet showed ([`Store::install_fetched`]).
 pub fn install(store: &Store, ticket: &str, hash: &str, choice: &Choice) -> Result<Info, String> {
     let Some(found) = waiting().take_if(|w| w.ticket == ticket) else { return Err(Failure::new(Kind::Gone, "the download is gone: open the link again").into()) };
-    // A download that starts now empties this player's folder (`forget_all`), the file being installed
-    // with it: it is refused as busy until the store has read the file. (One already under way took the
-    // ticket's file with it before this one was taken.)
+    // A download that starts now would empty this player's folder (`forget_all`), the file being installed with
+    // it: it is refused as busy until the store has read the file.
     struct Installing(bool);
     impl Drop for Installing {
         fn drop(&mut self) {
@@ -543,7 +515,6 @@ fn forget_all() {
     }
 }
 
-/// Tickets of the downloads that wait, for the tests.
 #[cfg(test)]
 fn tickets() -> Vec<String> {
     waiting().iter().map(|w| w.ticket.clone()).collect()
@@ -611,7 +582,7 @@ mod tests {
         reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().unwrap()
     }
 
-    /// The loopback server's rule for the tests: plain HTTP to 127.0.0.1, and the hop checks otherwise.
+    /// Plain HTTP to the test's own server, and the hop checks otherwise.
     fn local(url: &Url) -> Result<(), Failure> {
         if url.scheme() == "http" && url.host_str() == Some("127.0.0.1") {
             Ok(())
@@ -707,7 +678,7 @@ mod tests {
         let theirs = claim(&root).unwrap();
         let staged = theirs.dir.join("t1.fpplugin");
         std::fs::write(&staged, b"theirs").unwrap();
-        // A player that ended with a download waiting, and a file of the layout before folders.
+        // A player that ended with a download waiting, and a loose file.
         let ended = {
             let gone = claim(&root).unwrap();
             std::fs::write(gone.dir.join("t2.fpplugin"), b"left").unwrap();

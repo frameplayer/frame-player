@@ -1,19 +1,9 @@
-//! Other video players on this machine, for onboarding's "where are you coming from" step (the
-//! page's `presets.svelte.ts`): which known ones are installed, which one opens video now, and the
-//! icon each shows in Finder or Explorer.
+//! Other video players on this machine, for onboarding's "where are you coming from" step
+//! (`presets.svelte.ts`): which known ones are installed, which one opens video now, and each one's
+//! icon, read from its installation (no other player's artwork is shipped).
 //!
-//! Read only: nothing is written, and the answer goes to the page and nowhere else — no log line
-//! names a player found, and an issue report does not carry the list.
-//!
-//! The icon is the installed application's own, read from it at the moment the step asks: no
-//! other player's artwork is shipped with this one. A player that is not installed has none, and
-//! the page draws its card without.
-//!
-//! - **macOS**: LaunchServices — the application a `.mkv` and an `.mp4` open in now
-//!   (`default_app::handler_for_ext`), and where each known bundle identifier is installed.
-//! - **Windows**: the registry — the ProgId the viewer chose for `.mkv` and `.mp4` (`UserChoice`,
-//!   or the class's own default where nothing was chosen), and each known executable under
-//!   `App Paths`, `Applications` or the vendor's own key.
+//! Read only, and the answer goes to the page and nowhere else: no log line and no issue report
+//! names a player found.
 
 use serde_json::{json, Value};
 
@@ -222,9 +212,8 @@ mod win {
     }
 
     /// Whether a path read from the registry is a file on this machine's own disks. Checked before
-    /// anything touches the path: a share (`\\host\…`), a mapped network drive or a link to either
-    /// would be a request to another machine, made as this user, from a value any program of theirs
-    /// can write.
+    /// anything touches the path: a share or a mapped drive would be a request to another machine,
+    /// made as this user, from a value any program can write.
     pub fn on_this_machine(path: &str) -> bool {
         use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
         const DRIVE_REMOVABLE: u32 = 2;
@@ -236,10 +225,8 @@ mod win {
         if kind != DRIVE_FIXED && kind != DRIVE_REMOVABLE {
             return false;
         }
-        // A link on a local disk can still lead to another machine (Windows follows local-to-remote
-        // symbolic links by default): every part of the path is looked at from the drive down, none
-        // of them followed, and a link or junction anywhere ends it. What is left is a plain file
-        // the icon extraction reads where the path says.
+        // A link on a local disk can still lead to another machine: every part of the path is
+        // looked at from the drive down, none followed, and a link or junction anywhere ends it.
         let parts: Vec<&Path> = Path::new(path).ancestors().collect();
         parts.iter().rev().skip(1).all(|part| std::fs::symlink_metadata(part).is_ok_and(|m| !m.file_type().is_symlink()))
             && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())

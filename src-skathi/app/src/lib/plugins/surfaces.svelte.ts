@@ -1,16 +1,15 @@
 /**
- * Where a plugin draws: a place on the page (its section, its search, its settings) and the part of
- * the isolate that fills it.
+ * Where a plugin draws: a place on the page (its section, its search, its settings) and the part of the
+ * isolate that fills it.
  *
- * A surface outlives the isolate that draws it. When the plugin starts again (after a crash, with a
- * new address, at another level) the same surface is mounted anew at the same place, so what stands
- * around it never notices. Its element is made here and only lent to a component: a section that
- * steps aside for a film keeps its page as it was, scrolled and filled in. Settings stand among other
- * rows, so there the last drawing stays, deaf, until the new isolate has drawn its own (`keepsLast`):
- * a placeholder in between made the page around it shorter, and the box it scrolls in jumped.
+ * A surface outlives the isolate that draws it: when the plugin starts again, the same surface is mounted
+ * anew at the same place. Its element is made here and only lent to a component, so a section that steps
+ * aside for a film keeps its page as it was. Settings stand among other rows, so there the last drawing
+ * stays, deaf, until the new isolate has drawn its own (`keepsLast`): a placeholder would make the page
+ * shorter and its scroll jump.
  *
- * Everything that arrives is for one surface of one plugin, and a plugin that names another's is not
- * heard. What is drawn is checked by the decoder (`ui/`); here only the envelope is.
+ * A plugin that names another's surface is not heard. What is drawn is checked by the decoder (`ui/`); here
+ * only the envelope is.
  */
 import { locale, t } from '$lib/i18n.svelte';
 
@@ -43,16 +42,13 @@ export class Surface {
   /** What the plugin calls the page it shows. */
   title = $state('');
   busy = $state(false);
-  /** Why it shows nothing, in the plugin's or the player's words. */
+  /** In the plugin's or the player's words. */
   error = $state('');
-  /** Something of the plugin's stands in it. */
   drawn = $state(false);
-  /** The page on it, as the sheet around it needs to know it (`frame.ts`); null before the first batch of an isolate. */
+  /** As the sheet around it needs to know it (`frame.ts`); null before the first batch of an isolate. */
   page = $state.raw<PageSeen | null>(null);
-  /**
-   * Its last page needed the catalog's width. Kept over a new isolate's start, so that a page drawn again does
-   * not change its sheet; before the first one it is a form, which is what a sign-in is.
-   */
+  /** Its last page needed the catalog's width. Kept over a new isolate's start, so that a page drawn again
+   *  does not change its sheet. */
   wide = $state(false);
   /** How many times another title's page came in place of what stood. */
   turns = $state(0);
@@ -77,23 +73,22 @@ export class Surface {
 
 const surfaces = new Map<number, Surface>();
 
-/** Opens a place for a plugin to draw in, starting the plugin if it is not running. */
+/** Starts the plugin if it is not running. */
 export function openSurface(plugin: string, target: Target): Surface {
   const surface = new Surface(plugin, target);
   surfaces.set(surface.n, surface);
   manager.hold(plugin, 'surface');
   manager.ensure(plugin).then(
     (session) => draw(surface, session),
-    // Said by the plugin's own state, which stands where the surface would.
+    // The plugin's own state is shown where the surface would be.
     () => {},
   );
   return surface;
 }
 
-/** A section and its search stand in a sheet whose head is the player's; settings stand among the other rows. */
 const hasHead = (target: Target): boolean => target.kind !== 'settings';
 
-/** Settings keep the last isolate's drawing until the next one's comes; a section's sheet holds its own height (`frameOf`). */
+/** A section's sheet needs none of it: it holds its own height (`frameOf`). */
 const keepsLast = (target: Target): boolean => target.kind === 'settings';
 
 function draw(surface: Surface, session: Session): void {
@@ -101,13 +96,13 @@ function draw(surface: Surface, session: Session): void {
   surface.session = session;
   const keep = keepsLast(surface.target) && surface.drawn && !surface.error && (!!surface.last || (!!surface.view && !!surface.box));
   if (keep && surface.last) {
-    // Another isolate before the last one drew: what is kept stays, and the drawing that never came goes.
+    // Another isolate before the last one drew: what is kept stays.
     destroy(surface.view);
     surface.box?.remove();
   } else if (keep) {
     surface.last = { view: surface.view!, box: surface.box! };
-    // Its events are dropped by `post` already (another session). `hold` keeps the pointer and the keys off it,
-    // since Skathi reflects `inert` and enforces nothing of it; the attribute is for engines that do.
+    // Its events are dropped by `post` already (another session). `hold` keeps the pointer and the keys off
+    // it: Skathi reflects `inert` and enforces nothing of it.
     surface.box!.inert = true;
     surface.box!.setAttribute('aria-hidden', 'true');
     surface.view!.hold?.();
@@ -119,7 +114,6 @@ function draw(surface: Surface, session: Session): void {
   surface.title = '';
   surface.busy = false;
   surface.error = '';
-  // What stands for the last drawing is something drawn: the slot stays as it is.
   surface.drawn = keep;
   surface.page = null;
   if (!seam.mountSurface) {
@@ -159,15 +153,14 @@ function draw(surface: Surface, session: Session): void {
   });
   session.call('fpMount', [surface.n, { ...surface.target }]).then(
     () => {
-      // Mounted. A page with nothing on it sends nothing: it is empty, not on its way.
+      // A page with nothing on it sends nothing: it is empty, not on its way.
       if (surface.session === session && !surface.error) shown(surface);
     },
     (e) => {
-      // An end is told by the plugin's state.
       if (surface.session !== session) return;
       if (e instanceof PluginEndedError) {
-        // An end is told by the plugin's state. A restart ends this isolate too, and the next draws in its place;
-        // a plugin that may not run any more has nothing coming, and its kept drawing goes.
+        // An end is told by the plugin's state. After a restart the next isolate draws in its place; a plugin
+        // that may not run any more has nothing coming, and its kept drawing goes.
         const record = pluginById(surface.plugin);
         if (surface.last && !(record && mayRun(record))) {
           clear(surface);
@@ -196,7 +189,6 @@ function clear(surface: Surface): void {
   surface.el.replaceChildren();
 }
 
-/** The last isolate's drawing goes, and the current one is shown in its place. */
 function dropLast(surface: Surface): void {
   const last = surface.last;
   surface.last = null;
@@ -207,7 +199,6 @@ function dropLast(surface: Surface): void {
   if (surface.box) surface.box.style.display = '';
 }
 
-/** Something of the current isolate's stands in it. */
 function shown(surface: Surface): void {
   const was = !!surface.last;
   dropLast(surface);
@@ -229,19 +220,19 @@ function post(surface: Surface, event: SurfaceEvent): void {
   surface.session.post({ ...event, t: 'ev', s: surface.n });
 }
 
-/** Escape on what the surface shows, or the button in the sheet's head (`pressed`): the plugin's own way back. False when there is none to take, or nothing of the plugin's is shown. */
+/** Escape, or the button in the sheet's head (`pressed`): the plugin's own way back. False when there is none to take. */
 export function goBackIn(surface: Surface, pressed = false): boolean {
   if (surface.closed || surface.error || !surface.session || surface.session.end) return false;
   return surface.view?.back(pressed) ?? false;
 }
 
-/** Draws it again from the beginning: the viewer's "Try again" after the plugin's own failure. */
+/** The viewer's "Try again" after the plugin's own failure. */
 export function redraw(surface: Surface): void {
   const session = surface.session;
   surface.session = null;
   noteGesture(surface.plugin);
   if (session && !session.end) {
-    // The plugin refuses a second mount of one number: the first is let go of before.
+    // The plugin refuses a second mount of one number.
     void session
       .call('fpUnmount', [surface.n])
       .catch(() => {})
@@ -274,7 +265,6 @@ export function initPluginSurfaces(): void {
         if (!surface.view || surface.error) return;
         try {
           surface.view.apply(message.b);
-          // A broken one has said so by now (`onstop`).
           if (!surface.error) shown(surface);
         } catch (e) {
           fail(surface, e);
@@ -287,7 +277,8 @@ export function initPluginSurfaces(): void {
         surface.busy = message.busy === true;
         break;
       case 'error':
-        // One of a handler leaves what is drawn standing; only a page that could not be drawn is replaced.
+        // An error of a handler leaves what is drawn standing; only a page that could not be drawn is
+        // replaced.
         if (message.fatal === true) {
           dropLast(surface);
           surface.error = cleanLine(message.message, 300) || t('plugin.failed');

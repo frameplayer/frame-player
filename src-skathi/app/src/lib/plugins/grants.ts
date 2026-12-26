@@ -1,26 +1,23 @@
 /**
- * What one plugin's isolate is created with: the manifest the viewer agreed to and their record of
- * the plugin, turned into the options of `isolator.create`.
+ * What one plugin's isolate is created with: the manifest the viewer agreed to and their record of the
+ * plugin, turned into the options of `isolator.create`. Pure.
  *
- * Everything a plugin can do is on this one page. What is not asked for is absent in the isolate:
- * no `fetch` without an address to fetch from, no `host:player` function the manifest does not
- * declare. Grants cannot change while an isolate lives, so a new address is a new isolate.
+ * What is not asked for is absent in the isolate: no `fetch` without an address to fetch from, no
+ * `host:player` function the manifest does not declare. Grants cannot change while an isolate lives, so a new
+ * address is a new isolate.
  *
- * **Addresses are written as patterns, and only from parts that were checked.** A URLPattern is a
- * small language (`*`, `:name`, `(…)`, `{…}?`), so an entry of a manifest never goes into one as it
- * came: `readHost` lets host characters through and nothing else, `originOf` writes a granted
- * address from a parsed URL, and the colons inside an IPv6 address are escaped, where `:fd00` would
- * otherwise be a named group that matches anything.
+ * **Addresses are written as patterns, and only from parts that were checked.** A URLPattern is a small
+ * language (`*`, `:name`, `(…)`, `{…}?`), so an entry of a manifest never goes into one as it came:
+ * `readHost` lets host characters through and nothing else, `originOf` writes a granted address from a parsed
+ * URL, and the colons of an IPv6 address are escaped, where `:fd00` would be a named group that matches
+ * anything.
  *
- * A private address is reached only when its pattern names it literally (Skathi's rule, argon-chat/skathi#444):
- * a grant of `http://192.168.1.20:8420` works, and a *name* that the viewer's network resolves to that address
- * works when the same scheme, port and path are granted in digits beside it. `requestOrigin` asks the viewer
- * about the name with the addresses it was found to lead to, and those come with it (`addresses`).
+ * A private address is reached only when its pattern names it literally (Skathi's rule): a *name* that
+ * resolves to one works only when the same scheme, port and path are granted in digits beside it.
+ * `requestOrigin` asks the viewer about the name with the addresses it leads to (`addresses`).
  *
  * A certificate the viewer accepted for one of their own servers (`pins`) goes to `net.pins`: for that origin
  * Skathi takes a match in place of the system's trust, and refuses any other certificate.
- *
- * Pure.
  */
 import { originOf } from './origin';
 import type { Access } from './origin';
@@ -72,8 +69,8 @@ export const asGranted = (record: Pick<PluginRecord, 'manifest' | 'refused'>): M
 export type Choice = Partial<Record<Permission, boolean>>;
 
 /**
- * Where the switch of each optional permission starts on a consent sheet: what the viewer gave the plugin
- * (`was`, the record as it stands) stays given, and what it did not have, or asks for the first time, is off.
+ * What the viewer gave the plugin (`was`, the record as it stands) stays given; what it did not have, or asks
+ * for the first time, is off.
  */
 export function sheetChoice(manifest: Manifest, was: Pick<PluginRecord, 'manifest' | 'refused'> | null): Choice {
   const choice: Choice = {};
@@ -82,8 +79,8 @@ export function sheetChoice(manifest: Manifest, was: Pick<PluginRecord, 'manifes
 }
 
 /**
- * The sheet's switches as the host takes them with an approval (`install`, `setEnabled`): what they give and
- * what they withhold. A permission the sheet did not show is in neither, and the host keeps it as it was.
+ * The sheet's switches as the host takes them with an approval. A permission the sheet did not show is in
+ * neither list, and the host keeps it as it was.
  */
 export function choiceLists(choice: Choice): { give: Permission[]; refuse: Permission[] } {
   const named = (on: boolean) => (Object.keys(choice) as Permission[]).filter((p) => choice[p] === on);
@@ -95,25 +92,23 @@ export function hostPattern(host: string): string {
   return host.startsWith('http://') ? `${host}/*` : `https://${host}/*`;
 }
 
-/** The pattern of an address the viewer granted, from `originOf`'s spelling; null when it is not in it. */
+/** The pattern of an address the viewer granted; null when it is not in `originOf`'s spelling. */
 export function originPattern(origin: string): string | null {
   if (originOf(origin) !== origin) return null;
   const url = new URL(origin);
   const host = url.hostname.startsWith('[') ? url.hostname.replace(/:/g, '\\:') : url.hostname;
-  // A name may carry what a pattern reads as syntax only if the URL parser let it through; it did not.
   if (!/^(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?|\[[0-9a-f:\\.]+\])$/.test(host)) return null;
   return `${url.protocol}//${host}${url.port ? `:${url.port}` : ''}/*`;
 }
 
 /**
- * What the page's own checks read (`origin.ts`): the hosts and addresses the isolate's patterns are made from,
- * and beside them the media hosts, which no pattern is made from. Those stay where `net` is withheld: they are
- * the player's requests, agreed to as a line of their own.
+ * What the page's own checks read (`origin.ts`). No isolate pattern is made from the media hosts: they are
+ * the player's requests, agreed to as a line of their own, and stay where `net` is withheld.
  */
 export function accessOf(record: Pick<PluginRecord, 'manifest' | 'origins' | 'refused' | 'addresses'>): Access {
   const manifest = asGranted(record);
-  // Addresses the viewer granted to a version that could ask for them do not outlive that right; a name brings
-  // the addresses in digits it was allowed to lead to.
+  // Granted addresses do not outlive the version's right to ask for them; a name brings the addresses in
+  // digits it may lead to.
   const granted = manifest.userHosts ? record.origins.flatMap((o) => [o, ...(record.addresses?.[o] ?? [])]) : [];
   return { hosts: manifest.hosts, media: manifest.mediaHosts ?? [], origins: [...new Set(granted)].filter((o) => originPattern(o) !== null) };
 }
@@ -132,7 +127,6 @@ export function pinsOf(record: Pick<PluginRecord, 'manifest' | 'origins' | 'refu
 
 function playerCalls(manifest: Manifest): PlayerCall[] {
   const calls: PlayerCall[] = [];
-  // What it plays directly is asked on the way to opening a film, and is no news to a plugin that may open one.
   if (has(manifest, 'player.open')) calls.push('open', 'replace', 'capabilities');
   if (has(manifest, 'toast')) calls.push('toast');
   if (has(manifest, 'catalog.open')) calls.push('catalogOpen');
@@ -143,9 +137,9 @@ function playerCalls(manifest: Manifest): PlayerCall[] {
 }
 
 /**
- * The isolate's name: the plugin and the files it runs (`<id>#<hash>`). Skathi hands it to every native
- * call, and the host refuses one whose files the record no longer approves (`plugins::Who`): an update
- * another player made while this one's isolate runs the old code grants that code nothing.
+ * The isolate's name (`<id>#<hash>`). Skathi hands it to every native call, and the host refuses one whose
+ * files the record no longer approves (`plugins::Who`): an update made by another player while this isolate
+ * runs the old code grants that code nothing.
  */
 export const instanceName = (id: string, hash: string): string => `${id}#${hash}`;
 
@@ -153,8 +147,8 @@ export function grantsOf(record: PluginRecord): Grants {
   const manifest = asGranted(record);
   const level: Level = record.level === 'process' ? 'process' : 'vm';
   const modules: string[] = [...PURE_MODULES];
-  // By what is declared, and not by what the viewer gives of it: the code names the module in an import, which does
-  // not link without it. The host asks the record at every call and refuses what is withheld.
+  // By what is declared, not by what the viewer gives: the code imports the module and does not link without
+  // it. The host refuses what is withheld at every call.
   if ((['storage', 'storage.synced', 'secrets'] as const).some((name) => has(record.manifest, name))) modules.push('native:pluginapi');
   if (has(manifest, 'image')) modules.push('skathi:image');
   // `access.media` is the player's alone and goes into nothing of the isolate's.

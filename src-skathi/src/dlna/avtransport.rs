@@ -1,9 +1,5 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/dlna/avtransport.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
-//!
-//! The AVTransport sequences that take more than one action: a seek that
-//! learns which unit the renderer speaks, and a load — `Stop`, the URI with its
-//! metadata, then `Play` until the television has started.
+//! The AVTransport sequences that take more than one action: a seek that learns which unit the
+//! renderer speaks, and a load (`Stop`, the URI with its metadata, `Play` until it has started).
 
 use std::sync::{Arc, Mutex};
 
@@ -26,23 +22,12 @@ pub(super) fn parse_hms(text: &str) -> Option<f64> {
     Some(secs)
 }
 
-/// The `Seek` units worth trying, in order of preference.
-///
-/// **`REL_TIME` is not universal.** It is what the measured television takes
-/// and what most renderers declare, but `ABS_TIME` is the only mode some
-/// devices implement — and a renderer that declares both may still refuse one
-/// of them, which is why this is a runtime ladder rather than a reading of the
-/// SCPD's `A_ARG_TYPE_SeekMode` list. The byte modes are deliberately absent:
-/// `X_DLNA_REL_BYTE` would need an offset we cannot compute from a timestamp
-/// without the container index the television is holding.
+/// The `Seek` units worth trying, in order of preference. A ladder at run time rather than a reading
+/// of the SCPD's `A_ARG_TYPE_SeekMode`: some devices implement only `ABS_TIME`, and one that declares
+/// both may still refuse one. No byte modes: `X_DLNA_REL_BYTE` needs the container's index.
 const SEEK_UNITS: [&str; 2] = ["REL_TIME", "ABS_TIME"];
 
 /// Seek, learning which unit this device speaks and then keeping to it.
-///
-/// The cost of the ladder is one extra round trip on the first seek of a
-/// session, and only on a device that refuses the preferred unit; the cost of
-/// not having it is a seekbar that silently does nothing on every renderer
-/// outside the one this was measured against.
 pub(super) async fn seek_to(
     client: &reqwest::Client,
     control: &str,
@@ -72,10 +57,9 @@ pub(super) async fn seek_to(
 }
 
 /// A load the renderer itself turned down, as the page reads it: `refused:<phase>:<mime>:` and the
-/// renderer's own words. The phase is `set_uri` (it refused the URI) or `play` (it never started
-/// within the budget); the MIME type is the one it was offered. The page sends such a failure the
-/// way of one the poll sees (the Cast ladder, or the end with its reason and the offer to convert),
-/// which a failure of our own — no session, nothing to serve — is not.
+/// renderer's own words. The phase is `set_uri` or `play` (it never started within the budget). The
+/// page answers it like a failure the poll sees (the Cast ladder, the offer to convert), which it
+/// does not do for a failure of our own.
 pub(crate) fn refused(phase: &str, mime: &str, said: &str) -> String {
     format!("refused:{phase}:{mime}:{said}")
 }
@@ -83,12 +67,11 @@ pub(crate) fn refused(phase: &str, mime: &str, said: &str) -> String {
 /// How a load's `Play` budget ended.
 #[derive(Debug, PartialEq, Eq)]
 enum PlayOutcome {
-    /// It plays, or it is still `TRANSITIONING` and answering: a television preparing.
+    /// It plays, or it is still `TRANSITIONING` and answering.
     Started,
-    /// It answered to the end and never started: its refusal.
+    /// It answered to the end and never started.
     Refused,
-    /// The last status asked went unanswered at the transport level: the television went away,
-    /// whatever it said before — that is no refusal, and no start either.
+    /// The last status asked went unanswered at the transport level, whatever it said before.
     Lost,
 }
 
@@ -109,10 +92,9 @@ fn play_outcome(playing: bool, starting: bool, heard: bool) -> PlayOutcome {
     }
 }
 
-/// Set and play `url` on the renderer of the session `control` names. `mime` is final: the caller
-/// negotiated it against that renderer's list (`renderer_snapshot` in mod.rs), and for a local file the LAN
-/// server already answers with it, so it is not decided a second time here, from another reading
-/// of the URL or of the session. A session that is no longer that renderer's is refused.
+/// Set and play `url` on the renderer of the session `control` names; a session that is no longer
+/// that renderer's is refused. `mime` is final: the caller negotiated it against that renderer's
+/// list, and the LAN server already answers with it.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn load_url(
     service: &Arc<DlnaService>,
@@ -127,9 +109,9 @@ pub(super) async fn load_url(
     caption: Option<(String, &'static str)>,
     live: bool,
 ) -> Result<(), String> {
-    // Only the newest load, asked before every command and after every answer, so an older load stops
-    // where it is the moment a newer one has been asked for. The caller holds `service.loading` from
-    // before it registered anything (`begin_turn` in mod.rs), so the newer one waits for this to.
+    // Asked before every command and after every answer: an older load stops where it is the moment
+    // a newer one is asked for. The caller holds `service.loading` (`begin_turn` in mod.rs), so the
+    // newer one waits for this to.
     let superseded = || (!service.newest_load(ticket)).then(|| super::SUPERSEDED.to_string());
     if let Some(e) = superseded() {
         return Err(e);
@@ -142,9 +124,8 @@ pub(super) async fn load_url(
         }
         session.state.clone()
     };
-    // What belongs to the film goes with it: a load on a session that already played one (the next
-    // episode) must not inherit its playback, its paused seek, its held state or its length. What
-    // belongs to the renderer stays: the seek unit it answered to and what it says of its volume.
+    // What belongs to the film is reset for the next episode; what belongs to the renderer stays:
+    // the seek unit it answered to and what it says of its volume.
     set_state(&state, |s| {
         s.state = "loading".into();
         s.error = None;
@@ -158,20 +139,15 @@ pub(super) async fn load_url(
     });
 
     let client = http();
-    // **Stop before Set, always.** A renderer that is already playing refuses
-    // a new URI outright — measured: UPnP **701 "Transition not available"** —
-    // and it will be playing more often than not: the previous session, a
-    // session this player did not end cleanly, or another sender on the same
-    // television. The Stop is best-effort by design; on an idle renderer it is
-    // a no-op, and its failure says nothing about whether the load will work.
+    // Stop before Set, always: a renderer already playing refuses a new URI (measured: UPnP 701
+    // "Transition not available"). Best-effort: on an idle one its failure says nothing.
     let _ = soap(client, control, AVTRANSPORT, "Stop", "").await;
     if let Some(e) = superseded() {
         return Err(e);
     }
     let name = title.unwrap_or_else(|| "Frame Player 2".into());
-    // The URL is percent-encoded by the server that issued it, so nothing in it
-    // needs escaping today; escaping anyway is what keeps that a property of
-    // this call rather than of whoever registered the file.
+    // The server that issued the URL percent-encodes it; escaped anyway, so that this call does not
+    // depend on it.
     let args = format!(
         "<CurrentURI>{}</CurrentURI><CurrentURIMetaData>{}</CurrentURIMetaData>",
         escape_text(&url),
@@ -183,8 +159,7 @@ pub(super) async fn load_url(
     );
     if let Err(e) = soap(client, control, AVTRANSPORT, "SetAVTransportURI", &args).await {
         eprintln!("[dlna] {e}");
-        // Failed after a newer load was asked for: whatever it says, it is about a load nobody
-        // waits for, and the state is the newer one's.
+        // Failed after a newer load was asked for: the state is the newer one's.
         if let Some(e) = superseded() {
             return Err(e);
         }
@@ -192,36 +167,20 @@ pub(super) async fn load_url(
             s.state = "error".into();
             s.error = Some("load_failed".into());
         });
-        // A refusal is what the renderer said; a renderer that said nothing (unreachable, timed
-        // out) has refused nothing, and the page must not remember this file's kind as refused.
+        // A renderer that said nothing (unreachable, timed out) has refused nothing, and the page
+        // must not remember this file's kind as refused.
         return Err(if answered(&e) { refused("set_uri", &mime, &e) } else { e });
     }
-    // **Accepting a URI is not being ready for a command, and a refusal is not
-    // a verdict.** Setting the URI is what makes the TV bring its player up,
-    // and until that is done the renderer answers `Play` with a dropped
-    // connection or with UPnP 701 "transition not available".
-    //
-    // The trap is that the refusal arrives while the television is *already
-    // fetching the file*: measured on the LG, `SetAVTransportURI` alone starts
-    // it, so counting refusals means giving up on a load that is under way.
-    // Measured on a 10 GB 2160p MKV: the set answered `TRANSITIONING` from the
-    // first poll to the last, served a HEAD, a read from byte 0 and then the
-    // Matroska cues from the 10 GB mark ~18 s in — while the old six-attempt
-    // budget expired around seven seconds and reported "the TV could not open
-    // this file". Casting the same file again succeeded at once, against a
-    // player that was by then already up.
-    //
-    // So the renderer is asked what it is doing rather than counted at. It is
-    // started if it answers `Play`, if it reports `PLAYING` whoever caused it,
-    // or if it reports `TRANSITIONING` — that is a television preparing, not
-    // one refusing. Only "still not started when the budget runs out" is a
-    // failed load.
+    // A refused `Play` is not a verdict: setting the URI is what makes the TV bring its player up,
+    // and until then it answers with a dropped connection or UPnP 701 while already fetching the
+    // file (measured on the LG: a 10 GB MKV was `TRANSITIONING` for ~18 s). So the renderer is asked
+    // what it is doing: it has started if it answers `Play`, reports `PLAYING`, or reports
+    // `TRANSITIONING`. Only "not started when the budget runs out" is a failed load.
     let mut playing = false;
     let mut starting = false;
     let mut refusal: Option<String> = None;
     // Whether the renderer answered the status asked after the last `Play`: only then is "never
-    // started" its refusal and not a television that went away — one that answered first and then
-    // stopped answering included.
+    // started" its refusal and not a television that went away.
     let mut heard = false;
     // What the last status call failed with, when it failed at the transport level.
     let mut lost: Option<String> = None;
@@ -235,10 +194,7 @@ pub(super) async fn load_url(
                 playing = true;
                 break;
             }
-            // Printed unconditionally, like a failed Cast LOAD: the renderer
-            // names its own reason, and collapsing every one of them into
-            // `load_failed` is what made this failure take a wire log to tell
-            // apart from a file the television cannot decode.
+            // Printed unconditionally: the renderer names its own reason, which `load_failed` hides.
             Err(e) => {
                 eprintln!("[dlna] {e}");
                 refusal = Some(e);
@@ -255,10 +211,8 @@ pub(super) async fn load_url(
         };
         lost = info.as_ref().err().filter(|_| !heard).cloned();
         if let Ok(info) = info {
-            // The device saying outright that it could not take the stream — no reason to spend
-            // the rest of the budget asking again. Read before the state: a renderer reports it in
-            // the same breath as `PLAYING` or `STOPPED` (see the poll in mod.rs), and an earlier
-            // `TRANSITIONING` was a television preparing for a stream it has since given up on.
+            // Read before the state: it comes beside `PLAYING` or `STOPPED`, and an earlier
+            // `TRANSITIONING` was for a stream it has since given up on.
             if errored(&info) {
                 refusal = Some("renderer reported ERROR_OCCURRED".into());
                 starting = false;
@@ -296,18 +250,9 @@ pub(super) async fn load_url(
         }
     }
     if position > 1.0 {
-        // Best-effort, and worth saying why it may do nothing: a renderer that
-        // is only `TRANSITIONING` has not read the container's index yet, so it
-        // has no way to turn a time into an offset and answers accordingly.
-        // Losing the resume point is a far smaller failure than refusing the
-        // load over it, which is why this stays a nudge — but a silent one is
-        // indistinguishable from a television that ignores seeks altogether.
-        //
-        // Deliberately *not* where the seek unit gets learned: a refusal here
-        // usually means "too early", not "wrong unit", and recording ABS_TIME
-        // from it would pin the whole session to the fallback. `seek_to` only
-        // remembers what succeeded, so a failure at this point leaves the
-        // ladder untouched for the viewer's first real seek.
+        // Best-effort: a renderer still `TRANSITIONING` has not read the container's index and
+        // refuses, and losing the resume point is no reason to refuse the load. Such a refusal means
+        // "too early", not "wrong unit": `seek_to` remembers only what succeeded.
         if let Some(e) = superseded() {
             return Err(e);
         }
@@ -317,13 +262,9 @@ pub(super) async fn load_url(
             return Err(e);
         }
     }
-    // **Not "playing" — "buffering".** A renderer accepting `Play` says nothing
-    // about it managing to decode what it fetched, and claiming playback here
-    // blinded every detector downstream: the frontend marks the session as
-    // having played, and a television that takes the file and shows nothing
-    // then looks exactly like one that is watching it. The poll reports the
-    // truth a second later (TRANSITIONING → PLAYING), and until it does, the
-    // session is honestly still starting.
+    // "buffering", not "playing": accepting `Play` says nothing about decoding what was fetched, and
+    // claiming playback here would hide a television that takes the file and shows nothing. The poll
+    // reports the truth a second later.
     set_state(&state, |s| s.state = "buffering".into());
     Ok(())
 }
@@ -333,8 +274,7 @@ mod tests {
     use super::{play_outcome, PlayOutcome};
 
     /// A television that said `TRANSITIONING` and then stopped answering has neither started nor
-    /// refused: the load fails with the transport's own error, which the page does not remember
-    /// as this file's kind refused.
+    /// refused: the load fails with the transport's own error.
     #[test]
     fn a_renderer_that_was_starting_and_went_away_is_lost_not_started() {
         assert_eq!(play_outcome(false, true, false), PlayOutcome::Lost);

@@ -1,11 +1,9 @@
 /**
- * What the room's panel says about each member of a share: one line, and when something is wrong, what
- * and on whose side. Pure.
+ * What the room's panel says about each member of a share. Pure.
  *
- * **A side is named only when the measurement tells the sides apart.** Two players that cannot reach
- * each other look the same from both ends; with nothing else to go by the line says that the two do not
- * connect, and blames neither. A network that lets no direct connection out says so itself
- * (`udp: 'blocked'`), and a member who reaches somebody else has a working one.
+ * **A side is named only when the measurement tells the sides apart**: two players that cannot
+ * reach each other look the same from both ends. A network that lets no direct connection out says
+ * so itself (`udp: 'blocked'`), and a member who reaches somebody else has a working one.
  */
 import type { ShareState } from './share-words';
 

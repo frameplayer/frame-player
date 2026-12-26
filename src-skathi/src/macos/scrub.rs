@@ -1,18 +1,13 @@
-//! The scrub engine in the player (ROADMAP-v2 V2-42): the pictures under a moving playhead, drawn into mpv's layer.
-//!
-//! The engine (`scrub/`) decodes by itself; its pictures go through the same render thread, drawable and present as
-//! mpv's frames (mpv.rs `render_thread_child`), so the glass, the bars and a resize need nothing of their own. A
-//! gesture is `open` (a worker: the file, the decoder, and what mpv draws the film with), `go` at each move, `end` at the
-//! release:
+//! The scrub engine in the player: the pictures under a moving playhead, drawn into mpv's layer. The engine
+//! (`scrub/`) decodes by itself; its pictures go through mpv's own render thread, drawable and present (mpv.rs
+//! `render_thread_child`). Where the engine or `scrub_look.rs` does not take the film, `open` answers no and the page
+//! seeks as before.
 //!
 //! - *moving*: mpv's frames are taken and not drawn once the engine has given a picture. mpv is sent no seek.
-//! - *landing*: the page has sent mpv its exact seek. The engine's picture stays, and goes on to the exact one, until
-//!   mpv says that very seek is done (`playback-restart` after the seek's own `seek`). The frame comes a moment after
-//!   that word (preview.rs has the order), so mpv has the layer back with the first frame it decoded since, or after
-//!   [`FRAME_WITHIN`]: given back at the word itself, the layer showed the frame from before the gesture once.
-//!   Should mpv never say so, it has the layer back after [`LAND_WITHIN`].
-//!
-//! Where the engine or `scrub_look.rs` does not take the film, `open` answers no and the page seeks as before.
+//! - *landing*: the page has sent mpv its exact seek. The engine's picture stays until mpv says that seek is done
+//!   (`playback-restart` after the seek's own `seek`) and its frame has come, or [`FRAME_WITHIN`] has passed: the
+//!   frame comes after the word (preview.rs), and the layer given back at the word would show the frame from before
+//!   the gesture. Should mpv never say so, it has the layer back after [`LAND_WITHIN`].
 
 use std::ffi::{c_int, c_void};
 use std::sync::{Arc, Mutex};
@@ -90,8 +85,8 @@ fn give(news: News) {
     }
 }
 
-/// Whether the film at `path`, which mpv has open, can be scrubbed by the engine: opened if it was not. Takes tens of
-/// milliseconds the first time, so not on the page's thread. `get` reads mpv's properties.
+/// Whether the engine can scrub the film at `path`, which mpv has open: opened if it was not. Tens of milliseconds
+/// the first time, so not on the page's thread. `get` reads mpv's properties.
 pub fn open(path: &str, get: impl Fn(&str) -> String, hdr: bool) -> bool {
     let facts = Facts::read(&get, hdr);
     if facts.is_none() {
@@ -272,7 +267,7 @@ pub enum Turn {
     Draw,
 }
 
-/// `asked`: the layer has to be drawn whether there is a new picture or not (a new size). `decoded` answers whether mpv's
+/// `asked`: the layer has to be drawn whether there is a new picture or not (a new size). `decoded`: whether mpv's
 /// frame of this turn is one it decoded since the last.
 pub fn turn(asked: bool, decoded: impl FnOnce() -> bool) -> Turn {
     let (turn, over) = with(|s| {

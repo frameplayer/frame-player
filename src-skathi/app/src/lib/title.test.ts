@@ -1,7 +1,6 @@
 /**
- * The title bar's text after the file has opened: a link's title arrives from
- * yt-dlp seconds later, and the bar has to take it without sliding — and
- * without taking another file's name before that file's own slide.
+ * The title bar's text after the file has opened: a link's title arrives from yt-dlp seconds later, and the bar
+ * takes it without sliding, and never another file's name before that file's own slide.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

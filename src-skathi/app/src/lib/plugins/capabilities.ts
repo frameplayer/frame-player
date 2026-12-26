@@ -1,16 +1,10 @@
 /**
- * What this player plays as it is (`player.capabilities()`): so that a plugin of a media server can ask
- * for the file itself instead of a transcode the server would make for a player that needs one.
+ * What this player plays as it is (`player.capabilities()`), so that a plugin of a media server can ask for
+ * the file itself instead of a transcode. The names are FFmpeg's, which media servers use too.
  *
- * **Coarse, and the same on every machine.** It is what the player's own libmpv and FFmpeg decode, not a
- * survey of the computer: no graphics card, no display, no system, nothing a plugin could tell one viewer
- * from another by. A film a slow machine cannot keep up with still plays from the same file; that is the
- * viewer's to judge, not the plugin's to be told. The names are FFmpeg's, which media servers use too.
- *
- * Given with `player.open` (`grants.ts`): it is a question asked on the way to opening a film, and says
- * nothing a plugin that may open films could not find out by opening one.
- *
- * Pure.
+ * **Coarse, and the same on every machine**: what the player's own libmpv and FFmpeg decode. No graphics
+ * card, no display, no system: nothing a plugin could tell one viewer from another by. Given with
+ * `player.open` (`grants.ts`): it says nothing a plugin could not find out by opening a film.
  */
 
 export interface Capabilities {

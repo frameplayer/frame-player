@@ -1,12 +1,8 @@
-//! What a plugin may reach, as two questions that are never one:
-//!
-//! - **What its script may fetch** ([`Access::script_may_fetch`], and the same as patterns for the isolate's
-//!   `net.fetch`, [`Access::patterns`]): the manifest's `hosts` and what the viewer granted.
-//! - **What the player may load for it** ([`Access::player_may_load`]): all of that, and the manifest's
-//!   `mediaHosts`. The film, its subtitle files, whatever its playlist names, the redirects on the way, the
-//!   pictures of its interface, and the cookies that go with those.
-//!
-//! Skathi holds an isolate to its patterns by itself; where the player acts for a plugin it asks the second.
+//! What a plugin may reach, as two questions that are never one: **what its script may fetch**
+//! ([`Access::script_may_fetch`], and as patterns for the isolate, [`Access::patterns`]), the manifest's
+//! `hosts` and what the viewer granted; and **what the player may load for it** ([`Access::player_may_load`]),
+//! all of that and `mediaHosts`: the film, its subtitle files, whatever its playlist names, the redirects, the
+//! pictures of its interface.
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 
@@ -15,7 +11,6 @@ use reqwest::Url;
 use super::manifest::{self, HostRule};
 use super::state::normal_origin;
 
-/// What a plugin may reach, from the viewer's record.
 #[derive(Debug, Clone, Default)]
 pub struct Access {
     pub hosts: Vec<HostRule>,
@@ -63,9 +58,8 @@ impl Access {
     }
 
     /// Whether a name of `scheme`, `port` may lead to `ip`, an address of a private network: only when the
-    /// viewer granted that very address for the same scheme and port. Skathi's rule for an isolate (#444).
-    /// Both sides are compared as canonical addresses: a grant written as an IPv4-mapped IPv6 literal
-    /// is the same address as its IPv4 spelling in an answer, and the other way round.
+    /// viewer granted that very address for the same scheme and port, Skathi's rule for an isolate. Compared as
+    /// canonical addresses: an IPv4-mapped IPv6 literal is the same address.
     pub fn private_allowed(&self, scheme: &str, ip: IpAddr, port: u16) -> bool {
         let ip = ip.to_canonical();
         self.origins.iter().filter_map(|o| Url::parse(o).ok()).any(|url| {
@@ -75,10 +69,10 @@ impl Access {
     }
 
     /// Whether a cookie of `domain` given to FFmpeg with a film would go to a media host it was not meant for.
-    /// FFmpeg compares the end of the host's name and nothing else: a host's `own` cookie (one without `Domain`)
-    /// goes to every name under it, and any cookie to a name that only ends in the same letters. The names under
-    /// a wildcard are not known before they are asked for, so this asks the rules. A media host the script may
-    /// fetch from as well is one of `hosts`, and no business of this.
+    /// FFmpeg compares the end of the host's name and nothing else: a host's `own` cookie (one without
+    /// `Domain`) goes to every name under it, and any cookie to a name that only ends in the same letters.
+    /// Asked of the rules: the names under a wildcard are not known in advance. A media host the script may
+    /// fetch from as well is no business of this.
     pub fn strays_to_media(&self, domain: &str, own: bool) -> bool {
         let theirs = |rule: &&HostRule| !self.hosts.iter().any(|h| h == *rule || (h.scheme == rule.scheme && h.port == rule.port && h.wildcard && rule.name.ends_with(&format!(".{}", h.name))));
         self.media.iter().filter(theirs).any(|rule| match rule.name.strip_suffix(domain) {
@@ -97,7 +91,7 @@ impl Access {
         self.pins.get(&origin).map(Vec::as_slice).filter(|p| !p.is_empty())
     }
 
-    /// What the script may fetch, as URLPatterns for the isolate's `net.fetch`: no media host is in it.
+    /// As URLPatterns for the isolate's `net.fetch`: no media host is in it.
     pub fn patterns(&self) -> Vec<String> {
         let granted = self.origins.iter().filter_map(|origin| {
             let url = Url::parse(origin).ok()?;
@@ -152,7 +146,6 @@ mod tests {
             assert_eq!(url.as_ref().and_then(|url| a.script_may_fetch(url).ok()), want.filter(|via| *via != Via::Media), "{address}");
             cases += 1;
         }
-        // A file that moved or lost its shape would otherwise pass in silence.
         assert!(cases >= 45, "only {cases} cases were read");
     }
 

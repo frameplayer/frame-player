@@ -1,10 +1,6 @@
-// docs/api.md, from types/index.d.ts: what `@frameplayer/plugin` gives, in the words its types already carry.
-//
-// Each declaration becomes a heading, its doc comment the text under it and the declaration itself (with the
-// comments of its members) a block of code. The types are the promise; this only lays them out to be read, so a
-// change to a comment there is a change here at the next `bun run generate`, and `--check` (in `bun run test`)
-// fails while the two disagree. A new export not placed in one of GROUPS stops the script: nobody decided where
-// it is read.
+// docs/api.md, from types/index.d.ts: each declaration becomes a heading, its doc comment the text under it
+// and the declaration itself a block of code. `--check` (in `bun run test`) fails while the two disagree. A
+// new export not placed in one of GROUPS stops the script: nobody decided where it is read.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const TYPES = new URL('../types/index.d.ts', import.meta.url);

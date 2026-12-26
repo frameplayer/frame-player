@@ -1,10 +1,9 @@
-//! What went wrong with the catalog or a download, as the page is told it: a kind, and the host or the
-//! id it concerns where the viewer needs to know which. The page says it in the viewer's language
-//! (`app/src/lib/plugins/failure.ts`); the sentence of the host's, with its address and its cause, goes
-//! to the log and nowhere else.
+//! What went wrong with the catalog or a download, as the page is told it: a kind, and the host or the id it
+//! concerns. The page says it in the viewer's language (`app/src/lib/plugins/failure.ts`); the detail, with its
+//! address and its cause, goes to the log and nowhere else.
 //!
-//! A download from a link keeps the host it failed at: which server refused is a cue the viewer is owed.
-//! The catalog's own failures name nothing, since the catalog has one address.
+//! A download from a link names the host it failed at, a cue the viewer is owed; the catalog has one address,
+//! so its own failures name none.
 use serde::Serialize;
 
 /// What a failure told to the page begins with; the kind follows as JSON.

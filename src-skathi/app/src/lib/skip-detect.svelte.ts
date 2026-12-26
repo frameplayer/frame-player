@@ -1,39 +1,10 @@
 /**
- * An episode's opening and closing credits found without chapters (ROADMAP 46,
- * V2-32).
+ * An episode's opening and closing credits found without chapters, for the skip button (`endscreen.svelte.ts`):
+ * the opening by the sound it shares with a neighbor from the queue (`introFind`, src/intro.rs), the credits
+ * by their song and by the picture, a long run of black frames (`creditsFind`, src/credits.rs).
  *
- * The skip button reads chapter names, and most series carry no chapters at
- * all. Two searches stand in for them, both in the host:
- *
- * - **The opening, by sound.** What every episode of a season shares is its
- *   theme music, so the first minutes of this episode are compared with a
- *   neighbor from the queue (`introFind`, src/intro.rs) and the stretch they
- *   share is the opening.
- * - **The credits, by their song and by the picture** (`creditsFind`,
- *   src/credits.rs). A series that keeps its ending song shares it with a
- *   neighbor as it shares its opening, and that finds credits drawn over a
- *   picture; they end before the file does when a scene follows them. Credits
- *   whose music changes each episode still look the same: text on black. The
- *   last long run of black frames is the credits, moved past the last line of
- *   dialogue in the subtitles.
- *
- * The answers feed the same button as a chapter would (`endscreen.svelte.ts`).
- * **A plugin's film** is read over the network instead, through the plugins'
- * gate and only in the minutes each search needs (`src/plugins/remote.rs`):
- * against a neighbor of its season in the queue (`Film.episodes`), whose
- * address its plugin is asked for just before (`filmToRead`); the next
- * episode's are found while this one plays, one search at a time, after this
- * one's own. Not on a metered connection, and not with the setting off
- * (`playlist.skipOverNetwork`). A plugin that marks its film (`Film.skip`)
- * is followed instead, and nothing of it is read.
- * Otherwise files on disk are read: a local file, or a torrent's file once
- * every byte of it has arrived. A file still downloading reads zeros where it
- * has holes, and the demuxer hunting through those was measured spinning a core
- * for minutes, so a torrent's file still downloading is read only in the
- * minutes a search needs, once every piece under them has arrived, and through
- * a reader that refuses anything outside them (`torrentSkipFind`,
- * src/torrent/windows.rs): those pieces are asked of the swarm first, the next
- * episode's while this one plays; its credits by their song alone.
+ * A file is read whole on disk. A torrent's still downloading only in the minutes a search needs, once their
+ * pieces have arrived: holes read as zeros. A plugin's film over the network (`src/plugins/remote.rs`).
  */
 
 import { untrack } from 'svelte';
@@ -50,33 +21,25 @@ import { filmPlaying, filmToRead, isPluginRef, pluginSourceOf, refOf, type FilmT
 import { isLocalFile, parseTorrentUrl } from './source';
 import { torrent } from './torrent/state.svelte';
 
-/// The opening is looked for this long after a file's first frames are up
-/// (`notePlaying`): chapters arrive after `file-loaded` for some containers,
-/// and a file that has them needs none of this. From the first frames rather
-/// than from the open, where it was four seconds whatever the file: the
-/// decoding stays off the moment the picture is starting, and an opening at
-/// the start of a file is known three seconds sooner.
+/// The opening is looked for this long after a file's first frames are up (`notePlaying`): chapters arrive
+/// after `file-loaded` for some containers, and the decoding stays off the moment the picture starts.
 const INTRO_SETTLE_MS = 1000;
 
-/// The credits later: they are needed only at the end, and by then the
-/// external subtitles they are checked against have been found.
+/// The credits later: they are needed only at the end, and by then the external subtitles they are checked
+/// against have been found.
 const CREDITS_DELAY_MS = 30_000;
 
-/// ...unless the file was opened this close to its end (a resumed position):
-/// then they are looked for as soon as the picture has settled.
+/// ...unless the file was opened this close to its end.
 const CREDITS_NEAR_SECONDS = 12 * 60;
 const CREDITS_SOON_MS = 3000;
 
-/// The next file's opening is looked for this long after this file's first
-/// frames: after its own two searches, one thing at a time.
+/// The next file's opening: after this file's own two searches, one thing at a time.
 const AHEAD_DELAY_MS = 45_000;
 
-/// Openings remembered by file, this many: a queue's worth of going back and
-/// forth.
+/// Openings remembered by file.
 const KNOWN_ENTRIES = 32;
 
-/// How often a neighbor still downloading is asked whether it has arrived,
-/// when the credits were not found without it.
+/// How often a neighbor still downloading is asked whether it has arrived.
 const NEIGHBOR_POLL_MS = 30_000;
 
 export interface FoundSpan {
@@ -84,16 +47,13 @@ export interface FoundSpan {
   path: string;
   start: number;
   end: number;
-  /// Where playback was when this was found, when that was already inside it:
-  /// the offer is first shown there rather than at `start`, which had passed.
+  /// Where playback was when this was found, when that was already inside it: the offer is first shown there.
   late?: number;
-  /// Marked by the service a plugin played the film from (`Film.skip`), not
-  /// found by its sound: it outranks the file's chapters for the Skip button.
+  /// Marked by the service a plugin played the film from (`Film.skip`): it outranks the file's chapters.
   service?: true;
 }
 
-/// A span as the host found it, for the file playing now: marked late when
-/// playback is already inside it.
+/// A span as the host found it, for the file playing now.
 function arrived(path: string, span: { start: number; end: number }): FoundSpan {
   const pos = player.timePos;
   const inside = player.filePath === path && pos > span.start && pos < span.end;
@@ -103,13 +63,10 @@ function arrived(path: string, span: { start: number; end: number }): FoundSpan 
 class Found {
   intro = $state<FoundSpan | null>(null);
   credits = $state<FoundSpan | null>(null);
-  /// The file playing is all on disk: always for a local file, and for a
-  /// torrent once its live figures say every byte has arrived. A boolean of its
-  /// own so the searches below start again when a torrent completes during
-  /// playback, rather than on every poll of its figures.
-  /// The file whose first frames are up (`notePlaying`): the searches wait for
-  /// it, so they never start under a file that is still opening.
+  /// The file whose first frames are up (`notePlaying`): the searches wait for it.
   playing = $state<string | null>(null);
+  /// The file playing is all on disk. A boolean of its own, so the searches start again when a torrent
+  /// completes rather than on every poll of its figures.
   whole = $derived.by(() => {
     if (!parseTorrentUrl(player.filePath ?? '')) return true;
     const status = torrent.status;
@@ -119,12 +76,10 @@ class Found {
 
 export const found = new Found();
 
-/// The opening found for this source, if it is the one found.
 export function introOf(path: string | null): FoundSpan | null {
   return of(found.intro, path);
 }
 
-/// The closing credits found for this source, if they are the ones found.
 export function creditsOf(path: string | null): FoundSpan | null {
   return of(found.credits, path);
 }
@@ -133,14 +88,12 @@ function of(span: FoundSpan | null, path: string | null): FoundSpan | null {
   return span && path && span.path === path ? span : null;
 }
 
-/// The Skip button follows the service's marks for this source rather than
-/// the file's chapters.
+/// The Skip button follows the service's marks for this source rather than the file's chapters.
 export function serviceMarked(path: string | null): boolean {
   return !!(introOf(path)?.service || creditsOf(path)?.service);
 }
 
-/// The service's marks for a plugin film, when it gave any: put up as found
-/// the moment the film plays, and nothing is searched for it.
+/// The service's marks for a plugin film, when it gave any: nothing is searched for it.
 function markedByService(path: string): boolean {
   const skip = pluginSourceOf(path)?.skip;
   if (!skip || (!skip.intro && !skip.credits)) return false;
@@ -149,12 +102,8 @@ function markedByService(path: string): boolean {
   return true;
 }
 
-/// The file a source's bytes are in, when every one of them is there.
-///
-/// A torrent's is asked of the live session, which knows piece by piece. The
-/// offline answer (`torrentOfflineFile`) is not used: it judges a file by its
-/// allocated size and lets up to 1/64 of it be missing, which is good enough
-/// for a poster and not for a search that becomes a skip.
+/// The file a source's bytes are in, when every one of them is there. A torrent's is asked of the live
+/// session: the offline answer (`torrentOfflineFile`) lets up to 1/64 of a file be missing.
 async function wholeOnDisk(path: string): Promise<string | null> {
   if (isLocalFile(path)) return path;
   const ref = parseTorrentUrl(path);
@@ -163,32 +112,27 @@ async function wholeOnDisk(path: string): Promise<string | null> {
   return file?.complete ? file.path : null;
 }
 
-/// From the page's `file-loaded` hook: a file has opened, the one before it
-/// or the same one again. What was confirmed and what was playing belong to
-/// the open before, so an opening remembered for this path is asked of the
-/// host again.
+/// From the page's `file-loaded` hook. What was confirmed belongs to the open before, so an opening remembered
+/// for this path is asked of the host again.
 export function noteFileOpened() {
   confirmed = null;
   found.playing = null;
 }
 
-/// From the page's `playback-restart` hook: frames of this file are being
-/// produced.
+/// From the page's `playback-restart` hook.
 export function notePlaying() {
   if (found.playing !== player.filePath) found.playing = player.filePath;
 }
 
-/// A remembered opening, and the file it was found against: asking the host
-/// about the same two files again is how it is confirmed.
+/// A remembered opening, and the file it was found against, which confirms it when asked again.
 interface Known {
   start: number;
   end: number;
   against: string;
 }
 
-/// Openings already found, by file: one found ahead for the next episode
-/// (`searchAhead`), or for a file the viewer comes back to. Shown the moment
-/// the file opens. Emptied with the thumbnail cache, as the fingerprints are.
+/// Openings already found, by file, shown the moment the file opens. Emptied with the thumbnail cache, as the
+/// fingerprints are.
 const known = new Map<string, Known>();
 let knownClears = -1;
 
@@ -205,8 +149,7 @@ function remembered(path: string): Known | null {
   return thumbCacheClears() === knownClears ? (known.get(path) ?? null) : null;
 }
 
-/// One line per file and reason: the effects below run again whenever the
-/// queue changes.
+/// One line per file and reason: the effects below run again whenever the queue changes.
 let saidFor: string | null = null;
 const saidLines = new Set<string>();
 
@@ -220,22 +163,17 @@ function sayOnce(path: string, line: string) {
   skipLog(line);
 }
 
-/// The file whose opening the host has answered for since it opened. One
-/// shown from memory is shown at once and searched all the same: the host
-/// reads the file's size and date, the memory here only its path.
+/// The file whose opening the host has answered for since it opened. The host reads the file's size and date,
+/// the memory here only its path.
 let confirmed: string | null = null;
 
-/// Ask the host about an opening shown from memory, against the same file it
-/// was found against: the same two files give the same answer, so a different
-/// one means another file has taken this path since. Then it is withdrawn and
-/// looked for anew — through "nothing shown", so a countdown running on the
-/// old range ends with it rather than passing to a new one. An answer that
-/// could not be had (the other file gone, the host failing) leaves it shown.
+/// Ask the host about an opening shown from memory, against the same file: a different answer means another
+/// file has taken this path since. Then it is withdrawn and looked for anew, through "nothing shown", so a
+/// countdown running on the old range ends with it. No answer leaves it shown.
 async function confirmIntro(path: string, memory: Known, candidates: string[]) {
   const run = introSearches.begin();
-  // One admission for the whole of it, the search anew included, as
-  // `searchIntro` has: nothing is asked of the host after a clear of the
-  // caches, which would write a fingerprint the clear was meant to remove.
+  // One admission for the whole of it: a search after a clear of the caches would write a fingerprint the
+  // clear was meant to remove.
   const clears = thumbCacheClears();
   const here = await wholeOnDisk(path);
   if (run.stale) return;
@@ -258,15 +196,12 @@ const introSearches = latest();
 const creditsSearches = latest();
 const aheadSearches = latest();
 
-/// Bumped when a neighbor the credits' search had to leave out has arrived
-/// whole: the search runs again, for the file still open.
+/// Bumped when a neighbor the credits' search had to leave out has arrived whole.
 let creditsRetry = $state(0);
 
 async function searchIntro(path: string, candidates: string[]) {
   const run = introSearches.begin();
-  // One search, one admission: each `introFind` binds its own writes to the
-  // host's clear count, and a clear between two neighbors ends the search
-  // rather than letting the next one write a fingerprint after it.
+  // A clear between two neighbors ends the search (as `confirmIntro`).
   const clears = thumbCacheClears();
   const here = await wholeOnDisk(path);
   if (!here || run.stale) return;
@@ -297,12 +232,10 @@ async function searchIntro(path: string, candidates: string[]) {
 
 async function searchCredits(path: string, subtitles: string[], candidates: string[]) {
   const run = creditsSearches.begin();
-  // A clear of the caches ends the wait for a neighbor: the search it would
-  // start again could write a fingerprint after the clear (as `searchIntro`).
+  // A clear of the caches ends the wait for a neighbor too.
   const clears = thumbCacheClears();
   const here = await wholeOnDisk(path);
   if (!here || run.stale) return;
-  // The neighbors whose bytes are all here; the host tries them in order.
   // One still downloading is never read (holes read as zeros), but waited for.
   const neighbors: string[] = [];
   const waiting: string[] = [];
@@ -323,8 +256,7 @@ async function searchCredits(path: string, subtitles: string[], candidates: stri
     return;
   }
   skipLog(`no credits found ${took}${waiting.length ? `, ${waiting.length} neighbor(s) still downloading` : ''}`);
-  // Nothing without them: try again once one of them has arrived. Ends with
-  // the run — another file, another queue, a retry of its own.
+  // Try again once one of them has arrived. Ends with the run.
   while (waiting.length > 0) {
     await new Promise((resolve) => setTimeout(resolve, NEIGHBOR_POLL_MS));
     if (run.stale || thumbCacheClears() !== clears) return;
@@ -339,18 +271,14 @@ async function searchCredits(path: string, subtitles: string[], candidates: stri
   }
 }
 
-/// The neighbors an opening is compared with: the next episode first, the
-/// previous one when this is the last.
+/// The neighbors an opening is compared with, the next episode first.
 function neighbors(path: string): string[] {
   return [neighbor(1), neighbor(-1)]
     .map((entry) => entry?.path)
     .filter((p): p is string => !!p && p !== path && !isAudioPath(p));
 }
 
-/// The next file's opening, found while this one plays: both fingerprints are
-/// on disk by the time it opens, and its button is there from its first frame
-/// instead of a few seconds in. One search, against this file only; whatever
-/// it does not find is looked for again when the file opens, as before.
+/// The next file's opening, found while this one plays, so that its button is there from the first frame.
 async function searchAhead(path: string) {
   const run = aheadSearches.begin();
   const next = neighbor(1)?.path;
@@ -365,8 +293,7 @@ async function searchAhead(path: string) {
   let span: { start: number; end: number } | null;
   if (here && there) span = await introFind({ path: there, neighbor: here }).catch(() => null);
   else {
-    // Two files of torrents, one of them still downloading: the next one's opening (and its credits'
-    // minutes, for when it plays) and this one's first minutes are fetched first and read in place.
+    // Two files of torrents, one of them still downloading: the minutes needed are fetched first and read in place.
     const file = parseTorrentUrl(next);
     const other = parseTorrentUrl(path);
     if (!file || !other) return;
@@ -379,15 +306,11 @@ async function searchAhead(path: string) {
 
 // ---- A torrent's file still downloading ----
 //
-// Its opening and credits are in its first and last minutes, so those pieces are asked of the swarm
-// before the rest and read in place once every one of them is there (`torrentSkipFind`,
-// src/torrent/windows.rs); a hole is never read. One such search at a time, host-wide: a newer one
-// ends the one before.
+// Its opening and credits are in its first and last minutes, so those pieces are asked of the swarm first and
+// read in place once every one of them is there (`torrentSkipFind`, src/torrent/windows.rs).
 
-/// The window searches of one file, in the order they were asked: the host keeps one at a time and a newer
-/// one ends the one before (`PULLS`), so this file's opening, credits and the next file's opening would
-/// otherwise cancel each other while their pieces are slow to come, and none is asked again. A search of
-/// another file is not held up (the host's newest-wins ends the old file's), nor by one already stale.
+/// The window searches of one file, in the order they were asked. The host keeps one at a time and a newer one
+/// ends the one before (`PULLS`), so one file's own searches would cancel each other.
 interface WindowJob {
   path: string;
   run: { stale: boolean };
@@ -402,7 +325,7 @@ async function inWindowTurn<T>(path: string, run: { stale: boolean }, job: () =>
   windowJobs.push(mine);
   try {
     for (const earlier of before) {
-      // Asked again every second: one that turns stale while waited for is no longer waited for.
+      // Asked every second: one that turns stale is no longer waited for.
       while (!earlier.run.stale && !(await Promise.race([earlier.done.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000))]))) {
         if (run.stale) return null;
       }
@@ -444,9 +367,7 @@ async function searchCreditsWindows(path: string, candidates: string[]) {
 
 // ---- A plugin's film, over the network ----
 
-/// What was found of a plugin's films, by reference: an opening address is
-/// new at every opening (`addressOfOpening`), the reference stays. The next
-/// episode's spans are found ahead and shown the moment it opens.
+/// What was found of a plugin's films, by reference: the address is new at every opening (`addressOfOpening`).
 interface KnownFilm {
   intro?: { start: number; end: number } | null;
   credits?: { start: number; end: number } | null;
@@ -472,29 +393,26 @@ export function mayReadOverNetwork(): boolean {
   return playlist.skipOverNetwork && !costlyConnection();
 }
 
-/// Bumped when the OS says the connection changed: `costlyConnection` is not reactive, and the effects below
-/// start again on it (`followAdmission`).
+/// Bumped when the OS says the connection changed: `costlyConnection` is not reactive.
 let connectionChanges = $state(0);
 
-/// Read by an effect that reads a plugin's film: the switch and the connection's cost, so that turning either
-/// against it ends what was scheduled, and turning them back starts it.
+/// Read by an effect that reads a plugin's film: turning the switch or the connection's cost against it ends
+/// what was scheduled, and turning them back starts it.
 function followAdmission(): void {
   void playlist.skipOverNetwork;
   void connectionChanges;
 }
 
-/// A search of a plugin's film may ask for more: still the newest, still admitted, and no clear of the caches
-/// since it began (a fingerprint written after a clear is what the clear was meant to remove).
+/// A search of a plugin's film may ask for more: still the newest, still admitted, no clear of the caches since.
 function goesOn(run: { stale: boolean }, clears: number): boolean {
   return !run.stale && mayReadOverNetwork() && thumbCacheClears() === clears;
 }
 
-/// The queued episodes around a plugin's film, by reference: the next first.
 function filmNeighbors(): string[] {
   return [neighbor(1), neighbor(-1)].map((entry) => entry?.path).filter((p): p is string => !!p && isPluginRef(p));
 }
 
-/// Where each of `refs` is now, asked of its plugin one after another, while the search `goesOn`.
+/// Where each of `refs` is now, asked of its plugin one after another.
 async function readable(refs: string[], run: { stale: boolean }, clears: number): Promise<FilmToRead[]> {
   const films: FilmToRead[] = [];
   for (const ref of refs) {
@@ -539,8 +457,7 @@ async function searchFilmCredits(path: string, here: FilmToRead) {
   skipLog(`a plugin's film: ${span ? `credits found ${span.start.toFixed(1)}-${span.end.toFixed(1)}` : 'no credits found'} over the network in ${Math.round(performance.now() - began)} ms`);
 }
 
-/// The next episode's opening and credits, found while this one plays and
-/// after its own searches: one search at a time, against this film only.
+/// The next episode's opening and credits, found while this one plays and after its own searches.
 async function searchFilmAhead(here: FilmToRead) {
   const run = aheadSearches.begin();
   const next = neighbor(1)?.path;
@@ -566,8 +483,7 @@ async function searchFilmAhead(here: FilmToRead) {
   skipLog(`the next plugin film read ahead in ${Math.round(performance.now() - began)} ms: opening ${memory.intro ? 'found' : 'none'}, credits ${memory.credits ? 'found' : 'none'}`);
 }
 
-/// The plugin's film's opening: known from before (found ahead), or looked
-/// for. Returns the effect's cleanup.
+/// Known from before (found ahead), or looked for. Returns the effect's cleanup.
 function filmIntro(path: string): (() => void) | void {
   const here = filmPlaying(path);
   const ref = refOf(path);
@@ -622,13 +538,7 @@ function filmAhead(path: string): (() => void) | void {
   };
 }
 
-/**
- * Look for the opening and the credits of each file that opens without
- * chapters.
- *
- * Started from the page rather than at module scope: a `$effect` written at a
- * module's top level throws on import (see `initChrome`).
- */
+/** Look for the opening and the credits of each file that opens without chapters. Started from the page. */
 export function initSkipDetect() {
   $effect(() =>
     onConnectionChange(() => {
@@ -639,10 +549,8 @@ export function initSkipDetect() {
     const path = player.filePath;
     if (!path || !player.hasFile || player.duration <= 0 || found.playing !== path) return;
     if (untrack(() => markedByService(path))) return sayOnce(path, 'the service marked the opening or the credits: the button follows its marks, nothing is searched');
-    // A song, an album, an audiobook: no opening or credits to skip, and their neighbors in the
-    // queue share a voice or a sound often enough for a search to find one where there is none.
-    // What was shown before the tracks said so (a sound file in a container a film uses, read as a
-    // film until then) is taken back.
+    // A song or an audiobook: neighbors share a voice or a sound often enough to find an opening where there is
+    // none. What was shown before the tracks said so is taken back.
     if (soundOnly(player)) {
       if (found.intro?.path === path) found.intro = null;
       if (found.credits?.path === path) found.credits = null;
@@ -650,14 +558,13 @@ export function initSkipDetect() {
     }
     if (player.hasChapters) return sayOnce(path, 'the file has chapters: the button follows their names, nothing is searched');
     if (untrack(() => pluginSourceOf(path))) {
-      // Re-read when the queue grows: the plugin's season is queued after its film opens.
+      // The plugin's season is queued after its film opens.
       void playlist.entries.length;
       void player.playlistPos;
       followAdmission();
       return untrack(() => filmIntro(path));
     }
-    // Re-read when the queue grows, which it does after a torrent's first
-    // episode opens.
+    // The queue grows after a torrent's first episode opens.
     void playlist.entries.length;
     void player.playlistPos;
     const memory = untrack(() => remembered(path));
@@ -668,8 +575,8 @@ export function initSkipDetect() {
       sayOnce(path, `opening ${memory.start.toFixed(1)}-${memory.end.toFixed(1)} known before the file opened`);
     }
     if (!found.whole) {
-      // A torrent's file still downloading: its first minutes and a neighbor's, once their pieces are
-      // there. Searched again over the whole file when it has all arrived (this effect reads `whole`).
+      // Its first minutes and a neighbor's, once their pieces are there. Searched again over the whole file when
+      // it has all arrived (this effect reads `whole`).
       if (shown || memory) return;
       const others = untrack(() => neighbors(path)).filter((p) => parseTorrentUrl(p));
       if (others.length === 0) return sayOnce(path, 'nothing is searched yet: the torrent\'s file is not all on disk, and no other file of a torrent is queued');
@@ -684,25 +591,21 @@ export function initSkipDetect() {
     const timer = setTimeout(() => void (memory ? confirmIntro(path, memory, candidates) : searchIntro(path, candidates)), INTRO_SETTLE_MS);
     return () => {
       clearTimeout(timer);
-      // A search already running belongs to a file or a queue that is no
-      // longer this one: a newer attempt makes it stale, so it cannot write
-      // its answer over one that is current.
+      // Makes a search already running stale: it belongs to a file or a queue that is no longer this one.
       introSearches.begin();
     };
   });
   $effect(() => {
     const path = player.filePath;
     if (!path || !player.hasFile || player.hasChapters || player.duration <= 0 || found.playing !== path) return;
-    // A torrent's file still downloading is searched in its last minutes, by the song alone.
+    // Searched in its last minutes, by the song alone.
     const partial = !found.whole;
     if (soundOnly(player) || (partial && !parseTorrentUrl(path))) return;
-    // The queue, for the song's neighbors, as the opening's search reads it,
-    // and a neighbor that has finished downloading since.
+    // The queue, for the song's neighbors.
     void playlist.entries.length;
     void player.playlistPos;
     void creditsRetry;
-    // Asked here too, not only through what the opening's effect put up: whichever effect runs first, a film
-    // the service gave marks for (the opening's alone included) has nothing searched.
+    // Asked here too: whichever effect runs first, a film the service gave marks for has nothing searched.
     if (untrack(() => serviceMarked(path) || markedByService(path))) return;
     if (untrack(() => pluginSourceOf(path))) {
       followAdmission();
@@ -711,8 +614,7 @@ export function initSkipDetect() {
     if (untrack(() => creditsOf(path))) return;
     const search = () => {
       if (partial) return void searchCreditsWindows(path, neighbors(path));
-      // The external subtitle files mpv found for it, of every language: the
-      // timing of any of them says when somebody is still talking.
+      // Of every language: the timing of any of them says when somebody is still talking.
       const subtitles = player.subTracks.filter((t) => t.external && t.path).map((t) => t.path as string);
       void searchCredits(path, subtitles, neighbors(path));
     };

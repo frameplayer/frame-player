@@ -1,6 +1,4 @@
-/**
- * Quick choices of a card: saved one after another, the last one holds, and no restart in between.
- */
+/** Quick choices of a card: the last one holds, and no restart in between. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GraphicsCards } from '$host/graphics';
@@ -38,7 +36,6 @@ describe('choosing a graphics card', () => {
   it('goes back to Automatic when that is pressed right after a card', async () => {
     void chooseGpu(big.key);
     void chooseGpu(null);
-    // One at a time.
     expect(sent.map((s) => s.key)).toEqual([big.key]);
     await restartForGpu();
     expect(restarts).not.toHaveBeenCalled();

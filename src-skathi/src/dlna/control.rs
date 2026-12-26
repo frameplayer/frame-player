@@ -1,9 +1,4 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/dlna/control.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
-//!
-//! Control: the one HTTP client every UPnP conversation goes through, a SOAP
-//! action against a service, and `GetProtocolInfo` — the renderer's own list
-//! of what it will accept.
+//! The one HTTP client every UPnP conversation goes through, a SOAP action, and `GetProtocolInfo`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -11,19 +6,13 @@ use std::time::Duration;
 use super::xml::tag;
 use super::CONNECTION_MANAGER;
 
-/// One client for every UPnP conversation, built once.
-///
-/// **reqwest sends no `User-Agent` at all by default** — the trap the tracker
-/// announce already paid for, where a WAF answered 403 without one and 200 with
-/// a single letter. Renderers are the same kind of surface: some sniff the
-/// header, and the UPnP spec asks for `<OS>/<version> UPnP/1.0 <product>/<version>`
-/// besides. Sharing one client also keeps the connection pool alive across the
-/// poll's several SOAP calls a second, instead of a TCP handshake per action.
+/// One client for every UPnP conversation, so the poll's calls reuse connections. It names itself:
+/// reqwest sends no `User-Agent` by default, some renderers sniff it, and the UPnP spec asks for
+/// `<OS>/<version> UPnP/1.0 <product>/<version>`.
 ///
 /// **It reaches the local network and nothing else** ([`super::trust`]): a name resolves only to
-/// LAN addresses, a redirect stays on the host it left, and no proxy stands between it and the
-/// renderer. Every call site checks an address-literal URL itself first (`trust::check_url`), which
-/// no resolver sees.
+/// LAN addresses, a redirect stays on the host it left, and no proxy stands in between. An
+/// address-literal URL no resolver sees, so every call site checks it first (`trust::check_url`).
 pub(crate) fn http() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -36,8 +25,7 @@ pub(crate) fn http() -> &'static reqwest::Client {
     })
 }
 
-/// The same client without the renderers' address rules, for the router's port check (`upnp.rs`),
-/// which reads a gateway's description and is not a renderer's.
+/// The same client without the renderers' address rules, for the router's port check (`upnp.rs`).
 pub(crate) fn router_http() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| builder().build().unwrap_or_default())
@@ -51,9 +39,8 @@ fn builder() -> reqwest::ClientBuilder {
     ))
 }
 
-/// `GetProtocolInfo` — the renderer's own list of what it will accept, which is
-/// the whole reason this transport is interesting. Returns the raw `Sink` value
-/// (a long comma-separated list of `http-get:*:<mime>:<flags>`).
+/// `GetProtocolInfo`: the raw `Sink` value, a long comma-separated list of
+/// `http-get:*:<mime>:<flags>`.
 pub(super) async fn protocol_info(client: &reqwest::Client, control_url: &str) -> Option<String> {
     let body = format!(
         r#"<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:GetProtocolInfo xmlns:u="{CONNECTION_MANAGER}"/></s:Body></s:Envelope>"#
@@ -98,16 +85,14 @@ pub(super) async fn soap(
         .await
         .map_err(|e| format!("{action}: {e}"))?;
     let status = response.status();
-    // An answer that was cut off is no answer: a caller takes `Ok` for "the renderer did it" (a
-    // seek remembers its unit by it). A refusal's body is only its details.
+    // An answer cut off is no answer: a caller takes `Ok` for "the renderer did it".
     let text = match response.text().await {
         Ok(text) => text,
         Err(e) if status.is_success() => return Err(format!("{action}: {e}")),
         Err(_) => String::new(),
     };
     if !status.is_success() {
-        // A renderer's refusal is a SOAP fault with a UPnP error code inside,
-        // and the code is the whole message: 701 is "transition not available",
+        // The UPnP code inside the SOAP fault is the whole message: 701 "transition not available",
         // 714 "illegal MIME type", 716 "resource not found".
         let code = tag(&text, "errorCode").unwrap_or("?");
         let desc = tag(&text, "errorDescription").unwrap_or("");
@@ -122,8 +107,7 @@ pub(super) fn answered(error: &str) -> bool {
     error.contains(": HTTP ") && error.contains("UPnP error")
 }
 
-/// The Sink list is hundreds of `http-get:*:<mime>:DLNA.ORG_PN=...` entries;
-/// what matters for the ladder is which MIME types appear at all.
+/// Which MIME types a Sink list names, with how many entries each.
 pub(super) fn summarize_sink(sink: &str) -> BTreeMap<String, usize> {
     let mut out: BTreeMap<String, usize> = BTreeMap::new();
     for entry in sink.split(',') {

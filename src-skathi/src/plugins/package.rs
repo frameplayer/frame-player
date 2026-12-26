@@ -1,13 +1,12 @@
-//! A plugin package as it arrives and as it is kept: a `.fpplugin` file (a zip) or a folder, read
-//! into memory, cut to the files the player knows, and written to the plugins folder.
+//! A plugin package as it arrives and as it is kept: a `.fpplugin` file (a zip) or a folder, cut to the three
+//! kinds of file the player reads (`plugin.json`, `main.js`, `locales/<lang>.json`) and written to the plugins
+//! folder.
 //!
-//! Only three kinds of file are read: `plugin.json`, `main.js`, and `locales/<lang>.json`.
-//! Anything else in a package is left where it is and never copied, so what is installed is exactly
-//! what the player reads and what the hash covers. No path of an archive ever becomes a path on disk,
-//! and every read has a ceiling: a package is somebody else's file, and a zip can claim one size and
-//! unpack to another. An archive that plays with its own list of files (a path out of the package,
-//! one name twice, an entry with two names, two names that are one file on this disk) is refused whole:
-//! what a reviewer's unzip shows would not be what runs here.
+//! Anything else is never copied, so what is installed is exactly what the player reads and what the hash
+//! covers. No path of an archive becomes a path on disk, and every read has a ceiling: a zip can claim one size
+//! and unpack to another. An archive that plays with its own list of files (a path out of the package, one name
+//! twice, an entry with two names, two names that are one file on this disk) is refused whole: what a
+//! reviewer's unzip shows would not be what runs here.
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
@@ -48,8 +47,8 @@ fn parse_texts(bytes: &[u8], name: &str) -> Result<Texts, String> {
     Ok(texts)
 }
 
-/// Every name in an archive's list of files, as it is written there. The reader keeps one entry for
-/// a name and says nothing of a second, so the list is walked here as well.
+/// Every name in an archive's list of files, as written there: the reader keeps one entry for a name and says
+/// nothing of a second.
 fn entry_names(bytes: &[u8], start: u64) -> Result<Vec<String>, String> {
     const HEADER: usize = 46;
     let broken = || "the package's list of files is broken".to_string();
@@ -266,9 +265,9 @@ impl Package {
             .collect()
     }
 
-    /// Writes the package as the folder `dir`, replacing what is there. Written beside it first and
-    /// moved into place, the old one (or the word that there was none) set aside whole, never half of either. Which of the two stays
-    /// is the caller's to settle (`Store::settle`), after a failure here too.
+    /// Writes the package as the folder `dir`: beside it first, then moved into place, the old one (or the word
+    /// that there was none) set aside whole. Which of the two stays is the caller's to settle
+    /// (`Store::settle`), after a failure here too.
     pub fn write_to(&self, dir: &Path) -> Result<(), String> {
         let parent = dir.parent().ok_or("no plugins folder")?;
         let err = |e: std::io::Error| format!("writing the plugin: {e}");

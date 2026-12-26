@@ -1,17 +1,15 @@
 // The player's window with corners of the viewer's own radius (window-look.ts).
 //
-// The window is not opaque, so AppKit takes its shadow and its hairline from what is drawn, and the window's
-// background is drawn too: Skathi's is black at 0.0001, which nobody sees and the shadow follows, at the
-// system's own radius (16 pt on macOS 26). The content cut at 26 then stood inside a hairline at 16 with a
-// clear wedge between the two. With a clear background both follow the cut (measured in captures of a window
-// with its shadow, at 20 and 26). At the system's radius or less there is nothing to cut.
+// The window is not opaque, so its shadow and hairline follow what is drawn, and its background is drawn
+// too: Skathi's black at 0.0001 kept them at the system's own radius (16 pt on macOS 26), outside a content
+// cut at more. With a clear background both follow the cut.
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 
 void *fpui_fs_window(void);
 
 /// What the page asked for last. Its first call comes before the host has the window (fullscreen.m
-/// `fpui_fs_install`), which then asks for it again: without that a start kept the system's corners.
+/// `fpui_fs_install`), which then asks for it again.
 static double g_radius;
 
 /// `radius` in points; 0 for square corners (fullscreen, where the screen has its own). Main thread.

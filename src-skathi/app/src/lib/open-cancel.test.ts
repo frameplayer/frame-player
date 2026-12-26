@@ -1,6 +1,5 @@
 /**
- * Calling off a torrent that is being looked for: the host is told, the plate goes, nobody is shown
- * a reason, and what was playing plays on.
+ * Calling off a torrent that is being looked for: the host is told, the plate goes, and what was playing plays on.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

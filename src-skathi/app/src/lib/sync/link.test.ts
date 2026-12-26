@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { codeFromLink, magnetFromLink, pluginLinkFrom } from './link.svelte';
 
-// This is the parser that decides what an arbitrary string from outside the
-// application may do to the player: a custom scheme is a surface any page on
-// the internet can aim at. So the test is mostly about what it *refuses* —
-// exactly one shape is understood and everything else has to fall through to
-// nothing, in silence, rather than being guessed at.
+// This parser decides what a string from outside may do to the player, so the test is mostly about
+// what it *refuses*.
 
 describe('codeFromLink', () => {
   it('takes the one shape it is for', () => {
@@ -16,8 +13,8 @@ describe('codeFromLink', () => {
   });
 
   it('accepts what a link actually looks like in the wild', () => {
-    // Copied out of a chat window with space around it, lower-cased by an
-    // over-helpful client, or carrying the dash the relay's own page prints.
+    // Copied from a chat with space around it, lower-cased, or with the dash the relay's page
+    // prints.
     expect(codeFromLink('  frameplayer://join/abc123  ')).toBe('ABC123');
     expect(codeFromLink('FRAMEPLAYER://JOIN/abc123')).toBe('ABC123');
     expect(codeFromLink('FramePlayer2://Join/abc-123?v=2')).toBe('ABC123');
@@ -47,9 +44,6 @@ describe('codeFromLink', () => {
   });
 
   it('refuses an action it does not have', () => {
-    // The only thing a link may do is offer a room. Anything else is a request
-    // to grow a second meaning for this surface, and it is refused rather than
-    // parsed — today by having no other branch, and tomorrow by this test.
     expect(codeFromLink('frameplayer://open/%2Fetc%2Fpasswd')).toBe('');
     expect(codeFromLink('frameplayer://play/https://x.invalid/v.mp4')).toBe('');
     expect(codeFromLink('frameplayer://')).toBe('');
@@ -66,8 +60,7 @@ describe('codeFromLink', () => {
   });
 
   it('survives a percent-escape that does not decode', () => {
-    // `decodeURIComponent` throws on a lone `%`, and an exception here would
-    // take down whatever is handling the link rather than ignoring it.
+    // `decodeURIComponent` throws on a lone `%`.
     expect(() => codeFromLink('frameplayer://join/%E0%A4%A')).not.toThrow();
     expect(codeFromLink('frameplayer://join/%E0%A4%A')).toBe('');
   });
@@ -83,8 +76,7 @@ describe('magnetFromLink', () => {
     expect(magnetFromLink(`MAGNET:?xt=urn:btih:${hash}`)).toBe(`MAGNET:?xt=urn:btih:${hash}`);
   });
 
-  // What is inside is the torrent engine's to judge, as for a pasted magnet:
-  // a broken hash still reaches the box and fails there, with the same words.
+  // What is inside is the torrent engine's to judge.
   it('leaves the contents to the engine', () => {
     expect(magnetFromLink('magnet:?dn=Test')).toBe('magnet:?dn=Test');
   });

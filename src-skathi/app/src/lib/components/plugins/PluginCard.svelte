@@ -1,10 +1,7 @@
 <script lang="ts">
-  /// A plugin as it is shown before it is installed (`plugins/card.ts`): its icon, its name, its
-  /// version and category, its author with a picture, its description, the servers it reaches, and
-  /// where it comes from. The same card on a catalog link's first question (from the signed index,
-  /// before anything is downloaded) and on the consent sheet (from the package).
-  ///
-  /// Every word but the plugin's name, description and author is the player's.
+  /// A plugin as it is shown before it is installed (`plugins/card.ts`): on a catalog link's first question, from the signed
+  /// index, and on the consent sheet, from the package. Every word but the plugin's name, description and author is the
+  /// player's.
   import PluginMark from '$lib/components/plugins/PluginMark.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { APP_NAME } from '$lib/app-name';
@@ -32,8 +29,7 @@
     tool: 'plugin.category_tool',
   };
 
-  /// The picture the host checked by its hash, as a picture of this page's own, given back when the
-  /// card goes.
+  /// The picture the host checked by its hash, as a blob address, given back when the card goes.
   let avatar = $state<string | null>(null);
   $effect(() => {
     const a = card.avatar;

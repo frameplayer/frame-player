@@ -1,11 +1,8 @@
-//! A UPnP MediaRenderer for the tests, on loopback: the device description, `GetProtocolInfo`,
-//! AVTransport (`SetAVTransportURI`, `Play`, `Pause`, `Stop`, `Seek`, the two status actions) and
-//! RenderingControl, with the habits of the television the rules were measured on switched on by
-//! `Habits`. Like a real one it **fetches the URL it is given** the moment it is set: a HEAD, a
-//! ranged GET and the whole file, the subtitle named in the metadata, and after a `Seek` a range
-//! from the matching offset; what it asked and what it got is in its log.
-//!
-//! Nothing here is on any network but loopback, and nothing here is a television.
+//! A UPnP MediaRenderer for the tests, on loopback only: the device description, `GetProtocolInfo`,
+//! AVTransport and RenderingControl, with the measured television's habits switched on by `Habits`.
+//! Like a real one it **fetches the URL it is given** the moment it is set: a HEAD, a ranged GET and
+//! the whole file, the subtitle named in the metadata, and after a `Seek` a range from the matching
+//! offset; what it asked and what it got is in its log.
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
@@ -37,9 +34,8 @@ pub(crate) struct Habits {
     /// The stream is given up on: `GetTransportInfo` reports `ERROR_OCCURRED` beside whatever
     /// state the transport is in.
     pub gives_up: bool,
-    /// The paths of the Samsung Tizen set: the description at `/dmr/description.xml`, the
-    /// controls at `/upnp/control/AVTransport1` and its siblings. Nothing in the control URL
-    /// says where the description is.
+    /// The Samsung Tizen set's paths: `/dmr/description.xml`, `/upnp/control/AVTransport1` and its
+    /// siblings.
     pub samsung_paths: bool,
 }
 
@@ -121,8 +117,7 @@ const DESCRIPTION: &str = r#"<?xml version="1.0"?>
 <service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/rc</controlURL></service>
 </serviceList></device></root>"#;
 
-/// The same renderer as a Samsung writes it: the description under `/dmr/`, the controls under
-/// `/upnp/control/`, relative to the root.
+/// The same renderer as a Samsung writes it, its URLs relative to the root.
 const SAMSUNG_DESCRIPTION: &str = r#"<?xml version="1.0"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0"><device>
 <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
@@ -216,8 +211,7 @@ async fn handle(req: Request<hyper::body::Incoming>, state: Arc<Mutex<State>>, l
         other => other.to_string(),
     };
     if req.method() == hyper::Method::GET {
-        // Two redirects: one to the description on this same host, one to it under another host
-        // name (`localhost`, which is this same loopback renderer by another name).
+        // Two redirects to the description: on this same host, and under another host name.
         let port = req.uri().port_u16().or_else(|| {
             let host = req.headers().get("host")?.to_str().ok()?;
             host.rsplit_once(':')?.1.parse().ok()
@@ -232,7 +226,6 @@ async fn handle(req: Request<hyper::body::Incoming>, state: Arc<Mutex<State>>, l
             "/dmr/description.xml" => plain(StatusCode::OK, SAMSUNG_DESCRIPTION),
             "/server.xml" => plain(StatusCode::OK, SERVER_DESCRIPTION),
             "/av.xml" | "/dmr/AVTransport1.xml" => plain(StatusCode::OK, SCPD),
-            // An error page, as a television's web server writes one: a body that is not a description.
             _ => plain(StatusCode::NOT_FOUND, "<html><body><h1>404 Not Found</h1></body></html>"),
         };
     }

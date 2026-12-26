@@ -32,22 +32,18 @@ static NSArray *fp_custom_windows(NSWindow *self, SEL cmd, NSWindow *window) {
     return g_custom ? @[ window ] : nil;
 }
 
-// The way out is ours too, as mpv's (video/out/mac/window.swift): AppKit's animates a snapshot of the
-// fullscreen window, letterbox bars and all, scaled into the window, and the live picture then snapped to
-// the window's size (+65 pt at 1080p60, measured). FPUI_FS_EXIT=system keeps AppKit's.
+// The way out is ours too: AppKit's animates a snapshot of the fullscreen window, letterbox bars and all,
+// and the live picture then snaps to the window's size (+65 pt). FPUI_FS_EXIT=system keeps AppKit's.
 static NSArray *fp_custom_exit_windows(NSWindow *self, SEL cmd, NSWindow *window) {
     const char *e = getenv("FPUI_FS_EXIT");
     return g_custom && !(e && strcmp(e, "system") == 0) ? @[ window ] : nil;
 }
 
-// One step per display frame, from a CADisplayLink on the window's view at the display's rate (120 Hz here),
-// eased by the time the frame will be on screen (`targetTimestamp`). An NSTimer at 1/120 s did this until
-// s43: its steps came a median 10-14 ms apart and 35-56 % of them missed a display frame (the app in the
-// background has its timers coalesced), so the picture and its bars moved in uneven jerks, in beta.8 as much
-// as later (measured: held frames on the composed picture's edge). A latency-critical
-// activity is held for the transition, and a 30 Hz timer steps only if the display link stops ticking.
-// `animator` on the window's frame did not animate here (measured: the window was at its end frame within
-// ~65 ms).
+// One step per display frame, from a CADisplayLink on the window's view, eased by the time the frame will be
+// on screen (`targetTimestamp`). Not an NSTimer, whose steps are coalesced in the background and missed a
+// third to a half of the display frames, nor `animator`, which does not animate the window's frame here. A
+// latency-critical activity is held for the transition, and a 30 Hz timer steps only if the display link
+// stops ticking.
 static NSTimer *g_timer;
 static CADisplayLink *g_link;
 static id g_activity;
@@ -87,7 +83,7 @@ static void fp_stop(void) {
                           round(from.size.width + (to.size.width - from.size.width) * e),
                           round(from.size.height + (to.size.height - from.size.height) * e));
     // The last step is drawn at once: AppKit posts its Did only after a frame of the window at its end size,
-    // and with nothing drawn it waited up to ~1 s (measured).
+    // and with nothing drawn it waits up to ~1 s.
     CFTimeInterval a = CACurrentMediaTime();
     if (!NSEqualRects(r, window.frame)) [window setFrame:r display:p >= 1.0];
     if (p >= 1.0) [window display];
@@ -129,10 +125,9 @@ static void fp_animate(NSWindow *window, NSRect from, NSRect to, NSTimeInterval 
 }
 
 // FPUI_FS_MOVE: `layer` (default) moves the picture, not the window: the window takes its end frame at once
-// (it is transparent, and the page is hidden for the transition, child.rs `freeze`) and the video layer, black
-// behind the held picture, is animated by Core Animation from the old box to the new one, in the render server
-// at the display's rate. `window`: the window's frame stepped once per display frame from the main thread;
-// its steps missed 35-56 % of the display frames.
+// (it is transparent, and the page is hidden for the transition, child.rs `freeze`) and Core Animation takes
+// the video layer, black behind the held picture, from the old box to the new one in the render server.
+// `window`: the window's frame stepped once per display frame from the main thread.
 static BOOL fp_layer_mode(void) {
     const char *e = getenv("FPUI_FS_MOVE"), *h = getenv("FPUI_FS_HOLD");
     // It scales the held drawable (child.rs `freeze`); without the hold the window has to move.
@@ -165,10 +160,9 @@ static CAAnimation *fp_box_animation(CGPoint ap, NSRect from, NSRect to, NSTimeI
 }
 
 // The video view from `from` to `to` (its superview's coordinates) over `duration`, ease in and out; `done`
-// runs when the animation is over.
-// `before` runs inside the same transaction, first: the window's frame change (AppKit ties it to the commit),
-// so the window's new frame and the layer's start are on screen in the same frame. Without it the enter
-// showed the picture at the wrong place for two frames (measured, s43).
+// runs when the animation is over. `before` runs inside the same transaction, first: the window's frame
+// change, so the window's new frame and the layer's start are on screen in the same frame; without it the
+// picture is at the wrong place for two.
 static void fp_layer_move(NSView *v, NSRect from, NSRect to, NSTimeInterval duration, void (^before)(void), void (^done)(void)) {
     CALayer *l = v.layer;
     [CATransaction begin];
@@ -211,8 +205,8 @@ static void fp_start_enter(NSWindow *self, SEL cmd, NSWindow *window, NSTimeInte
     if (getenv("FPUI_FS_LOG")) NSLog(@"[fpui fs] custom enter: %.3f s from %@ to %@", duration, NSStringFromRect(window.frame), NSStringFromRect(window.screen.frame));
     g_free = YES;
     // Setting the mask puts the window at its fullscreen frame at once, which is the target: below the
-    // notch (1728x1084 here), not the screen's frame, whose extra 33 pt made the picture drop ~17 pt when
-    // AppKit settled the window after Did (measured). It starts again from where it was.
+    // notch, not the screen's frame, whose extra 33 pt makes the picture drop when AppKit settles the
+    // window after Did. It starts again from where it was.
     [window setStyleMask:window.styleMask | NSWindowStyleMaskFullScreen];
     NSRect target = window.frame;
     if (NSEqualRects(target, g_windowed)) target = window.screen.frame;
@@ -247,13 +241,11 @@ static void fp_start_exit(NSWindow *self, SEL cmd, NSWindow *window, NSTimeInter
     NSView *v = fp_layer_mode() ? fp_video_view(window) : nil;
     if (v) {
         // The mask comes off at once, so the Space switch starts with the animation and the desktop shows around
-        // the picture; then the window itself shrinks from the screen's frame straight to the windowed one, the
-        // layer following it and filling it with the held fullscreen drawable: the picture keeps its aspect and
-        // its bars shrink away along the way. beta.13 animated the layer and kept the mask to the end, and the
-        // fullscreen Space's black stayed above and below the picture until then; with the mask off, a layer
-        // animation is not shown at all during the Space switch, only the window's frame is (measured, s44).
-        // AppKit's own animated resize (`animationResizeTime:` = the transition's) runs its steps in a loop of
-        // its own, nothing else between them. The title bar is transparent meanwhile.
+        // the picture; then the window itself shrinks from the screen's frame to the windowed one, the layer
+        // filling it with the held fullscreen drawable. A layer animation would not do: with the mask off it is
+        // not shown during the Space switch, only the window's frame is. AppKit's own animated resize
+        // (`animationResizeTime:` = the transition's) runs its steps in a loop of its own, nothing else between
+        // them. The title bar is transparent meanwhile.
         NSRect full = window.frame;
         NSView *titlebar = [window standardWindowButton:NSWindowCloseButton].superview;
         CGFloat titleAlpha = titlebar.alphaValue;
@@ -276,15 +268,13 @@ static void fp_start_exit(NSWindow *self, SEL cmd, NSWindow *window, NSTimeInter
         CFRunLoopWakeUp(CFRunLoopGetMain());
         return;
     }
-    // As mpv: first, at once, the window to the windowed shape fitted into the screen (the picture's own
-    // box when the window has the video's shape: no bars), then the mask off and the animation from there.
+    // First, at once, the window to the windowed shape fitted into the screen (the picture's own box when
+    // the window has the video's shape: no bars), then the mask off and the animation from there.
     NSRect intermediate = fp_aspect_fit(g_windowed.size, window.frame);
     [window setFrame:intermediate display:YES];
     if (g_step) g_step();
-    // On the run loop in its common modes, not the main dispatch queue: queued there, behind gpui's own
-    // main-queue work, this block ran ~1 s late under display load (1-5 of 10 exits with a screen capture
-    // running), after AppKit had given up and posted Did; the picture then stayed at the screen's size and
-    // jumped 120-170 pt. From the run loop: every exit animated before Did, 200 of 200 (KNOWN-ISSUES 29, s42).
+    // On the run loop in its common modes, not the main dispatch queue: there, behind gpui's own work, this
+    // block can run ~1 s late under display load, after AppKit has given up and posted Did (KNOWN-ISSUES 29).
     CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
       if (getenv("FPUI_FS_LOG")) NSLog(@"[fpui fs] exit: mask off, animation from %@", NSStringFromRect(intermediate));
       [window setStyleMask:window.styleMask & ~NSWindowStyleMaskFullScreen];
@@ -295,19 +285,17 @@ static void fp_start_exit(NSWindow *self, SEL cmd, NSWindow *window, NSTimeInter
 }
 
 // While our animation runs, the frames it asks for are taken as they are: AppKit otherwise keeps a
-// titled window under the menu bar, and the first third of the way out came out shorter (measured).
+// titled window under the menu bar.
 static IMP g_constrain;
 static NSRect fp_constrain(NSWindow *self, SEL cmd, NSRect rect, NSScreen *screen) {
     if (g_free || g_winfull) return rect;
     return ((NSRect(*)(id, SEL, NSRect, NSScreen *))g_constrain)(self, cmd, rect, screen);
 }
 
-// ---- The wanted state (s46). The page asks for a state, not a toggle (`fpui_fs_want`, the stub's
-// `setFullscreen` on macOS). AppKit refuses a toggle while a transition runs, so a request then waits, and the
-// latest one is applied when the transition is over (Did or a failure). Before this the page went through
-// Skathi's `setFullscreen`, which compares with the window's style mask, already the target's from the start
-// of ours: requests mid-transition were lost and 4 of 24 quick sequences ended in the state not asked for
-// (in-out-in at 60 ms windowed, in-out-in-out at 0 ms fullscreen; measured).
+// ---- The wanted state. The page asks for a state, not a toggle (`fpui_fs_want`). AppKit refuses a toggle
+// while a transition runs, so a request then waits, and the latest one is applied when the transition is over
+// (Did or a failure). Not through Skathi's `setFullscreen`: it compares with the window's style mask, already
+// the target's from the start of ours, and loses requests made mid-transition (KNOWN-ISSUES 34).
 static NSWindow *g_window;
 static BOOL g_want, g_busy, g_ours;
 static void fp_apply(void);
@@ -320,14 +308,12 @@ void fpui_fs_want(int on) {
     if (getenv("FPUI_FS_LOG")) NSLog(@"[fpui fs] want %d (busy %d, now %d)", g_want, g_busy, fp_is_full());
     if (!g_busy) fp_apply();
 }
-// What the page's mirror reads while anything runs or waits (`is_fullscreen` through the stub's `fsTarget`):
-// the wanted state; -1 when idle, and the page reads the window's own. The style mask is the target's from the
-// start of a transition, and the page, re-reading it on every resize, turned its next quick toggle the wrong
-// way (in-out-in asked "out" twice; measured, s46).
-// Without a Space the style mask never says fullscreen, so the answer is ours for as long as it lasts.
+// What the page's mirror reads while anything runs or waits: the wanted state; -1 when idle, and the page
+// reads the window's own. The style mask cannot answer: it is the target's from the start of a transition, and
+// without a Space it never says fullscreen, so there the answer is ours for as long as it lasts.
 int fpui_fs_target(void) { return g_busy || fp_is_full() != g_want ? g_want : g_winfull ? 1 : -1; }
-// Whether a transition runs or a request waits. `fpui_fs_target` cannot say it: at rest in fullscreen without a
-// Space it answers 1, because the style mask never will, so "no target" is not "at rest" there.
+// Whether a transition runs or a request waits. Not "`fpui_fs_target` has no target": at rest in fullscreen
+// without a Space that answers 1.
 int fpui_fs_busy(void) { return g_busy || fp_is_full() != g_want; }
 // For pinch.m: the main window, and whether its size is fullscreen's now (either kind, or on the way).
 void *fpui_fs_window(void) { return (__bridge void *)g_window; }
@@ -342,8 +328,8 @@ static void fp_apply(void) {
     g_ours = YES;
     ((void (*)(id, SEL, id))g_toggle)(g_window, @selector(toggleFullScreen:), nil);
 }
-// A transition is over: the window's state is what it is, and a request that came meanwhile goes now (on the
-// next turn of the run loop: AppKit is still finishing this one inside the notification).
+// A transition is over: a request that came meanwhile goes on the next turn of the run loop, since AppKit is
+// still finishing this one inside the notification.
 static void fp_settled(void) {
     g_busy = NO;
     g_entering = NO;
@@ -368,24 +354,20 @@ static void fp_fs_event(const char *what) {
 }
 
 // ---- Fullscreen without a Space (`FPUI_FULLSCREEN=window`, the setting's default): the window stays in the
-// Space it is in and takes the screen, as mpv's `--native-fs=no` and VLC's own fullscreen do. Entering a
-// fullscreen Space is what freezes the picture (live_resize.rs `fs_did`); this way there is no Space to enter.
+// Space it is in and takes the screen. Entering a fullscreen Space freezes the picture (live_resize.rs
+// `fs_did`).
 //
 // - The frame is the one AppKit's fullscreen gives: the screen's, less the strip beside a camera housing. A
-//   black window of the screen's whole size sits under ours as its child: the strip, and whatever of the
-//   transparent window nothing paints, are black as in a fullscreen Space, not the desktop.
-// - The title bar's container is hidden (the buttons are not moved) and comes back while the pointer is at the
-//   top edge ("The title bar" below); the window is held to its size and not movable, and casts no shadow; all
-//   of it is put back on the way out, with the frame.
+//   black window of the screen's whole size sits under ours as its child, or the desktop would show through
+//   whatever of the transparent window nothing paints.
+// - The title bar's container is hidden (the buttons are not moved) and comes back at the top edge ("The title
+//   bar" below); the window is held to its size, not movable, and casts no shadow.
 // - The menu bar and the Dock hide through the app's presentation options, which hold only while this app is
-//   active. They are set again whenever the window may have come back to the screen (the active Space
-//   changed, the app or the window became active, it left the Dock), and the Dock is looked after from then
-//   on ("The menu bar and the Dock" below). Away from the screen (another Space, minimized, closed) they are
-//   the default's again, so a desktop without our window keeps its menu bar.
-// - The transition is the Space kind's own picture: the window takes its end frame at once and the video
-//   layer is animated between the boxes (`fp_layer_move`) on the way in; AppKit's animated resize on the way
-//   out, with the menu bar and the Dock asked back only after it. FPUI_FS_WINDOW_MS: its length (350; 0 = at
-//   once).
+//   active, so they are set again whenever the window may have come back to the screen, and are the default's
+//   while it is away (another Space, minimized, closed), so a desktop without our window keeps its menu bar.
+// - The transition: in, the window takes its end frame at once and the video layer is animated
+//   (`fp_layer_move`); out, AppKit's animated resize, the menu bar and the Dock asked back only after it.
+//   FPUI_FS_WINDOW_MS: its length (350; 0 = at once).
 extern void fpui_fs_phase(void *window, int phase);
 // The size (points) the transition without a Space now starting ends at, for whoever is told of its start
 // (`fpui_fs_phase` 0 and 1); zero outside one.
@@ -425,7 +407,7 @@ static void fp_win_options(NSApplicationPresentationOptions options) {
 
 // ---- What happened, for a defect only hands can reproduce (the Dock left over the window after a swipe to
 // another Space and back): one line per event with the state around it, appended to `fullscreen.log` in the
-// data folder (`fpui_fs_logfile`; FPUI_FS_FILELOG=0: none), and to stderr under FPUI_FS_LOG. No names in it.
+// data folder (FPUI_FS_FILELOG=0: none), and to stderr under FPUI_FS_LOG. No names in it.
 static FILE *g_logf;
 void fpui_fs_logfile(const char *path) {
     const char *e = getenv("FPUI_FS_FILELOG");
@@ -433,12 +415,10 @@ void fpui_fs_logfile(const char *path) {
     struct stat st;
     g_logf = fopen(path, stat(path, &st) == 0 && st.st_size > (1 << 20) ? "w" : "a");
 }
-// What the window server has on screen of the Dock and the menu bar, which is not what the app asked for: the
-// Dock's own window (its level; the screen's size whether the Dock is at the bottom or a side) and the menu
-// bar's are in the list of on-screen windows only while they show (measured: both there in a window, both gone
-// 0.4 s after the options hide them, back with the options). Owner, level and bounds need no permission.
-// "D" the Dock, "M" the menu bar, "X" another window of the Dock's above the desktop (what Mission Control and
-// its kin are expected to be: not measured), "-" none of them.
+// What the window server has on screen of the Dock and the menu bar, which is not what the app asked for:
+// their windows are in the on-screen list only while they show (gone 0.4 s after the options hide them).
+// Owner, level and bounds need no permission. "D" the Dock, "M" the menu bar, "X" another window of the Dock's
+// above the desktop (Mission Control presumably: not measured), "-" none of them.
 static NSString *fp_bars(void) {
     BOOL dock = NO, menu = NO, other = NO;
     NSArray *list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
@@ -476,20 +456,16 @@ static void fp_note(NSString *what) {
 }
 
 // ---- The menu bar and the Dock while the window fills the screen.
-// The request is the app's presentation options; the system honors them while the app is active. After a swipe
-// to another Space and back the Dock can be left standing over the window although the options never changed
-// (VLC has the same): the request made on the way back lands inside the Space's animation. So, besides the
-// request at the moment itself:
-// - `fp_dock_swap`, some time after anything that may have brought the window back to the screen: the Dock's
-//   half of the options goes to "hidden" and, a moment later, back to "auto-hide". Both keep the Dock away and
-//   neither touches the menu bar, so nothing is seen when all is well, and it is a real change of the request
-//   each time (writing the value the options already have asks for nothing).
-// - `fp_dock_watch`, twice a second from the pointer's timer: a Dock that stands (`fp_bars`: what is on screen,
-//   not what was asked for) with the pointer nowhere near its edge for a second and a half is swapped again, then
-//   the options go all the way to the default and back (what leaving fullscreen and entering again does, which
-//   is seen to move it), both once more; if it still stands, the window is lifted just over the Dock's level
-//   for as long as the app is active and the Dock is there (FPUI_FS_DOCK: `auto` all of this, `options` no
-//   lifting, `level` lifted from the start, `off` the request alone, as beta.39).
+// After a swipe to another Space and back the Dock can be left standing over the window although the options
+// never changed: the request made on the way back lands inside the Space's animation. So, besides the request at
+// the moment itself:
+// - `fp_dock_swap`, some time after anything that may have brought the window back: the Dock's half of the
+//   options goes to "hidden" and, a moment later, back to "auto-hide". Both keep the Dock away, so nothing is
+//   seen, and it is a real change of the request (writing the value already there asks for nothing).
+// - `fp_dock_watch`, twice a second: a Dock that stands (`fp_bars`) with the pointer nowhere near its edge for a
+//   second and a half is swapped again, then the options go all the way to the default and back, both once more;
+//   if it still stands, the window is lifted just over the Dock's level while the app is active (FPUI_FS_DOCK:
+//   `auto` all of this, `options` no lifting, `level` lifted from the start, `off` the request alone).
 static const NSApplicationPresentationOptions kFPSwap = NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock;
 static int g_swap_seq, g_heal_tries;
 static CFTimeInterval g_dock_since, g_heal_at;
@@ -538,8 +514,8 @@ static void fp_win_present(const char *why) {
         if (!set) fp_win_options(kFPHide);
         if (NSApp.active) {
             if (fp_dock_mode() == 3) fp_lift(YES, why);
-            // After the Space's animation (about half a second), and once more when everything has come to rest.
-            // Not on the way in: nothing has been away.
+            // After the Space's animation (about half a second), and once more when everything is at rest. Not
+            // on the way in: nothing has been away.
             g_dock_since = 0;
             g_swap_seq++;
             if (strcmp(why, "enter") != 0) {
@@ -565,9 +541,9 @@ static void fp_dock_watch(void) {
         g_dock_since = 0;
         return;
     }
-    // Shown because it was asked for: the pointer is at the edge it stands on (or was a moment ago).
-    // Where it stands and how thick, as the screen had it on the way in (`g_dock_room`: nothing when the viewer
-    // keeps the Dock hidden, and then any of its three edges counts, to a Dock's usual size).
+    // The pointer is at the edge the Dock stands on, so it was asked for. The edge and its thickness are as the
+    // screen had them on the way in (`g_dock_room`); with a hidden Dock any of its three edges counts, to a
+    // usual size.
     NSRect f = screen.frame;
     NSPoint p = NSEvent.mouseLocation;
     CGFloat b = g_dock_room[0] > 4 ? g_dock_room[0] : g_dock_room[1] > 4 || g_dock_room[2] > 4 ? 0 : 130;
@@ -593,16 +569,12 @@ static void fp_dock_watch(void) {
     else fp_lift(YES, "watch");
 }
 
-// ---- The title bar while the window fills the screen. In a fullscreen Space AppKit keeps the title bar away
-// and slides it in under the menu bar when the pointer reaches the top edge; here the window is an ordinary
-// one whose title bar we hid, so the same has to be ours. The real title bar is shown and hidden (its
-// container; the buttons are not moved, CLAUDE.md gotcha 15), over the page's own top bar: the pointer at the
-// window's top edge, or above it in the strip beside a camera housing where the menu bar slides in, brings it;
-// it goes when the pointer has left the bar. The green button leaves fullscreen (`toggleFullScreen:` with a
-// sender, the page's path), the red one closes the window, the yellow one is disabled as in a Space.
-// The buttons themselves are the page's to show, with its interface, as in a window (Skathi places them, and
-// a button shown behind its back was laid out again by AppKit where Skathi had not put it, measured). So the
-// page is told (`g_bar_event`, the `topbar` event) and keeps its interface up for as long as the bar is.
+// ---- The title bar while the window fills the screen, as AppKit has it in a fullscreen Space. The real title
+// bar's container is shown and hidden; the buttons are not moved (CLAUDE.md gotcha 15). The pointer at the
+// window's top edge, or above it beside a camera housing, brings it; it goes when the pointer has left the
+// bar. The green button leaves fullscreen, the yellow one is disabled as in a Space. The buttons themselves
+// are the page's to show, with its interface (shown behind Skathi's back, AppKit lays them out elsewhere), so
+// the page is told (the `topbar` event) and keeps its interface up as long as the bar is.
 static BOOL g_bar, g_bar_held;
 static void (*g_bar_event)(int);
 static NSTimer *g_poll;
@@ -670,8 +642,8 @@ static void fp_poll_run(BOOL on) {
     [NSRunLoop.mainRunLoop addTimer:g_poll forMode:NSRunLoopCommonModes];
 }
 
-// The window stays resizable by its style mask, because AppKit disables the green button of one that is not
-// (measured: `enabled` 0 and a click did nothing), and is held to the size it has through its size limits.
+// The window stays resizable by its style mask, because AppKit disables the green button of one that is
+// not, and is held to the size it has through its size limits.
 static NSSize g_win_min, g_win_max;
 static void fp_win_lock(BOOL on) {
     NSWindow *w = g_window;
@@ -692,15 +664,14 @@ static void fp_win_done(BOOL entered) {
         w.hasShadow = g_win_shadow;
         w.movable = g_win_movable;
         // The menu bar and the Dock come back now, with the window at rest (fp_win_exit). Inside the change AppKit
-        // fits every window to the screen again, and a window held to a content aspect ratio came out a point
-        // off the frame it had just been given (1133x638 became 1133x637, 6 exits of 6, and the next way in
-        // took that for the windowed frame); the ratio is lifted for the length of the call (8 of 8 exact).
-        // Resize increments of one point are what lifts it: a zero ratio ended the process.
+        // fits every window to the screen again, and one held to a content aspect ratio comes out a point off its
+        // frame, so the ratio is lifted for the length of the call: by resize increments of one point, since a
+        // zero ratio ends the process.
         NSSize aspect = w.contentAspectRatio;
         BOOL held = aspect.width > 0 && aspect.height > 0;
         if (held) w.contentResizeIncrements = NSMakeSize(1, 1);
-        // The same fitting brings a window that hung over the screen's edge back inside it (150 pt to the right,
-        // measured, 6 exits of 6): it goes back to where it was, in the same turn.
+        // The same fitting brings a window that hung over the screen's edge back inside it: it goes back to
+        // where it was, in the same turn.
         NSRect rest = w.frame;
         fp_win_options(g_win_options);
         if (!NSEqualRects(w.frame, rest)) {
@@ -816,16 +787,12 @@ static void fp_win_exit(void) {
     }
     fp_win_drop_backing();
     fp_win_lock(NO);
-    // The shadow goes back on with the frame the shrinking starts from, and shrinks with the window, as it
-    // does out of a Space. Put back at the end, it appeared in one frame around a window already at rest
-    // (20-75 ms after the animation, every exit of 12 in a capture at the display's rate).
+    // The shadow goes back on with the frame the shrinking starts from: put back at the end, it appears in
+    // one frame around a window already at rest.
     w.hasShadow = g_win_shadow;
     // The menu bar and the Dock come back when the window is at rest (fp_win_done), not here: 110-170 ms after
     // the menu bar is asked back the window server answers nothing for 40-120 ms, and the main thread, which
-    // steps the resize, waited in its calls to it (a transaction's commit, a fence, the page's next drawable):
-    // the shrinking window stood still mid-way, in every exit (64 of 64 with no capture running; the longest
-    // step is 14-34 ms with the options left for the end, 64 exits). The Dock alone coming back costs no such
-    // wait; the menu bar cannot be asked back without it.
+    // steps the resize, waits in its calls to it: the shrinking window stands still mid-way.
     CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
       g_resize_time = duration;
       [w setFrame:g_windowed display:YES animate:duration > 0];
@@ -916,14 +883,12 @@ static NSWindow *fp_player_now(void) {
     return g_window;
 }
 
-// A window of the page's own (Skathi's SkWindow with the system's title bar: the settings').
-// 1: to the front, with the keyboard. Skathi's window has no call for it, and hiding and showing it, which
-//    reads `activate` again, left its picture up to 2 s behind its content (measured).
-// 2: put in front of the other windows of its level, without the keyboard. It is an ordinary window (not the
-//    player's child: a child was dragged by its title bar at the rate the player's main thread left free, issue
-//    #141), and the mini player's panel is ordered in at the level the settings float at, over them where the
-//    two meet; the way back orders the player's window in over them the same way. Returns 1 when there was such
-//    a window.
+// A window of the page's own (Skathi's SkWindow with the system's title bar: the settings'). 1: to the front,
+// with the keyboard. Skathi has no call for it, and hiding and showing it leaves its picture up to 2 s behind
+// its content. 2: in front of the other windows of its level, without the keyboard: the mini player's panel,
+// and the player's window on the way back, are ordered in over it. It is not the player's child, or it would be
+// dragged at the rate the player's main thread leaves free (KNOWN-ISSUES 103). Returns 1 when there was such a
+// window.
 int fpui_own_window(int what) {
     NSWindow *own = nil;
     for (NSWindow *w in NSApp.windows) {
@@ -945,16 +910,11 @@ int fpui_own_window(int what) {
     return 1;
 }
 
-// ---- The cursor at rest (`fpui_cursor_rest`).
-// The page hides the cursor when the bars go idle with `cursor: none`, which Skathi drew as the arrow on a Mac until
-// 0.13 and as an empty cursor since; AppKit's cursor-rectangle passes may still put the arrow back with no move of the
-// mouse. So the page also calls this when its rule says the cursor goes, and this does what a key press does through
-// gpui (`[NSCursor setHiddenUntilMouseMoves:YES]`): hidden until the mouse moves, which is the
-// way back the setting wants. Only where the viewer is looking at our picture: the application active, the
-// window the player is in now (the main window or the mini player's panel) key and on screen, and the pointer
-// over it with no other window above it there (a menu's or the settings' window, another application's).
-// Returns 1 when it hid the cursor. Main thread.
-// FPUI_FS_LOG: a line per call, with the reason it was left shown.
+// ---- The cursor at rest (`fpui_cursor_rest`). AppKit's cursor-rectangle passes may put the arrow back over the
+// page's `cursor: none` with no move of the mouse, so the page also calls this: hidden until the mouse moves
+// (KNOWN-ISSUES 105). Only where the viewer is looking at our picture: the application active, the player's window
+// key and on screen, and the pointer over it with no other window above it there. Returns 1 when it hid the cursor.
+// Main thread. FPUI_FS_LOG: a line per call, with the reason it was left shown.
 static int fp_cursor_rest_said(const char *why, int hid) {
     if (getenv("FPUI_FS_LOG")) fprintf(stderr, "[fpui cursor] rest t=%.1f %s\n", fp_now_ms(), why);
     return hid;
@@ -971,24 +931,18 @@ int fpui_cursor_rest(void) {
     return fp_cursor_rest_said("hidden until the mouse moves", 1);
 }
 
-// ---- The keyboard across the mini player's way in and out (`fpui_player_keys`).
-// The mini player is Skathi's panel, which is nonactivating: a click on it while another application is active
-// gives it the keyboard and leaves that application the active one. Skathi's swap back to the player's own
-// window hands the key status over (`makeKeyWindow`), but an ordinary window of an inactive application gets no
-// keys from the window server, so after the way out by the key, the corner button or the menu the next keys
-// went to the other application (the owner, beta.74). 1, as a way begins: whether this application has the
-// keyboard (one of its windows key: the panel, a menu's window), whether it is the active one, and whether the
-// viewer has just (1 s) pressed a key or a button in a window of ours, the press that started the way. 2, once
-// the way's swap has landed: the window the player is in now is made key; and when the application was
-// active or that press started the way, it is ordered front and the application is active again (the swap
-// from the panel had taken it away). A way started by anything else while another application is active (a
-// media key that ends the last file, the file closing) takes nothing from that application. A settings window
-// of ours that has the keyboard keeps it. FPUI_PLAYER_KEYS=0 leaves all of it out, for measuring against; a test
-// run (`SK_WINDOW_FOCUS=never`, windows that never take the focus) has it only with FPUI_PLAYER_KEYS=1.
+// ---- The keyboard across the mini player's way in and out (`fpui_player_keys`, KNOWN-ISSUES 86). The mini
+// player is Skathi's nonactivating panel: a click on it gives it the keyboard and leaves another application
+// active. The ordinary window that replaces it gets no keys while its application is inactive. 1, as a way
+// begins: whether this application has the keyboard, whether it is active, and whether the viewer has just (1 s)
+// pressed a key or a button in a window of ours. 2, once the way's swap has landed: the player's window is made
+// key; when the application was active or that press started the way, it is ordered front and the application
+// activated. A way started by anything else (a media key, the file closing) takes nothing from another
+// application. A settings window of ours that has the keyboard keeps it. FPUI_PLAYER_KEYS=0 leaves all of it
+// out; a test run (`SK_WINDOW_FOCUS=never`) has it only with FPUI_PLAYER_KEYS=1.
 static BOOL g_keys_had, g_keys_front;
-// When the viewer last pressed a key or a button in a window of ours, on the media clock (a local monitor:
-// what AppKit hands to `-[NSApplication sendEvent:]`). The press on the mini player's panel that starts a way
-// may have come while another application stayed the active one, and nothing of ours is key then.
+// When the viewer last pressed a key or a button in a window of ours, on the media clock: a press on the mini
+// player's panel may come while another application stays active, and nothing of ours is key then.
 static CFTimeInterval g_keys_input;
 static void fp_keys_watch(void) {
     static id monitor;
@@ -1035,8 +989,8 @@ int fpui_player_keys(int what) {
     if (front && !NSApp.isActive && !panel) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        // `activate` (macOS 14) is a request the system may turn down; the viewer's own key or click in our
-        // window has just started this, which is what the older call stands for.
+        // `activate` (macOS 14) is a request the system may turn down; the viewer's own key or click has
+        // just started this.
         [NSApp activateIgnoringOtherApps:YES];
 #pragma clang diagnostic pop
     }
@@ -1165,13 +1119,10 @@ static void fp_test(void) {
               if (f.count == 5 && !fp_is_full()) [g_window setFrame:NSMakeRect(f[1].doubleValue, f[2].doubleValue, f[3].doubleValue, f[4].doubleValue) display:YES];
           }
           // `sweep:w:h:ms[:hz[:live]]`: the window's frame taken to that size in steps (120 a second), its top
-          // left corner where it is, as a drag of the bottom right corner would take it. Plain: the sizes and
-          // their pace only, from the main queue. `live`: as near to a drag as a process gets without an event:
-          // between AppKit's own start and end of a live resize (private, looked up by name; plain where they
-          // are not there), the steps from a run loop held in the event tracking mode, as the drag's own loop
-          // holds it, so whatever does not run in that mode does not run here either. `drag`: `live`, and the
-          // host takes it for a drag of an edge (live_resize.rs, which otherwise wants the press that began it,
-          // and a step has none): the page hears `resizing`, as from the pointer.
+          // left corner where it is. Plain: from the main queue. `live`: between AppKit's own start and end of
+          // a live resize (private, looked up by name; plain where they are not there), the steps from a run
+          // loop held in the event tracking mode, as a drag's own loop holds it. `drag`: `live`, and the host
+          // takes it for a drag of an edge (live_resize.rs): the page hears `resizing`.
           else if ([what hasPrefix:@"sweep:"]) {
               NSArray<NSString *> *f = [what componentsSeparatedByString:@":"];
               if (f.count >= 4 && !fp_is_full()) {
@@ -1294,10 +1245,9 @@ static void fp_failed(NSWindow *self, SEL cmd, NSWindow *window) {
 void fpui_window_corners_again(void); // corners.m
 
 // `imp` as the window class' own answer to `sel`, and the one it had, its own or AppKit's, for `imp` to go on to;
-// NULL when there was none. The four hooks of the custom animation have none in Skathi 0.15 and call nothing.
-// Never `class_addMethod`: it does nothing when the class has a method of that name, and says so only in its
-// result. Skathi 0.15 gave its window class a `constrainFrameRect:toScreen:`, ours was no longer taken, and AppKit
-// fitted the fullscreen frame to the video's shape and the visible screen (1728x972 of 1728x1084, KNOWN-ISSUES 128).
+// NULL when there was none (the four hooks of the custom animation have none in Skathi 0.15 and call nothing). Never
+// `class_addMethod`: it does nothing when the class has a method of that name, as Skathi's has for
+// `constrainFrameRect:toScreen:` (KNOWN-ISSUES 128).
 static IMP fp_override(Class cls, SEL sel, IMP imp, const char *types) {
     Method had = class_getInstanceMethod(cls, sel);
     IMP before = had ? method_getImplementation(had) : NULL;

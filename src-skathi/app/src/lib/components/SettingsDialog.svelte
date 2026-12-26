@@ -1,22 +1,8 @@
 <script lang="ts">
-  /// The settings dialog: everything the player lets you change, plus the
-  /// hotkey editor.
-  ///
-  /// This file is the shell — the menu of sections on the left, the search over
-  /// every row of every section, the page's head, and what has to live as long
-  /// as the sheet does; each section is its own component under `settings/`,
-  /// mounted only while it is showing. What the sections and their rows are is
-  /// `$lib/settings/sections.ts`. All of the state lives in the dialog — the
-  /// mirrored mpv.conf values (`MpvSettings`, one per opening), the HDR readout,
-  /// the audio device list, the language picker and the key recorder — because
-  /// none of it means anything while the dialog is shut. Mounting is opening:
-  /// the caller renders this only while the sheet is up, so reading the current
-  /// values, polling the display and tearing the key recorder down are all just
-  /// this component's lifecycle.
-  ///
-  /// One deliberate behavior change came with that. The display's HDR state
-  /// used to be polled every three seconds for the whole life of the app; it is
-  /// only ever shown here, so the timer now runs only while the dialog is open.
+  /// The settings dialog's shell: the menu of sections, the search over every row of every section, the page's
+  /// head, and what has to live as long as the sheet does. Each section is a component under `settings/`,
+  /// mounted only while it shows; what the sections and their rows are is `$lib/settings/sections.ts`.
+  /// Mounting is opening: the caller renders this only while the sheet is up.
   import { canSetDefault } from '$lib/default-app.svelte';
   import { isGuestWindow, newWindowOffered } from '$lib/new-window.svelte';
   import { gpuOffered, readGpu } from '$lib/gpu-choice.svelte';
@@ -75,23 +61,19 @@
 
   interface Props {
     onclose: () => void;
-    /// Page-owned because they act on the player and the torrent session, not
-    /// on a setting: one stops the session and rebuilds it, the other deletes
-    /// data off the disk.
+    /// The page's, because they act on the torrent session and its data, not on a setting.
     onToggleSeeding: () => void;
     onTogglePortForward: () => void;
     onSetProxy: (url: string) => void;
     onSetEncryption: (mode: Encryption) => void;
     onSetRoute: (route: Route) => void;
     onClearTorrentCache: () => void;
-    /// Raises the third-party notices, which are a layer above this sheet. A
-    /// callback rather than reaching for `overlays`: no component in this
-    /// project opens a dialog by itself — the page owns the surface stack.
+    /// Raises the third-party notices, a layer above this sheet. A callback: the page owns the surface stack.
     onLicenses: () => void;
-    /// Raises the issue report, a layer above this sheet like the notices.
+    /// The issue report, a layer above this sheet like the notices.
     onReport: () => void;
-    /// Starts onboarding again: the page closes this sheet and what is playing.
-    /// The setup over the player; with `import`, its import step alone.
+    /// Starts the setup again: the page closes this sheet and what is playing. With `import`, its import
+    /// step alone.
     onOnboarding: (only?: 'import') => void;
     /// The look's live editor over the player: the page closes this sheet for it.
     onLookLive: () => void;
@@ -115,26 +97,15 @@
   }: Props =
     $props();
 
-  /// The mpv-backed settings of this opening — see the module for why it is
-  /// one per dialog rather than a store.
   const mpv = new MpvSettings();
 
-  /// The decoder mpv actually picked (`hwdec-current`), shown in the settings:
-  /// exact-seek speed depends on it — on 4K60 the difference between hardware
-  /// and software decoding is plainly visible, and a silent fallback to
-  /// software was previously impossible to notice.
+  /// The decoder mpv picked (`hwdec-current`): a silent fallback to software shows nowhere else, and makes
+  /// every exact seek on 4K60 slow.
   let hwdecCurrent = $state<string | null>(null);
-  /// The Skathi that draws this sheet (the host's `runtime.version`). The name
-  /// is version 1's, whose sheet is drawn by WebView2 or WebKit.
+  /// The Skathi that draws this sheet (the host's `runtime.version`).
   let webviewVersion = $state<string | null>(null);
   let appVersion = $state<string | null>(null);
 
-  /// Which section is showing. Topical rather than split by who owns the
-  /// value — the ownership boundary is still real (only some of these end up in
-  /// mpv.conf) but it is a poor map for someone looking for "subtitle size".
-  /// What the boundary still owns is the footer, which names mpv's settings.
-  // Read once, on the way in: the section is the viewer's from then on.
-  /// A section's icon in the menu and beside a search's finds: the glyph the rest of the page uses for the thing.
   const SECTION_ICON: Record<SectionId, GlyphName> = {
     general: 'gear', look: 'look', playback: 'play', video: 'film', audio: 'audio', subs: 'subs',
     torrents: 'download', tv: 'cast', plugins: 'plug', keys: 'keys', history: 'hidden', about: 'info',
@@ -154,8 +125,7 @@
     };
   });
 
-  /// A request to open made while the settings are open (`openSettings` counts
-  /// it) leads to the section it names.
+  /// A request to open made while the settings are open leads to the section it names.
   let answered = settingsAt.asked;
   $effect(() => {
     if (settingsAt.asked === answered) return;
@@ -169,8 +139,6 @@
   let searchEl = $state<HTMLInputElement | undefined>();
   let backEl = $state<HTMLButtonElement | undefined>();
 
-  /// Arriving at a section is arriving at its top, and at a page rather than
-  /// at what was being searched for.
   function open(id: SectionId) {
     section = id;
     query = '';
@@ -180,13 +148,12 @@
   }
 
   // ---- The search ----
-  /// What the settings showed in their window, when they have just left it for the sheet (a new
-  /// dialog: `SettingsHost`): the search and the page's scroll come with the section.
+  /// What the settings showed in their window, when they have just left it for the sheet, which is a new
+  /// dialog (`SettingsHost`).
   const carried = takeCarried('query', 'scroll', 'plugin', 'listScroll');
   let query = $state(carried?.query ?? '');
   let scrollBack = carried?.scroll ?? 0;
-  // This opening's own position: the mirror outlives a dialog, and one closed while scrolled would
-  // otherwise hand its place to the next one's move into the sheet.
+  // The mirror outlives a dialog: one closed while scrolled would hand its place to the next.
   settingsAt.shows.scroll = scrollBack;
 
   $effect(() => {
@@ -206,7 +173,7 @@
     settingsAt.shows.plugin = pluginPage;
   });
 
-  /// The focus follows only when the keyboard is what pressed: a ring drawn for a mouse is noise.
+  /// The focus follows only when the keyboard is what pressed: no ring for a mouse.
   async function showPlugin(id: string, byKey: boolean) {
     listScroll = settingsAt.shows.listScroll = pageEl?.scrollTop ?? 0;
     // The page says its own refusals; what was refused in the list is not about this plugin.
@@ -287,8 +254,6 @@
   const hits = $derived(searchRows(index, query));
   const keyHits = $derived(query.trim() ? ACTIONS.filter((a) => actionMatches(a.id, query)) : []);
 
-  /// Leads to a row: opens its page, brings the row to the middle of what is
-  /// in view and marks it.
   async function goTo(id: SectionId, row: string) {
     open(id);
     await tick();
@@ -299,9 +264,8 @@
     const at = el.getBoundingClientRect();
     page.scrollTo({ top: page.scrollTop + at.top - box.top - Math.max(0, (box.height - at.height) / 2) });
     markRow(row);
-    // The keyboard goes where the eye went: to the row, so that Tab reaches its
-    // control next. Not to the control itself: the Enter that led here may
-    // repeat, and the row may be the one that erases the history.
+    // The keyboard goes to the row, so that Tab reaches its control next. Not to the control itself: the
+    // Enter that led here may repeat, and the row may be the one that erases the history.
     el.tabIndex = -1;
     el.focus({ preventScroll: true });
   }
@@ -358,23 +322,17 @@
     if (!deferWhileResizing(readWindowWidth)) windowW = window.innerWidth;
   }
   $effect(() => () => forgetDeferred(readWindowWidth));
-  /// The settings are in a window of their own (`settings-place.ts`): the
-  /// width that decides the layout is that window's, the control bar is not
-  /// under them, and the film is beside them and not behind.
+  /// The settings are in a window of their own (`settings-place.ts`): the layout goes by that window's width,
+  /// and neither the control bar nor the film is under them.
   const apart = $derived(overlays.settingsApart);
   /// `NARROW` is a width of the player's window, whose sheet is that less the
   /// backdrop's two margins; a window of the settings' own is all sheet.
   const frameW = $derived(apart && settingsAt.width ? settingsAt.width + 2 * SHEET_INSET.side : windowW);
   const narrow = $derived(frameW < NARROW);
 
-  /// The sheet takes the window down to the backdrop's own margin, and the
-  /// control bar is away while it is up (`chrome.oscAway`): the backdrop
-  /// covers the bar anyway, so a sheet stood over it only lost height to a
-  /// strip of bar nobody could press. The sheet's box is the same whether the
-  /// bar was shown or hidden when it opened, and a setting that changes the
-  /// bar's layout (a face, a theme, a bar style) neither moves the sheet nor
-  /// brings the bar up behind it. Not in a window of their own: the player's
-  /// bar is the player's there.
+  /// The sheet takes the window down to the backdrop's own margin, with the control bar away: its box does not
+  /// depend on whether the bar was shown, or on a setting that changes the bar's layout. In a window of
+  /// their own the bar stays the player's.
   $effect(() => {
     chrome.oscAway = !apart;
     return () => {
@@ -382,14 +340,9 @@
     };
   });
 
-  /// The picture slider being dragged, which turns the sheet see-through (see
-  /// `peek` on Dialog). The control bar is kept away from the first touch until
-  /// the sheet closes, as in the context menu.
-  ///
-  /// Not in a window of their own: the film is beside the settings there, and
-  /// a sheet that cleared would show their window's plate and nothing else.
-  /// The tabs' own half of it (a card that keeps one row) is not started
-  /// either: `peekFor` hands them a value that never says "dragging".
+  /// The picture slider being dragged, which turns the sheet see-through (`peek` on Dialog). The control bar is
+  /// kept away from the first touch until the sheet closes. Not in a window of their own, where a cleared
+  /// sheet would show that window's plate: `peekFor` never says "dragging" there.
   let peeking = $state<string | null>(null);
   const peekFor = {
     get: () => (apart ? null : peeking),
@@ -402,17 +355,13 @@
     chrome.tuning = false;
   });
   // ---- Held for the tabs ----
-  // A tab is unmounted when another one is shown, and these were the dialog's
-  // own state before the tabs were split out — so they stay the dialog's, and
-  // a visit to another tab and back finds them as it left them. What each one
-  // is, is written on the tab's prop.
+  // A tab is unmounted when another one is shown, and has to find these as it left them. What each one is, is
+  // written on the tab's prop.
   let proxyVal = $state(torrentPrefs.proxy);
   let torrentDir = $state<string | null>(null);
   let torrentDirDefault = $state(true);
   let castCacheBytes = $state<number | null>(null);
   let keyNote = $state<{ id: ActionId; text: string } | null>(null);
-
-  // Popup elements: measured after render (before paint) to clamp to the window
 
   async function loadSettings() {
     void mpv.loadAudioDevices();
@@ -435,28 +384,22 @@
         ? ((await getProperty('hwdec-current', 'string').catch(() => null)) ?? null)
         : null;
     } catch (e) {
-      // The sheet is already on screen — mounting is what opened it — so a
-      // failure here has to take it away again. Before the split this simply
-      // declined to set `settingsOpen`, which had the same effect.
+      // The sheet is already on screen (mounting opened it), so a failure has to take it away again.
       showOsd(t('osd.settings_failed'));
       console.warn('reading the settings failed:', e);
       onclose();
     }
   }
 
-  /// Read the current values once, and keep the display's HDR state fresh while
-  /// the sheet is up: it reacts to the Windows HDR toggle and to the window
-  /// moving to another monitor, and on macOS the EDR headroom genuinely
-  /// fluctuates. The call is microseconds.
+  /// The display's HDR state is kept fresh while the sheet is up: it follows the Windows HDR toggle and the window
+  /// moving to another monitor, and on macOS the EDR headroom fluctuates.
   $effect(() => {
     void loadSettings();
     const timer = setInterval(() => void mpv.refreshHdrStatus(), 3000);
     return () => clearInterval(timer);
   });
 
-  /// The key recorder's rule (see KeysTab) for the language search, and for the
-  /// same reason: a panel left open belongs to the tab that opened it. Reopening the dialog onto a
-  /// half-typed query would also be a state nobody asked for.
+  /// A language search left open belongs to the tab that opened it.
   $effect(() => {
     void section;
     return () => {
@@ -497,8 +440,7 @@
 <Dialog title={t('set.title')} variant="split" peek={!!peeking} hideWhileResizing={!apart} {onclose}>
   <div class="set-nav" class:icons={narrow}>
     {#if !narrow}{@render search()}{/if}
-    <!-- The menu's keys are the arrows, and an arrow opens the section it lands
-         on: the page beside it is the answer to "what is in there". -->
+    <!-- An arrow opens the section it lands on. -->
     <div
       class="set-menu"
       role="tablist"
@@ -634,11 +576,9 @@
 </Dialog>
 
 <style>
-  /* No padding of its own: the menu below is the whole column wide, so its scrollbar runs down the
-     column's edge rather than over the tabs' right ends, and its fade covers the column from side to
-     side (2026-12-17: both were 10px short of it). The inset is the menu's and the field's.
-     `--nav-inset` is the field's distance from the sheet's inner edges, the same at the top and at
-     the side, and the tabs stand on it too. */
+  /* No padding of its own: the menu is the whole column wide, so its scrollbar runs down the column's edge and its
+     fade covers it from side to side. `--nav-inset` is the field's distance from the sheet's inner edges, and the
+     tabs stand on it too. */
   .set-nav {
     --nav-inset: 10px;
     flex: none;
@@ -650,9 +590,8 @@
     background: rgba(255, 255, 255, 0.025);
   }
 
-  /* In the menu column the field sits in the sheet's corner, so its corner is the sheet's, less the
-     inset and the sheet's border: concentric, as a menu's rows are with its plate. Never under 3px
-     (the minimal theme's 10px sheet leaves nothing to take the inset from). */
+  /* Concentric with the sheet's corner: less the inset and the sheet's border. Never under 3px: the minimal
+     theme's 10px sheet leaves nothing to take the inset from. */
   .set-nav .set-search {
     --search-r: max(3px, calc(var(--r3) - 1px - var(--nav-inset)));
     margin: var(--nav-inset) var(--nav-inset) 0;
@@ -688,8 +627,7 @@
     outline: none;
   }
 
-  /* 4px from the field's inner edge above, below and at the right (32 inside the border, 24 high,
-     the field's right padding 4), and its corner the field's less that inset and the border. */
+  /* 4px from the field's inner edge above, below and at the right, and concentric with its corner. */
   .set-search-x {
     flex: none;
     display: grid;
@@ -729,10 +667,7 @@
     line-height: 16px;
   }
 
-  /* 2px between two rows, so a row under the pointer stands apart from the chosen one beside it
-     (beta.67: they touched). 32 high, a 34px pitch, and 16px above a group's title: at 28/30 and 9
-     the menu read as one solid column (2026-12-17). Taller than the sheet in a window just over the
-     low one below, which is what the fade and its arrow at the menu's foot are for. */
+  /* 2px between two rows, so a row under the pointer stands apart from the chosen one. */
   .set-tab {
     display: flex;
     align-items: center;
@@ -773,10 +708,8 @@
     white-space: nowrap;
   }
 
-  /* A low window: the groups are told apart by a line and the whole menu is
-     still in view without scrolling. 640, the sheet down to the window's own
-     margin (it was 690 while the sheet stood over the control bar, 110px
-     less of it; `setwin:audit` measures it). */
+  /* A low window: a line in place of each group's title, and the whole menu is in view without scrolling
+     (`setwin:audit` measures it). */
   @media (max-height: 640px) {
     .set-menu-title {
       height: 1px;

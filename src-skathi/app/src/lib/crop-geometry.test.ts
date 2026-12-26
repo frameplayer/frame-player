@@ -31,8 +31,7 @@ describe('aspectRect', () => {
   });
 
   it('measures along the other side after a quarter turn', () => {
-    // A 16:9 frame turned upright is 9:16; asking for 4:3 in that orientation
-    // means a 3:4 rectangle of the stored frame, i.e. cutting its width.
+    // A 16:9 frame turned upright is 9:16; 4:3 then means a 3:4 rectangle of the stored frame.
     expect(aspectRect(HD, 4 / 3, -2, 90)).toEqual({ x: 556, y: 0, w: 810, h: 1080 });
   });
 });

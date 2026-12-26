@@ -1,27 +1,11 @@
-//! Openings, recaps and credits marked by other people: two open databases, kept on this machine and
-//! searched here.
+//! Openings, recaps and credits marked by other people, in open databases **downloaded whole and
+//! searched here**: a request to their API would name the episode being watched. What the marks are
+//! worth, and why the player's own search comes first: docs/rules/mpv-playback.md.
 //!
-//! **Nothing says what is being watched.** Both databases are published whole, so the player downloads
-//! the files as they are and looks the episode up in its own copy. A request to their API would name
-//! the episode at the moment it is watched, which is what this avoids; the request made here is the
-//! same for everybody.
-//!
-//! - **IntroDB** (introdb.app), ODbL 1.0: by IMDb id, season and episode, films too; published daily.
-//!   It does not say which cut a mark was made on, so its marks are held against the file's length
-//!   (`introdb_marks`).
-//! - **AniSkip** (aniskip.com), ODbL 1.0: anime, by MyAnimeList id and episode, published weekly.
-//!   Every row carries the length of the file it was made on, and only a row of this file's length is
-//!   used: the same episode with a distributor's logo in front of it is the same marks twelve seconds
-//!   late.
-//! - **The table of ids** (Fribb's anime-lists) says which MyAnimeList entry an episode of a TMDB series
-//!   is: a series there is often several entries here, each numbered from one.
-//!
-//! **Asked for at launch and when a file opens, at most every `INTERVAL`**, or `RETRY` after a check
-//! that failed (`refresh`), and by `ETag`: a file that has not changed is an empty answer. What arrives
-//! replaces the copy only once it has been read through (`Source::sound`), so a truncated download or an
-//! error page leaves the old one.
-//!
-//! What the marks are worth, and why the player's own search comes first: `docs/rules/mpv-playback.md`.
+//! - **IntroDB** (ODbL 1.0): by IMDb id, films too. It does not say which cut a mark was made on.
+//! - **AniSkip** (ODbL 1.0): anime, by MyAnimeList id. Every row carries its file's length.
+//! - **The table of ids** (Fribb's anime-lists): which MyAnimeList entry an episode of a TMDB
+//!   series is.
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -162,8 +146,7 @@ fn dir() -> PathBuf {
     crate::commands::cache_dir().join("skip-times")
 }
 
-/// The copies here, for a window this process opens (`guest.rs`), in its own cache folder. Without them
-/// it finds nothing, which is all that is lost.
+/// The copies here, for a window this process opens (`guest.rs`).
 pub fn copy_for(cache: &Path) {
     let (from, to) = (dir(), cache.join("skip-times"));
     if from.exists() && std::fs::create_dir_all(&to).is_ok() {
@@ -201,9 +184,8 @@ fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// One check at a time.
 static CHECKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Check the databases, when that is due, and answer whether any copy changed. The page calls it only
-/// while the setting is on, at launch and when a file opens. A window opened by another has a folder of
-/// its own that goes with it, and downloads nothing for it.
+/// Check the databases, when that is due, and answer whether any copy changed. The page calls it
+/// only while the setting is on. A guest downloads nothing.
 pub async fn refresh() -> Result<bool, String> {
     if crate::guest::is_guest() {
         return Ok(false);
@@ -393,9 +375,8 @@ struct Place {
     ambiguous: bool,
 }
 
-/// The place of an episode whose entry is named. Entries several of which share one AniDB number (a season
-/// and its later part) are not told apart by it. MyAnimeList's own number needs no table: the episode of a
-/// series too new for it is still found in AniSkip.
+/// The place of an episode whose entry is named. Several entries may share one AniDB number, which then tells nothing.
+/// MyAnimeList's own number needs no table.
 fn place_of_entry(list: &[AnimeIds], asked: &Asked, episode: i64) -> Place {
     let by = |wanted: Option<i64>, of: fn(&AnimeIds) -> Option<i64>| -> Option<&AnimeIds> {
         let wanted = wanted?;
@@ -416,14 +397,10 @@ fn place_of_entry(list: &[AnimeIds], asked: &Asked, episode: i64) -> Place {
     }
 }
 
-/// Which entry of MyAnimeList an episode is, and what else the table knows.
-///
-/// A season of a series may be several entries ("part 2" starts at one again), told apart by
-/// `episode_offset`; TVDB and TMDB may cut the same series into seasons differently, and a file's name
-/// follows either. Where the two give different episodes there is no telling which the name meant, and
-/// nothing is answered. Two entries in one place by either (a remake, a recut) leave no entry at all, though the
-/// season and the episode still say where IntroDB has it. An episode numbered through its series is taken only for a series of one
-/// season, where the numbers are the season's own.
+/// Which entry of MyAnimeList an episode is, and what else the table knows. A season may be several entries, told apart
+/// by `episode_offset`. Where TVDB's and TMDB's numbering give different episodes nothing is answered; two entries in
+/// one place leave no entry, only the season and the episode. An episode numbered through its series is taken only for
+/// a series of one season.
 fn place(list: &[AnimeIds], tmdb: i64, season: Option<i64>, episode: i64) -> Place {
     let mine: Vec<&AnimeIds> = list
         .iter()
@@ -511,9 +488,8 @@ fn aniskip_marks(rows: impl BufRead, mal: i64, episode: i64, duration: f64) -> M
     Marks { intro, recap, credits }
 }
 
-/// IntroDB's marks for an episode, or for a film (`at` None). They do not say which cut they were made
-/// on, so one that ends after the file does refuses them all, and credits that end long before it are
-/// of a shorter cut.
+/// IntroDB's marks for an episode, or for a film (`at` None). One that ends after the file does
+/// refuses them all; credits that end long before it are of a shorter cut.
 fn introdb_marks(rows: impl BufRead, imdb: &str, at: Option<(i64, i64)>, duration: f64) -> Marks {
     let key = match at {
         Some((season, episode)) => format!("{imdb},f,{season},{episode},"),

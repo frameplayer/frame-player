@@ -7,37 +7,18 @@ use std::time::Duration;
 use super::dirs::is_info_hash;
 use super::http::urlencode_bytes;
 
-/// How long one seeding announce may take before it is written off, and how
-/// many of a magnet's trackers are asked. Both bounds exist so a dead tracker
-/// cannot add to a wait that is already up to `RESOLVE_TIMEOUT` — this is a head
-/// start, never a prerequisite. They run concurrently, so the cost is one
-/// timeout, not four.
+/// How long one seeding announce may take, and how many of a magnet's trackers are asked, concurrently: a
+/// head start, never a prerequisite of a resolve.
 const SEED_ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(6);
 const SEED_ANNOUNCE_TRACKERS: usize = 4;
 
-/// Ask a magnet's own trackers who is in the swarm, so resolving it has
-/// somewhere to start.
+/// Ask a magnet's own trackers who is in the swarm, for a resolve to start from (`initial_peers`).
 ///
-/// **A torrent is added paused — and upstream ties the *announced port* to
-/// whether it is started.** `make_peer_rx` passes `None` for the port unless the
-/// torrent is running, and a tracker asked from port 0 treats the caller as
-/// unable to accept connections and answers with almost nothing: measured
-/// against one such tracker on one info hash, **1 peer from port 0 against 26 from a
-/// real one**. Adding paused is not negotiable here (it is the whole reason
-/// "what is in this torrent" costs no download), so metadata is left to the DHT
-/// alone — and a torrent whose DHT records have gone stale then never resolves
-/// at all. Measured on a release with 24 live seeders: three fresh opens, three
-/// 90-second timeouts, while the same torrent streams at 800 KB/s the moment it
-/// has metadata.
+/// A torrent is added paused, and librqbit then announces no port, which a tracker answers with almost
+/// nothing (measured on one info hash: 1 peer from port 0, 26 from a real one). The DHT alone does not
+/// resolve a torrent whose records have gone stale. Best effort: the DHT runs regardless.
 ///
-/// So the swarm is asked directly, once, and the addresses are handed over as
-/// `initial_peers`. Best effort in every direction — a tracker that fails,
-/// answers something unparseable or is not HTTP costs nothing, because the DHT
-/// is running regardless and this only ever *adds* somewhere to look.
-///
-/// The peer id is a throwaway rather than the session's, which is private. The
-/// cost is that a tracker may briefly list two ids from this address; they
-/// expire, and a client that restarts does the same thing.
+/// The peer id is a throwaway, the session's being private; a tracker may briefly list two from here.
 pub(super) async fn announce_peers(
     magnet: &str,
     info_hash: &str,
@@ -60,20 +41,9 @@ pub(super) async fn announce_peers(
     }
 
     let peer_id = format!("-rQ0000-{:012x}", rand::random::<u64>() & 0xffff_ffff_ffff);
-    // **Through the proxy as well, when there is one.** This is the only
-    // tracker request the player makes for itself — librqbit's own go through
-    // the session's client, which it builds with the proxy — and one direct
-    // announce would hand a tracker this machine's address while every other
-    // packet went somewhere else, which is precisely the leak the setting is
-    // there to close. An address that will not parse is left off rather than
-    // reported: the session refuses to start on the same value and says so,
-    // and a second, worse message about it helps nobody.
-    //
-    // **And out of the same interface as the session**, for the same reason: a
-    // route setting of "past the VPN" that the one hand-made announce ignored
-    // would put that announce through the tunnel the viewer just left — or,
-    // the other way round, this machine's own address in front of a tracker
-    // while the session stays inside it.
+    // Through the proxy when there is one, and out of the session's own interface: librqbit's announces
+    // go that way, and one direct request would hand a tracker the address the setting hides. A proxy
+    // that will not parse is left off here, since the session refuses to start on it and says so.
     let mut builder = reqwest::Client::builder();
     if let Some(p) = (!proxy.is_empty())
         .then(|| reqwest::Proxy::all(proxy).ok())
@@ -110,9 +80,7 @@ async fn announce_one(
     peer_id: &[u8],
     port: u16,
 ) -> Vec<SocketAddr> {
-    // The announce URL's own query is kept and re-appended, exactly as the
-    // vendored tracker client does it: the `?magnet` marker some URLs carry, and a
-    // private tracker's passkey live there, and replacing the query is a 403.
+    // The announce URL's own query is kept: a private tracker's passkey lives there.
     let (base, base_query) = match url.split_once('?') {
         Some((base, query)) => (base, Some(query)),
         None => (url, None),
@@ -130,12 +98,10 @@ async fn announce_one(
 
     let req = client
         .get(&target)
-        // Without it the WAF in front of several trackers answers 403 — the
-        // same header the vendored announce had to grow, for the same reason.
+        // Without it the WAF in front of several trackers answers 403.
         .header(reqwest::header::USER_AGENT, "rqbit")
         .send();
-    // The body is inside the limit too: a tracker that sends its headers and stalls would hold the
-    // open for as long as it liked.
+    // The body is inside the limit too: a tracker may send its headers and stall.
     let req = async {
         let res = req.await?;
         let status = res.status();
@@ -159,14 +125,10 @@ async fn announce_one(
     body.map(|b| compact_peers(&b)).unwrap_or_default()
 }
 
-/// The `peers` field of an announce response, compact form only.
-///
-/// Scanned rather than deserialized, because this wants one field out of a
-/// dictionary whose other keys vary by tracker and are of no interest — and
-/// because a strict parser is exactly what made librqbit discard whole
-/// responses over two absent statistics (see vendor/README.md). The length being
-/// a non-zero multiple of six is the sanity check: the dictionary form of
-/// `peers` fails it, and so does a stray match inside binary data.
+/// The `peers` field of an announce response, compact form only. Scanned rather than deserialized: the
+/// other keys vary by tracker, and a strict parser discards whole responses over an absent statistic. The
+/// length being a non-zero multiple of six is the sanity check: the dictionary form fails it, and so does
+/// a stray match inside binary data.
 fn compact_peers(body: &[u8]) -> Vec<SocketAddr> {
     const KEY: &[u8] = b"5:peers";
     let Some(at) = body.windows(KEY.len()).position(|w| w == KEY) else {
@@ -192,7 +154,7 @@ fn compact_peers(body: &[u8]) -> Vec<SocketAddr> {
                 u16::from_be_bytes([c[4], c[5]]),
             ))
         })
-        // Port zero is not an address anything can be reached at.
+        // Nothing can be reached at port zero.
         .filter(|a| a.port() != 0)
         .collect()
 }
@@ -211,13 +173,10 @@ fn hex_bytes(s: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// The one field wanted out of an announce response, and the reason it is
-    /// scanned rather than deserialized: a strict parser is exactly what made
-    /// librqbit throw whole responses away (see vendor/README.md). A wrong
-    /// answer here is silent — no peers, and a magnet that never resolves.
+    /// A wrong answer here is silent: no peers, and a magnet that never resolves.
     #[test]
     fn announce_peers_parsing() {
-        // Verbatim shape from a real tracker: no `complete`, no `incomplete`.
+        // The shape of a real tracker's answer: no `complete`, no `incomplete`.
         let mut real = b"d8:intervali3595e12:min intervali3595e5:peers12:".to_vec();
         real.extend_from_slice(&[93, 100, 177, 140, 0x7F, 0xA1]);
         real.extend_from_slice(&[5, 77, 195, 179, 0xA7, 0x30]);
@@ -236,9 +195,7 @@ mod tests {
         zero.push(b'e');
         assert_eq!(compact_peers(&zero), Vec::<SocketAddr>::new());
 
-        // Everything that is not a compact list degrades to "no peers" rather
-        // than to garbage addresses: the dictionary form, a truncated body, a
-        // length that is not a whole number of records, and no field at all.
+        // Everything that is not a compact list is "no peers", never garbage addresses.
         assert!(compact_peers(b"d5:peersld2:ip9:127.0.0.1eee").is_empty());
         assert!(compact_peers(b"d5:peers12:abc").is_empty());
         assert!(compact_peers(b"d5:peers7:abcdefge").is_empty());
@@ -246,9 +203,7 @@ mod tests {
         assert!(compact_peers(b"").is_empty());
     }
 
-    /// The info hash reaches the announce as raw bytes, and half of them are
-    /// not printable. Getting the decode wrong asks the tracker about a
-    /// different torrent, which answers cheerfully with nothing.
+    /// The info hash reaches the announce as raw bytes: decoded wrong, it asks about another torrent.
     #[test]
     fn info_hash_bytes() {
         assert_eq!(
@@ -267,8 +222,7 @@ mod tests {
         assert!(hex_bytes("not a hash").is_none());
         assert!(hex_bytes("378032034812493fd0e8a83e746323800a24078").is_none());
 
-        // And the bytes have to survive being put in a URL: `%3F` is a `?` in
-        // the middle of an info hash, and unescaped it would truncate the query.
+        // `%3F` is a `?` in the middle of an info hash: unescaped it would truncate the query.
         assert_eq!(
             urlencode_bytes(&hex_bytes("378032034812493fd0e8a83e746323800a24078f").unwrap()),
             "7%802%03H%12I%3F%D0%E8%A8%3Etc%23%80%0A%24%07%8F"

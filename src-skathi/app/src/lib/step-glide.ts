@@ -1,18 +1,15 @@
 import { IS_MAC } from '$lib/platform';
 
 /**
- * A mouse wheel's step paid to a box by the page, at the engine's own pace.
- *
- * Skathi (since 0.14.1) glides a notch: 120 ms, easing out, a notch that comes meanwhile added to where the last one was
- * going; a trackpad it moves at once. Where the page moves the box itself (a rail's vertical wheel, the report's
- * log), the engine does nothing, and a notch written whole jumped beside a page that glides.
+ * A mouse wheel's step paid to a box by the page, at the engine's own pace. Skathi glides a notch: 120 ms, easing
+ * out, one that comes meanwhile added to where the last was going. Where the page moves the box itself (a rail's
+ * vertical wheel, the report's log), the engine does nothing.
  */
 const GLIDE_MS = 120;
 
 /**
- * Whether a notch glides at all: on Windows. On macOS the glide made a mouse's wheel worse to scroll with (the
- * system's own acceleration already spaces its notches), so there a notch is paid at once, here and in the engine
- * (`setSmoothWheel`, set from the same constant in `routes/+layout.ts`).
+ * Whether a notch glides at all: not on macOS, whose own acceleration already spaces the notches. The engine is set
+ * from the same constant (`setSmoothWheel`, `routes/+layout.ts`).
  */
 export const GLIDES = !IS_MAC;
 

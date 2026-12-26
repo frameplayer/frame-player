@@ -1,8 +1,6 @@
 /**
- * The arithmetic of `fp-select`'s unfolded list (`Choose.svelte`): which choices a typed filter leaves, which rows
- * of a long list are drawn, and where the list stands in the window.
- *
- * Pure.
+ * The arithmetic of `fp-select`'s unfolded list (`Choose.svelte`): which choices a filter leaves, which rows
+ * of a long list are drawn, and where the list stands in the window. Pure.
  */
 
 import type { Choice } from './schema';
@@ -10,7 +8,7 @@ import type { Choice } from './schema';
 /** A list longer than this unfolds with a field to filter it, and draws only the rows in view. */
 export const LONG = 30;
 
-/** One row of a long list and the line between two: rows of one height, so that a row's place is arithmetic. */
+/** One row of a long list and the line between two. */
 export const ROW = 30;
 export const STEP = ROW + 1;
 
@@ -29,7 +27,7 @@ export function filterChoices(choices: readonly Choice[], typed: string): number
   return out;
 }
 
-/** The rows to draw, `[from, to)`, of `count` rows scrolled to `top` in a box `height` high, with `spare` more each way. */
+/** The rows to draw, `[from, to)`, scrolled to `top` in a box `height` high, with `spare` more each way. */
 export function rowsInView(count: number, top: number, height: number, spare = 6): [number, number] {
   if (count <= 0) return [0, 0];
   const from = Math.max(0, Math.floor(top / STEP) - spare);
@@ -37,7 +35,7 @@ export function rowsInView(count: number, top: number, height: number, spare = 6
   return [from, Math.max(from, to)];
 }
 
-/** The scroll that brings row `i` into a box `height` high now scrolled to `top`, as `scrollIntoView` 'nearest' would. */
+/** The scroll that brings row `i` into view, as `scrollIntoView` 'nearest' would. */
 export function scrollToRow(i: number, top: number, height: number): number {
   const rowTop = i * STEP;
   if (rowTop < top) return rowTop;
@@ -67,8 +65,8 @@ const EDGE = 8;
 const GAP = 6;
 
 /**
- * Where the unfolded list of a field at `box` stands in a window `w` by `h`: under the field, or over it when there
- * is less room under it than it wants and more over it. As wide as the field, at least `minWidth`, never past an edge.
+ * Where the unfolded list of a field at `box` stands in a window `w` by `h`: under the field, or over it when
+ * there is less room under it than it wants and more over it. Never past an edge.
  */
 export function placeList(box: Box, w: number, h: number, wanted: number, minWidth = 220): Placed {
   const width = Math.min(Math.max(box.width, minWidth), w - EDGE * 2);

@@ -1,8 +1,6 @@
 <script lang="ts">
-  /// Which file of a multi-video torrent to play.
-  ///
-  /// The rest still become queue entries, which is free: nothing is downloaded
-  /// until mpv reads one (see torrent/mod.rs).
+  /// Which file of a multi-video torrent to play. The rest still become queue entries: nothing is downloaded until mpv
+  /// reads one.
   import Dialog from '$lib/components/Dialog.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { displayName, formatTime } from '$lib/format';
@@ -13,16 +11,10 @@
 
   interface Props {
     info: TorrentInfo;
-    /// Positions per file, read once when the panel opens rather than per row:
-    /// a season is nine names that differ by two characters, and "which one was
-    /// I on" is the actual question being asked of this list.
+    /// Positions per file, read once when the panel opens.
     positions: Record<number, { pos: number; dur: number }>;
-    /// Episodes watched to the end, by file name.
-    ///
-    /// **Not derivable from `positions`**: a finished video has its position
-    /// *deleted*, which is what takes it out of "continue watching" and is
-    /// exactly why the torrent store keeps this list. Without it the two states
-    /// a viewer needs to tell apart — seen, and never opened — look identical.
+    /// Episodes watched to the end, by file name. **Not derivable from `positions`**: a finished video has its position
+    /// *deleted*, so it would look like one never opened.
     finished: Set<string>;
     onclose: () => void;
     onPick: (info: TorrentInfo, file: TorrentFile) => void;
@@ -54,9 +46,7 @@
         data-tip={file.path}
         onclick={() => onPick(info, file)}
       >
-        <!-- A mark rather than a word: the row is already three columns of
-             text, and the one thing it has to answer at a glance is which of
-             nine near-identical names has been seen. -->
+        <!-- A mark rather than a word: the row is already three columns of text. -->
         <span class="torrent-file-mark" class:on={!!seen}>
           <Glyph name={done ? 'check' : 'play'} size={15} />
         </span>
@@ -111,8 +101,7 @@
   }
 
   .torrent-file-name {
-    /* Both halves are needed: a flex item defaults to `min-width: auto` and so
-       never shrinks below its content, and the ellipsis then never fires. */
+    /* Both are needed: a flex item defaults to `min-width: auto`, and the ellipsis never fires. */
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -120,8 +109,7 @@
     white-space: nowrap;
   }
 
-  /* A finished one reads quieter: the list has three states and the eye should
-     be able to sort them without reading a word. */
+  /* The list has three states, told apart without reading a word. */
   .torrent-file.done .torrent-file-name {
     color: var(--fg3);
   }

@@ -1,4 +1,3 @@
-// Frame export: where screenshots go, and a frame on the clipboard.
 import { call } from './calls';
 import { mpv } from './native';
 

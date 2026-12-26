@@ -1,19 +1,13 @@
-// FPUI_PTR_TEST=1: the pointer fed in process, and the cursor the window really takes read back.
+// FPUI_PTR_TEST=1: the pointer fed in process, and the cursor the window really takes read back. The page's
+// `getComputedStyle(el).cursor` does not tell: gpui takes the last painted box with a cursor the pointer is in,
+// `pointer-events: none` or not.
 //
-// Why: the cursor a viewer sees is not what the page's `getComputedStyle(el).cursor` says. gpui asks every
-// painted box that has a cursor and takes the last painted one the pointer is in, whether or not the page's
-// own hit test would ever reach that box (`pointer-events: none` keeps a box out of the page's events, not
-// out of that question). Rounds of work verified the page's answer and shipped the wrong cursor.
+// The feed: an NSEvent made here and handed to the view's own handler; nothing is posted to the system and the
+// real pointer does not move. The readback: gpui keeps the window's cursor as one cursor rectangle over the
+// whole view, set again (`invalidateCursorRectsForView:`) whenever its style changes; each such call is logged.
 //
-// The feed: an NSEvent made here and handed to the view's own handler (`mouseMoved:`, `mouseDown:`, ...), which
-// is the function AppKit calls for a real one; nothing is posted to the system and the real pointer does not
-// move. The readback: gpui keeps the window's cursor as one cursor rectangle over the whole view, set again
-// (`invalidateCursorRectsForView:`) whenever the style it resolved changes; each such call is logged with the
-// cursor the view then registers, so a cursor held for one turn of the run loop is on record too.
-//
-// gpui applies a cursor only to the application's key or main window. A test window is neither (it never
-// takes the foreground), so while this switch is on `-[NSApplication mainWindow]` answers our window when
-// AppKit has none. Nothing else is changed, and nothing here exists without the switch.
+// gpui applies a cursor only to the application's key or main window, and a test window is neither: with this
+// switch `-[NSApplication mainWindow]` answers our window when AppKit has none.
 
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
@@ -101,9 +95,9 @@ static void fp_ptr_invalidate(id self, SEL cmd, NSView *view) {
     });
 }
 
-// The pointer's place on screen while a fed pointer stands for it: gpui asks AppKit where the pointer is
-// (`+[NSEvent mouseLocation]`) and which window is under it (`+[NSWindow windowNumberAtPoint:...]`) to
-// decide which window a cursor is for; without these it would read the real pointer, wherever it is.
+// The pointer's place while a fed pointer stands for it: gpui asks AppKit where the pointer is and which
+// window is under it (`+[NSWindow windowNumberAtPoint:...]`) to decide which window a cursor is for, and
+// would read the real pointer.
 static BOOL g_fed;
 static NSPoint g_fed_at;
 
@@ -112,8 +106,8 @@ static NSPoint fp_ptr_mouse(id self, SEL cmd) {
     return g_fed ? g_fed_at : g_mouse(self, cmd);
 }
 
-// Where the pointer is in a window's own coordinates, which gpui reads for a window that has had no
-// event yet (a menu's panel opening under the pointer).
+// The pointer in a window's own coordinates, which gpui reads for a window that has had no event
+// yet (a menu's panel opening under the pointer).
 static NSPoint (*g_outside)(id, SEL);
 static NSPoint fp_ptr_outside(id self, SEL cmd) {
     if (!g_fed) return g_outside(self, cmd);
@@ -151,7 +145,7 @@ static NSInteger fp_ptr_number_at(id self, SEL cmd, NSPoint p, NSInteger below) 
 }
 
 // Every cursor set directly (gpui does for a nonactivating panel under the pointer), with the frames of
-// the call that did it, so the window whose frame chose it is on record.
+// the call that did it.
 static NSString *g_set_last = @"";
 static void (*g_set)(id, SEL);
 static void fp_ptr_set(id self, SEL cmd) {
@@ -210,13 +204,11 @@ int fpui_ptr_on(void) {
     return on;
 }
 
-// A trackpad's sideways swipe at a point of the view, as AppKit hands one to the view: continuous scroll
-// events at 120 a second, the fingers' phase (began, changed, ended) and then the momentum's (began,
-// continued, ended), each made from a CGEvent and given to the view's own `scrollWheel:`. A window-less
-// event's location is the CG point read in the window's coordinates, flipped by the main display's height.
-// `pattern` 0: the fingers to the left fast (the rail goes on), with a pixel or three of up and down in
-// each event, as fingers have; 1: the same, its first events more up and down than across; 2: to the
-// right (the rail goes back); 3, 4: see below. The rail's scrollLeft is the page's to log (`rlog` of FPUI_GLASS_SEQ).
+// A trackpad's sideways swipe at a point of the view: continuous scroll events at 120 a second, the fingers' phase
+// and then the momentum's, each made from a CGEvent and given to the view's own `scrollWheel:`. A window-less event's
+// location is the CG point read in the window's coordinates, flipped by the main display's height. `pattern` 0: the
+// fingers to the left fast, with a pixel or three of up and down; 1: the same, its first events more up and down than
+// across; 2: to the right; 3 to 6: see below.
 extern void fpui_scroll_note(NSEvent *event); // scroll_phase.rs
 static void fp_wheel_feed(NSView *view, double x, double y, int pattern, NSString *label) {
     static const double fingers[] = {-4, -12, -28, -40, -46, -38, -30};
@@ -224,15 +216,14 @@ static void fp_wheel_feed(NSView *view, double x, double y, int pattern, NSStrin
     static const double diag[] = {7, 9, 6, 3, 1, 0, 0};
     double sign = pattern == 2 ? -1 : 1;
     // FPUI_PTR_WHEEL_INVERTED=1: the events say the system turned them around, as natural scrolling does
-    // (CGEvent field 137 is what `NSEvent.isDirectionInvertedFromDevice` reads; no public name). Unset, they say
-    // it did not, which is what an event made from scratch says.
+    // (CGEvent field 137, which `NSEvent.isDirectionInvertedFromDevice` reads; no public name).
     const char *invEnv = getenv("FPUI_PTR_WHEEL_INVERTED");
     BOOL inverted = invEnv && strcmp(invEnv, "1") == 0;
     double cgH = NSScreen.screens.firstObject.frame.size.height;
     double cgx = x, cgy = cgH - (view.bounds.size.height - y);
     NSMutableArray *steps = [NSMutableArray array]; // {dx, dy, phase, momentum}
-    // 3 and 4: the first event moves nothing, as a trackpad's often does, and the fingers drift down (3) or up
-    // (4) by a few pixels all along, the momentum too.
+    // 3 and 4: the first event moves nothing, as a trackpad's often does, and the fingers and the momentum
+    // drift down (3) or up (4) by a few pixels.
     double drift = pattern == 3 ? 3 : pattern == 4 ? -3 : 0;
     if (drift) [steps addObject:@[ @0, @0, @1, @0 ]];
     for (int i = 0; i < 7; i++)
@@ -240,7 +231,7 @@ static void fp_wheel_feed(NSView *view, double x, double y, int pattern, NSStrin
     [steps addObject:@[ @0, @0, @4, @0 ]];
     double v = sign * -34;
     // 5: the momentum's sideways part dies faster than its up-and-down one, so its last events are mostly
-    // vertical (2px against 0 or 1), as a swipe that was not quite level leaves them.
+    // vertical.
     if (pattern == 5) v = sign * -34;
     for (int i = 0; i < 30; i++, v *= pattern == 5 ? 0.8 : 0.88)
         [steps addObject:@[ @(round(v)), @(pattern == 5 ? (i < 12 ? 1 : 2) : round(drift * fabs(v) / 34)), @0, @(i == 0 ? 1 : 2) ]];
@@ -272,9 +263,8 @@ static void fp_wheel_feed(NSView *view, double x, double y, int pattern, NSStrin
     }
 }
 
-// A mouse's wheel at a point of the view: six notches 50 ms apart, each a line event with no phase, as a wheel
-// that clicks sends them (`hasPreciseScrollingDeltas` NO), given to the view's own `scrollWheel:`. These are
-// the events Skathi glides; a trackpad's (above) it moves at once. `dir` -1 goes down the page, 1 up.
+// A mouse's wheel at a point of the view: six notches 50 ms apart, each a line event with no phase
+// (`hasPreciseScrollingDeltas` NO), given to the view's own `scrollWheel:`. `dir` -1 goes down the page, 1 up.
 static void fp_notch_feed(NSView *view, double x, double y, int dir, NSString *label) {
     double cgH = NSScreen.screens.firstObject.frame.size.height;
     CGPoint at = CGPointMake(x, cgH - (view.bounds.size.height - y));
@@ -294,7 +284,7 @@ static void fp_notch_feed(NSView *view, double x, double y, int dir, NSString *l
 
 // A long swipe up as macOS really sends one on a 120 Hz display: the fingers' part, then two seconds of momentum in
 // which every fourth tick sends nothing and the next one twice the distance, each event up to 3 ms late and stamped
-// with the time it was due. The events above come evenly, which no trackpad's do.
+// with the time it was due.
 static void fp_coast_feed(NSView *view, double x, double y, NSString *label) {
     double cgH = NSScreen.screens.firstObject.frame.size.height;
     CGPoint at = CGPointMake(x, cgH - (view.bounds.size.height - y));
@@ -314,7 +304,7 @@ static void fp_coast_feed(NSView *view, double x, double y, NSString *label) {
         owed = 0;
         int phase = i == 0 ? 1 : i < 12 ? 2 : i == 12 ? 4 : 0, coast = !momentum ? 0 : i == 13 ? 1 : last ? 3 : 2;
         int64_t due = (int64_t)(i * NSEC_PER_SEC / 120), late = (i * 7919 % 31) * NSEC_PER_MSEC / 10;
-        // Not `dispatch_after`: its leeway grows with the delay, and the last events came in clumps.
+        // Not `dispatch_after`: its leeway grows with the delay, and the last events come in clumps.
         dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
         dispatch_source_set_timer(timer, dispatch_time(base, due + late), DISPATCH_TIME_FOREVER, 0);
         dispatch_source_set_event_handler(timer, ^{
@@ -338,8 +328,8 @@ static void fp_coast_feed(NSView *view, double x, double y, NSString *label) {
     }
 }
 
-// The window a posted event goes to: the player's (the one with the page), or with `popup:` at the start of
-// the tag the front one of our other visible windows (a menu's level).
+// The window a posted event goes to: the player's, or with `popup:` at the start of the tag the front one
+// of our other visible windows (a menu's level).
 static NSWindow *fp_post_window(BOOL popup) {
     NSWindow *main = (__bridge NSWindow *)fpui_fs_window();
     if (!popup) {
@@ -359,11 +349,10 @@ static NSWindow *fp_post_window(BOOL popup) {
     return nil;
 }
 
-// 16 left down, 17 left up, 18 right down, 19 right up: the event POSTED to the application's own queue
-// (`-[NSApplication postEvent:atStart:]`), so it takes the way a real one takes once the window server has
-// handed it over: `-[NSApplication sendEvent:]`, the window's `sendEvent:` (key window, first mouse, AppKit's
-// own handling of a press), then the view. Nothing is posted to the system. If the application was not the
-// active one and the event made it so, it is given back at once (`deactivate`), and the line says so.
+// 16 left down, 17 left up, 18 right down, 19 right up: posted to the application's own queue
+// (`-[NSApplication postEvent:atStart:]`), so it goes through `sendEvent:` of the application and the window
+// as a real one does. Nothing is posted to the system. If the event made the application active, that is
+// given back at once (`deactivate`).
 static void fp_post(int kind, double x, double y, NSString *label) {
     BOOL popup = [label hasPrefix:@"popup:"];
     NSWindow *window = fp_post_window(popup);
@@ -399,8 +388,8 @@ static void fp_post(int kind, double x, double y, NSString *label) {
     });
 }
 
-// 20: the cursor rectangles every view of the player's window registers (its frame view, the title bar's,
-// the page's), with the window's tracking areas: where AppKit itself shows a resize cursor.
+// 20: the cursor rectangles every view of the player's window registers, with its tracking areas: where
+// AppKit itself shows a resize cursor.
 static NSMutableArray *g_rects_seen;
 static void (*g_rects_add)(id, SEL, NSRect, NSCursor *);
 static void fp_rects_add(id self, SEL cmd, NSRect r, NSCursor *c) {
@@ -432,11 +421,10 @@ static void fp_rects_dump(void) {
     for (NSString *line in g_rects_seen) fprintf(stderr, "[rects]   %s\n", line.UTF8String);
 }
 
-// kind: 0 move, 1 left down, 2 left up, 3 a move with the button held, 4 the pointer leaves the window,
-// 6 left up as AppKit sends it after a drag (a click count of 0; Skathi takes it as a release since 06671c4e);
-// 7 to 13: a trackpad's sideways swipe there (`fp_wheel_feed`, pattern 0 to 6); 14 right down, 15 right up;
-// 22, 23: a mouse's wheel there, six notches down or up (`fp_notch_feed`); 24: a trackpad's long swipe (`fp_coast_feed`).
-// x, y: points from the content's top left. `tag` is printed with the result.
+// kind: 0 move, 1 left down, 2 left up, 3 a move with the button held, 4 the pointer leaves the window, 6 left up as
+// AppKit sends it after a drag (a click count of 0); 7 to 13: `fp_wheel_feed`, pattern 0 to 6; 14 right down, 15
+// right up; 22, 23: `fp_notch_feed`, down or up; 24: `fp_coast_feed`. x, y: points from the content's top left. `tag`
+// is printed with the result.
 void fpui_ptr_feed(int kind, double x, double y, const char *tag) {
     if (!fpui_ptr_on()) return;
     if (kind >= 7 && kind <= 13) {
@@ -532,13 +520,12 @@ void fpui_ptr_feed(int kind, double x, double y, const char *tag) {
     });
 }
 
-// FPUI_FRAMELOG=1: every change of one of our windows' frame, with who asked for it. `setFrame:` and its
-// kin are logged with the frames of the call that made them (the morph's step, Skathi's swap, the page's
-// frame call, AppKit's own); a move or resize AppKit reports without one of those before it (the window
-// server's drag, a constraint) shows as a `did` line with no `set` line before it. Key and active changes too.
+// FPUI_FRAMELOG=1: every change of one of our windows' frame, with the callers of `setFrame:` and its kin; a
+// move or resize AppKit reports without one of those (the window server's drag, a constraint) shows as a `did`
+// line with no `set` line before it. Key and active changes too.
 static BOOL g_framelog;
-// The callers by `dladdr` alone: `callStackSymbols` symbolicates the whole stack and held each step of the
-// morph 50-150 ms apart, which is no measurement of the steps.
+// The callers by `dladdr` alone: `callStackSymbols` symbolicates the whole stack and holds each step of
+// the morph 50-150 ms apart.
 static NSString *fp_fl_stack(void) {
     void *frames[14];
     int n = backtrace(frames, 14);
@@ -646,9 +633,9 @@ __attribute__((constructor)) static void fp_fl_init(void) {
     });
 }
 
-// FPUI_STALLDUMP=1: the main thread's stack whenever it has gone 40 ms without a turn of its run loop while it
-// was not waiting for an event (the morph's steps stood still for 558 ms after "Mini player" in the menu, with
-// the main thread idle in `sample`'s count). A watcher thread suspends it, walks its frame pointers, resumes it.
+// FPUI_STALLDUMP=1: the main thread's stack whenever it has gone 40 ms without a turn of its run loop while not
+// waiting for an event, or the morph without a step. A watcher thread suspends it, walks its frame pointers,
+// resumes it.
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <pthread.h>

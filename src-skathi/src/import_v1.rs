@@ -1,21 +1,13 @@
 //! `native:importv1`: what a copy of version 1 left on this computer, found and read for the import
-//! (`docs/v2-beta-release.md`, "Migration"). This file is the one place version 2 touches anything
-//! of `app.frameplayer`, and it only ever reads:
+//! (`docs/v2-beta-release.md`, "Migration"). The one place version 2 touches `app.frameplayer`, and
+//! it only reads.
 //!
-//! - **The web view's store** (every `frameplayer.*` key of version 1's page): WebKit's SQLite file
-//!   on macOS, WebView2's LevelDB on Windows. **Never opened in place.** Opening a WAL database can
-//!   create `-wal`/`-shm` beside it, and a LevelDB folder replays its log into new files; so the
-//!   store's folder is copied into version 2's own `import/<time>/`, the copy is opened, and the copy
-//!   is deleted again (it holds a watch history). A store version 1 has open is not copied at all:
-//!   the page says "quit Frame Player" and waits.
-//! - **Files**: the subtitle fonts, `mpv.conf`'s active lines, the viewer's own OpenSubtitles key.
+//! **A store is never opened in place** (SQLite can create `-wal`/`-shm` beside it, LevelDB replays
+//! its log into new files): its folder is copied into version 2's own `import/<time>/`, and the
+//! copy, a watch history, is deleted after. A store version 1 has open is not copied; the page asks
+//! to quit it.
 //!
-//! What is done with the values is the page's (`lib/import-v1/`): which keys are taken, how they
-//! merge with what version 2 already has, the privacy filter. The host hands over the
-//! `frameplayer.*` entries as they are and nothing else of the store.
-//!
-//! Not here yet: the torrents (moved, not copied: the plan's "Torrents") and the OpenSubtitles
-//! sign-in (the page says to sign in again).
+//! Which keys are taken and how they merge is the page's (`lib/import-v1/`).
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -32,8 +24,7 @@ struct Source {
     kind: &'static str,
     /// The folder shown for a portable copy.
     folder: PathBuf,
-    /// The web view's store as version 1 left it: one or more folders, of which the one holding
-    /// the page's keys is found by reading.
+    /// The web view's store: one or more folders; the one with the page's keys is found by reading.
     stores: Vec<PathBuf>,
     /// Where `mpv.conf` is.
     config: PathBuf,
@@ -165,8 +156,7 @@ fn sources() -> Vec<Source> {
 
 /// The source the page named: one of those found, or a portable copy's folder it was shown.
 fn source(id: &str) -> Result<Source, String> {
-    // Not from a window opened by another, a folder shown by hand included: what is taken there
-    // ends with the window (guest.rs).
+    // Not from a guest, a folder shown by hand included (guest.rs).
     if crate::guest::is_guest() {
         return Err("not_found".to_string());
     }
@@ -224,17 +214,15 @@ const SQLITE_FILE: &str = "localstorage.sqlite3";
 /// Under a WebView2 user data folder.
 const LEVELDB_UNDER_PROFILE: &str = "Default/Local Storage/leveldb";
 
-/// A folder of version 2's own for one read, gone when the read is over: what is copied into it is
-/// somebody's watch history.
+/// A folder for one read, gone when it is over: the copy is somebody's watch history.
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(root: &Path) -> Result<Self, String> {
         static READS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         static SWEPT: std::sync::Once = std::sync::Once::new();
-        // What an interrupted read left: swept by the first read of this process, when no folder
-        // there can be a read's of its own. Later reads may run beside one another (a folder
-        // chosen while a copy is read), each in its own folder.
+        // What an interrupted read left, swept by the first read of this process; later reads may
+        // run beside one another, each in its own folder.
         SWEPT.call_once(|| {
             let _ = fs::remove_dir_all(root);
         });
@@ -255,9 +243,8 @@ impl Drop for Scratch {
     }
 }
 
-/// A start of the player: what a read that was cut short (the player ended under it) left is
-/// removed, since it is a copy of version 1's history. Only folders older than any read lasts, so
-/// a read that another process is in the middle of keeps its own.
+/// At a start: what a read that was cut short left is a copy of version 1's history. Only folders
+/// older than any read lasts, since another process may be in the middle of one.
 pub fn sweep_leftovers() {
     const OLD: u128 = 10 * 60 * 1000;
     let root = scratch_root();
@@ -299,8 +286,7 @@ fn entries_of_copy(store: &Path, scratch: &Path) -> Result<Vec<(String, String)>
     return leveldb::entries(scratch);
 }
 
-/// Every `frameplayer.*` entry of the source. Of several stores (an installed player's and a
-/// development build's, on a Mac) the one with the most of them is the player's.
+/// Every `frameplayer.*` entry of the source; of several stores, the one with the most of them.
 fn read_entries(source: &Source, scratch_root: &Path) -> Result<Vec<(String, String)>, String> {
     if in_use(source) {
         return Err("running".into());
@@ -331,8 +317,7 @@ fn utf16le(bytes: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
-/// WebKit's store: `ItemTable(key TEXT, value BLOB)`, a value in UTF-16LE. Read with the system's
-/// own SQLite, so no crate joins the build.
+/// WebKit's store: `ItemTable(key TEXT, value BLOB)`, a value in UTF-16LE. The system's own SQLite.
 #[cfg(target_os = "macos")]
 mod sqlite {
     use std::ffi::{c_char, c_int, c_void, CStr, CString};
@@ -505,15 +490,11 @@ mod leveldb {
 // ---- The files
 
 const FONT_EXTENSIONS: [&str; 4] = ["otc", "otf", "ttc", "ttf"];
-/// Options that are about version 1's window or its folders, never the viewer's taste: `wid` and
-/// the output it was embedded with, a log file inside version 1's folders, another file pulled in.
+/// About version 1's window or its folders, never the viewer's taste.
 const MPV_CONF_SKIPPED: [&str; 7] = ["wid", "vo", "gpu-api", "gpu-context", "log-file", "include", "input-conf"];
-/// Options that make mpv run something, take commands from outside or write a file of its
-/// choosing: a script, commands given at the start (`run` is one), a program for links, a control
-/// socket, an output file — a filter chain too, whose filters can be told to write one
-/// (`vf=lavfi=[…metadata=…:file=…]`), and an output driver that is a file. A copy of version 1 the viewer pointed at is somebody's folder, and
-/// bringing its settings over must not be a way to run its code here. Checked without the list
-/// suffix (`scripts-append`).
+/// Options that make mpv run something, take commands from outside or write a file of its choosing
+/// (a filter chain can: `vf=lavfi=[…metadata=…:file=…]`): the folder may be somebody else's, and
+/// bringing its settings over must not run its code. Checked without the list suffix.
 const MPV_CONF_RUNS: [&str; 27] = [
     "script",
     "scripts",
@@ -557,9 +538,7 @@ fn conf_key_taken(key: &str) -> bool {
     // would not be found in the lists below, and one refused option costs the viewer every other.
     let named = key.starts_with(|c: char| c.is_ascii_alphanumeric()) && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     let base = conf_base(key);
-    // A list action (`sub-file-paths-append`) is not an option mpv takes at its start, where this
-    // player hands it the file's lines: refused there ("option not found", measured), it costs the
-    // viewer every other option too.
+    // Nor does mpv take a list action (`sub-file-paths-append`) at its start.
     named && base == key && !MPV_CONF_SKIPPED.contains(&base) && !MPV_CONF_RUNS.contains(&base)
 }
 
@@ -581,8 +560,7 @@ fn fonts_of(source: &Source) -> Vec<PathBuf> {
     fonts
 }
 
-/// More options than anybody's mpv.conf has: past this a file is not read further, since each
-/// option brought over is a rewrite of this player's file.
+/// A file is not read further: each option brought over is a rewrite of this player's file.
 const MPV_CONF_LINES: usize = 512;
 
 /// The active lines of an mpv.conf, as `commands::user_mpv_conf` reads them.
@@ -633,8 +611,7 @@ fn read_conf(source: &Source) -> std::io::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// A file longer than the limit is taken up to its last whole line within it: the line the limit
-/// fell in is not an option, whatever it looks like.
+/// Up to the last whole line within the limit: the line it fell in is not an option.
 fn cut_to_limit(bytes: &mut Vec<u8>) {
     let limit = MPV_CONF_BYTES as usize;
     if bytes.len() > limit {
@@ -647,8 +624,7 @@ fn their_conf(source: &Source) -> String {
     read_conf(source).unwrap_or_default()
 }
 
-/// The same for the copy itself, where a file that is there and cannot be read is a failure and
-/// not an empty file.
+/// For the copy itself: a file that is there and cannot be read is a failure, not an empty file.
 fn their_conf_now(source: &Source) -> Result<String, String> {
     match read_conf(source) {
         Ok(text) => Ok(text),
@@ -695,8 +671,7 @@ fn files_summary(source: &Source) -> Value {
 }
 
 fn copy_files(source: &Source, fonts: bool, options: bool, api_key: bool) -> Value {
-    // What could not be written here, as against what was passed over on purpose: the page does
-    // not go on with those, and asking again writes only what is still missing.
+    // What could not be written here, as against what was passed over on purpose.
     let mut failed = 0;
     let mut copied_fonts = 0;
     if fonts {
@@ -734,8 +709,7 @@ fn copy_files(source: &Source, fonts: bool, options: bool, api_key: bool) -> Val
         let theirs = their_api_key(source);
         failed += usize::from(theirs.is_none());
         if let Some(key) = theirs {
-            // Whole or not at all: a part of a key left behind would be taken for the key, and
-            // would stop the next try from writing it.
+            // Whole or not at all: a part of a key would be taken for the key.
             let file = our_api_key_file();
             let part = file.with_extension("key.part");
             copied_key = fs::write(&part, key).and_then(|()| fs::rename(&part, &file)).is_ok();
@@ -761,8 +735,7 @@ pub struct ImportModule;
 
 #[skathi::module]
 impl ImportModule {
-    /// The copies of version 1 found here: `[{id, kind, folder, running}]`. A store is not read
-    /// for this, so a source may still turn out to hold nothing (`import_read`).
+    /// The copies of version 1 found here: `[{id, kind, folder, running}]`, their stores unread.
     #[task]
     pub fn import_find(&self) -> Value {
         Value::Array(sources().iter().map(describe).collect())
@@ -837,8 +810,7 @@ mod tests {
         assert_eq!(leveldb::row(&key("http://tauri.localhost", "frameplayer.volume"), &[7, b'1']), None);
     }
 
-    /// A store Chromium itself wrote (`import-fixture/`: a page on loopback set three keys, see its
-    /// README), read the way a WebView2 store is.
+    /// A store Chromium itself wrote (`import-fixture/`, see its README).
     #[test]
     fn a_store_chromium_wrote_is_read() {
         let copy = temp("leveldb");
