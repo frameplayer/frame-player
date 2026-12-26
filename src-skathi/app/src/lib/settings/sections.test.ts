@@ -21,8 +21,9 @@ import VideoTab from '../components/settings/VideoTab.svelte?raw';
 import LookChoices from '../components/LookChoices.svelte?raw';
 import MPV from './mpv-settings.svelte.ts?raw';
 
-import { DICTS, setLocale, t } from '$lib/i18n.svelte';
+import { DICTS, locale, setLocale, t } from '$lib/i18n.svelte';
 import { ADJUST_PARAMS } from '$lib/picture-adjust.svelte';
+import { SEARCH_WORDS } from './search-words';
 import { ROWS, SECTIONS, SECTION_GROUPS, rowTexts, searchRows, type SectionId } from './sections';
 
 const PAGES: Partial<Record<SectionId, string>> = {
@@ -92,7 +93,7 @@ describe('the index', () => {
 
 describe('the search', () => {
   const find = (query: string, has = true) =>
-    searchRows(rowTexts(ROWS, (k) => t(k), () => has), query).map((r) => r.def.id);
+    searchRows(rowTexts(ROWS, (k) => t(k), () => has, locale()), query).map((r) => r.def.id);
 
   it('finds nothing for nothing', () => {
     expect(find('')).toEqual([]);
@@ -140,5 +141,27 @@ describe('the search', () => {
     setLocale('en');
     expect(find('pinch', true)).toContain('set.pinch');
     expect(find('pinch', false)).not.toContain('set.pinch');
+  });
+
+  it('finds a row by its other names', () => {
+    setLocale('en');
+    expect(find('gpu')[0]).toBe('set.gpu');
+    expect(find('nvidia')).toEqual(['set.gpu']);
+    expect(find('whitelist')).toEqual(['set.allowed']);
+    // From a name's beginning, not from its middle.
+    expect(find('pu')).not.toContain('set.gpu');
+    setLocale('ru');
+    expect(find('gpu')[0]).toBe('set.gpu');
+    expect(find('сабы')).toContain('vset.slang');
+    expect(find('чёрный список')).toContain('set.excluded');
+    setLocale('zh');
+    expect(find('gpu')[0]).toBe('set.gpu');
+    expect(find('加速')).toContain('vset.hwdec');
+    expect(find('сабы')).toEqual([]);
+  });
+
+  it('has other names for rows only', () => {
+    const ids = new Set<string>(ROWS.map((r) => r.id));
+    expect(Object.keys(SEARCH_WORDS).filter((id) => !ids.has(id))).toEqual([]);
   });
 });

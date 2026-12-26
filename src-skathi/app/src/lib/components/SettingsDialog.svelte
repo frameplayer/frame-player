@@ -41,7 +41,7 @@
     type Need,
     type SectionId,
   } from '$lib/settings/sections';
-  import { t } from '$lib/i18n.svelte';
+  import { locale, t } from '$lib/i18n.svelte';
   import { ACTIONS, actionLabel, actionMatches, chordLabel, chordsOf, type ActionId } from '$lib/keys.svelte';
   import { appearance } from '$lib/appearance.svelte';
   import { catalog } from '$lib/catalog.svelte';
@@ -249,7 +249,7 @@
     }
   }
 
-  const index = $derived(rowTexts(ROWS, (key) => t(key), has));
+  const index = $derived(rowTexts(ROWS, (key) => t(key), has, locale()));
   const atPlugin = $derived(section === 'plugins' && !!pluginPage && !query.trim());
   const hits = $derived(searchRows(index, query));
   const keyHits = $derived(query.trim() ? ACTIONS.filter((a) => actionMatches(a.id, query)) : []);
