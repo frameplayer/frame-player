@@ -162,6 +162,9 @@ mod delta;
 #[path = "windows/glass.rs"]
 mod glass;
 #[cfg(windows)]
+#[path = "windows/gpu_choice.rs"]
+mod gpu_choice;
+#[cfg(windows)]
 #[path = "windows/morph.rs"]
 mod morph;
 #[cfg(windows)]

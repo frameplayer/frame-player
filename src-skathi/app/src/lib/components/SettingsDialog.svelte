@@ -19,6 +19,7 @@
   /// only ever shown here, so the timer now runs only while the dialog is open.
   import { canSetDefault } from '$lib/default-app.svelte';
   import { isGuestWindow, newWindowOffered } from '$lib/new-window.svelte';
+  import { gpuOffered, readGpu } from '$lib/gpu-choice.svelte';
   import { playPriorityOffered } from '$lib/play-priority.svelte';
   import { tick, untrack } from 'svelte';
   import { webviewVersion as webviewVersionHost } from '$host/app';
@@ -255,6 +256,8 @@
         return catalog.enabled;
       case 'defaultApp':
         return canSetDefault();
+      case 'gpu':
+        return gpuOffered();
       case 'playPriority':
         return playPriorityOffered;
       case 'newWindow':
@@ -413,6 +416,7 @@
 
   async function loadSettings() {
     void mpv.loadAudioDevices();
+    void readGpu();
     try {
       const conf = await userMpvConf();
       player.mpvConfPath = conf.path;
