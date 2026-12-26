@@ -1,5 +1,6 @@
 use super::*;
 use crate::motion::engine::Verdict;
+use crate::windows::tests::turn;
 use crate::windows::{support, Support};
 
 const LOOK: Look = Look { w: 1920, h: 1080, matrix: 709, full_range: false, chroma: 0 };
@@ -66,6 +67,7 @@ fn away(got: &[u16], want: &[Vec<u16>; 3], look: &Look) -> f64 {
 
 #[test]
 fn a_known_shift_is_found_and_the_frames_between_lie_on_its_way() {
+    let _turn = turn();
     let Some(d) = direct() else { return };
     let mut net = d.load(1280, 736).unwrap();
     let (first, second) = (planes(&LOOK, (0.0, 0.0), 0.0), planes(&LOOK, SHIFT, 0.0));
@@ -100,6 +102,7 @@ fn a_known_shift_is_found_and_the_frames_between_lie_on_its_way() {
 
 #[test]
 fn an_odd_picture_goes_through_and_outlives_everything() {
+    let _turn = turn();
     let Some(d) = direct() else { return };
     let look = Look { w: 641, h: 359, chroma: 1, ..LOOK };
     let s = crate::motion::plan::small(look.w, look.h, 0).unwrap();
@@ -135,6 +138,7 @@ fn held(d: &Direct) -> u64 {
 #[test]
 fn a_filter_that_comes_and_goes_leaves_nothing_on_the_card() {
     use crate::motion::engine::{Engine, Next, Shown, State};
+    let _turn = turn();
     let Some(first) = direct() else { return };
     let film: Vec<_> = (0..4).map(|n| planes(&LOOK, (f64::from(n) * 9.0, 0.0), 0.0)).collect();
     let shown = Shown { speed: 1.0, hz: 120.0, saving: false, crowded: false, still: false };
