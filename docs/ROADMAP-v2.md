@@ -133,6 +133,10 @@ speed and leveling on the left, gets one of three places:
 
 Play, the volume button, fullscreen and the gear cannot be hidden; previous and next can.
 
+**A picture button comes with this** (issue #499): it opens the context menu's Picture panel, which today is reached by a
+right click or its key. Its default place is decided here, with the others'. The request's own example also mirrors the
+picture horizontally and vertically, which the player does not do; not decided.
+
 A choice is about a button and a condition is about a file, and both apply: a chapters button "on the bar" is still
 absent when the film has none, and the gear is shown only when a button it holds is available. A state that has to be
 seen is not lost with its button: while casting the cast button is on the bar wherever it was placed, and a tag of a
