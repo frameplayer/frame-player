@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BAR_STYLES, DENSITIES, PREVIEW_PLACES, TRANSPORTS, WIDTHS, resolve, withPick, type Picks } from './appearance';
-import { PICTURE_H, PICTURE_W, REST_W, TRANSPORT_W, VOLUME_W, lookPicture } from './look-picture';
+import { PICTURE_H, PICTURE_W, REST_W, TITLE_W, TRANSPORT_W, VOLUME_W, lookPicture } from './look-picture';
 
 const picture = (picks: Picks, row = true) => lookPicture(resolve(picks), resolve(withPick(picks, 'bar', 'glass')), row);
 
@@ -39,6 +39,8 @@ describe("the settings' small player", () => {
       const p = picture({ width, title: 'both' });
       expect(p.title.x).toBe(p.panel.x + p.panel.w / 2);
       expect(p.text.x - p.title.x, width).toBeGreaterThanOrEqual(80);
+      expect(p.titleLeft.x).toBeGreaterThan(p.elapsed.x);
+      expect(p.frame.x - p.titleLeft.x - TITLE_W, width).toBeGreaterThanOrEqual(8);
     }
   });
 

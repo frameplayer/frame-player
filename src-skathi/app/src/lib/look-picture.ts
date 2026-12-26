@@ -34,8 +34,9 @@ export interface LookPicture {
   plate: Box;
   frame: Box;
   text: { x: number; y: number; h: number };
-  /// The film's title in the bar, by its middle.
+  /// The film's title in the bar, by its middle, and by its left edge where it starts at the left.
   title: { x: number; y: number };
+  titleLeft: { x: number; y: number };
 }
 
 const INSET = 10;
@@ -43,6 +44,8 @@ const FLOATING_W = 320;
 const PAD = 14;
 export const TIME_W = 34;
 export const TIME_H = 12;
+/// The room the picture's title has in the bar.
+export const TITLE_W = 120;
 export const VOLUME_W = 68;
 export const TRANSPORT_W = 76;
 export const REST_W = 68;
@@ -102,6 +105,7 @@ export function lookPicture(look: Appearance, panel: Appearance, row: boolean): 
     frame,
     text: { x, y: textY, h: textH },
     title: { x: from.x + from.w / 2, y: timeY },
+    titleLeft: { x: from.x + TIME_W + 8, y: timeY },
   };
 }
 

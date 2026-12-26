@@ -100,6 +100,7 @@ export const ROWS: readonly RowDef[] = [
     ['look.compact', [], 'panel'],
     ['look.transport', ['look.transport_centered', 'look.transport_left'], 'panel'],
     ['look.title', ['look.title_top', 'look.title_bar', 'look.title_both'], 'panel'],
+    ['look.title_align', ['look.title_align_center', 'look.title_align_left'], 'panel'],
     ['look.winbuttons', ['look.winbuttons_round', 'look.winbuttons_island'], 'winIsles'],
     ['look.preview', ['set.preview_place_hint'], 'panel'],
     ['look.preview_text', ['look.preview_text_stacked', 'look.preview_text_row'], 'panel'],

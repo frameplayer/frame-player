@@ -130,6 +130,8 @@ class Chrome {
 
   /// Room for the centered title, measured from whichever side cluster is wider.
   barSide = $state(0);
+  /// What the right cluster alone takes: a title that starts at the left has only that one to clear.
+  rightSide = $state(0);
   /// The title bar's height in CSS pixels, as laid out (the mini player's is
   /// shorter). The second subtitle is drawn under it while it is up.
   topBarPx = $state(0);
@@ -1181,6 +1183,7 @@ function barSideEffect() {
     const widths = new Map<Element, number>();
     const publish = () => {
       chrome.barSide = Math.max(...widths.values()) + BAR_TITLE_GAP;
+      chrome.rightSide = (chrome.chromeEl && widths.get(chrome.chromeEl)) ?? 0;
     };
     const measure = () => {
       for (const el of sides) widths.set(el, el.getBoundingClientRect().width);

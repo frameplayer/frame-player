@@ -992,6 +992,7 @@
     :global(html[data-hdr-text] .mini-play),
     :global(html[data-hdr-text] .mini-corner),
     :global(html[data-hdr-text] .osd .osd-text),
+    :global(html[data-hdr-text] .speedpill-plate),
     :global(html[data-hdr-text] .precise-hint > span.on) {
       color: var(--hdr-white) !important;
     }
