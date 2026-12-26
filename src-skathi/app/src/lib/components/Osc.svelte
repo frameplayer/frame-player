@@ -25,6 +25,7 @@
   import { resume } from '$lib/resume.svelte';
   import { seekbar } from '$lib/seekbar.svelte';
   import { addTrackFile, nudgeDelayHere, resetDelayHere, selectTrack } from '$lib/tracks.svelte';
+  import { pickSubtitle } from '$lib/subtitle-choice.svelte';
   import { title } from '$lib/title.svelte';
   import { mini } from '$lib/window-prefs.svelte';
 
@@ -106,7 +107,7 @@
       <TrackMenu
         kind={overlays.trackMenu}
         close={() => (overlays.menu = null)}
-        onSelect={(k, tr) => { overlays.menu = null; selectTrack(k, tr); }}
+        onSelect={(k, tr) => { overlays.menu = null; if (k === 'sub') pickSubtitle(tr); else selectTrack(k, tr); }}
         onAddFile={(k) => void addTrackFile(k)}
         onNudgeDelay={nudgeDelayHere}
         onResetDelay={resetDelayHere}

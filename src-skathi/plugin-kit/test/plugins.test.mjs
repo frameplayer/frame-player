@@ -132,6 +132,18 @@ test('the media server: a film is its server’s, and an episode goes on from it
   assert.equal(await plugin.fpOpen({ key: 's2-1-2', source: 'another', resume: null }), undefined);
 });
 
+test('the media server: a film’s versions are of the audio or the subtitle menu, and the one asked for says what its subtitles are', async () => {
+  const { plugin } = await signedIn();
+  const version = (variant) => plugin.fpOpen({ key: 'f3', source: 'attic', resume: null, ...(variant ? { variant } : {}) });
+  const clean = await version();
+  assert.deepEqual(clean.variants.map((v) => [v.id, v.kind, v.off]), [['clean', undefined, true], ['dub', undefined, undefined], ['tv', 'subtitle', undefined], ['disc', 'subtitle', undefined]]);
+  assert.deepEqual([clean.variant, clean.subtitle, clean.subtitles], ['clean', undefined, undefined]);
+  const [tv, disc] = [await version('tv'), await version('disc')];
+  assert.deepEqual([tv.variant, tv.subtitle, tv.subtitles], ['tv', false, undefined]);
+  assert.deepEqual([disc.variant, disc.subtitle, disc.subtitles.length], ['disc', 1, 1]);
+  assert.match(await (await fetch(disc.subtitles[0].url, { headers: disc.headers })).text(), /^1\n00:00:00,000 --> 00:00:04,000\n/);
+});
+
 test('the media server hears where a film was left, and of nobody else’s film', async () => {
   const told = [];
   const { plugin } = await signedIn({ meet: (path, init) => void (path === '/api/progress' && told.push(JSON.parse(init.body))) });

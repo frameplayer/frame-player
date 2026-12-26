@@ -70,7 +70,7 @@ export type PlayerHooks = {
   openTorrentFile?: (path: string) => void;
   /// The viewer dropped subtitle or audio files onto the film playing: a choice of theirs, which a restore
   /// still waiting must not undo.
-  viewerAttaches?: () => void;
+  viewerAttaches?: (kind: 'sub' | 'audio') => void;
 };
 
 let hooks: PlayerHooks = {};
@@ -519,10 +519,11 @@ export const watchOpens = (): Attempt => playOpens.watch();
  * with steps after the load (a torrent's season queue) stops there. `play`:
  * audio is to be played whatever plays now, never attached to it (undo
  * bringing a song back over a film). `takeOver`: the file goes on with the film
- * playing now (another stream of a plugin's film), so the pause stays as it is;
- * it is awaited last, once nothing can overtake this open, to say where.
+ * playing now (another stream of a plugin's film), so the pause stays as it is
+ * unless it answers `true`: it was the end of the file that paused. It is
+ * awaited last, once nothing can overtake this open, to say where.
  */
-export async function loadFiles(paths: string[], claim?: Attempt, play = false, takeOver?: () => Promise<void>): Promise<boolean> {
+export async function loadFiles(paths: string[], claim?: Attempt, play = false, takeOver?: () => Promise<boolean>): Promise<boolean> {
   if (paths.length === 0) return true;
   let run = claim;
   // mpv is created on the first open: started now, so that it comes up while
@@ -597,7 +598,7 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false, 
       showOsd(t('osd.attach_no_file'));
       return true;
     }
-    hooks.viewerAttaches?.();
+    hooks.viewerAttaches?.(subs.length ? 'sub' : 'audio');
     for (const path of subs) await attachTrack('sub', path);
     for (const path of audios) await attachTrack('audio', path);
     return true;
@@ -622,8 +623,9 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false, 
     await ensureYtdlpPath();
     if (mine.stale) return false;
   }
+  let plays = true;
   if (takeOver) {
-    await takeOver();
+    plays = await takeOver();
     if (mine.stale) return false;
   }
   // A plugin's film goes only with its options, the gate's proxy among them: one whose options were let go of
@@ -650,7 +652,7 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false, 
   for (const p of videos.slice(1)) {
     await command('loadfile', [p, 'append']);
   }
-  if (!takeOver) await setProperty('pause', false);
+  if (plays) await setProperty('pause', false);
   hooks.filesOpened?.(videos);
   return true;
 }

@@ -39,7 +39,8 @@ import {
   trackChoiceFor,
   trackWishFor,
 } from './history.svelte';
-import { pluginSourceOf, pluginTrackPicked, type CarriedTracks, type TrackChoice } from './plugins/sources';
+import { withPicked } from './plugins/handover';
+import { pluginSourceOf, pluginTrackPicked, subtitleAttached, type CarriedTracks, type TrackChoice } from './plugins/sources';
 import { onDeviceOffset, output } from './audio-output.svelte';
 import { locale, t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
@@ -53,6 +54,7 @@ import {
   pickAndAttachTrack,
   pickSecondSub,
   player,
+  readList,
   resetDelay,
   roundDelay,
   selectSecondSub,
@@ -100,7 +102,7 @@ let pending: PendingTracks | null = null;
 let delayWriteTimer: ReturnType<typeof setTimeout> | undefined;
 
 /// A plugin's words for a track as the matcher takes them; null for a number.
-function wishOfPlugin(choice: TrackChoice): TrackWish | null {
+export function wishOfPlugin(choice: TrackChoice): TrackWish | null {
   if (choice === false) return 'no';
   if (typeof choice === 'number') return null;
   return { lang: choice.lang ?? null, title: choice.title ?? null, codec: null, forced: null, index: -1 };
@@ -112,12 +114,16 @@ function wishOfPlugin(choice: TrackChoice): TrackWish | null {
  * not read yet, nor of a mix of several, which is this file's alone. Nothing is written down.
  */
 export function tracksToCarry(): CarriedTracks {
+  // What this stream was itself handed and has not got yet goes on to the next.
+  const { path: _, ...due } = owed && owed.path === player.filePath ? owed : { path: '', files: [] };
+  if (player.tracksOf !== player.filePath) return due;
   const files: CarriedTracks['files'] = [];
-  if (player.tracksOf !== player.filePath) return { files };
   const wish = (list: Track[], on: Track | undefined): TrackWish | undefined => (on ? describeTrack(on, list) : list.length ? 'no' : undefined);
   for (const [kind, list] of [['audio', player.audioTracks], ['sub', player.subTracks]] as const) {
     for (const track of list) if (track.external && track.path && isLocalFile(track.path)) files.push({ kind, path: track.path });
   }
+  const late = due.files.filter((file) => !files.some((one) => one.path === file.path));
+  files.push(...late);
   const second = player.subTracks.find((track) => track.secondary);
   const heard = player.audioTracks.find((track) => track.selected);
   return {
@@ -125,13 +131,30 @@ export function tracksToCarry(): CarriedTracks {
     ...(heard && !audioMix.multi ? { audio: describeTrack(heard, player.audioTracks) } : {}),
     sub: wish(player.subTracks, player.subTracks.find((track) => track.selected)),
     ...(second ? { sub2: describeTrack(second, player.subTracks) } : {}),
+    // The one that is on stands in for theirs until their file is there.
+    ...(due.audio && late.some((file) => file.kind === 'audio') ? { audio: due.audio } : {}),
+    ...(due.sub && late.some((file) => file.kind === 'sub') ? { sub: due.sub } : {}),
+    ...(due.sub2 && late.some((file) => file.kind === 'sub') ? { sub2: due.sub2 } : {}),
   };
 }
+
+/// What was carried to this file, its files until each is attached, its tracks as the viewer last chose them.
+let owed: (CarriedTracks & { path: string }) | null = null;
 
 /// How long one of a plugin's subtitle files is waited for before the next is added (one that failed adds no track).
 const SUB_ADD_MS = 15_000;
 
-const trackCount = (): Promise<number> => getProperty('track-list/count', 'int64').then((n) => Number(n ?? 0), () => 0);
+/// The subtitle tracks mpv has now, the ones from a file with its address. Asked of mpv: the mirror's own read may
+/// be overtaken by a newer one, and what is waited for here is one file and not a number of tracks.
+async function subsInMpv(): Promise<{ id: number; url: string | null }[]> {
+  return readList('track-list', async (base) => {
+    if ((await getProperty(`${base}/type`, 'string').catch(() => null)) !== 'sub') return null;
+    const id = await getProperty(`${base}/id`, 'int64').catch(() => null);
+    return id === null ? null : { id: Number(id), url: await getProperty(`${base}/external-filename`, 'string').catch(() => null) };
+  });
+}
+
+const timesIn = async (url: string): Promise<number> => (await subsInMpv()).filter((track) => track.url === url).length;
 
 /// A plugin's subtitle files (`Film.subtitles`), after the film's own tracks and in its order. `sub-add` opens
 /// them under the film's per-file options: through the gate, with its headers. A per-file option list keeps one
@@ -139,49 +162,89 @@ const trackCount = (): Promise<number> => getProperty('track-list/count', 'int64
 /// the film is loaded. A choice by number past the film's own tracks names one of these, so it is made again
 /// once they are there; by words it is the restore's (`applyPending`), which sees them arrive.
 async function addPluginSubtitles(path: string, files: readonly { url: string; title: string; lang: string }[], choice: TrackChoice | null, carried?: TrackWish) {
-  // A subtitle the viewer picks meanwhile is theirs: the plugin's choice is not put back over it.
-  const picks = subPicks;
   // While they arrive a choice by words stays armed past its usual window (`applyPending`).
-  pluginSubsLoading = path;
+  const job: NonNullable<typeof arriving> = { path, choice, carried, stands: true };
+  arriving = job;
   try {
     for (const file of files) {
       if (player.filePath !== path) return;
       // `async`: mpv_command waits for a `sub-add` until its file is read, a slow server's included, and the page's
       // thread with it. Each is waited for here instead, by the track it adds, so that they keep their order.
-      const before = await trackCount();
+      const before = await timesIn(file.url);
       const added = command('async', ['sub-add', file.url, 'auto', file.title, file.lang]).then(
         () => true,
         (e) => (console.warn('[plugins] a subtitle file was not added:', e), false),
       );
       if (!(await added)) continue;
       const until = performance.now() + SUB_ADD_MS;
-      while (player.filePath === path && performance.now() < until && (await trackCount()) <= before) await new Promise((r) => setTimeout(r, 100));
+      while (player.filePath === path && performance.now() < until && (await timesIn(file.url)) <= before) await new Promise((r) => setTimeout(r, 100));
     }
+    await pickNumbered(job, files);
   } finally {
-    if (pluginSubsLoading === path) pluginSubsLoading = null;
-  }
-  // The last file is in: a choice by words gets one more window from here, as it would from a file's start.
-  if (pending?.path === path) pending.until = Math.max(pending.until, Date.now() + RESTORE_WINDOW_MS);
-  const mine = () => player.filePath === path && subPicks === picks;
-  // The viewer's own subtitle of the stream before goes first, where this one has it; none is a choice too.
-  if (typeof choice === 'number' && carried && mine()) {
-    await loadTracks();
-    if (carried === 'no' || matchTrack(player.subTracks, carried)) choice = null;
-  }
-  if (typeof choice === 'number' && mine() && (await getProperty('sid', 'string').catch(() => null)) !== String(choice) && mine()) {
-    // The film's per-file option already says this number, which named no track when the film opened, and mpv
-    // took another: setting the same value again changes nothing (measured), so the choice is let go of first.
-    await command('set', ['sid', 'no']).catch(() => {});
-    if (mine()) await command('set', ['sid', String(choice)]).catch(() => {});
+    if (arriving === job) arriving = null;
   }
   // The list was read as the files arrived, before the choice: read again, so the menu ticks the track that plays.
   setTimeout(() => void loadTracks(), 200);
 }
 
-/// The viewer's subtitle picks, counted: a plugin's subtitles still arriving do not undo a newer one.
-let subPicks = 0;
-/// The file whose plugin subtitles are still being added.
-let pluginSubsLoading: string | null = null;
+async function pickNumbered(job: NonNullable<typeof arriving>, files: readonly { url: string }[]) {
+  const { path } = job;
+  // The last file is in: a choice by words gets one more window from here, as it would from a file's start.
+  if (pending?.path === path) pending.until = Math.max(pending.until, Date.now() + RESTORE_WINDOW_MS);
+  // A subtitle the viewer picked meanwhile is theirs: the plugin's choice is not put back over it.
+  const mine = () => player.filePath === path && job.stands;
+  // The viewer's own subtitle of the stream before goes first, where this one has it; none is a choice too.
+  if (typeof job.choice === 'number' && job.carried && mine()) {
+    await loadTracks();
+    if (job.carried === 'no' || (job.carried && matchTrack(player.subTracks, job.carried))) return;
+  }
+  if (typeof job.choice !== 'number' || !mine()) return;
+  // Counted over the stream's own tracks and then its files; one that did not come leaves its number to nobody.
+  const there = await subsInMpv();
+  const inside = there.filter((track) => track.url === null).length;
+  const id = job.choice <= inside ? job.choice : there.find((track) => track.url === files[(job.choice as number) - inside - 1]?.url)?.id;
+  if (id === undefined) return;
+  if (mine() && (await getProperty('sid', 'string').catch(() => null)) !== String(id) && mine()) {
+    // The film's per-file option already says this number, which named no track when the film opened, and mpv
+    // took another: setting the same value again changes nothing (measured), so the choice is let go of first.
+    await command('set', ['sid', 'no']).catch(() => {});
+    if (mine()) await command('set', ['sid', String(id)]).catch(() => {});
+  }
+}
+
+/// The plugin's subtitle files still being added to a file, and what is to be on once they are there: its plugin's
+/// choice, for as long as the viewer has not picked another (`stands`).
+let arriving: { path: string; choice: TrackChoice | null; carried?: TrackWish; stands: boolean } | null = null;
+
+/// The viewer picked a track, or attached one: what was to be put on over it is not theirs any more.
+function pickedOver(kind: 'audio' | 'sub') {
+  if (kind === 'sub' && arriving) arriving.stands = false;
+  if (owed) delete owed[kind];
+}
+
+/**
+ * The variant that plays was chosen again while its subtitle files are on their way: what its plugin named goes on
+ * once it is there, over whatever was picked since. False when nothing is on its way.
+ */
+export function namedAgain(): boolean {
+  if (!arriving || arriving.path !== player.filePath) return false;
+  pickedOver('sub');
+  arriving.choice ??= 1;
+  arriving.carried = undefined;
+  arriving.stands = true;
+  const wish = wishOfPlugin(arriving.choice);
+  if (wish) followRoomTrack('sub', wish);
+  return true;
+}
+
+/// One of the viewer's own files, to the stream that took over. Owed to the film until it is in the list: one that
+/// could not be added here is tried again with the next.
+async function attachCarried(path: string, file: CarriedTracks['files'][number]) {
+  const added = await command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).then(() => true, () => false);
+  if (!added) return;
+  await loadTracks().catch(() => {});
+  if (owed?.path === path) owed.files = owed.files.filter((one) => one !== file);
+}
 
 /// Arm the restore for the file that has just loaded.
 export function restoreTrackChoice() {
@@ -198,9 +261,18 @@ export function restoreTrackChoice() {
   // option for the file (`plugins/film.ts`), and there is nothing to look for.
   const film = pluginSourceOf(player.filePath);
   // Another stream of the film that was playing: the viewer's own tracks go before both.
-  const carried = film?.carried;
-  if (film?.subtitles?.length) void addPluginSubtitles(player.filePath, film.subtitles, film.subtitle, carried?.sub);
-  for (const file of carried?.files ?? []) void command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).catch(() => {});
+  const carried = withPicked(film?.carried, film?.picked);
+  const path = player.filePath;
+  owed = carried ? { ...carried, path, files: [...carried.files] } : null;
+  const coming = film?.subtitles?.length ? addPluginSubtitles(path, film.subtitles, film.subtitle, carried?.sub) : null;
+  const addCarried = (kind: 'audio' | 'sub') => {
+    if (player.filePath !== path) return;
+    for (const file of carried?.files ?? []) if (file.kind === kind) void attachCarried(path, file);
+  };
+  addCarried('audio');
+  // A subtitle named by its number is counted before the viewer's files.
+  if (coming && typeof film?.subtitle === 'number') void coming.finally(() => addCarried('sub'));
+  else addCarried('sub');
   const audioHere = film?.audio != null ? wishOfPlugin(film.audio) : trackWishFor(player.filePath, 'audio');
   const subHere = film?.subtitle != null ? wishOfPlugin(film.subtitle) : trackWishFor(player.filePath, 'sub');
   const audio = carried?.audio ?? audioHere;
@@ -257,7 +329,7 @@ function applyPending(audioList: Track[], subList: Track[]) {
   const want = pending;
   if (!want) return;
   // Not run out while the film's own subtitle files are still coming: the one it asked for may be the last.
-  if (player.filePath !== want.path || (Date.now() > want.until && pluginSubsLoading !== want.path)) {
+  if (player.filePath !== want.path || (Date.now() > want.until && arriving?.path !== want.path)) {
     pending = null;
     return;
   }
@@ -374,12 +446,12 @@ export function initTracks() {
  * Closing the menu is the caller's: this is also reached from the hotkeys, where
  * there is no menu to close.
  */
-export function selectTrack(kind: 'audio' | 'sub', track: Track | null) {
+export function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { osd?: boolean } = {}) {
   pending = null;
-  if (kind === 'sub') subPicks++;
+  pickedOver(kind);
   // The local switch still happens (the handback and the folder go by it), but when the television
   // refuses the track the refusal is what stays on screen, not the label mpv's switch would show.
-  const quiet = kind === 'audio' && track !== null && castRefusesAudio(track);
+  const quiet = opts.osd === false || (kind === 'audio' && track !== null && castRefusesAudio(track));
   // A pick of one audio track ends a mix: mpv ignores `aid` for as long as a
   // graph is set (measured — the write succeeds and nothing changes).
   if (kind === 'audio' && mixing()) {
@@ -399,15 +471,20 @@ export function selectTrack(kind: 'audio' | 'sub', track: Track | null) {
       : 'no'
     : null;
   if (player.filePath && wish) rememberTrack(player.filePath, kind, wish);
+  // A stream that takes over before this one has all that was carried to it is handed the newer choice.
+  if (owed && wish && owed.path === player.filePath) owed[kind] = wish;
   // A plugin's film: its service is told, to remember the choice where the viewer watches it next.
   if (player.filePath && pluginSourceOf(player.filePath)) {
-    pluginTrackPicked({
-      kind: kind === 'audio' ? 'audio' : 'subtitle',
-      place: track?.id ?? null,
-      ...(track?.lang ? { lang: track.lang } : {}),
-      ...(track?.title ? { title: track.title } : {}),
-      ...(track?.external ? { external: true } : {}),
-    });
+    pluginTrackPicked(
+      {
+        kind: kind === 'audio' ? 'audio' : 'subtitle',
+        place: track?.id ?? null,
+        ...(track?.lang ? { lang: track.lang } : {}),
+        ...(track?.title ? { title: track.title } : {}),
+        ...(track?.external ? { external: true } : {}),
+      },
+      wish ?? 'no',
+    );
   }
   // Moved from the second slot to the first: the second is empty now, and the
   // next episode should not bring the track back into both.
@@ -439,7 +516,7 @@ let lastSub: { path: string; id: number } | null = null;
  * Subtitles on or off, from a key: off remembers what was showing, and on
  * brings that back — or the first track, in a file where nothing was on yet.
  * Through `selectTrack`, so it is remembered for the folder and told to a room
- * exactly as a pick from the menu is.
+ * exactly as a pick from the menu is. The keys come through `subtitle-choice.svelte.ts`.
  */
 export function toggleSubs() {
   const list = player.subTracks;
@@ -456,8 +533,8 @@ export function toggleSubs() {
 }
 
 /// The next or previous subtitle track, with "off" as one step of the ring —
-/// the way VLC's key goes round.
-export function cycleSubs(dir: 1 | -1) {
+/// the way VLC's key goes round. `off` is what that step does.
+export function cycleSubs(dir: 1 | -1, off: () => void = () => selectTrack('sub', null)) {
   const list = player.subTracks;
   if (!list.length) {
     showOsd(t('osd.no_subs'));
@@ -465,7 +542,9 @@ export function cycleSubs(dir: 1 | -1) {
   }
   const ring: (Track | null)[] = [null, ...list];
   const at = Math.max(0, ring.findIndex((tr) => (tr ? tr.selected : !list.some((x) => x.selected))));
-  selectTrack('sub', ring[(at + dir + ring.length) % ring.length]);
+  const next = ring[(at + dir + ring.length) % ring.length];
+  if (next) selectTrack('sub', next);
+  else off();
 }
 
 // ---- The second subtitle --------------------------------------------------
@@ -530,6 +609,7 @@ export function secondTrack(): Track | undefined {
  */
 export function selectSecondTrack(track: Track | null) {
   pending = null;
+  if (owed) delete owed.sub2;
   void selectSecondSub(track);
   if (track) secondSub.shown = true;
   if (player.filePath) {
@@ -613,17 +693,18 @@ export async function addSecondSubFile() {
 /// shell (`withFileDialog`); what is ours is that the result becomes a track of
 /// this file.
 export async function addTrackFile(kind: 'sub' | 'audio') {
-  viewerAttaches();
-  await withFileDialog(() => pickAndAttachTrack(kind));
+  await withFileDialog(() => pickAndAttachTrack(kind, () => viewerAttaches(kind)));
 }
 
 /**
  * A track the viewer attached themselves (a file, a drop, a download) is selected by mpv as it comes: a choice
  * of theirs, which ends a restore still waiting, a plugin's subtitles included, as a pick from the menu does.
+ * A subtitle also ends the wait for a stream with others.
  */
-export function viewerAttaches() {
+export function viewerAttaches(kind: 'sub' | 'audio') {
   pending = null;
-  subPicks++;
+  pickedOver(kind);
+  if (kind === 'sub') subtitleAttached();
 }
 
 // ---- Delays ---------------------------------------------------------------

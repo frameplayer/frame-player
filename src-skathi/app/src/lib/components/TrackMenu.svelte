@@ -26,7 +26,9 @@
     toggleMixTrack,
   } from '$lib/tracks.svelte';
   import { chooseVariant } from '$lib/plugins/playback.svelte';
+  import type { FilmVariant } from '$lib/plugins/sources';
   import { filmVariants, offeredVariants } from '$lib/plugins/variants.svelte';
+  import { pickSubtitleVariant, subtitles } from '$lib/subtitle-choice.svelte';
   import Glyph from './start/Glyph.svelte';
   import Parts from './Parts.svelte';
   import MenuBack from './MenuBack.svelte';
@@ -55,8 +57,19 @@
     onResetDelay,
   }: Props = $props();
 
-  /// What a plugin's film can be heard in besides the tracks of the stream that plays.
-  const variants = $derived(kind === 'audio' ? offeredVariants() : []);
+  /// The subtitle menu's two lists and the one entry chosen in them (plugins/subtitle-menu.ts).
+  const subs = $derived(kind === 'sub' ? subtitles() : null);
+  /// What a plugin's film can be heard in, or read in, besides the tracks of the stream that plays.
+  const variants = $derived(subs ? subs.rows : offeredVariants());
+  const variantOn = $derived(subs ? (subs.chosen !== 'off' && 'variant' in subs.chosen ? subs.chosen.variant.id : null) : filmVariants.now);
+  const tracks = $derived(subs ? subs.tracks : player.audioTracks);
+
+  function pickVariant(variant: FilmVariant) {
+    // Before `close`: with the menu closed `kind` is null, and `subs` with it.
+    if (subs) pickSubtitleVariant(variant);
+    else void chooseVariant(variant.id);
+    close();
+  }
 
   /// Several audio tracks can play at once — see "Several audio tracks at once"
   /// in tracks.svelte.ts. The switch is offered only where there is something
@@ -75,7 +88,7 @@
   /// what is in the slot; the page holds the choice, its own delay and the two
   /// ways of bringing a file into it.
   let page = $state<'main' | 'second'>('main');
-  const subsOff = $derived(!player.subTracks.some((track) => track.selected));
+  const subsOff = $derived(subs?.chosen === 'off');
   const second = $derived(kind === 'sub' && page === 'second');
   const secondOn = $derived(kind === 'sub' ? secondTrack() : undefined);
   /// The main track is not offered for the second slot: mpv would take the id
@@ -185,25 +198,25 @@
       <div class="cast-hint">{t('cast.airplay_no_subs')}</div>
     {/if}
     {#if variants.length}
-      <!-- A plugin's film in other translations or cuts, each a stream of its own: over the file's own tracks,
+      <!-- A plugin's film in other translations, subtitles or cuts, each a stream of its own: over the file's own tracks,
            under a heading of their own, since a choice here changes the film's stream and those its track. -->
       {#each variants as variant (variant.id)}
         <button
           class="menu-item choice"
-          class:sel={variant.id === filmVariants.now}
-          aria-pressed={variant.id === filmVariants.now}
+          class:sel={variant.id === variantOn}
+          aria-pressed={variant.id === variantOn}
           data-tip={variant.label}
-          onclick={() => { close(); void chooseVariant(variant.id); }}
+          onclick={() => pickVariant(variant)}
         >
-          {@render choice(variant.label, variant.id === filmVariants.now)}
+          {@render choice(variant.label, variant.id === variantOn)}
         </button>
       {/each}
-      {#if player.audioTracks.length}
+      {#if tracks.length}
         <div class="menu-sep"></div>
-        <div class="menu-title">{t('osc.tracks_in_stream')}</div>
+        <div class="menu-title">{t(subs ? 'osc.subs_in_stream' : 'osc.tracks_in_stream')}</div>
       {/if}
     {/if}
-    {#each kind === 'audio' ? player.audioTracks : player.subTracks as track (track.id)}
+    {#each tracks as track (track.id)}
       <!-- The × appears for external subtitle tracks only. An embedded one
            cannot be removed without rewriting the video file, and mpv's
            `sub-remove` refuses it too. -->
@@ -259,6 +272,10 @@
       {/if}
     {/each}
     {#if kind === 'sub'}
+      {#if variants.length && tracks.length}
+        <!-- Off is of both lists, not the last of the stream's. -->
+        <div class="menu-sep"></div>
+      {/if}
       <button
         class="menu-item choice"
         class:sel={subsOff}

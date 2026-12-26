@@ -37,6 +37,12 @@ describe('subBadge', () => {
     expect(subBadge(list)).toEqual({ text: 'RU', on: true });
   });
 
+  it('counts a film’s other streams, and names the one whose subtitles are in the picture', () => {
+    expect(subBadge([], { total: 3, on: null })).toEqual({ text: '3', on: false });
+    expect(subBadge([], { total: 3, on: { lang: 'eng', place: 2 } })).toEqual({ text: 'EN', on: true });
+    expect(subBadge([track({ id: 1, secondary: true, lang: 'rus' })], { total: 3, on: { place: 2 } })).toEqual({ text: '2+RU', on: true });
+  });
+
   it('joins the main and the second subtitle, main first', () => {
     const list = [
       track({ id: 1, lang: 'eng', secondary: true }),

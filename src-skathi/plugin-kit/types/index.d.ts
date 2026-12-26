@@ -68,13 +68,18 @@ export interface Film {
    */
   episodes?: QueuedFilm[];
   /**
-   * The film in other translations or cuts that your service keeps as streams of their own, up to 64: the player's
-   * audio menu lists them over the tracks of the stream that plays. When the viewer chooses one, `open` is called
+   * The film in other translations, subtitles or cuts that your service keeps as streams of their own, up to 64: the
+   * player's audio menu, or its subtitle menu for those of `kind: 'subtitle'`, lists them over the tracks of the
+   * stream that plays. When the viewer chooses one, `open` is called
    * with its id in `variant`, and the film it returns takes over from the one that plays, at the same place. Ids and
    * names only: an address is asked for when it is wanted. For the tracks inside one stream there is nothing to say.
    */
   variants?: FilmVariant[];
-  /** Which of `variants` this stream is, by its id: the one ticked in the menu. */
+  /**
+   * Which of `variants` this stream is, by its id: one id, whichever menu lists it. It says what plays, not what is
+   * ticked. The audio menu ticks it when it is of that menu; the subtitle menu ticks it while its own subtitles are
+   * on, and else the track that is on, or Off.
+   */
   variant?: string;
   /**
    * `true` when `key` and `source` name this film for any viewer of your plugin and hold nothing private: no address
@@ -115,6 +120,17 @@ export interface FilmVariant {
   id: string;
   label: string;
   lang?: string;
+  /**
+   * The menu that lists it: `audio` when left out. A `subtitle` one is other subtitles, in the picture or beside it.
+   * Another stream may have another sound: say so in the `label`, since the player does not. A player from before
+   * `2.0.0-beta.126` lists every variant in the audio menu.
+   */
+  kind?: 'audio' | 'subtitle';
+  /**
+   * `true` on the one stream with no subtitles in its picture, of either kind: the subtitle menu's Off leads to it from
+   * a subtitle variant whose subtitles are in the picture. One of `kind: 'subtitle'` has no row of its own there.
+   */
+  off?: true;
 }
 
 /** A film of the queue: the key `open` is given when it plays, and the name the queue shows meanwhile. */
@@ -186,7 +202,7 @@ export interface Plugin {
      */
     prepare?: true;
     /**
-     * The viewer chose this one of the film's `variants` in the audio menu: answer with the film in that stream. It
+     * The viewer chose this one of the film's `variants` in the audio or the subtitle menu: answer with the film in that stream. It
      * plays from where the film is, so `startAt` and `resume` of the answer are not read, and neither are its
      * `episodes`: the queue stays as the viewer has it. Until the answer comes, and if it is no film, the stream that
      * plays goes on.

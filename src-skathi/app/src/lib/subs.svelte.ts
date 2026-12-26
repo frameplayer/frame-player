@@ -400,7 +400,7 @@ export async function downloadSub(hit: SubHit) {
         if (added) rememberSecondTrack(added);
       }
     } else {
-      viewerAttaches();
+      viewerAttaches('sub');
       await attachTrack('sub', result.path);
     }
     // Not offered for the second slot: `sub-speed` is one option for both
