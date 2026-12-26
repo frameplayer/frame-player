@@ -5,7 +5,7 @@
   /// With a panel for a control bar (glass or matte) its parts are islands: pieces of the bar's own
   /// material, so there is no shade over the picture. The classic bar keeps the shade. On the start
   /// screen the parts stand in the same places with nothing under them.
-  import { onDestroy, type Snippet } from 'svelte';
+  import { onDestroy } from 'svelte';
   import AppMark from './AppMark.svelte';
   import Parts from './Parts.svelte';
   import { APP_NAME } from '$lib/app-name';

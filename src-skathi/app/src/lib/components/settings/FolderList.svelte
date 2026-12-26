@@ -2,6 +2,7 @@
   /// A list of folders in the settings: the ones the history is kept for, the ones it is not, and the ones the start screen
   /// shows (HistoryTab, LookTab).
   import Glyph from '$lib/components/start/Glyph.svelte';
+  import FolderPath from './FolderPath.svelte';
 
   type Props = {
     dirs: string[];
@@ -20,8 +21,7 @@
   {#each dirs as dir (dir)}
     <div class="folder-row">
       <span class="folder-ico"><Glyph name="folder" size={15} /></span>
-      <!-- `title` has the path whole. -->
-      <span class="folder-path" title={dir}><bdi>{dir}</bdi></span>
+      <FolderPath path={dir} />
       <button
         class="folder-remove"
         data-tip={removeLabel}
@@ -65,18 +65,6 @@
   .folder-ico {
     flex: none;
     color: var(--fg3);
-  }
-
-  .folder-path {
-    flex: 1;
-    min-width: 0;
-    /* The tail is cut: Skathi has no `direction` to cut the start with. */
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg);
-    font-size: 13px;
   }
 
   .folder-remove {

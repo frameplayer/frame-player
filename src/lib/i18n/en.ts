@@ -152,7 +152,6 @@ export const en = {
   'osd.open_failed': 'Could not open it. For a website, yt-dlp may need updating',
   'osd.open_failed_file': 'Could not open “{name}”',
   'osd.open_failed_file_why': 'The file is damaged, still downloading, or in a format the player cannot read',
-  'osd.open_failed_ytdlp': 'Could not open it. Sites like YouTube need yt-dlp',
 
   'track.generic': 'Track {id}',
   'track.cc': 'Closed captions (CC)',
@@ -454,7 +453,6 @@ export const en = {
   'cast.err_closed': 'The connection to the TV was lost',
   'cast.err_format': 'The TV cannot play this file ({what})',
   'cast.volume_fixed': 'Volume is controlled on the TV itself',
-  'cast.torrent_incomplete': 'The torrent is not fully downloaded yet — casting will be available once the file is complete',
   'cast.stream_buffering': 'Building a lead for the TV… {percent}%',
   'cast.dlna_refused': 'The TV could not open the file as it is — preparing a compatible copy',
   'cast.dlna_silent': 'The TV fetched the file but never started — preparing a compatible copy',
@@ -1159,7 +1157,6 @@ export const en = {
   'sync.share_subs': 'Shared subtitles',
   'sync.share_subs_hint':
     'Off, because not everyone wants subtitles: sharing the choice would turn them off for somebody who cannot follow the film without them. Size, position and delay stay personal always.',
-  'sync.room': 'Room',
   'sync.copy_code': 'Copy the code',
   'sync.copy_link': 'Copy the link',
   'sync.copied': 'Copied',
@@ -1199,7 +1196,6 @@ export const en = {
   'sync.nothing_hint': 'Open a file and it becomes the room’s.',
   'sync.hidden': 'A hidden file',
   'sync.hidden_note': 'It is in a hidden folder, so its name does not reach the room.',
-  'sync.private_note': 'This file’s name is not sent to the room.',
   'sync.local_note': 'Open your own copy of this file.',
   'sync.local_meta': '{duration} · {size}',
   'sync.match_exact': 'The same release',

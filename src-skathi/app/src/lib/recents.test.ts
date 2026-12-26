@@ -11,7 +11,6 @@ import {
   linkHost,
   marked,
   neighbors,
-  ofTorrent,
   torrentFrame,
   pinnedFirst,
   searchGroups,
@@ -137,19 +136,6 @@ describe('the order of the home screen', () => {
 
   it('puts the pinned ones first in the whole list', () => {
     expect(names(pinnedFirst(groups))).toEqual(['pinned.mkv', 'gone.mkv', 'last.mkv', 'b.mkv', 'c.mkv']);
-  });
-});
-
-describe('ofTorrent', () => {
-  it('is the newest entry of that torrent, whatever the case of its hash', () => {
-    const items = [
-      item('http://127.0.0.1:1/t/x/1/a.mkv', 10, { id: `torrent:${HASH}/1` }),
-      item('http://127.0.0.1:1/t/x/2/b.mkv', 20, { id: `torrent:${HASH}/2` }),
-      item('/f/a.mkv', 30),
-    ];
-    expect(ofTorrent(items, HASH.toUpperCase())?.id).toBe(`torrent:${HASH}/2`);
-    expect(ofTorrent(items, 'b'.repeat(40))).toBeNull();
-    expect(ofTorrent(items, null)).toBeNull();
   });
 });
 

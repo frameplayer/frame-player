@@ -518,11 +518,6 @@ export function actionFor(chord: string): ActionDef | null {
   return id ? (BY_ID.get(id) ?? null) : null;
 }
 
-/** For the editor's conflict line. */
-export function holderOf(chord: string): ActionId | null {
-  return state.map.get(chord) ?? null;
-}
-
 /**
  * Typed rather than cast: `keys.${ActionId}` compiles only while the dictionary names every action.
  */

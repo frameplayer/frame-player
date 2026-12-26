@@ -3,6 +3,7 @@
 
   import { t } from '$lib/i18n.svelte';
   import Parts from '$lib/components/Parts.svelte';
+  import FolderPath from '$lib/components/settings/FolderPath.svelte';
   import SetField from '$lib/components/settings/SetField.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
@@ -361,7 +362,7 @@
     {/snippet}
     {#snippet below()}
     <div class="torrent-dir">
-      <span class="torrent-dir-path" title={torrentDir ?? ''}><bdi>{torrentDir ?? ''}</bdi></span>
+      <FolderPath path={torrentDir ?? ''} />
       <!-- Both actions belong to the field. The reset is one word, or it would squeeze the path. -->
       {#if !torrentDirDefault && !isGuestWindow}
         <button
@@ -413,18 +414,6 @@
     border: 1px solid var(--line-hi);
     border-radius: var(--r1);
     background: var(--card);
-  }
-
-  .torrent-dir-path {
-    flex: 1;
-    min-width: 0;
-    /* The tail is cut, not the start: Skathi has no `direction`. The title has the whole path. */
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg);
-    font-size: 13px;
   }
 
   /* Inner radius = outer minus the gap. */

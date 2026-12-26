@@ -11,25 +11,6 @@ import { type PortStatus, torrent } from './state.svelte';
 
 const PREFS_KEY = 'frameplayer.torrent';
 
-/**
- * Whether to upload to other peers while streaming.
- *
- * **Off by default, and that default is a safety decision rather than a
- * technical one.** In Germany and several other jurisdictions the exposure from
- * *uploading* copyrighted material is categorically worse than from downloading
- * it — enforcement there works by connecting to peers who are advertising
- * pieces and recording that they served data. A video player must not opt its
- * users into that silently, and "the client defaults to it" is not a reason: the
- * viewer asked to watch something, not to redistribute it.
- *
- * What it buys when off is real but bounded, and worth stating honestly rather
- * than overselling: librqbit stops advertising which pieces it holds (no
- * bitfield, no `have` messages), refuses piece requests outright, and drops
- * peers once the file is complete. What it does **not** do is make the client
- * invisible — finding peers at all means announcing to trackers and the DHT, so
- * membership of the swarm is still observable. It removes the serving, not the
- * presence.
- */
 /// How peer connections are encrypted. Our own words rather than librqbit's `MseMode`, because this
 /// is what gets persisted.
 export type Encryption = 'off' | 'on' | 'only';
@@ -75,6 +56,12 @@ export function sameRoute(a: Route, b: Route): boolean {
 const ENCRYPTION_CHOICES: readonly Encryption[] = ['off', 'on', 'only'];
 
 class TorrentPrefs {
+  /**
+   * Whether to upload to other peers while streaming. **Off by default, for safety**: in Germany and
+   * several other jurisdictions uploading is prosecuted, by connecting to peers and recording what
+   * they serve. Off, librqbit advertises no pieces, refuses requests and drops peers once the file is
+   * complete; trackers and the DHT still show this machine in the swarm.
+   */
   seeding = $state(false);
 
   /**

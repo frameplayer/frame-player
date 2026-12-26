@@ -25,6 +25,12 @@ export function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+/** A path before its last name, separator included, and that name: a row that is too narrow cuts the first. */
+export function splitPath(path: string): [string, string] {
+  const name = /[^\\/]+[\\/]*$/.exec(path);
+  return name ? [path.slice(0, name.index), name[0]] : ['', path];
+}
+
 /**
  * One spelling of a path, for comparing two of them: case and separators are normalized, for the
  * two sides come from different places (the OS dialog, mpv's `path`, a directory read by the host),

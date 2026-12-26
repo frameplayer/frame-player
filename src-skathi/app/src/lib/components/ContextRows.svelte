@@ -70,7 +70,6 @@
     setUpscale,
     setUpscaleScope,
     upscale,
-    upscaleModeLabel,
     upscaleNote,
     upscaleStatus,
   } from '$lib/upscale.svelte';

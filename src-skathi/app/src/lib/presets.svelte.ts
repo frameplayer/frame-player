@@ -8,7 +8,7 @@
  */
 
 import { applyAmplify, player } from './player.svelte';
-import { setKeyPreset, hasCustomBindings } from './keys.svelte';
+import { setKeyPreset } from './keys.svelte';
 import { storePreset, storedPreset } from './preset-choice';
 import { behaviorOf, ownSettings, switchBehavior, type Behavior, type PresetId } from './presets';
 import { seekSteps, setSeekStep, setWheelMode } from './seek-steps.svelte';
@@ -64,10 +64,6 @@ export function choosePreset(id: PresetId, overlay: Partial<Behavior> | null = n
 /** The settings the viewer has made their own: they differ from the preset's. */
 export function changedFromPreset(): (keyof Behavior)[] {
   return ownSettings(currentBehavior(), presetBehavior());
-}
-
-export function differsFromPreset(): boolean {
-  return changedFromPreset().length > 0 || hasCustomBindings();
 }
 
 /** The keys have the editor's own reset. */

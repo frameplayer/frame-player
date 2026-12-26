@@ -659,22 +659,9 @@ impl MpvModule {
         commands::data_dir().to_string_lossy().into_owned()
     }
 
-    /// Always false here: the backdrop is already pinned by the host, so the page need not ask for it.
-    pub fn layer_route(&self) -> bool {
-        false
-    }
-
     /// FPUI_GLASS (glass.rs): `slang` (the default), `css`, or empty for off.
     pub fn glass(&self) -> String {
         crate::glass::mode().to_string()
-    }
-
-    pub fn glass_drive(&self) -> String {
-        std::env::var("FPUI_GLASS_DRIVE").unwrap_or_default()
-    }
-
-    pub fn glass_cycle(&self) -> String {
-        std::env::var("FPUI_GLASS_CYCLE").unwrap_or_default()
     }
 
     /// Any `FPUI_GLASS_*` switch the page's test drivers read, and onboarding's: `FPUI_ONBOARDING`
@@ -1148,7 +1135,6 @@ pub fn main() {
             crate::neural_module::attach(host.handle());
             crate::torrent_module::attach(host.handle());
             crate::share_module::attach(host.handle());
-            crate::plugins_module::attach(host.handle());
             // The green button and AppKit's menu item take the page's way in (fullscreen.rs).
             let ui2 = core.clone();
             fullscreen::install(Box::new(move || {

@@ -1020,43 +1020,6 @@ fn secret_store(id: &str, vault: u64) -> String {
     if vault == 0 { format!("plugin.{id}") } else { format!("plugin.{id}.{vault:016x}") }
 }
 
-/// What this build can decode, by FFmpeg's codec names: what a plugin tells a media server so that it transcodes
-/// only what the player cannot play. mpv decodes with the same libraries the host links.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct Capabilities {
-    pub video: Vec<String>,
-    pub audio: Vec<String>,
-    pub subtitle: Vec<String>,
-}
-
-pub fn capabilities() -> Capabilities {
-    use ffmpeg_the_third::sys;
-    let mut out = Capabilities::default();
-    let mut cursor: *mut std::ffi::c_void = std::ptr::null_mut();
-    loop {
-        // SAFETY: `av_codec_iterate` walks FFmpeg's static codec table with `cursor` as its place;
-        // what it returns lives for the process, and `avcodec_get_name` answers a static string.
-        let (kind, name) = unsafe {
-            let Some(codec) = sys::av_codec_iterate(&mut cursor).as_ref() else { break };
-            if sys::av_codec_is_decoder(codec) == 0 {
-                continue;
-            }
-            (codec.type_, std::ffi::CStr::from_ptr(sys::avcodec_get_name(codec.id)).to_string_lossy().into_owned())
-        };
-        match kind {
-            sys::AVMediaType::VIDEO => out.video.push(name),
-            sys::AVMediaType::AUDIO => out.audio.push(name),
-            sys::AVMediaType::SUBTITLE => out.subtitle.push(name),
-            _ => {}
-        }
-    }
-    for list in [&mut out.video, &mut out.audio, &mut out.subtitle] {
-        list.sort();
-        list.dedup();
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::package::tests::{temp_dir, zip_of};
@@ -2108,13 +2071,5 @@ mod tests {
         assert_eq!(seen.plugin.api, 2);
         assert!(store.install_now(&file, &seen.plugin.hash, &Choice::default()).unwrap_err().contains("API 2"));
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn the_build_says_what_it_decodes() {
-        let found = capabilities();
-        assert!(found.video.iter().any(|c| c == "h264"), "{:?}", found.video);
-        assert!(found.audio.iter().any(|c| c == "aac"), "{:?}", found.audio);
-        assert!(found.subtitle.iter().any(|c| c == "subrip" || c == "ass"), "{:?}", found.subtitle);
     }
 }

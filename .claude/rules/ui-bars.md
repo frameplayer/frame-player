@@ -11,7 +11,7 @@ paths:
   - "src-skathi/app/src/lib/{bar-fit,bar-place,bar-clear,bar-motion,pill-place,volume-osd,speed,drag-preview}.ts"
   - "src-skathi/app/src/shell/glass-content.ts"
   - "src-skathi/app/src/shell/Overrides.svelte"
-  - "src-skathi/app/src/dev/{bar,bar-pin,seek-drag,vol-drag}.ts"
+  - "src-skathi/app/src/dev/{seek-drag,vol-drag}.ts"
 ---
 
 # The control bar, the title bar and what hangs on them

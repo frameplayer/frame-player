@@ -9,20 +9,14 @@
 
 import { beforeQuit } from './before-quit';
 import {
-  currentMonitor,
   mainWindow,
-  PhysicalPosition,
-  PhysicalSize,
-  setVeilColor,
-  veilWindow,
   windowButtons,
   windowCursorRest,
   windowEnterFullscreen,
-  windowFullscreenMask,
   windowPictureFollows,
 } from '$host/window';
 import { pointerPlace } from '$host/input';
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
 
 import { PointerMoves } from './pointer-moves';
 import { playback } from './playback.svelte';
@@ -85,8 +79,8 @@ class Chrome {
   fileDialogOpen = $state(false);
 
   /// The start screen is showing. Set by the page, which debounces it (a playlist transition blanks
-  /// the filename for a moment), so it is deliberately not `!player.hasFile`. The veil's and the
-  /// shutter's color depend on it and have to agree.
+  /// the filename for a moment), so it is deliberately not `!player.hasFile`. The veil's color
+  /// depends on it.
   startScreen = $state(true);
 
   /// Room for the centered title, measured from whichever side cluster is wider.
@@ -392,11 +386,8 @@ function windowButtonsEffect() {
 
 // The veil hides the interface and a picture that lags behind the window while a fullscreen change
 // resizes it. Only on a host that does not run the transition itself (`windowTransition.queued`).
-// Release order: the shutter hides first, over the veil already standing in the window, then the
-// veil dissolves, so the seam is invisible.
-export function releaseVeil() {
+function releaseVeil() {
   clearTimeout(fsTransitionTimer);
-  void hideShutter();
   chrome.fsTransition = false;
 }
 
@@ -421,51 +412,10 @@ async function presentVeil() {
   await new Promise<void>((r) => setTimeout(r, 30));
 }
 
-// Monitor-sized shutter window: the last 1-2 DWM composition frames cannot be hidden from inside
-// the window at all.
-async function showShutter() {
-  try {
-    const shutter = await veilWindow();
-    if (!shutter) return;
-    const mon = await currentMonitor();
-    // The veil may have been released while the monitor was fetched. `releaseVeil` will not come
-    // again, and the shutter would hang there forever.
-    if (!chrome.fsTransition) return;
-    if (mon) {
-      await shutter.setPosition(new PhysicalPosition(mon.position.x, mon.position.y));
-      await shutter.setSize(new PhysicalSize(mon.size.width, mon.size.height));
-    }
-    await shutter.show();
-    if (!chrome.fsTransition) {
-      await shutter.hide();
-      return;
-    }
-    await shutter.setAlwaysOnTop(true);
-  } catch (e) {
-    console.warn('shutter show failed:', e);
-  }
-}
-
-async function hideShutter() {
-  try {
-    const shutter = await veilWindow();
-    await shutter?.hide();
-  } catch {
-    // not critical
-  }
-}
-
 async function maskFullscreenTransition() {
-  if (IS_MAC) {
-    await windowFullscreenMask().catch(() => {});
-    return;
-  }
   // The viewer turned the dark off (Windows only).
-  if (!windowPrefs.fsMask) return;
-  // The shutter's color must match the veil's: announce it before show().
-  await setVeilColor(chrome.startScreen ? '#101016' : '#000').catch(() => {});
+  if (IS_MAC || !windowPrefs.fsMask) return;
   await presentVeil();
-  await showShutter();
 }
 
 export async function toggleFullscreen() {
@@ -738,8 +688,6 @@ function raiseUi(e?: MouseEvent) {
 const MINI_QUIET_MS = 400;
 /// Until when a poke is not activity because of that change (`Infinity` while it runs).
 let miniQuietUntil = 0;
-/// The mini player's controls were sent away on the way in, and nothing has raised them since.
-let miniHush = false;
 
 function instantFor(frames: number) {
   chrome.instant = true;
@@ -764,7 +712,6 @@ miniUi.entering = () => {
   chrome.instant = true;
   instantRun++;
   if (windowPrefs.autoHide === 'never') return;
-  miniHush = true;
   hushRun++;
   hushUntil = 0;
   chrome.hushed = true;
@@ -781,7 +728,6 @@ miniUi.left = () => {
   // The button that left went from under the pointer, and says nothing of it.
   clearHover();
   hideCountdown.stop();
-  miniHush = false;
   if (windowPrefs.autoHide === 'never') {
     chrome.hushed = false;
     chrome.uiVisible = true;

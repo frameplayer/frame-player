@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import MediaInfoDialog from '$lib/components/MediaInfoDialog.svelte';
-  import SubsDialog from '$lib/components/SubsDialog.svelte';
+  // Drawn by Dialogs, imported here for their place: the order of the imports is the order of the styles, and
+  // rules of equal weight across components are decided by it.
+  import '$lib/components/MediaInfoDialog.svelte';
+  import '$lib/components/SubsDialog.svelte';
   import StartScreen from '$lib/components/StartScreen.svelte';
-  import SettingsDialog from '$lib/components/SettingsDialog.svelte';
-  import LicensesDialog from '$lib/components/LicensesDialog.svelte';
-  import ReportDialog from '$lib/components/ReportDialog.svelte';
-  import RoomPanel from '$lib/components/RoomPanel.svelte';
-  import ContextMenu from '$lib/components/ContextMenu.svelte';
+  import '$lib/components/SettingsDialog.svelte';
+  import '$lib/components/LicensesDialog.svelte';
+  import '$lib/components/ReportDialog.svelte';
+  import '$lib/components/RoomPanel.svelte';
+  import '$lib/components/ContextMenu.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
   import StepOverlay from '$lib/components/StepOverlay.svelte';
   import Tooltip from '$lib/components/Tooltip.svelte';
@@ -33,21 +35,8 @@
   import { initNeuralHint, neuralHint, neuralHintCovered } from '$lib/neural-hint.svelte';
   import AudioScreen from '$lib/components/AudioScreen.svelte';
   import EndScreen from '$lib/components/EndScreen.svelte';
-  import QueueMenu from '$lib/components/QueueMenu.svelte';
-  import ChapterMenu from '$lib/components/ChapterMenu.svelte';
-  import CastMenu from '$lib/components/CastMenu.svelte';
   import SecondSubLine from '$lib/components/SecondSubLine.svelte';
   import MainSubLine from '$lib/components/MainSubLine.svelte';
-  import TrackMenu from '$lib/components/TrackMenu.svelte';
-  import SeekBar from '$lib/components/SeekBar.svelte';
-  import Controls from '$lib/components/Controls.svelte';
-  import DiagnosisDialog from '$lib/components/DiagnosisDialog.svelte';
-  import LinkDialog from '$lib/components/LinkDialog.svelte';
-  import CatalogDialog from '$lib/components/CatalogDialog.svelte';
-  import TorrentPickDialog from '$lib/components/TorrentPickDialog.svelte';
-  import FeedPickDialog from '$lib/components/FeedPickDialog.svelte';
-  import TorrentUpdateDialog from '$lib/components/TorrentUpdateDialog.svelte';
-  import VpnRouteDialog from '$lib/components/VpnRouteDialog.svelte';
   import AnnounceToast from '$lib/components/announce/Toast.svelte';
   import { announce, initAnnounce, openPost, titlebarEntry } from '$lib/announce.svelte';
   import { localize } from '$lib/announce/feed';

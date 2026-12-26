@@ -10,7 +10,6 @@ paths:
   - "src-skathi/src/color.rs"
   - "src-skathi/src/crop.rs"
   - "src-skathi/src/intro.rs"
-  - "src-skathi/app/src/lib/intro.svelte.ts"
 ---
 
 # thumbnails — the short form

@@ -380,14 +380,6 @@ impl MpvModule {
         crate::glass::mode()
     }
 
-    pub fn glass_drive(&self) -> String {
-        std::env::var("FPUI_GLASS_DRIVE").unwrap_or_default()
-    }
-
-    pub fn glass_cycle(&self) -> String {
-        std::env::var("FPUI_GLASS_CYCLE").unwrap_or_default()
-    }
-
     /// Any `FPUI_GLASS_*` switch the page's test drivers read, and onboarding's: `FPUI_ONBOARDING` (`always`: at
     /// every start without a file), `FPUI_ONBOARDING_AUDIO`, `FPUI_ONBOARDING_SUN`.
     pub fn glass_env(&self, name: String) -> String {
@@ -1175,7 +1167,6 @@ pub fn main() {
                 crate::neural_module::attach(host.handle());
                 crate::torrent_module::attach(host.handle());
                 crate::share_module::attach(host.handle());
-                crate::plugins_module::attach(host.handle());
                 let _ = core.surface.set(host.surface("video"));
                 let _ = core.overlay.set(host.surface("overlay"));
                 // The layer of `<sk-layer name="video">`.

@@ -546,11 +546,6 @@ export function actionFor(chord: string): ActionDef | null {
   return id ? (BY_ID.get(id) ?? null) : null;
 }
 
-/** Which action holds this chord — for the editor's conflict line. */
-export function holderOf(chord: string): ActionId | null {
-  return state.map.get(chord) ?? null;
-}
-
 /**
  * Typed rather than cast on purpose: `keys.${ActionId}` is a union of 37
  * literals, so this only compiles while the dictionary names every action. A

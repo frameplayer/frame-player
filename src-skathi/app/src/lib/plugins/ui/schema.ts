@@ -514,7 +514,6 @@ type Value<P> = P extends { type: 'string' | 'image' }
 
 /** Any may be missing: `required` is the build's word, not the wire's. */
 export type TagProps<T extends Tag> = { readonly [K in keyof (typeof SCHEMA)[T]['props']]?: Value<(typeof SCHEMA)[T]['props'][K]> };
-export type TagEvents<T extends Tag> = keyof (typeof SCHEMA)[T]['events'];
 
 export type PropValue = string | number | boolean | readonly string[] | readonly Choice[] | readonly Fact[] | readonly Action[] | readonly MenuItem[] | readonly GlyphShape[];
 

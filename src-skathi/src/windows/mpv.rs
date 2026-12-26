@@ -3948,28 +3948,6 @@ impl Core {
         self.live.lock().unwrap().as_ref().map(|l| (l.api.clone(), l.handle)).ok_or_else(|| "mpv is not initialized".to_string())
     }
 
-    /// Removes Skathi's own D3D12 device in this process, for exercising device loss. Not exported
-    /// to the page.
-    #[allow(dead_code)]
-    pub fn lose_device(&self) -> String {
-        use windows::core::Interface;
-        let Some(surface) = self.overlay.get().or(self.surface.get()) else { return "no surface".into() };
-        match surface.d3d12_device() {
-            Ok(d) => unsafe {
-                let raw = d.as_raw();
-                match ID3D12Device::from_raw_borrowed(&raw).map(|d| d.cast::<windows::Win32::Graphics::Direct3D12::ID3D12Device5>()) {
-                    Some(Ok(d5)) => {
-                        d5.RemoveDevice();
-                        format!("RemoveDevice called; reason now {:?}", d5.GetDeviceRemovedReason())
-                    }
-                    Some(Err(e)) => format!("no ID3D12Device5: {e}"),
-                    None => "no D3D12 device".into(),
-                }
-            },
-            Err(e) => format!("d3d12_device: {e}"),
-        }
-    }
-
     pub fn stats(&self) -> Value {
         let s = &self.stats;
         let n = |a: &AtomicU64| a.load(Ordering::Relaxed);

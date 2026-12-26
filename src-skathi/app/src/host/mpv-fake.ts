@@ -59,7 +59,6 @@ export const fake = {
   hidden: none(false),
   resourceDir: none(''),
   dataDir: none(''),
-  layerRoute: none(false),
   fsAnimMs: none(0),
   fsAnimEnter: (_ms: number) => false,
   fsWant: (_on: boolean) => {},

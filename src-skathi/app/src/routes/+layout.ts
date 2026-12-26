@@ -1,7 +1,6 @@
 import { installConsoleLog } from '$lib/console-log';
 import { familiesFor } from '$lib/face';
 import { typeface } from '$lib/face.svelte';
-import { IS_MAC } from '$lib/platform';
 import { GLIDES } from '$lib/step-glide';
 import { setSmoothWheel } from '$host/app';
 

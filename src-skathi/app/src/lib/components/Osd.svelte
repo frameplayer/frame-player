@@ -1,6 +1,5 @@
 <script lang="ts">
   /// The transient popup: icon and value, and the thin bar a volume or speed change carries.
-  import { t } from '$lib/i18n.svelte';
   import { measureOsd, type OsdState } from '$lib/osd.svelte';
   import Parts from './Parts.svelte';
 

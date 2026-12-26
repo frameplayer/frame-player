@@ -4,7 +4,7 @@ import { airplayDetect, airplayRoutes as airplayRoutesHost, castDevices, castDis
 
 import { IS_MAC } from '../platform';
 import { refreshCastPlan } from './ladder';
-import { cast, type CastDevice, type DlnaDevice } from './state.svelte';
+import { cast } from './state.svelte';
 
 const DEVICE_POLL_MS = 800;
 /// How long the picker admits it is still looking for a second transport.

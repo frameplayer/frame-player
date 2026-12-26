@@ -818,7 +818,7 @@ fn render_thread_vk(
     }
     let ovl_n = exp::ovl_ring().unwrap_or(ring_n);
     let drop_after = exp::ovl_drop();
-    eprintln!("[fpui mpv] section 17/21: pic8 {pic8} ovl8 {ovl8} out8 {out8} ovl ring {ovl_n} drop {drop_after:?} band {band_on} sdr-auto {sdr_auto} band-auto {band_auto} stats {stats_on}");
+    eprintln!("[fpui mpv] pic8 {pic8} ovl8 {ovl8} out8 {out8} ovl ring {ovl_n} drop {drop_after:?} band {band_on} sdr-auto {sdr_auto} band-auto {band_auto} stats {stats_on}");
     // The band: the fraction of the element's height the page is asked to give the overlay element
     // (bottom-aligned), and the frames since a smaller band would have done.
     let emit_band = |f: f64| {
@@ -965,7 +965,7 @@ fn render_thread_vk(
                 continue;
             }
             if forced && flags & UPDATE_FRAME == 0 {
-                eprintln!("[fpui mpv] section 30: element resized, redrawing the current frame ({} ms)", t_start.elapsed().as_millis());
+                eprintln!("[fpui mpv] element resized, redrawing the current frame ({} ms)", t_start.elapsed().as_millis());
             }
             let info = surface.info();
             if !info.visible || info.width == 0 || info.height == 0 {
@@ -988,7 +988,7 @@ fn render_thread_vk(
                     if let Some(u) = unpremul.as_mut() {
                         u.set_linear(!pic8);
                     }
-                    eprintln!("[fpui mpv] section 21: picture and overlay now {}", if pic8 { "8-bit (SDR)" } else { "half float (HDR)" });
+                    eprintln!("[fpui mpv] picture and overlay now {}", if pic8 { "8-bit (SDR)" } else { "half float (HDR)" });
                 }
             }
             if stats_on && st_last.elapsed() >= Duration::from_secs(5) {
@@ -1310,7 +1310,7 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
             Err(e) => return fail(format!("Vulkan: {e}")),
         };
         *preview_host::PLAYBACK_DEVICE.lock().unwrap() = Some(env.clone());
-        eprintln!("[fpui mpv] section 26: child layer, {} ({})", env.description, if copy { "copy" } else { "direct" });
+        eprintln!("[fpui mpv] child layer, {} ({})", env.description, if copy { "copy" } else { "direct" });
         let api_type = CString::new("vulkan").unwrap();
         let mut advanced: c_int = 1;
         let mut params = [
@@ -1341,7 +1341,7 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
             }
             std::thread::sleep(Duration::from_millis(5));
         };
-        eprintln!("[fpui mpv] section 27: layer there after {:.0} ms", waited.elapsed().as_secs_f64() * 1000.0);
+        eprintln!("[fpui mpv] layer there after {:.0} ms", waited.elapsed().as_secs_f64() * 1000.0);
         if vlog {
             // The native clock against the host's (a capture's timestamps), once.
             eprintln!("[v] clock ms={:.3} host={:.6}", child::ms(), bench::now_ns() as f64 / 1e9);
@@ -1436,11 +1436,11 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                         done.store(true, Ordering::Release);
                         child::kick();
                     });
-                    eprintln!("[fpui mpv] section 26: layer now {}", if !hdr { "BGRA8, sRGB" } else if hdr_pq() { "BT.2100 PQ, EDR" } else { "RGBA16Float, extended linear sRGB, EDR" });
+                    eprintln!("[fpui mpv] layer now {}", if !hdr { "BGRA8, sRGB" } else if hdr_pq() { "BT.2100 PQ, EDR" } else { "RGBA16Float, extended linear sRGB, EDR" });
                 }
                 child::set_drawable_size(&c.layer, want);
                 size = want;
-                eprintln!("[fpui mpv] section 26: drawables {}x{}", size.0, size.1);
+                eprintln!("[fpui mpv] drawables {}x{}", size.0, size.1);
             }
             // The layer's new format has not landed: mpv goes on, and the frame it has then is drawn at the
             // landing's kick, in the new format.
@@ -1528,9 +1528,9 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                         Ok(s) => {
                             import_fails = 0;
                             slots.push((ios as usize, s, frame_no));
-                            eprintln!("[fpui mpv] section 30: new drawable surface {:#x}, slots {} (frame {frame_no})", ios as usize, slots.len());
+                            eprintln!("[fpui mpv] new drawable surface {:#x}, slots {} (frame {frame_no})", ios as usize, slots.len());
                             if slots.len() > 8 {
-                                eprintln!("[fpui mpv] section 26: {} drawable surfaces seen", slots.len());
+                                eprintln!("[fpui mpv] {} drawable surfaces seen", slots.len());
                             }
                             slots.len() - 1
                         }
@@ -1629,7 +1629,7 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                     env.destroy(slot);
                     st_evicted += 1;
                     eprintln!(
-                        "[fpui mpv] section 30: released drawable surface {ios:#x}, unused for {} frames; slots {}",
+                        "[fpui mpv] released drawable surface {ios:#x}, unused for {} frames; slots {}",
                         frame_no - last, slots.len()
                     );
                 }
@@ -2013,7 +2013,7 @@ impl Core {
                                     // can be taken, on the old format, before the store, and paused nothing else
                                     // follows. A forced turn changes the layer and draws on it.
                                     crate::child::kick();
-                                    eprintln!("[fpui mpv] section 21: gamma {g}: {}", if hdr { "HDR" } else if g == "pq" || g == "hlg" { "SDR (chosen: tone-mapped)" } else { "SDR" });
+                                    eprintln!("[fpui mpv] gamma {g}: {}", if hdr { "HDR" } else if g == "pq" || g == "hlg" { "SDR (chosen: tone-mapped)" } else { "SDR" });
                                 }
                             }
                         }

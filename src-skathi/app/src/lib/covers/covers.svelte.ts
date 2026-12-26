@@ -896,10 +896,6 @@ export async function searchManually(subject: Subject, kind: 'movie' | 'tv', tex
   return out;
 }
 
-export function coverBusy(scope: string): boolean {
-  return !!covers.busy[scope];
-}
-
 onEntered(entered);
 onExactSubtitle(noteSubtitleMatch);
 onCardsForgotten(cardsForgotten);
