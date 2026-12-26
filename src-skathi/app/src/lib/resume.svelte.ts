@@ -60,11 +60,11 @@ export const resume = new Resume();
 
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
 /// A place handed over for the next load: the snapshot an update left behind, or
-/// the film undo is bringing back (`undo.ts`). With an `id` it is for that source
-/// and the open `run` alone: another film must not start there, nor the same one
-/// opened by hand meanwhile.
+/// the film undo is bringing back (`undo.ts`). It is for the source `id` alone:
+/// another film must not start there. With a `run` it is for that open too, and
+/// not for the same film opened by hand meanwhile.
 /// `used`: the load it is for went out with it.
-type Pending = { pos: number; paused: boolean; id?: string; dur?: number; run?: Attempt; used?: boolean };
+type Pending = { pos: number; paused: boolean; id: string; dur?: number; run?: Attempt; used?: boolean };
 let pending: Pending | null = null;
 /// The load went out with mpv's `start` pointing at the resume position, so
 /// `applyResume` must not seek again.
@@ -72,12 +72,12 @@ let startPrimed = false;
 
 /// Hand over the position an update restart is resuming from. It outranks the
 /// store: the snapshot was written seconds ago and the store's last write may
-/// be up to five seconds older. With `exact` it is undo's: that very place, in
-/// that source only. Returns what takes it back if nothing was opened after all.
-export function setPendingResume(pos: number, paused: boolean, exact?: { id: string; dur: number; run: Attempt }): () => void {
+/// be up to five seconds older. `source` is the path it was playing. With `exact`
+/// it is undo's: that very place, in that open only. Returns what takes it back if nothing was opened after all.
+export function setPendingResume(source: string, pos: number, paused: boolean, exact?: { dur: number; run: Attempt }): () => void {
   const mine: Pending = exact
-    ? { pos, paused, id: exact.id, dur: exact.dur, run: exact.run }
-    : { pos: Math.max(0, pos - RESUME_OFFSET), paused };
+    ? { pos, paused, id: sourceId(source), dur: exact.dur, run: exact.run }
+    : { pos: Math.max(0, pos - RESUME_OFFSET), paused, id: sourceId(source) };
   pending = mine;
   return () => {
     if (pending !== mine) return;
@@ -93,9 +93,9 @@ export function setPendingResume(pos: number, paused: boolean, exact?: { id: str
   };
 }
 
-/** mpv gave up on the file undo was bringing back: opened again by hand, it starts as any other. */
+/** mpv gave up on the file that was being brought back: opened again by hand, it starts as any other. */
 export function resumeLoadFailed() {
-  if (pending?.id !== undefined && pending.used) pending = null;
+  if (pending?.used) pending = null;
 }
 
 /**
@@ -106,7 +106,7 @@ export function resumeLoadFailed() {
  * becomes visible again.
  */
 export async function prepareResume(path: string, run: Attempt) {
-  if (pending?.id !== undefined && (pending.id !== sourceId(path) || !(pending.run && isOrNarrows(run, pending.run)))) pending = null;
+  if (pending && (pending.id !== sourceId(path) || (pending.run && !isOrNarrows(run, pending.run)))) pending = null;
   primeResumeKnob(path);
   if (pending) pending.used = true;
   if (pending?.dur) holdKnob(pending.pos, pending.dur);
@@ -216,7 +216,7 @@ export function applyResume() {
     seek.settling = false;
   }
   // Not one that waits for another source: a queue can move on by itself while a torrent resolves.
-  if (pending && (pending.id === undefined || (player.filePath && pending.id === sourceId(player.filePath)))) {
+  if (pending && player.filePath && pending.id === sourceId(player.filePath)) {
     const p = pending;
     pending = null;
     if (!primed) seekTo(p.pos);
