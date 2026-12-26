@@ -115,6 +115,12 @@ function decodeMaybe(s: string): string {
   }
 }
 
+/// A magnet by what it is, with nothing of where it came from.
+function magnetHash(magnet: string): string {
+  const hash = /xt=urn:btih:([0-9a-z]+)/i.exec(magnet)?.[1];
+  return hash ? `btih:${hash.toLowerCase()}` : 'magnet';
+}
+
 /**
  * A file name fit to read, for a list that has only the path to go on.
  *
@@ -130,7 +136,9 @@ function decodeMaybe(s: string): string {
  * without this a perfectly ordinary film reads as `The%20Movie%202024`.
  *
  * A magnet is the one input with no path worth showing at all: what it has is a
- * 40-character hash, and what it carries for exactly this purpose is `dn`.
+ * 40-character hash, and what it carries for exactly this purpose is `dn`. Without one it is named by the hash,
+ * never written out: its trackers may carry the viewer's own key, and a name goes on screen, to a room and to a
+ * television.
  */
 export function displayName(path: string, local = false): string {
   const trimmed = path.trim();
@@ -138,8 +146,7 @@ export function displayName(path: string, local = false): string {
     const dn = /[?&]dn=([^&]*)/i.exec(trimmed)?.[1];
     // `+` for a space is the form-encoding convention magnet links inherit; a
     // real plus in a title arrives as %2B and survives the replacement.
-    if (dn) return decodeMaybe(dn.replace(/\+/g, ' ')).trim() || trimmed;
-    return trimmed;
+    return (dn && decodeMaybe(dn.replace(/\+/g, ' ')).trim()) || magnetHash(trimmed);
   }
   // A query or a fragment is a link's; in a file's name on disk `#` and `?` are part of the name
   // (`Show #3.mkv`), which the caller says with `local`.
@@ -168,11 +175,10 @@ export function displayName(path: string, local = false): string {
 export function readableLink(src: string): string {
   const s = src.trim();
   if (/^magnet:/i.test(s)) {
-    const hash = /xt=urn:btih:([0-9a-z]+)/i.exec(s)?.[1];
     const dn = /[?&]dn=([^&]*)/i.exec(s)?.[1];
     const name = dn ? decodeMaybe(dn.replace(/\+/g, ' ')).trim() : '';
     // A tooltip, drawn as text: the separator is a character.
-    return plainLine([name, hash && `btih:${hash.toLowerCase()}`]) || s;
+    return plainLine([name, magnetHash(s)]);
   }
   return decodeMaybe(s);
 }

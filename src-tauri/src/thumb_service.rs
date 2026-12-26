@@ -1655,7 +1655,7 @@ fn container_title(path: &str) -> Option<String> {
 //
 // Stored beside the thumbnail cache with the source path written into the file,
 // for the same reason `CACHE_MAGIC` v4 carries it: without the path an entry
-// cannot be attributed to a folder, and `purge_thumbs` could not honor a
+// cannot be attributed to a folder, and `forget_thumbs_under` could not honor a
 // privacy root being excluded.
 
 /// v2 for the same reason `CACHE_MAGIC` went to v5: a poster captured before
@@ -2052,7 +2052,7 @@ fn poster_parse(bytes: &[u8]) -> Option<(&[u8], String)> {
 }
 
 /// Drop saved posters whose source is inside `root` — the poster half of
-/// `purge_thumbs`, and the reason the source path is stored in the file.
+/// `forget_thumbs_under`, and the reason the source path is stored in the file.
 pub fn purge_posters(app: &tauri::AppHandle, root: &str) {
     // Unreadable or from an older format: cannot be attributed, so it goes —
     // the same call the thumbnail cache makes.

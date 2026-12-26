@@ -556,31 +556,34 @@ covered by Skathi's D3D12 live-resize test; branches are on the owner's forks of
 argon-chat/skathi-gpui#11 (in Skathi master through #251, 2026-12-03). The pin is there since 2026-12-04
 (`44b05b55`). Left: run the onboarding resize check of entry 92 again on the Windows PC.
 
-### The graphics card, chosen by the viewer (planned, 2026-12-06)
+### The graphics card, chosen by the viewer (built, 2026-12-26)
 
 On a machine with two graphics cards (a laptop's integrated and discrete GPU, a desktop with the processor's graphics
 turned on beside a card) Windows decides which one an application gets, and most people do not know where Windows
-lets them change that. Skathi's maintainer prefers giving the viewer the choice over driver hints: the
-`NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance` exports are fixed at link time, can only ask for
-"high performance", and would take the choice away from the people who made it in Windows' settings (argon-chat/skathi#263
-proposes the same and does not add them).
+lets them change that. Skathi gives an embedder the choice since 0.15 (argon-chat/skathi#263) rather than the
+`NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance` exports, which are fixed at link time and can only ask
+for "high performance".
 
-- **Where:** Settings → Video on Windows, a row "Graphics card", shown only when there is more than one hardware
-  adapter: *Automatic* (default; Windows' choice, today's behavior), *Power saving*, *High performance*, then each
-  adapter by name.
-- **When:** at the next start; a "Restart" button beside it reopens the same file at the same place (the updater's
-  restart). Moving a running window to another adapter is not in Skathi's first step either.
-- **How, until #263 lands:** the host enumerates the adapters itself before Skathi starts, turns *Power saving* /
-  *High performance* into an adapter with `IDXGIFactory6::EnumAdapterByGpuPreference`, and sets `SK_ADAPTER` (Skathi's
-  existing, undocumented name match). The choice is a file in the data folder, not the page's storage, because it is
-  needed before the page exists. mpv already follows Skathi's adapter (`EnumAdapterByLuid` in `windows/mpv.rs`), so
-  the video and the page never land on different cards.
-- **After #263:** the `--sk-adapter` index or the `gpu` key, or an embedder API if Skathi gives one (to ask in #263:
-  a `Builder` method rather than an environment variable, and the adapter list with the indices its log prints).
-- **Checked on:** a desktop with a Ryzen 7 9800X3D (Radeon graphics, two compute units) turned on in the firmware beside
-  its discrete card: both adapters listed, each choice lands on its card (Skathi's adapter log, mpv's D3D11 device),
-  playback and the glass on the integrated one, and the row hidden again with one adapter. Also WARP through
-  `SK_ADAPTER` for the row's logic on a one-card machine.
+- **Where:** Settings → Video on Windows, a row "Graphics card", shown when there is more than one hardware adapter, or
+  when the chosen one is away: *Automatic* (the default; Windows' choice), then each card by name. No *Power saving*
+  and *High performance*: with two cards they are the same two cards under vaguer names. Under it, the card in use.
+- **When:** at the next start; "Restart now" beside it, only where a restart would change the card, reopens the same
+  file at the same place (the updater's snapshot, `relaunch.rs`).
+- **How:** `src/windows/gpu_choice.rs`, whose head has the file, the mark of a failed start and what each does.
+- **What follows the card:** the interface with its effects and WebGPU, mpv's rendering and its D3D11 decoding, the exact
+  preview, the drivers' upscalers and the check for them, AnimeJaNai and smooth motion, the cover painted for a
+  fullscreen change, and, for a chosen card only, the order the converter for television tries its encoders in. The
+  storyboard decodes on the processor.
+- **What does not:** a copying decoder named in `mpv.conf` (`d3d11va-copy`, `nvdec-copy`) makes a device of its own on
+  the system's first card, inside mpv; its frames come through memory, so the picture is right. With two cards of one
+  vendor the encoder is the vendor's own choice of the two.
+- **Known limits:** the mark of a failed start ends at the first present, so a driver that ends the player later (as a
+  file opens) is not caught. A card taken out while a film plays (an external one) leaves mpv's device on the lost
+  card, as it did before there was a choice. Of two identical cards, with the first taken out the second takes its
+  number, and a choice of the first is then a choice of the second. A restart keeps the open file and its place, not
+  a queue made by hand.
+- **A display on the other card** is Windows' business: the finished frames are copied across for scan-out, which costs
+  a copy a frame, and the player's choice holds.
 - macOS: Apple silicon has one GPU; nothing to show there.
 
 ### One compact FFmpeg on Windows (done, 2026-12-07)
@@ -2816,6 +2819,111 @@ Not the same as #5 (the film fullscreen on one monitor, a control window on the
 other): that is one mpv and a second, mpv-less window, and stays its own item.
 
 ## Site
+
+### V2-49. A mixed queue and saved playlists (first version, 2026-12-26)
+
+Asked for in issue 79: files, links and torrents in one queue, and queues that
+can be saved. Today every open replaces the queue, and a queue is of one kind:
+a folder, a selection, a torrent's files, a plugin's season.
+
+**What stands in mpv's playlist.** mpv's playlist stays the truth for the stretch
+around the film that plays. A local file and a web link stand in it as
+themselves: mpv opens the one, and its yt-dlp hook resolves the other when it is
+reached. A torrent's file cannot: its address is on a server of this session,
+and the torrent may not be in the session yet. The queue holds it as a
+**reference**, `queued://torrent/<hash>/<file>` (`queue-ref.ts`), and **mpv is
+never given one**: it holds the films up to the nearest reference on either side
+(`heldAround`, `queue-window.ts`), and `playlist.before` and `playlist.after`
+hold the rest, as they do of a plugin's season longer than mpv is given.
+Compared with the alternatives, in the code as it is:
+
+| | |
+|---|---|
+| A window around the film, up to the nearest reference | Chosen. The order, the removal, the drag, the end screen and "next" already work over `before` and `after`; at the window's edge mpv has nothing to go on to by itself, so it waits for the player |
+| The reference in mpv's playlist, its failed load intercepted | Written first and dropped: with an audio file mpv goes on by itself (`keep-open=yes`, `prefetch-playlist`), and with any failure too, so it ran through several references before the page heard of the first |
+| Only the playing film in mpv, the rest in the page | One owner for the order, but every other queue would have to move to it as well: an album's gapless advance and the folder's growth are mpv's |
+| mpv's `on_load` hook rewriting the address | mpv's core waits in the hook for as long as a swarm takes to answer, up to 90 s, with the film before it already gone |
+
+**When an entry's turn comes** (`queue-mix.svelte.ts`) the torrent is added to
+the session while the film before it stays on screen, then the file is opened
+and the queue is put around it again, as undo and a plugin's season do it. A
+magnet nobody has opened yet is one entry until then and its videos after it.
+Nothing is resolved when it is added: a swarm is not asked about a film that may
+never be watched.
+
+**What an entry is** does not depend on where it plays from: a torrent's file is
+its hash and index (`waitingPath`), never the loopback address of the moment.
+The failures remembered, undo, a room's "next in the queue" and a list's place
+all compare by that. **A preparation is a claim on the player and nothing more**:
+going to any other entry, one mpv holds included, is a newer claim and calls it
+off (`claimQueue`), and when it succeeds it goes into the queue as it stands then,
+since a swarm may take a minute and a half and the viewer adds, removes and moves
+meanwhile. An entry taken out by then is not opened. The end screen's countdown is
+no such claim: it does not go on while something the viewer opened is on its way.
+
+**A dead entry** (a file that is gone, a torrent nobody answers for) is named on
+screen and passed over in the direction the viewer was going. Each entry is
+tried once in such a run, round the ends of a repeating queue too, so it ends
+(`nextTry`). When the viewer picked that entry over a film still playing, the
+film stays: a torrent nobody answers for never took it off the screen, and where
+mpv had already let go of it (a torrent that is found and does not play, a dead
+link, a damaged file) it is opened again where it was, paused if it was, and undo
+knows nothing of the attempt (`comeBack`). mpv itself moves on, forward only, from what it cannot open; that is
+said too, and where it holds nothing more the player goes on from there
+(`queueLoadFailed`). Going back onto a link is therefore opened by the player,
+with nothing after it in mpv's list until it is up (`opensBack`, `fillQueue`): a
+dead one would otherwise send the viewer forward to where they came from. A link mpv has moved onto shows the loading plate until it
+is open: yt-dlp may take ten seconds to say that a page is gone.
+
+**Adding** goes to the end and interrupts nothing: files from the queue's panel
+or dropped on it, "Add to queue" on a card, "Add" beside "Open" in the link box.
+With nothing playing the first of what was added starts. A queue that was a
+folder's is the viewer's own from then on and no longer grows with the folder.
+
+**Saved playlists** are under `frameplayer.playlists`, a map by id so that an
+additional window hands home the lists it changed and not the whole store:
+
+```json
+{ "<id>": { "v": 1, "name": "Evening", "ts": 0, "items": [
+  { "src": "/films/a.mkv", "title": "A" },
+  { "src": "https://example.org/b.mp4" },
+  { "src": "magnet:?xt=urn:btih:…", "hash": "…", "file": 3, "title": "C" } ] } }
+```
+
+`src` is always what survives a restart: a path, a link, a magnet, or the path
+of a `.torrent` nobody has opened yet; never a loopback address. An entry of a
+later `v` is left in the store and not shown.
+
+**Where a list was left** is not in the list but in `frameplayer.playlistPlaces`,
+`{ "<film>\n<list id>": { "at": 2, "ts": 0 } }`, moved as the list plays; the place
+inside the film is the history's, as for any film. Apart for two reasons. A list
+played in a second window would send the whole list home with its progress, and
+undo a rename, a reorder or a deletion made in the first one. And a key that
+begins with the film makes the place an entry like a position, so the receiving
+player judges it by its own history rules with the code it judges positions with,
+in the page and in the host. The place is looked up by its film when the list is
+opened, since the list may have been changed. A torrent saved whole becomes its
+files when it is opened; the queue is still that list (`placeInList`), and its
+place names the file.
+
+Saving over a list keeps its id. The lists open from the queue's panel and
+from a button of the start screen that is there once a list is.
+
+**Privacy.** Saving is the viewer's own act and works with the history off and
+for private files; the place is not, and is not written for them. Clearing the
+history keeps the lists and forgets every place. See
+[sources-and-privacy](rules/sources-and-privacy.md).
+
+**Rooms and television.** The queue is this player's own, in a room as today;
+moving on by it is what the room allows. A television is not given a torrent
+that is not open yet: that entry is refused with a word.
+
+**Left out:** plugins' films (a season is asked for by its plugin and queued
+again with each episode, so what was added would be lost: adding to such a queue
+is refused, and saving leaves its films out and says how many), subtitles added
+to an entry, import and export of `.m3u8` (one opened today still becomes a
+queue, which can be saved), preparing the next torrent before the film ends,
+folders inside a playlist.
 
 ### V2-14. Sponsors on the version 2 landing (planned, 2026-12-05)
 

@@ -9,16 +9,16 @@ pub mod motion;
 use std::ffi::{c_int, c_void};
 use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use windows::core::{s, Interface};
-use windows::Win32::Foundation::{CloseHandle, HMODULE};
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Foundation::{CloseHandle, HMODULE, LUID};
+use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIAdapter, IDXGIDevice, IDXGIFactory1, IDXGIResource1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_SHARED_RESOURCE_READ, DXGI_SHARED_RESOURCE_WRITE};
+use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIAdapter, IDXGIAdapter1, IDXGIDevice, IDXGIFactory4, IDXGIResource1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_SHARED_RESOURCE_READ, DXGI_SHARED_RESOURCE_WRITE};
 
 use crate::engine::{Backend, Look};
 use crate::filter::{Config, Source, Surfaces};
@@ -37,20 +37,40 @@ pub enum Support {
     Whole,
 }
 
+/// The card the player draws on (its LUID, `HighPart << 32 | LowPart`), 0 until it is said.
+static CARD: AtomicU64 = AtomicU64::new(0);
+
+/// Before anything here is asked: the networks run on the card the picture is on, which need not be the system's
+/// first.
+pub fn on_card(luid: u64) {
+    CARD.store(luid, Ordering::Release);
+}
+
+/// That card, or the system's first where none was named or it has gone.
+fn card() -> windows::core::Result<IDXGIAdapter1> {
+    unsafe {
+        let factory = CreateDXGIFactory1::<IDXGIFactory4>()?;
+        match CARD.load(Ordering::Acquire) {
+            0 => factory.EnumAdapters1(0),
+            id => factory.EnumAdapterByLuid(LUID { LowPart: id as u32, HighPart: (id >> 32) as i32 }).or_else(|_| factory.EnumAdapters1(0)),
+        }
+    }
+}
+
 /// Asked once: the devices made to find out take a moment.
 pub fn support() -> Support {
     static KNOWN: OnceLock<Support> = OnceLock::new();
     *KNOWN.get_or_init(|| {
-        let card = || -> Result<ID3D12Device, String> {
+        let device = || -> Result<ID3D12Device, String> {
             unsafe {
-                let first = CreateDXGIFactory1::<IDXGIFactory1>().and_then(|f| f.EnumAdapters1(0)).map_err(said)?;
-                if first.GetDesc1().map_err(said)?.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
+                let card = card().map_err(said)?;
+                if card.GetDesc1().map_err(said)?.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
                     return Err("no graphics card".into());
                 }
-                gpu::device(&first.cast().map_err(said)?)
+                gpu::device(&card.cast().map_err(said)?)
             }
         };
-        match card() {
+        match device() {
             Err(_) => Support::None,
             Ok(d) if Dml::new(&d, None).is_ok() => Support::Whole,
             Ok(_) => Support::Library,
@@ -307,7 +327,8 @@ unsafe fn theirs(device: *mut c_void) -> Result<(ID3D11Device, ID3D11DeviceConte
         Some(d) => d.clone(),
         None => {
             let mut d = None;
-            let made = D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut d), None, None);
+            let card = card().and_then(|c| c.cast::<IDXGIAdapter>()).map_err(said)?;
+            let made = D3D11CreateDevice(&card, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut d), None, None);
             got(made, d, "Direct3D 11")?
         }
     };

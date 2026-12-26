@@ -117,7 +117,7 @@ jobs:
             out: src-tauri/target/aarch64-pc-windows-msvc/release
             tauri_args: --target aarch64-pc-windows-msvc
           # Apple Silicon only. Intel would be a second entry here (macos-26-intel
-          # + darwin-x86_64); see FINDINGS-macos.md for why it is not worth it yet.
+          # + darwin-x86_64).
           #
           # The runner must be NO OLDER than the macOS users run: macOS gates
           # behavior changes on the SDK version a binary is linked against. A

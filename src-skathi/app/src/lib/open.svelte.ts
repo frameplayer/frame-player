@@ -727,7 +727,7 @@ let departures = 0;
  * (`got`): a resolve that was itself overtaken never became `torrent.info`,
  * and the one there is somebody else's.
  */
-function overtaken(run: Attempt, got: { info_hash: string } | null | undefined): boolean {
+export function overtaken(run: Attempt, got: { info_hash: string } | null | undefined): boolean {
   if (!run.stale) return false;
   const mine = !!got && torrent.info?.info_hash === got.info_hash;
   if (mine && !torrent.resolving && !player.hasFile && !opening.pick) {
@@ -1201,7 +1201,11 @@ export async function reopenSource(
       showOsd(t('start.torrent_lost'));
       return 'failed';
     }
-    await playTorrentFile(info, file, run);
+    if (src.queue) {
+      if (torrent.info?.info_hash !== info.info_hash) torrent.info = info;
+      if (!(await loadFiles([file.url], run, true))) return 'overtaken';
+      if (!run.stale) await queueChosen(src.queue, file.url, run);
+    } else await playTorrentFile(info, file, run);
     return run.stale ? 'overtaken' : 'opened';
   } catch (e) {
     if (run.stale) return 'overtaken';

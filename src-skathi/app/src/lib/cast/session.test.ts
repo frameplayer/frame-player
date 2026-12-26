@@ -64,6 +64,11 @@ vi.mock('$host/cast', async (orig) => ({
   dlnaLoadUrl: vi.fn(async () => 'video/x-matroska'),
 }));
 
+// The queue here is a chosen one, whose files are looked for before they are played: they are all there.
+vi.mock('$host/files', async (orig) => ({
+  ...(await orig<typeof import('$host/files')>()),
+  pathsExist: vi.fn(async ({ paths }: { paths: string[] }) => paths.map(() => true)),
+}));
 vi.mock('$host/torrents', async (orig) => ({
   ...(await orig<typeof import('$host/torrents')>()),
   torrentLocalPath: vi.fn(async () => null),
@@ -867,6 +872,14 @@ describe('a sound track switched while the television plays a prepared copy', ()
 describe('the queue handing the next file to a live session', () => {
   const entry = { index: 1, path: '/f/next.avi', title: 'Next' } as unknown as Parameters<typeof castFollow>[0];
 
+  // The queue mpv has: an entry it does not hold is not gone to.
+  beforeEach(() => {
+    playlist.entries = ['film', 'next', 'third'].map((n, index) => ({ index, path: `/f/${n}.avi`, title: n, named: false }));
+  });
+  afterEach(() => {
+    playlist.entries = [];
+  });
+
   async function casting() {
     expect(await castCurrentFile(renderer)).toBe(true);
     vi.clearAllMocks();
@@ -992,6 +1005,22 @@ describe('the end of a converted episode', () => {
   });
 });
 
+describe('the end of an episode before a torrent of the queue', () => {
+  it('ends the session with why the queue did not go on', async () => {
+    playlist.entries = [{ index: 0, path: '/f/film.avi', title: 'Film', named: false }];
+    playlist.after = [{ index: -2, path: `queued://torrent/${'a'.repeat(40)}/all`, title: 'Show', named: true }];
+    player.playlistPos = 0;
+    playlist.autoAdvance = true;
+    expect(await castCurrentFile(renderer)).toBe(true);
+    vi.mocked(hostCast.transportStatus).mockResolvedValueOnce({ state: 'playing', time: 5, duration: 600, volume: 1, muted: false, volume_known: true, volume_fixed: false, error: null, fetches: 3 });
+    vi.mocked(hostCast.transportStatus).mockResolvedValue({ state: 'ended', time: 600, duration: 600, volume: 1, muted: false, volume_known: true, volume_fixed: false, error: null, fetches: 3 });
+    await vi.waitFor(() => expect(cast.active).toBe(false), 4000);
+    vi.mocked(hostCast.transportStatus).mockReset();
+    Object.assign(playlist, { entries: [], after: [] });
+    expect(lastCastSession()?.ending).toBe(t('queue.not_on_tv'));
+  });
+});
+
 describe('the end of a session and the file open meanwhile', () => {
   it('a file opened while the session ends is not sought to its place nor unpaused', async () => {
     player.paused = false;
@@ -1036,6 +1065,7 @@ describe('the queue onto a file of another kind', () => {
     player.tracksOf = '/f/film.avi';
     vi.mocked(hostCast.dlnaLoad).mockClear();
     const again = { index: 0, path: '/f/film.avi', title: 'Film' } as unknown as Parameters<typeof castFollow>[0];
+    playlist.entries = [again];
     vi.useFakeTimers();
     const following = castFollow(again);
     await vi.advanceTimersByTimeAsync(300);
@@ -1052,6 +1082,7 @@ describe('the queue onto a file of another kind', () => {
     player.tracksOf = '/f/film.avi';
     vi.mocked(hostCast.dlnaLoad).mockClear();
     const again = { index: 0, path: '/f/film.avi', title: 'Film' } as unknown as Parameters<typeof castFollow>[0];
+    playlist.entries = [again];
     vi.useFakeTimers();
     const following = castFollow(again);
     await vi.advanceTimersByTimeAsync(300);

@@ -40,12 +40,14 @@
     /// Calls off the torrent being looked for; the box and its text stay.
     onCancel: () => void;
     onSubmit: (url?: string) => void;
+    /// Puts it into the queue instead; null with nothing playing, where it would be the same as opening.
+    onAdd: ((url: string) => void) | null;
     onForget: (url: string) => void;
     onPickTorrentFile: () => void;
     onFixYtdlp: () => void;
   }
 
-  let { link, ytdlpBusy, ytdlpPct, feedBusy, onclose, onCancel, onSubmit, onForget, onPickTorrentFile, onFixYtdlp }: Props = $props();
+  let { link, ytdlpBusy, ytdlpPct, feedBusy, onclose, onCancel, onSubmit, onAdd, onForget, onPickTorrentFile, onFixYtdlp }: Props = $props();
 
   const isMagnet = (url: string) => /^magnet:/i.test(url);
 </script>
@@ -193,6 +195,14 @@
             : t('link.ytdlp_working')
           : t(ytdlp.present ? 'link.ytdlp_update' : 'link.ytdlp_install')}
       </button>
+    {/if}
+    {#if onAdd}
+      <button
+        class="btn-outline"
+        data-tip={t('link.add_tip')}
+        disabled={!link.value.trim() || isFeedLink(link.value) || torrent.resolving || feedBusy}
+        onclick={() => onAdd(link.value)}
+      >{t('queue.add')}</button>
     {/if}
     <button
       class="primary"

@@ -16,7 +16,8 @@ import { isDemoSource } from './demo.svelte';
 import { displayName } from './format';
 import type { Attempt } from './latest';
 import { player, positionNow } from './player.svelte';
-import { playlist, queueFrom } from './playlist.svelte';
+import { playlist, queueFrom, queueIsOwn, waitingPath } from './playlist.svelte';
+import { isQueuedRef } from './queue-ref';
 import { isPluginSource, refOf } from './plugins/sources';
 import { isLocalFile, magnetFor, parseTorrentUrl, sourceId } from './source';
 import { isShareSource } from './sync/share-source';
@@ -151,6 +152,14 @@ function roomsOwn(run: Attempt): boolean {
   return false;
 }
 
+/// Opens that bring back the film another one was picked over in the queue, by the id of the one that did not open.
+const comingBack = new WeakMap<Attempt, string>();
+
+/** The open `run` puts things back as they were before `dead` was tried: nothing the viewer did is taken for it. */
+export function comesBack(run: Attempt, dead: string) {
+  comingBack.set(run, dead);
+}
+
 export function restoresFilm(run: Attempt, dir: UndoDir, entry: FilmEntry<Film>) {
   restoring.set(run, { dir, entry });
 }
@@ -175,7 +184,10 @@ function filmNow(): Film | null {
   // Left at its end, it comes back a second before it: opened on the end itself it would count
   // down to the next file.
   const pos = here && dur > 0 ? Math.max(0, Math.min(here.pos, dur - 1)) : null;
-  const entries = playlist.entries;
+  // With torrents in it, the viewer's own queue is kept by what stands for them: their addresses may not outlive this
+  // film. Asked of the queue and not of a reference still waiting in it: once every torrent has been opened none is.
+  const entries = playlist.all;
+  const mixed = entries.some((e) => isQueuedRef(e.path) || (queueIsOwn() && parseTorrentUrl(e.path)));
   return {
     id: sourceId(path),
     path: stored,
@@ -184,8 +196,8 @@ function filmNow(): Film | null {
     dur,
     paused: cast.remote ? cast.paused : player.paused || player.eofReached,
     queue:
-      queueFrom() === 'chosen' && entries.length > 1 && !parseTorrentUrl(path) && entries.some((e) => e.path === path) && !entries.some((e) => isPluginSource(e.path))
-        ? entries.map((e) => e.path)
+      queueFrom() === 'chosen' && entries.length > 1 && (mixed || !parseTorrentUrl(path)) && entries.some((e) => e.path === path) && !entries.some((e) => isPluginSource(e.path))
+        ? entries.map((e) => (mixed ? waitingPath(e.path) : e.path))
         : null,
     magnet: up?.path === path ? up.magnet : null,
     announcement: isAnnouncementSource(path),
@@ -208,6 +220,11 @@ export function noteFilmOpened(videos: string[], run: Attempt) {
   leaving = null;
   const missed = waiting;
   waiting = was !== null && opened === was.opened;
+  const dead = comingBack.get(run);
+  if (dead !== undefined) {
+    if (missed) undoStack.unopened((film) => film.id === dead);
+    return;
+  }
   // Undo's own run, or one narrower made of it (a plugin's film, gated on its plugin).
   const restored = restoring.get(run) ?? (run.of && restoring.get(run.of));
   if (restored) {

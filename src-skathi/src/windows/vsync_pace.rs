@@ -3,7 +3,7 @@
 //! `vo_libmpv` has no vsync timestamps: mpv counts each `mpv_render_context_report_swap` as one refresh
 //! and times every frame by that count. A refresh with no report is invisible to it (the frame on screen
 //! stays a refresh longer than mpv thinks), and with frame blending (`interpolation=yes`) the weights of
-//! every later blend are computed for the wrong moment (docs/native-frames.md, "display-sync analysis").
+//! every later blend are computed for the wrong moment (docs/native-frames.md).
 //! The render thread therefore reports as soon as `mpv_render_context_render` returns (`FPUI_SWAP_AT=present`
 //! for the old place, after the present) and plans its turns here:
 //!

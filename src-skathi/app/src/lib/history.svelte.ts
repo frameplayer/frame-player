@@ -49,6 +49,7 @@ import { creditsOf } from './skip-detect.svelte';
 import type { SeriesSkip } from './skip-rules';
 import { closingCreditsStart } from './closing-credits';
 import { isLocalFile, parseTorrentUrl, sourceId, torrentFolderKey } from './source';
+import { PLACES_KEY, placeFilm } from './queue-items';
 import { isShareSource } from './sync/share-source';
 import { storedMode, type UpscaleMode, type UpscaleRecords, type UpscaleScope } from './upscale-plan';
 import {
@@ -1469,13 +1470,14 @@ export function flushPosition() {
 /// thing handed to `loadfile` after the restart. The id answers "which video is
 /// this"; the path answers "how do I open it", and here only the second is
 /// wanted.
-export function saveResumeSnapshot() {
+/// `at` is the caller's to say (`restart-place.ts`): this module does not know which machine plays.
+export function saveResumeSnapshot(at: { pos: number; paused: boolean }) {
   // A private file must not survive the restart: the snapshot sits in
   // localStorage in plain text and restores itself, unasked.
   if (player.filePath && !isPrivatePath(player.filePath) && !notKept(player.filePath)) {
     localStorage.setItem(
       RESUME_KEY,
-      JSON.stringify({ path: player.filePath, pos: player.timePos, paused: player.paused }),
+      JSON.stringify({ path: player.filePath, pos: at.pos, paused: at.paused }),
     );
   } else {
     localStorage.removeItem(RESUME_KEY);
@@ -2326,6 +2328,9 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
   // plain a list of what was watched as the titles. A series' entry is filed under its folder (a
   // torrent's under `torrent:<hash>/`), which the folder and torrent purges both ask about.
   mapStore(COVERS_KEY, (id) => id.split('\n')[0]),
+  // Where each saved playlist was left, by the film it was left at. The lists themselves are the viewer's own
+  // act and no history (saved-playlists.svelte.ts).
+  mapStore(PLACES_KEY, placeFilm),
   downloadedSubsStore(),
   // The snapshot restores itself after an update, unasked — a video the viewer
   // has excluded must not be what comes back.
@@ -2348,7 +2353,7 @@ export function keepsGuestEntry(key: string, id: string, entry?: unknown): boole
   // Judged by the identity the store files it under: a remembered torrent's key is its bare hash,
   // which as a source no folder holds a whitelist would refuse (`IDENTIFIED_STORES`).
   // A series' cover is `<folder>\n<title>`, judged by its folder as the store's purge judges it.
-  const identity = key === TORRENTS_KEY ? torrentFolderKey(id) : key === COVERS_KEY ? id.split('\n')[0] : id;
+  const identity = key === TORRENTS_KEY ? torrentFolderKey(id) : key === COVERS_KEY ? id.split('\n')[0] : key === PLACES_KEY ? placeFilm(id) : id;
   if (!history.prefs.enabled || id === '' || isPrivatePath(identity)) return false;
   // Recorded before the history was cleared here, and still on its way when it was: it is part
   // of what was cleared, not something watched since.
@@ -2399,7 +2404,7 @@ let clearedAt = 0;
 let recentClearedAt = 0;
 const RECENT_CLEARED_KEY = 'frameplayer.recentCleared';
 /** The stores "Continue watching" is made of, which clearing it empties. */
-const RECENT_KEYS = [POSITIONS_KEY, PINS_KEY, UP_NEXT_KEY];
+const RECENT_KEYS = [POSITIONS_KEY, PINS_KEY, UP_NEXT_KEY, PLACES_KEY];
 
 /** Those stores' keys and the key of when they were last cleared, for the file write (guest-save.ts). */
 export function recentStores(): { keys: string[]; cleared: string } {

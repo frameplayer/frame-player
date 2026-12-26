@@ -10,6 +10,7 @@
   export interface MenuActions {
     openFile: () => void;
     openLink: () => void;
+    addToQueue: () => void;
     newWindow: () => void;
     backToStart: () => void;
     toggleInfo: () => void;
@@ -266,6 +267,11 @@
   <button role={role} class="menu-item" onclick={() => { close(); actions.openLink(); }}>
     {t('ctx.open_link')} <span class="hint">{hint('open_link')}</span>
   </button>
+  {#if hasFile}
+    <button role={role} class="menu-item" onclick={() => { close(); actions.addToQueue(); }}>
+      {t('queue.add_menu')}
+    </button>
+  {/if}
   {#if newWindow.available}
     <button role={role} class="menu-item" onclick={() => { close(); actions.newWindow(); }}>
       {t('ctx.new_window')}

@@ -1,5 +1,5 @@
 // What of Svelte 5 works in a plugin, one feature at a time, each through the build, the isolate's
-// renderer and the player's reader. README.md, "What of Svelte works", is the list of these.
+// renderer and the player's reader. docs/svelte.md, "What of Svelte works", is the list of these.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { build, BuildError } from '../lib/build.mjs';

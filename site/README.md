@@ -515,10 +515,6 @@ this: each hover preview and the frame under it are two moments of the **same**
 film, the two machines in "watch together" cut between three moments of another
 one, and the start screen shows four **different** films.
 
-[`docs/footage-prompts.md`](docs/footage-prompts.md) is how a new set gets made
-— the prompts, which slot wants what, and the finding about `--sref random`
-that decides whether the frames come back as photographs or as illustrations.
-
 ## The sun as a film
 
 The live star below needs WebGPU and a GPU that keeps up with it. Everywhere

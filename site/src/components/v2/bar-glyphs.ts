@@ -1,6 +1,6 @@
 /*
   The control bar's glyphs, as version 2 draws them: the `outline` style of
-  src-skathi/app/src/lib/bar-icons.ts on the v2 branch, every path copied from
+  src-skathi/app/src/lib/bar-icons.ts, every path copied from
   it as written. The app has a filled style too (Settings → Appearance); the
   page draws only this one, the default on every bar, the minimal one included.
 

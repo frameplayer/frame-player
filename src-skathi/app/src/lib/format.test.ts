@@ -75,8 +75,10 @@ describe('displayName', () => {
     expect(displayName('magnet:?xt=urn:btih:abc&dn=The+Show+S01')).toBe('The Show S01');
     // A real plus arrives as %2B and must survive the `+`→space replacement.
     expect(displayName('magnet:?xt=urn:btih:abc&dn=C%2B%2B')).toBe('C++');
-    // Nothing to show: the magnet itself rather than an empty string.
-    expect(displayName('magnet:?xt=urn:btih:abc')).toBe('magnet:?xt=urn:btih:abc');
+    // No name: what it is, and never the magnet itself, whose trackers may carry the viewer's key.
+    expect(displayName('magnet:?xt=urn:btih:ABC&tr=http%3A%2F%2Ftracker.example%2Fkey%2Fannounce')).toBe('btih:abc');
+    expect(displayName('magnet:?dn=&tr=http%3A%2F%2Ftracker.example%2Fkey')).toBe('magnet');
+    expect(readableLink('magnet:?tr=http%3A%2F%2Ftracker.example%2Fkey')).toBe('magnet');
   });
 
   it('replaces a dot only between two characters', () => {

@@ -8,7 +8,8 @@ import { torrentAdd, torrentKeep, torrentRelease } from '$host/torrents';
 
 import { t } from '../i18n.svelte';
 import { latest, type Attempt } from '../latest';
-import { isBareMagnet } from '../source';
+import { isBareMagnet, isMagnet, magnetFor } from '../source';
+import { noteTorrentSource } from '../queue-ref';
 import { startPlayer } from '../player/session';
 import { askAboutVpn, effectiveRoute, torrentPrefs } from './prefs.svelte';
 import { forgettingDone } from './forgetting';
@@ -63,6 +64,8 @@ export async function addTorrent(
       },
     });
     opens.push(info.info_hash.toLowerCase());
+    // For a queue it is in, once another film's turn has come (queue-ref.ts). In memory: a tracker may carry a key.
+    noteTorrentSource(info.info_hash, isMagnet(source) ? source : magnetFor(info.info_hash, info.name, info.trackers));
     // Only the newest resolve is the torrent the page follows. One overtaken
     // by a newer resolve (or let go of) is its caller's to use or drop:
     // written here it replaced the newer one under a film already loading.

@@ -30,6 +30,7 @@ worth walking into twice. Where the two disagree, this wins.
 | [ui-surfaces.md](ui-surfaces.md) | The settings sheet, the context menu, the start screen, tooltips, the OSD, and the arithmetic that places anything floating |
 | [css.md](css.md) | The box model, the cascade between borrowed classes, and the rendering traps measured in both engines |
 | [frontend.md](frontend.md) | Where state lives and which way it may depend, the split, hotkeys, localization, what is worth a test |
+| [v2-plugins.md](v2-plugins.md) | Version 2's plugins: what somebody else's code is given, when it runs, what the player keeps of its films |
 | [build-and-release.md](build-and-release.md) | What ships inside the app, the LGPL/GPL obligations, signing on both platforms, the release workflow |
 
 ## Where a new rule goes

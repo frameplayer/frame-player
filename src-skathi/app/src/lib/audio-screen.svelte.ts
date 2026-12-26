@@ -38,7 +38,8 @@ import { curtain, liftCurtain } from './curtain.svelte';
 import { playback } from './playback.svelte';
 import { lyricLine } from './music';
 import { isAudioPath, isNetworkSource, player, soundOnly } from './player.svelte';
-import { playlist } from './playlist.svelte';
+import { entryApart, neighbor, playlist } from './playlist.svelte';
+import { isPluginRef } from './plugins/sources';
 import { startGround } from './start-screen.svelte';
 import { wire } from './sync/wire.svelte';
 import { dropStoryboard, maybeStartThumbs } from './thumbs.svelte';
@@ -179,6 +180,10 @@ export function initAudioScreen() {
   $effect(() => {
     const path = player.filePath;
     if (!audioScreen.on || !path || player.tracksOf !== path) return;
-    playOn(!isNetworkSource(path), playlist.autoAdvance && !playback.session && !wire.on);
+    // Not into an entry mpv cannot open (a torrent waiting its turn): the end of this one is the player's then. Nor is a
+    // link read ahead: only a file is.
+    const next = neighbor(1);
+    const apart = !!next && (isPluginRef(next.path) || entryApart(next));
+    playOn(!isNetworkSource(path) && !isNetworkSource(next?.path ?? null), playlist.autoAdvance && !apart && !playback.session && !wire.on);
   });
 }

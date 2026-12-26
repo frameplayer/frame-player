@@ -21,13 +21,13 @@ stays here when its value is saving the next investigation.
 | [watch-together.md](watch-together.md) | Two or more players holding one timeline: why the wire carries state rather than actions, why drift is corrected with speed rather than a seek, and what a room may know about what you are watching. |
 | [subtitles-in-the-interface.md](subtitles-in-the-interface.md) | Whether subtitles should be drawn by the web view rather than mpv: what was measured (screenshots, text latency, matching the look), why ASS and image subtitles cannot move, what plain-text ones would cost, how a saved frame keeps them, and what it means for dragging them. |
 | [distribution.md](distribution.md) | Shipping: code signing, Gatekeeper, SmartScreen, updates, and what a store listing would cost. |
-| [rules/](rules/README.md) | The rule book itself: fifteen chapters covering playback, thumbnails, tracks, torrents, casting, watching together, the catalog, sources and privacy, the window, the UI, CSS, the frontend's structure, and shipping. |
+| [rules/](rules/README.md) | The rule book itself: sixteen chapters covering playback, thumbnails, tracks, torrents, casting, watching together, the catalog, sources and privacy, the window, the UI, CSS, the frontend's structure, version 2's plugins, and shipping. |
 | [ROADMAP-v2.md](ROADMAP-v2.md) | Version 2, the interface on Skathi: why, what is planned and what was decided. |
-| [v2-beta-release.md](v2-beta-release.md) | How version 2's beta is built, signed and shipped beside version 1, and the decisions behind it. |
-| [native-frames.md](native-frames.md) | The research behind version 2: native frames, Vulkan, memory, the ported player measured against version 1 and native players. |
-| [v2-audio-switch.md](v2-audio-switch.md) | Switching the audio track, measured on macOS: version 2's mpv against version 1's, where the time goes, and why a paused switch must not seek. |
+| [v2-beta-release.md](v2-beta-release.md) | Version 2's release: its identity beside version 1, the hosting, the signed feed, the pipeline and how to repair it, the import of version 1's data, and the announcement feed. |
+| [native-frames.md](native-frames.md) | How version 2 gets mpv's picture into the page: the decisions that hold, the producer's rules, frame pacing, color and HDR, and what is open. |
+| [v2-audio-switch.md](v2-audio-switch.md) | Switching the audio track on macOS: why no seek may follow it at once, which options were refused, and how it was measured. |
 | [benchmarks.md](benchmarks.md) | What Frame Player costs to run next to other players on macOS and Windows: CPU and memory per resolution and window size, compositor load, idle and paused, the first-open storyboard cost, and how it was measured, traps included (resume prompts, open panels, self-updates). The numbers are in [`benchmarks/`](benchmarks/) as CSV. |
-| [v1-backports.md](v1-backports.md) | Improvements found while building version 2 that version 1 could take: what each gained, the evidence, and what to check before porting. A list, not a plan. |
+| [v1-backports.md](v1-backports.md) | What version 2 has and version 1 still lacks: what each is, where it goes and what to check. A list, not a plan. |
 | [ROADMAP.md](ROADMAP.md) | What shipped, what is planned, and what is only being considered. |
 
 ## Conventions
