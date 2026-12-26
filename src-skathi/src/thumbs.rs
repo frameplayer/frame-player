@@ -928,9 +928,8 @@ fn has_dot_segment(path: &str) -> bool {
     path.replace('\\', "/").split('/').any(|segment| segment == "." || segment == "..")
 }
 
-/// Outside every allowed folder, or inside an excluded one. A `file:` URL is refused outright:
-/// `path_under` does not decode one as the page's `normalizePath` does, so an allowed `/` would
-/// take it in past an excluded folder.
+/// Outside every allowed folder, or inside an excluded one. A `file:` URL is refused outright: a
+/// percent-encoded `..` in one would pass `has_dot_segment`.
 fn folder_refused(path: &str, state: &PrivacyState) -> bool {
     if has_dot_segment(path) || path.trim().get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:")) {
         return true;
@@ -982,16 +981,75 @@ pub(crate) fn waits_for_torrent_root(src: &str, state: &PrivacyState) -> bool {
 /// case-insensitive, as macOS and Windows file systems are by default. Mirrored in JS
 /// (`pathUnder`), held by `shared/path-under.txt`.
 pub(crate) fn path_under(path: &str, root: &str) -> bool {
-    // Separators are normalized on both sides: a folder from the OS dialog and mpv's `path`
-    // disagree about the slash on Windows, and a privacy root that does not match is a leak.
-    let norm = |s: &str| s.to_lowercase().replace('\\', "/");
-    let root = norm(root);
+    // Both sides are normalized: a folder from the OS dialog and mpv's `path` disagree about the
+    // slash on Windows, and a privacy root that does not match is a leak.
+    let root = normalize_path(root);
     let root = root.trim_end_matches('/');
     if root.is_empty() {
         return false;
     }
-    let p = norm(path);
+    let p = normalize_path(path);
     p == root || p.starts_with(&format!("{root}/"))
+}
+
+/// One spelling of a path, for comparing two; `normalizePath` in the page's format.ts, step by step.
+fn normalize_path(path: &str) -> String {
+    let p = file_url_path(path).unwrap_or_else(|| path.to_string()).to_lowercase().replace('\\', "/");
+    // Windows' long forms: `\\?\E:\…` and `\\.\E:\…` are `E:\…`, `\\?\UNC\host\share` is `\\host\share`.
+    let long = p.strip_prefix("//?/").or_else(|| p.strip_prefix("//./"));
+    let p = match long {
+        Some(rest) if rest.starts_with("unc/") => format!("//{}", &rest["unc/".len()..]),
+        Some(rest) if starts_with_drive(rest) => rest.to_string(),
+        _ => p,
+    };
+    // A doubled separator inside a path is one; the two that open a network path are not.
+    let (head, tail) = p.split_at(p.char_indices().nth(2).map_or(p.len(), |(i, _)| i));
+    let mut out = head.to_string();
+    let mut after_slash = false;
+    for c in tail.chars() {
+        if c != '/' || !after_slash {
+            out.push(c);
+        }
+        after_slash = c == '/';
+    }
+    out
+}
+
+fn starts_with_drive(s: &str) -> bool {
+    matches!(s.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
+}
+
+/// The path a `file://` URL names, decoded; `None` for anything else.
+fn file_url_path(src: &str) -> Option<String> {
+    // `get`, not slicing: byte 7 may be in the middle of a character.
+    src.get(..7).filter(|scheme| scheme.eq_ignore_ascii_case("file://"))?;
+    let after = &src[7..];
+    let (host, rest) = after.split_at(after.find('/').unwrap_or(after.len()));
+    let local = percent_decoded(rest.split(['?', '#']).next().unwrap_or_default());
+    if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
+        return Some(format!("//{host}{local}"));
+    }
+    Some(match local.strip_prefix('/') {
+        Some(drive) if starts_with_drive(drive) => drive.to_string(),
+        _ => local,
+    })
+}
+
+/// `%XX` decoded, and the whole string as it came where one is not, as the page's `decodeMaybe`:
+/// a lone `%` is legal in a file name.
+fn percent_decoded(s: &str) -> String {
+    let mut out = Vec::with_capacity(s.len());
+    let mut bytes = s.bytes();
+    let digit = |b: Option<u8>| b.and_then(|b| char::from(b).to_digit(16));
+    while let Some(b) = bytes.next() {
+        if b != b'%' {
+            out.push(b);
+            continue;
+        }
+        let (Some(high), Some(low)) = (digit(bytes.next()), digit(bytes.next())) else { return s.to_string() };
+        out.push((high * 16 + low) as u8);
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
 /// Held by every purge of the disk caches and around every commit of a write to them, so that a
@@ -2707,6 +2765,14 @@ mod tests {
         }
         // A floor, so that a file moved or reformatted cannot pass in silence.
         assert!(checked >= 15, "only {checked} vectors parsed — did the file move?");
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_decoded_or_cut_at_a_byte_is_still_compared() {
+        // Byte 7 is inside a letter.
+        assert!(path_under("/ab фильм/a.mkv", "/AB Фильм"));
+        assert!(path_under("file:///Movies/100%/a.mkv", "/Movies/100%"));
+        assert!(path_under("file:///%D0%A4/a.mkv", "/ф"));
     }
 
     /// `src-skathi/shared/privacy-decision.txt` is the contract between `decide` and
