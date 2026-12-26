@@ -1,9 +1,8 @@
 //! What an mpv made after an unload is told, so that it is the one the viewer had.
 //!
-//! Between two films everything a viewer or the page chose on a running mpv is an option that differs from the
-//! value that mpv started with: the volume, the filters, the shaders, the subtitles' look. Those that differ
-//! are kept and written to the next mpv; no list of names is maintained here, so a setting added to the page
-//! later is carried too. What belongs to the host or to one handle is named by the caller.
+//! Everything a viewer or the page chose on a running mpv is an option that differs from the value that mpv started
+//! with. Those are kept and written to the next mpv, with no list of names here, so a new setting is carried too. What
+//! belongs to the host or to one handle is named by the caller.
 use std::collections::HashMap;
 
 /// The options of `now` that differ from `start` and are not `skip`ped, in name order.

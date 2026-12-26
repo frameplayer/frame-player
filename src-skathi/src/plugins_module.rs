@@ -1,21 +1,12 @@
-//! The two native modules of plugins, on both platforms.
+//! The two native modules of plugins. `native:plugins` is the page's; `native:pluginapi` is the one a plugin's isolate
+//! is granted. Each refuses the other's callers, since a native module is granted whole.
 //!
-//! `native:plugins` is the page's: the list, the installation, the viewer's decisions, the code to
-//! run. `native:pluginapi` is the one native module a plugin's isolate is granted: its stores and its
-//! secrets. Each refuses the other's callers, whatever the page granted: a native module is granted
-//! whole, so a mistake in one list there would otherwise hand every plugin the switches of all.
+//! **Who is asking comes from Skathi, never from an argument.** An isolate is named `<id>#<hash of its files>`
+//! (`instanceName` in `grants.ts`), [`skathi::Caller`] carries the name, and that plugin's record is asked on every
+//! call ([`plugins::Who`]).
 //!
-//! **Who is asking comes from Skathi, never from an argument.** The page names an isolate after its
-//! plugin's id and the hash of the files it runs (`<id>#<hash>`, `instanceName` in `grants.ts`),
-//! [`skathi::Caller`] carries that name, and the record of that plugin (`plugins::Store`) is asked on
-//! every call ([`plugins::Who`]): a plugin switched off a moment ago has nothing left here even while its
-//! isolate still runs, and neither has old code whose files an update in another player replaced.
-//!
-//! Everything else touches the disk or the system's secret store, so it is a `#[task]`. A keychain
-//! that prompts (a development build) holds one of Skathi's four workers until it is answered. What waits
-//! on a server (a link's download, the catalog's card) is started instead: the function takes a number,
-//! runs on the network runtime and is answered by the module's `done` event, `{id, ok, value | error}`,
-//! as `native:catalog` answers (`host/plugins.ts` turns the pair into a promise).
+//! What touches the disk or the secret store is a `#[task]`; what waits on a server is started and answered by the
+//! `done` event, `{id, ok, value | error}`.
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::future::Future;
@@ -91,17 +82,14 @@ struct CookieFile {
     values: Vec<String>,
 }
 
-/// The cookies `jar` has for `addresses`, each held to its own host, path and scheme, so that a
-/// redirect takes only what is its own along.
+/// The cookies `jar` has for `addresses`, each held to its own host, path and scheme, so a redirect takes only its own
+/// along.
 ///
-/// mpv's libcurl keeps to a line as a browser does. FFmpeg, which fetches where mpv has no libcurl, does
-/// less: it compares the end of the host's name, with its port when the address has one, and passes over
-/// `Secure`. So a line is there once more with the port, and a cookie FFmpeg would take to an address it
-/// is not of is left out, and one it would take to a media host that is not among `addresses`, such as a
-/// name under a wildcard (`strays_further`: the domain, and whether the cookie is the host's own). What it
-/// still gets wrong: a host's own cookie goes to the names under it too, where the script may fetch from them.
-/// And of a plain `http:` request sent to a proxy, as a plugin's film is (`plugins::gate`), it holds the
-/// cookie's path to the whole address: that is what the path is written as for it.
+/// mpv's libcurl keeps to a line as a browser does. FFmpeg, the other fetcher, compares the end of the host's name
+/// (port included) and passes over `Secure`: a line is there once more with the port, and a cookie it would take where
+/// it does not belong is left out (`strays_further`: the domain, and whether the cookie is the host's own). A host's
+/// own cookie still goes to the names under it. Of an `http:` request through a proxy (`plugins::gate`) FFmpeg holds
+/// the path to the whole address, so it is written as that.
 fn cookie_file(addresses: &[Url], strays_further: impl Fn(&str, bool) -> bool, jar: impl Fn(&str) -> Vec<skathi::HostCookie>) -> Option<CookieFile> {
     let word = |text: &str| !text.contains(';') && text.bytes().all(|b| b.is_ascii_graphic());
     let mut found: Vec<(String, bool, String, skathi::HostCookie)> = Vec::new();
@@ -156,8 +144,7 @@ pub fn attach(ui: skathi::Handle) {
     let _ = UI.set(ui);
 }
 
-/// Work that waits on a network and on FFmpeg, on the network runtime's blocking pool, as a `job`: neither
-/// the page's thread nor one of Skathi's workers is held while a plugin's film is read.
+/// Work that waits on a network and on FFmpeg, on the network runtime's blocking pool.
 async fn blocking<T, F>(work: F) -> Result<Value, String>
 where
     T: Serialize + Send + 'static,
@@ -166,8 +153,7 @@ where
     crate::net_runtime::spawn_blocking(work).await.map_err(|e| format!("internal error: {e}"))?.map(value)
 }
 
-/// Runs `work` on the network runtime and answers the page's call `id` with the `done` event; dropped
-/// while no page listens (a reload: the page that asked is gone with its promise).
+/// Runs `work` on the network runtime and answers the page's call `id` with the `done` event.
 fn job<F>(id: f64, work: F)
 where
     F: Future<Output = Result<Value, String>> + Send + 'static,
@@ -323,9 +309,8 @@ impl PluginsModule {
         page_only(&caller)?.set_permission(&id, word::<Permission>(permission)?, on)
     }
 
-    /// Removes a plugin with its stores, its secrets, its grants and its partition. The page has
-    /// ended its isolate first. A partition somebody holds does not keep the plugin: it goes later, and
-    /// before anything else has the id.
+    /// Removes a plugin with its stores, its secrets, its grants and its partition; the page has
+    /// ended its isolate. A partition somebody holds goes later, before anything else has the id.
     #[task]
     pub fn remove(&self, caller: skathi::Caller, id: String) -> Result<(), String> {
         page_only(&caller)?.remove(&id)
@@ -344,10 +329,8 @@ impl PluginsModule {
         page_only(&caller)?.grant_origin(&id, &address, &addresses)
     }
 
-    /// What the name of `origin` resolves to on this network that is a private address, in digits; nothing
-    /// for digits. The viewer is shown them before the name may lead there. Started: the system's
-    /// resolver can wait as long as it likes, so the lookup runs on the host's blocking pool, never on a
-    /// worker of Skathi's, and the answer is the `done` event.
+    /// What the name of `origin` resolves to on this network that is a private address; nothing for
+    /// digits. Started, since the system's resolver can wait as long as it likes.
     pub fn private_addresses(&self, caller: skathi::Caller, job_id: f64, origin: String) -> Result<(), String> {
         page_only(&caller)?;
         job(job_id, async move {
@@ -381,8 +364,7 @@ impl PluginsModule {
         Ok(cookie_file(&addresses, |domain, own| access.strays_to_media(domain, own), |address| jar.get_all(address)).map(value))
     }
 
-    /// Where the plugin's pictures are asked for (`plugins::gate`): the picture's address follows,
-    /// percent-encoded.
+    /// Where the plugin's pictures are asked for: the picture's address follows, percent-encoded.
     #[task]
     pub fn pictures(&self, caller: skathi::Caller, id: String) -> Result<String, String> {
         plugins::gate::pictures(&page_only(&caller)?, &id)
@@ -412,10 +394,9 @@ impl PluginsModule {
         Ok(plugins::gate::take_notes(&id))
     }
 
-    /// The opening (`kind` `intro`) or the closing credits (`credits`) of a plugin's film, by its sound shared
-    /// with another episode of the same plugin (`others`, tried in order for the credits, the first alone for the
-    /// opening): `{start, end}` or null, as the `done` event of `id`. Each film is `{plugin, reference, address,
-    /// headers}`; only the minutes each search needs are read, through the gate, within its budget.
+    /// The opening (`intro`) or the closing credits (`credits`) of a plugin's film, by its sound shared with another
+    /// episode (`others`, in order; the opening asks the first alone): `{start, end}` or null, as `done`. Each film is
+    /// `{plugin, reference, address, headers}`, read through the gate within its budget.
     pub fn skip_find(&self, caller: skathi::Caller, id: f64, kind: String, film: Value, others: Value) -> Result<(), String> {
         page_only(&caller)?;
         let film: plugins::remote::Film = serde_json::from_value(film).map_err(|e| format!("film: {e}"))?;

@@ -1,22 +1,12 @@
 //! Which device the system plays sound through right now (`native:mpv`'s `audioOutputDefault` and
-//! its `audio-output` event). Version 1's `audio_output.rs` with Tauri taken out: the answer goes to
-//! a callback instead of an app event, and the first question starts the watcher instead of the
-//! app's setup.
+//! its `audio-output` event). The player keeps an audio delay per output device
+//! (`audio-output.svelte.ts`), and with `audio-device=auto` mpv does not say which one it is.
 //!
-//! Asked for one reason: a Bluetooth speaker adds a delay the system does not report in full, so
-//! the picture leads the sound by a fixed amount *for that speaker*, and the player keeps a
-//! correction per output device (`audio-output.svelte.ts`). With `audio-device=auto`, the default,
-//! mpv plays through the system's default output and says nothing about which one that is; only
-//! the system can. Skathi has no such call.
+//! The id is the one in mpv's own device names, so a device has one key whichever way it was
+//! reached: CoreAudio's device UID (`coreaudio/<UID>`), the WASAPI endpoint id (`wasapi/<id>`).
 //!
-//! The id is the one mpv uses in its own device names, so a device has one key whichever way it
-//! was reached: CoreAudio's device UID (`coreaudio/<UID>`) and the WASAPI endpoint id
-//! (`wasapi/<id>`).
-//!
-//! **Polled, not subscribed to.** One thread asks every `POLL` and says so when the answer changes.
-//! Both systems have a change notification, and both would be a callback on a system thread for a
-//! question that costs microseconds to ask and changes when somebody pairs a speaker: a second and
-//! a half late is not a thing anybody watching a film can see.
+//! **Polled, not subscribed to**: the question costs microseconds, and a notification would be a
+//! callback on a system thread.
 
 use std::sync::{Mutex, Once};
 use std::time::Duration;
@@ -31,13 +21,11 @@ pub struct AudioOutput {
     pub name: String,
 }
 
-/// The last answer, for the page's first question: it may ask before the watcher's first look, and
-/// on Windows only the watcher's thread has COM.
+/// The last answer, for the page's first question: on Windows only the watcher's thread has COM.
 static LAST: Mutex<Option<AudioOutput>> = Mutex::new(None);
 
 /// The device now, as last seen; from the first call on, `changed` hears of every change (the first
-/// look included, which may come after this answer). One watcher per process: a later call's
-/// `changed` is dropped.
+/// look included). One watcher per process: a later call's `changed` is dropped.
 pub fn watch(changed: impl Fn(Option<AudioOutput>) + Send + 'static) -> Option<AudioOutput> {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -183,8 +171,7 @@ mod platform {
             }
         }
 
-        /// `eMultimedia`, the role mpv's WASAPI output asks for when it is left on its default
-        /// device.
+        /// `eMultimedia` is the role mpv's WASAPI output asks for on its default device.
         pub fn default_output(&mut self) -> Option<AudioOutput> {
             // SAFETY: interface calls on a live enumerator on the thread COM was initialized on,
             // through the `windows` crate's typed wrappers; the id string `GetId` allocates is
@@ -216,8 +203,7 @@ mod tests {
         Some(AudioOutput { id: id.into(), name: id.into() })
     }
 
-    /// One test, since `LAST` is the process's: a change is reported once, a repeat is not, and
-    /// losing the device is a change too.
+    /// One test, since `LAST` is the process's.
     #[test]
     fn only_a_different_answer_is_a_change() {
         *LAST.lock().unwrap() = None;

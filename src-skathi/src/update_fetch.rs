@@ -1,24 +1,12 @@
-//! One release file of the update, downloaded so that a bad connection costs time, not the download.
+//! One release file of the update, downloaded so that a bad connection costs time, not the
+//! download. Velopack's `HttpSource` has no timeout and no retry, truncates the `.partial` on every
+//! attempt and reports in steps of 5 %.
 //!
-//! Velopack's own `HttpSource` sets no timeout (`TimeoutMilliseconds: 0` is "never"), truncates the
-//! `.partial` on every attempt, does not retry, and reports in steps of 5 %: a connection that dies
-//! without a reset leaves the update "downloading" for ever, and one that drops at 60 MB starts again
-//! at zero. [`fetch`] instead:
+//! [`fetch`] resumes only a `.partial` it wrote itself for this very file: the marker beside it
+//! (`<partial>.resume`) names the SHA-256 and size. Velopack's delta patcher writes to the full
+//! package's `.partial` too, and that is a prefix of nothing.
 //!
-//! - gives up on a connection after [`Limits::connect`], and on a transfer after [`Limits::idle`]
-//!   without a byte (a per-read timeout, not one for the whole file: a slow line still finishes);
-//! - tries again [`Limits::attempts`] times in a row with a doubling pause, the count starting over
-//!   whenever an attempt brought bytes;
-//! - resumes with `Range: bytes=N-` from what the `.partial` holds, and starts over when the server
-//!   answers `200` (it ignored the range) or a `Content-Range` that does not start at N;
-//! - resumes only a `.partial` it wrote itself for this very file: the marker beside it
-//!   (`<partial>.resume`) names the file's SHA-256 and size. Velopack's delta patcher writes its output
-//!   to the full package's `.partial` too, and that is not a prefix of anything;
-//! - checks the size and the SHA-256 at the end, and starts over once if a resumed file does not match;
-//! - reports every byte, so the page's percent moves smoothly and covers deltas as well.
-//!
-//! It runs on the host's network runtime (`net_runtime`), blocking the caller (Velopack's download,
-//! on the update's own thread) until the file is whole or has failed.
+//! Runs on the network runtime, blocking the caller (the update's own thread).
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -50,10 +38,8 @@ impl Default for Limits {
 
 const MAX_BACKOFF: Duration = Duration::from_secs(16);
 
-/// Times a download may throw away what it had and begin the file again (a server that ignores the
-/// range, answers another one, or sends more than the file). Bytes won back after such a restart
-/// reset the attempt count, so without this bound a server that does it every time would be retried
-/// for ever.
+/// Times a download may begin the file again. Bytes won back after such a restart reset the attempt
+/// count, so a server that does it every time would be retried for ever.
 const MAX_RESTARTS: u32 = 3;
 
 /// What the file must be: its size (0: unknown) and its SHA-256 in hex (empty: not checked).
@@ -82,8 +68,7 @@ pub fn discard(partial: &Path) {
     let _ = std::fs::remove_file(marker_path(partial));
 }
 
-/// How much of `partial` may be resumed: its length when the marker names this file and it is not
-/// longer than the file should be, else 0.
+/// How much of `partial` may be resumed: 0 unless the marker names this file.
 fn resumable(partial: &Path, expect: &Expect) -> u64 {
     let Ok(marker) = std::fs::read_to_string(marker_path(partial)) else { return 0 };
     if marker.trim() != expect.key() {
@@ -135,11 +120,9 @@ pub fn fetch(url: &str, partial: &Path, expect: &Expect, limits: &Limits, progre
     fetch_or_ran_out(url, partial, expect, limits, progress).map_err(|f| f.0)
 }
 
-/// Downloads `url` into `partial`, resuming what an earlier attempt of this downloader left there.
-/// `progress` gets the bytes of this file held so far, after every chunk. A failure says whether
-/// the host only ran out of its share — the attempts, the
-/// failures in all, or the deadline — rather than answering with something final (a refusal, a
-/// file that does not match, endless restarts). One that ran out may well finish with more.
+/// Downloads `url` into `partial`, resuming what this downloader left there. `progress` gets the
+/// bytes held so far. A failure says whether the host only ran out of its share (attempts, failures
+/// in all, deadline) rather than answering with something final.
 pub fn fetch_or_ran_out(
     url: &str,
     partial: &Path,
@@ -199,8 +182,7 @@ async fn fetch_async(url: &str, partial: &Path, expect: &Expect, limits: &Limits
                     discard(partial);
                     return Err(final_(format!("{url}: the file does not match the feed")));
                 }
-                // A resumed file that does not match: whatever was there before was not a prefix of
-                // this one after all. Once from the start.
+                // What was there before was not a prefix of this file. Once from the start.
                 checked_once = true;
                 discard(partial);
                 std::fs::write(&marker, expect.key()).map_err(|e| final_(e.to_string()))?;
@@ -265,8 +247,7 @@ async fn attempt(
         }
         200 => false,
         416 => {
-            // Nothing after what is held: either it is all there (checked by the caller), or what is
-            // held is longer than the file.
+            // Nothing after what is held: all of it (the caller checks), or longer than the file.
             if expect.size != 0 && *have >= expect.size {
                 return Ok(());
             }
@@ -578,8 +559,7 @@ mod tests {
 
     #[test]
     fn a_server_that_always_makes_the_file_start_over_is_given_up_on() {
-        // Each connection ignores the range and sends a little more than the last before it cuts:
-        // every attempt brings bytes past the old mark (the attempt count starts over), and throws
+        // Every attempt brings bytes past the old mark (the attempt count starts over) and throws
         // the old ones away.
         let d = data(100_000);
         let plan = std::iter::once(Serve::Cut(30_000)).chain((4..10).map(|k| Serve::IgnoreCut(k * 10_000))).collect();
