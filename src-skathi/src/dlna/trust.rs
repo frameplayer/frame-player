@@ -18,11 +18,9 @@
 //!   answers (any port: the renderer's own other port is still the renderer), and never more
 //!   than a few times.
 //!
-//! A test's renderer is on loopback, and so is a development run's under `FPUI_CAST_DEVICES` (the
-//! tests' renderers, named in a file; no discovery runs then, and the file's rows are held to
-//! loopback by `cast::listed_devices`). So loopback is allowed in a test build, and in a run whose
-//! devices file names a DLNA renderer ([`loopback_allowed`]) — never in a run that discovers; the
-//! pure decision ([`ip_allowed`]) takes it as an argument and is tested both ways.
+//! A test's renderer is on loopback, and so is one a devices file (`FPUI_CAST_DEVICES`) names, a run
+//! in which nothing is discovered. So loopback is allowed there ([`loopback_allowed`]) and never in a
+//! run that discovers; [`ip_allowed`] takes it as an argument and is tested both ways.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
@@ -159,9 +157,9 @@ pub(super) fn judge_resolved(host: &str, addrs: &[SocketAddr], loopback: bool) -
     Ok(())
 }
 
-/// The line the verbose log gets when a renderer announces a description at an address other than
-/// the one it answered from (`None` when they agree): host and port only. It is not refused — a
-/// device with two interfaces may well do it — and the line is how a report would show one.
+/// The verbose log's line for a renderer that announces a description at an address other than the one
+/// it answered from (`None` when they agree): host and port only. Not refused: a device with two
+/// interfaces may do it.
 pub(super) fn location_elsewhere(responder: IpAddr, location: &str) -> Option<String> {
     let parsed = reqwest::Url::parse(location).ok()?;
     parsed.host_str()?;
