@@ -86,7 +86,7 @@ vi.mock('$lib/torrent/session', async (orig) => ({
 const osd = vi.hoisted(() => ({ said: [] as string[] }));
 vi.mock('$lib/osd.svelte', async (orig) => ({ ...(await orig<typeof import('$lib/osd.svelte')>()), showOsd: (text: string) => osd.said.push(text) }));
 
-import { neighbor, playEntry, playlist, removeFromQueue, forgetFolder } from './playlist.svelte';
+import { moveInQueue, neighbor, playEntry, playlist, removeFromQueue, forgetFolder } from './playlist.svelte';
 import { advance, openEntry } from './playback.svelte';
 import { player } from './player.svelte';
 import { t } from './i18n.svelte';
@@ -212,6 +212,22 @@ describe('going through it', () => {
     await settle();
     expect(now()).toBe('a1');
     expect(swarm.asked.at(-1)).toBe(magnet(A));
+  });
+
+  it('moves a row over a torrent that waits, and what plays goes on', async () => {
+    await start(file(1), { src: magnet(B) }, file(2), file(3));
+    const loads = player.fileLoads;
+    await moveInQueue(3, 1);
+    await settle();
+    expect(queue()).toBe('1 3 ball* 2');
+    expect(mpv.list.map(short)).toEqual(['1', '3']);
+    await moveInQueue(0, 3);
+    await settle();
+    expect(queue()).toBe('3 ball* 2 1');
+    expect([now(), player.fileLoads]).toEqual(['1', loads]);
+    advance(-1);
+    await settle();
+    expect(now()).toBe('2');
   });
 
   it('goes from one torrent to another and back', async () => {
