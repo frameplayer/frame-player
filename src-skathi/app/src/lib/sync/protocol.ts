@@ -164,7 +164,7 @@ export interface Member {
   away?: boolean;
   /** Their player and version (`fp1/1.53.0`), as their `hello` said. */
   app?: string;
-  /** What their player can open (`CLIENT_CAPS`), as their `hello` said. */
+  /** What their player can open (`caps.ts`), as their `hello` said. */
   caps?: string[];
 }
 

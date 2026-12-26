@@ -10,7 +10,7 @@ describe('the extension lists', () => {
   });
 
   it('spell every extension the way a ProgId can carry it', () => {
-    // shell_handler.rs names each Windows file type `FramePlayer.<ext>`, and a
+    // file_types.rs names each Windows file type `FramePlayer2.<ext>`, and a
     // ProgId takes letters, digits and periods: `dvr-ms` would not be one.
     for (const ext of [...VIDEO_EXTENSIONS, ...AUDIO_EXTENSIONS]) {
       expect(ext).toMatch(/^[a-z0-9]+$/);
