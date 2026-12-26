@@ -40,9 +40,3 @@ export function notYet<R>(feature: Feature, id: string, neutral: unknown = null)
   count(id);
   return neutral instanceof Refusal ? Promise.reject(neutral.message) : Promise.resolve(neutral as R);
 }
-
-/** A subscription to something an unported feature would report: nothing ever arrives. */
-export function neverReports(feature: Feature): () => void {
-  void feature;
-  return () => {};
-}

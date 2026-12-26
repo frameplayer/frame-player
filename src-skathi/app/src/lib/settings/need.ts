@@ -23,5 +23,3 @@ export const SETTINGS_NEED = {
   min: { width: 532, height: 414 },
   best: { width: 940, height: 690 },
 } as const;
-
-export type SettingsNeed = typeof SETTINGS_NEED;

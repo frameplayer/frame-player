@@ -26,11 +26,6 @@ export function logLine(id: string, level: LogLevel, text: unknown): void {
 
 export const pluginLog = (id: string): string => (logs.get(id) ?? []).join('\n');
 
-export function clearLog(id: string): void {
-  logs.delete(id);
-  for (const hear of listeners) hear(id);
-}
-
 export function onLog(hear: (id: string) => void): () => void {
   listeners.add(hear);
   return () => listeners.delete(hear);

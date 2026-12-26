@@ -7,22 +7,13 @@ import { alsoObserve } from '$host/mpv';
 import { appWindow, mpv } from '$host/native';
 import { IS_WINDOWS } from '$host/platform';
 import { connectWindowEvents, connectWindowInput } from '$host/window';
-import { installBenchPhases, installCycle, installPausedSeq, installPoke, installReveal } from '../dev/bar';
-import { installFsAt, installFsLoop, installFsRoundtrip } from '../dev/fullscreen';
-import { installGlassDrive } from '../dev/glass-drive';
-import { installGlassPlay } from '../dev/glass-play';
 import { installHatDate } from '../dev/hat-date';
 import { installOpenTiming } from '../dev/open-timing';
 import { installMenuDrive } from '../dev/menu-drive';
-import { installCounters, installSeekHold, installStep } from '../dev/mpv';
 import { installRzProbe } from '../dev/rz-probe';
-import { installSeekbarDriversMac } from '../dev/seekbar-macos';
-import { installSeekbarDriversWindows } from '../dev/seekbar-windows';
-import { installScrim } from '../dev/scrim';
 import { installSeq } from '../dev/seq';
 import { installSettingsDrive } from '../dev/settings-drive';
 import { installGlassWarmupSwitch, installStartLog } from '../dev/start-log';
-import { installThumbLog } from '../dev/thumb-log';
 import { OSD_PROPERTIES } from './glass-content';
 import { installHdrText } from './hdr-text.svelte';
 import { applyLook, glassMode } from './look';
@@ -66,32 +57,15 @@ try {
   const g = glassMode();
   // FPUI_GLASS_LOG=1 / FPUI_OSC_LOG=1: the control bar's hide and show, frame by frame (dev/osc-log.svelte.ts).
   if (typeof mpv.oscLog === 'function' && mpv.oscLog()) void import('../dev/osc-log.svelte').then((m) => m.installOscLog(mpv));
-  installGlassDrive();
   applyLook(g);
-  installFsRoundtrip();
-  installThumbLog();
   installStartBase();
   installStartCover();
   installStartLog();
   installGlassWarmupSwitch();
   installSeq();
-  installScrim();
   installSettingsDrive();
   installMenuDrive();
-  installCounters();
-  installStep();
-  installSeekHold();
-  installGlassPlay();
-  installReveal();
-  installBenchPhases();
-  installFsAt();
-  installFsLoop();
   installRzProbe();
-  installPoke();
-  installPausedSeq();
-  installSeekbarDriversWindows();
-  installSeekbarDriversMac();
-  installCycle();
 } catch {
   /* a host without the call */
 }

@@ -6,7 +6,7 @@
 // Every call is a task, a moment of the disk, but those that wait on a server (a link's download, the
 // catalog's card): each of those is started, and answered by the module's `done` event, as in
 // `host/catalog.ts`, so that no worker of Skathi's waits on the network. A failure is the host's message.
-import type { CatalogUpdate, DevLink, Fetched as NativeFetched, Info as NativeInfo, Labels, Level, Permission, RemoteFilm } from 'native:plugins';
+import type { CatalogUpdate, DevLink, Fetched as NativeFetched, Info as NativeInfo, Level, Permission, RemoteFilm } from 'native:plugins';
 
 import { call } from './calls';
 import { plugins } from './native';
@@ -15,7 +15,6 @@ export type PluginInfo = NativeInfo;
 export type PluginFetched = NativeFetched;
 export type PluginDevLink = DevLink;
 export type PluginCatalogUpdate = CatalogUpdate;
-export type PluginLabels = Labels;
 export type PluginLevel = Level;
 export type PluginPermission = Permission;
 export interface PluginInspection {
@@ -30,13 +29,6 @@ export interface PluginCode {
   locales: Record<string, Record<string, string>>;
   hash: string;
 }
-/** What this build decodes, by FFmpeg's codec names. */
-export interface Codecs {
-  video: string[];
-  audio: string[];
-  subtitle: string[];
-}
-
 type Module = NonNullable<typeof plugins>;
 
 const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (message: string) => void }>();
@@ -141,10 +133,6 @@ export const pluginFilmProxy = (id: string): Promise<string> => ask('filmProxy',
 export const blankPluginLog = (values: string[], url: string): Promise<void> => ask('blankLog', (h) => h.blankLog(values, url));
 /** Why a picture or a film was refused since the last time, for the plugin's own log. */
 export const pluginRefusals = (id: string): Promise<string[]> => ask('refusals', (h) => h.refusals(id));
-export const pluginCodecs = (): Promise<Codecs> => ask('capabilities', (h) => h.capabilities());
-
-export type PluginRemoteFilm = RemoteFilm;
-
 // A search over a plugin's film waits on the network and on FFmpeg, so it is started and answered with the
 // module's `done` event, through `started` like a link's download.
 

@@ -26,7 +26,6 @@ import { tick, untrack } from 'svelte';
 import {
   APPEARANCE_KEY,
   LEGACY_PREVIEW_KEY,
-  followed,
   follows,
   migrate,
   movedBy,
@@ -161,11 +160,6 @@ export function resetAppearance(key: AppearanceKey) {
 
 export function appearanceFollows(key: AppearanceKey): boolean {
   return follows(appearance.picks, key);
-}
-
-/** Where a reset of this choice would land. */
-export function appearanceFollowed<K extends AppearanceKey>(key: K): Appearance[K] {
-  return followed(appearance.picks, key, appearance.caps);
 }
 
 export function setAppearanceHost(host: AppearanceHost) {

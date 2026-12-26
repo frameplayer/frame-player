@@ -206,7 +206,7 @@
   /// is followed as before. Only the drawing waits: `seek.value` and `player.timePos` stay exact for
   /// every reader that is not a picture (the room, the history, the skip offer, the frame step).
   /// A developer driver can hold the bar shown over the idle state with `data-glass-shown` on the root
-  /// (`FPUI_GLASS_BENCH_PHASES`, the `hold` step, `FPUI_GLASS_SHOWN`; Overrides.svelte draws it then). An
+  /// (the `hold` step of `FPUI_GLASS_SEQ`, `FPUI_GLASS_SHOWN`; Overrides.svelte draws it then). An
   /// attribute is not reactive, so the value is still read on every report while away, which costs a
   /// comparison and no write: the derived value stays `held`, and nothing downstream runs.
   let held = 0;

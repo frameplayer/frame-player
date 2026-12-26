@@ -941,11 +941,6 @@ export async function searchManually(subject: Subject, kind: 'movie' | 'tv', tex
   return out;
 }
 
-/** Whether the cover lookup is busy with this scope (for a card that wants to say so). */
-export function coverBusy(scope: string): boolean {
-  return !!covers.busy[scope];
-}
-
 onEntered(entered);
 onExactSubtitle(noteSubtitleMatch);
 onCardsForgotten(cardsForgotten);

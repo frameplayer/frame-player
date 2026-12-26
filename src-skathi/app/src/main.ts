@@ -14,10 +14,8 @@ import './shell/start';
 import { load } from './routes/+layout';
 import Root from './shell/Root.svelte';
 import { loadDeclaredFonts } from './shell/fonts';
-import { installBarPin } from './dev/bar-pin';
 import { loadChosenFaces } from './lib/face.svelte';
 
-installBarPin();
 void load().then(() => {
   mount(Root);
   loadDeclaredFonts();

@@ -78,8 +78,6 @@ declare module 'native:mpv' {
   export function layerRoute(): boolean;
   /** FPUI_GLASS: `slang` when unset, `css`; `off` for none. */
   export function glass(): string;
-  export function glassCycle(): string;
-  export function glassDrive(): string;
   export function glassEnv(name: string): string;
   export function glassMs(): number;
   /** `FPUI_GLASS_LOG=1` or `FPUI_OSC_LOG=1`: log the control bar's hide and show (osc-log.svelte.ts). */

@@ -8,12 +8,6 @@
 /** Pages an `open` action or a Markdown link may open in the browser. */
 const LINK_HOSTS = new Set(['frameplayer.app', 'www.frameplayer.app', 'github.com']);
 
-/** The site's YouTube wrapper. Direct embeds from the app's own origin fail
- *  (WKWebView sends no Referer from `tauri://localhost`: YouTube's error 153),
- *  so the video plays inside a page served over https. */
-export const EMBED_URL = 'https://frameplayer.app/embed';
-export const EMBED_ORIGIN = 'https://frameplayer.app';
-
 function parse(url: string): URL | null {
   try {
     return new URL(url);
