@@ -8,7 +8,7 @@
   let { actions, over = false, onpress }: { actions: readonly Action[]; over?: boolean; onpress: (id: string) => void } = $props();
 </script>
 
-<!-- One that is busy keeps the keyboard, which a disabled button would lose: it is said so, and its press is not sent. -->
+<!-- A busy one keeps the keyboard, which a disabled button would lose; its press is not sent. -->
 <div class="tacts" class:over>
   {#each actions as a (a.id)}
     <button
@@ -59,8 +59,7 @@
     background: var(--fill-press);
   }
 
-  /* Over a picture the plate is the window's own dark, and all but opaque: a see-through one takes the color of
-     a light picture and the drawing goes with it. */
+  /* All but opaque: a see-through plate takes the color of a light picture and the drawing goes with it. */
   .over .tact {
     border-color: var(--over-line);
     background: var(--over);
@@ -77,7 +76,6 @@
     background: var(--over-press);
   }
 
-  /* On: the page's neutral "on", the same on the sheet and on a picture. */
   .tacts .tact.on {
     border-color: transparent;
     background: var(--control-on);

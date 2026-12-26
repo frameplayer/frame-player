@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// `fp-code`: a short code to be typed elsewhere (a sign-in, a pairing), large, with the player's own
-  /// Copy button. The decoder held the value to one line of 64 characters without a control character
-  /// (`schema.ts`), so what is copied is what is seen. A link or a key is `fp-copy`'s.
+  /// `fp-code`: a short code to be typed elsewhere, large, with the player's own Copy button. The decoder held
+  /// the value to one line without a control character (`schema.ts`), so what is copied is what is seen.
   import CopyButton from './CopyButton.svelte';
   import type { TagProps } from './schema';
   import type { UiNode } from './tree.svelte';
@@ -24,9 +23,7 @@
 {/if}
 
 <style>
-  /* As wide as the column it stands in (a stack stretches what it holds unless told otherwise), up to a
-     narrow sheet's: its edges are the text's above it and the buttons' below, and Copy stands at the
-     far end. In a wide page it stops at 520. */
+  /* As wide as the column it stands in, up to a narrow sheet's 520. */
   .pcode {
     display: flex;
     flex-direction: column;
@@ -52,8 +49,7 @@
     min-width: 0;
   }
 
-  /* Large and spaced, so that it is read off a screen across the room; the player's own digits, which
-     are proportional everywhere. */
+  /* Large and spaced, so that it is read off a screen across the room. */
   .pcode-value {
     min-width: 0;
     color: var(--fg);

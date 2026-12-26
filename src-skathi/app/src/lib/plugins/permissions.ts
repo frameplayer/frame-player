@@ -1,12 +1,9 @@
 /**
- * What the viewer is asked to agree to: the lines of the consent sheet, made from the manifest.
+ * What the viewer is asked to agree to: the lines of the consent sheet, made from the manifest. Pure.
  *
- * **The words are the player's.** A plugin gives the facts (which hosts, which permissions) and one
- * line of its own reason for each, shown as the author's and never in place of what the permission
- * means. The lines are ordered by what they cost: what could be used against the viewer first, what
- * costs nothing said in one sentence after the rest (`sheetLines`).
- *
- * Pure: it names keys of the dictionaries and gives no text.
+ * **The words are the player's.** A plugin gives the facts and one line of its own reason for each, shown as
+ * the author's and never in place of what the permission means. The lines are ordered by what could be used
+ * against the viewer; what costs nothing is said in one sentence after the rest (`sheetLines`).
  */
 import { asGranted } from './grants';
 import { has } from './manifest';
@@ -15,7 +12,7 @@ import type { Manifest, Permission } from './types';
 export type Tier = 'high' | 'sensitive' | 'ordinary' | 'info';
 export type Group = 'network' | 'data' | 'player';
 
-/** The line's own name, by which two versions are compared; each has `plugin.perm_<id>` and, under it, `plugin.perm_<id>_hint`. */
+/** The line's own name, by which two versions are compared; its words are `plugin.perm_<id>` and `plugin.perm_<id>_hint`. */
 export type LineId =
   | 'hosts'
   | 'hosts_wide'
@@ -44,8 +41,8 @@ export interface ConsentLine {
 }
 
 /**
- * The permission a line is about, where there is one: three lines can be of `net`. The media hosts are of none:
- * they are the player's own requests, and stay when `net` is withheld, so no switch takes them.
+ * The permission a line is about. The media hosts have none: they are the player's own requests, and stay
+ * when `net` is withheld, so no switch takes them.
  */
 export const LINE_PERMISSION: Partial<Record<LineId, Permission>> = {
   hosts: 'net', hosts_wide: 'net', user_hosts: 'net', secrets: 'secrets', playback: 'playback', open: 'player.open',
@@ -53,8 +50,8 @@ export const LINE_PERMISSION: Partial<Record<LineId, Permission>> = {
 };
 
 /**
- * The lines of a sheet that carry the switch of an optional permission, in the order the sheet shows them:
- * the first line of each, so that `net` has one switch however many of its lines there are.
+ * The lines that carry the switch of an optional permission, in the order shown: the first line of each, so
+ * that `net` has one switch however many of its lines there are.
  */
 export function switchLines(manifest: Manifest, lines: readonly ConsentLine[]): Map<LineId, Permission> {
   const out = new Map<LineId, Permission>();
@@ -69,9 +66,8 @@ export function switchLines(manifest: Manifest, lines: readonly ConsentLine[]): 
 }
 
 /**
- * A sheet's lines as it shows them: what costs nothing and has no switch (`quiet`) is said in one sentence
- * after the list, without a fold to open; everything else is a line, an optional permission's line with its
- * switch among them, however little it costs: what the viewer can decide is never out of sight.
+ * What costs nothing and has no switch (`quiet`) is one sentence after the list. An optional permission is
+ * always a line, however little it costs: what the viewer can decide is never out of sight.
  */
 export function sheetLines(lines: readonly ConsentLine[], switches: ReadonlyMap<LineId, Permission>): { listed: ConsentLine[]; quiet: ConsentLine[] } {
   const listed: ConsentLine[] = [];
@@ -80,7 +76,7 @@ export function sheetLines(lines: readonly ConsentLine[], switches: ReadonlyMap<
   return { listed, quiet };
 }
 
-/** From this many hosts on, "which servers" is no longer something a viewer can weigh. */
+/** From this many hosts on, "which servers" is nothing a viewer can weigh. */
 const MANY_HOSTS = 12;
 
 const reasonOf = (manifest: Manifest, name: Permission): string | null => manifest.permissions.find((p) => p.name === name)?.reason ?? null;
@@ -115,25 +111,23 @@ export function consentLines(manifest: Manifest): ConsentLine[] {
   return lines.sort((a, b) => ORDER[a.tier] - ORDER[b.tier]);
 }
 
-/** Whether it reaches no server at all. */
 export const offline = (manifest: Manifest): boolean => manifest.hosts.length === 0 && !manifest.userHosts && !manifest.mediaHosts?.length;
 
 export interface ConsentChange {
-  /** Asked for the first time, or wider than it was; `hosts` are the new ones alone. */
+  /** New, or wider than it was; `hosts` are the new ones alone. */
   added: ConsentLine[];
-  /** No longer asked for; `hosts` are the ones gone. */
+  /** `hosts` are the ones gone. */
   removed: ConsentLine[];
-  /** As it was. */
   same: ConsentLine[];
 }
 
 /**
- * What an update asks for against what the viewer agreed to. A permission the viewer withholds
- * (`refused`) was never agreed to: an update that cannot do without it asks for it anew.
+ * What an update asks for against what the viewer agreed to. A permission the viewer withholds (`refused`)
+ * was never agreed to: an update that cannot do without it asks for it anew.
  *
- * A host the script may fetch from is wider than one the player alone loads from: one that moved from
- * `hosts` to `mediaHosts` is not new, and one that moved the other way is. The first only where `net` was
- * given: without it the viewer had agreed to nothing of that host.
+ * The script's reach is wider than the player's: a host that moved from `hosts` to `mediaHosts` is not new
+ * (only where `net` was given, or the viewer had agreed to nothing of it), and one that moved the other way
+ * is.
  */
 export function consentChange(old: Manifest, now: Manifest, refused: readonly Permission[] = []): ConsentChange {
   const was = asGranted({ manifest: old, refused: refused.filter((name) => now.permissions.some((p) => p.name === name && !p.optional)) });
@@ -144,8 +138,7 @@ export function consentChange(old: Manifest, now: Manifest, refused: readonly Pe
   const nowMedia = [...(now.mediaHosts ?? []), ...now.hosts];
   const agreedTo = (line: ConsentLine, host: string) => covered(isMedia(line) ? oldMedia : was.hosts, host);
   const put = (to: ConsentLine[], line: ConsentLine, hosts: string[]) => hosts.length && to.push({ ...line, hosts });
-  // Hosts are compared one by one and not by their line: a wildcard that became one of its names is
-  // another line, and no new host.
+  // One by one, not by line: a wildcard that became one of its names is another line, and no new host.
   for (const line of after) {
     if (isHosts(line)) {
       put(change.added, line, line.hosts.filter((h) => !agreedTo(line, h)));
@@ -184,19 +177,16 @@ function addressOf(from: string): URL | null {
 
 /**
  * Whether two files are named as two versions of one: everything but the version, the digits (a browser's
- * "(1)") and the signs between them is the same. Each version of a plugin comes in a file of another name,
- * which is not "from another place".
+ * "(1)") and the signs between them is the same.
  *
- * Two download addresses (a link, the catalog) are the same place only on the same scheme, host and port,
- * digits and all (`cdn1` is not `cdn2`), with the same query but for the version itself (`?publisher=a` is not
- * `?publisher=b`; `?v=1.0.0` and `?v=1.1.0` are one place, wherever and however often it is written), and with the same path but for its last two parts,
+ * Two download addresses are the same place only on the same scheme, host and port, digits and all (`cdn1` is
+ * not `cdn2`), with the same query but for the version itself, and the same path but for its last two parts,
  * the release's folder and the file, which are compared as file names are.
  */
 export function sameFile(a: [string, string], b: [string, string]): boolean {
   const [from, to] = [addressOf(a[0]), addressOf(b[0])];
   if (!from && !to) return letters(a) === letters(b);
   if (!from || !to || from.origin !== to.origin) return false;
-  // Every time the version is there (`?v=1.0.0&file=plugin-1.0.0.fpplugin`), not only the first.
   if (from.search.replaceAll(a[1], '') !== to.search.replaceAll(b[1], '')) return false;
   const [was, now] = [from.pathname.split('/'), to.pathname.split('/')];
   if (was.length !== now.length) return false;

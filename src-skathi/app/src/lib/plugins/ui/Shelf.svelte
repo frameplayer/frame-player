@@ -20,7 +20,6 @@
 
   let el = $state<HTMLElement | undefined>();
   let view = $state(0);
-  /// The stretch of the page in view, from the shelf's own top.
   let upright = $state.raw({ from: 0, to: 0 });
   let x = $state(0);
   let held = $state.raw<UiNode | null>(null);
@@ -37,7 +36,8 @@
   const ghosts = $derived(p.busy ? (cards.length ? 2 : Math.ceil(view / cells.stepX)) : 0);
   const length = $derived(railLength(cards.length + ghosts, cells.width, GAP, { left: 0, right: 0 }));
   const span = $derived(inView(cells.stepX, cells.width, 1, cards.length + ghosts, { from: x, to: x + view }, 2));
-  /// The cards seen: in the rail's own view, and the rail in the page's (under its head, `.shelf-head`: 34 + 8).
+  /// The cards seen: in the rail's own view, and the rail in the page's (under its head, `.shelf-head`: 34 +
+  /// 8).
   const HEAD = 42;
   const rowSeen = $derived(upright.to > HEAD && upright.from < HEAD + cells.height);
   const sight = $derived(rowSeen ? inView(cells.stepX, cells.width, 1, cards.length, { from: x, to: x + view }, 0) : ([0, 0] as const));
@@ -55,7 +55,7 @@
   const drawn = new Drawn<UiNode>();
   const placed = $derived(drawn.of(shown));
 
-  /// The rail walks the cards it finds in the page, which are those in view: the way over all of them is here.
+  /// The rail walks only the cards in the page, those in view: the way over all of them is here.
   async function onkeydown(e: KeyboardEvent) {
     const from = (e.target as HTMLElement).closest<HTMLElement>('[data-at]');
     if (!from || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !/^(Arrow|Home$|End$)/.test(e.key)) return;
@@ -65,7 +65,6 @@
     if (to === null) return;
     held = cards[to];
     await tick();
-    // The rail brings into view what the keyboard came to.
     el?.querySelector<HTMLElement>(`[data-at="${to}"]`)?.focus({ preventScroll: true });
   }
 
@@ -74,7 +73,6 @@
     if (ends.due(to >= cards.length - 2, cards.length, p.page)) surface.fire(node, 'end');
   });
 
-  /// The viewer came back to this shelf (`comeBack`, Cards.svelte).
   $effect(() => {
     const back = surface.returning;
     if (!back || back.list !== node || !view) return;
@@ -104,7 +102,6 @@
   </div>
   {#if view > 0 && (cards.length || ghosts)}
     <Rail label={p.title ?? ''} height={cells.height} {view} {length} pad={{ left: 0, right: 0 }} gap={0} arrow={cells.picture.height / 2} bind:x>
-      <!-- The rail's row is one box as long as all of them, and each card stands at its place in it. -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="shelf-cells"

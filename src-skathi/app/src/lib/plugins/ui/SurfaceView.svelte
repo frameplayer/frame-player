@@ -8,14 +8,13 @@
 
   let { surface }: { surface: Surface } = $props();
 
-  /// A button with the keyboard takes its own two keys: over the rest of the page Space is the pause
-  /// and Enter what the player offers (`onKeydown`, input.svelte.ts), and neither leaves the button its press.
+  /// Over the rest of the page Space is the pause and Enter what the player offers (`onKeydown`,
+  /// input.svelte.ts), and neither leaves a focused button its press.
   function onkeydown(e: KeyboardEvent) {
     if ((e.key === ' ' || e.key === 'Enter') && (e.target as HTMLElement).closest('button')) e.stopPropagation();
   }
 
-  /// What the Tab key came to, brought into view (`keepFocusInView`). Not what was pressed: a page that moves
-  /// under the pointer loses the press its release.
+  /// Not what was pressed: a page that moves under the pointer loses the press its release.
   function onfocusin(e: FocusEvent) {
     // A drawing kept for the next isolate takes no keyboard: Skathi does not honor `inert`.
     if (surface.held) {
@@ -26,7 +25,6 @@
   }
 </script>
 
-<!-- Only keeps the player's keys off a focused button. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="plugin-ui" class:held={surface.held} bind:this={surface.host} {onkeydown} {onfocusin}>
   {#if surface.stopped}
@@ -48,7 +46,6 @@
     min-width: 0;
   }
 
-  /* Kept on screen for the next isolate: shown as it was, and deaf to the pointer. */
   .plugin-ui.held {
     pointer-events: none;
   }

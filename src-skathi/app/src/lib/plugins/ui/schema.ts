@@ -1,36 +1,33 @@
 // SPDX-License-Identifier: MIT
 // The plugin authors' kit (`plugin-kit/`, MIT) is generated from this file; the rest of `app/` is GPL-3.0-or-later.
 /**
- * The interface a plugin may draw, as data: every tag, its props with their types and limits, its
- * events, and what may stand inside it.
+ * The interface a plugin may draw, as data: every tag, its props with their types and limits, its events, and
+ * what may stand inside it.
  *
- * One description, four readers: the decoder (`tree.ts`) coerces every value that arrives from an
+ * One description, four readers: the decoder (`tree.svelte.ts`) coerces every value that arrives from an
  * isolate by it, the components read their props through its types, and the kit generates from it the
- * author's types, the build's checks and the reference page (`plugin-kit/scripts/generate.mjs`, run in
- * Node: nothing of the page may be imported here).
+ * author's types, the build's checks and the reference page (`plugin-kit/scripts/generate.mjs`, run in Node:
+ * nothing of the page may be imported here).
  *
- * **Adding is free, changing is not.** A plugin is compiled against one state of this file and drawn by
- * another. A tag or prop a player does not know is dropped and counted, so a new one needs no new `api`;
- * a tag, prop or event that goes, or means something else, does.
+ * **Adding is free, changing is not.** A tag or prop a player does not know is dropped and counted, so a new
+ * one needs no new `api`; a tag, prop or event that goes, or means something else, does.
  */
 
-/** Limits of one surface and one batch. The decoder stops a surface that goes over one. */
+/** The decoder stops a surface that goes over one. */
 export const LIMITS = {
   /** Live nodes of a surface, text included. */
   nodes: 10_000,
   /** Depth of a node, the surface itself being 0. */
   depth: 64,
-  /** One string: 64 KB of UTF-16. */
+  /** 64 KB of UTF-16. */
   stringUnits: 32_768,
   /** One list in a prop, as JSON: 1 MB of UTF-16, an `fp-select` of a few thousand episodes. */
   jsonUnits: 524_288,
   /** All the texts a surface holds, its props' included, in UTF-16 units. */
   textUnits: 4 * 1024 * 1024,
-  /** One batch. */
   batchBytes: 2 * 1024 * 1024,
 } as const;
 
-/** The player's line icons a plugin may name. */
 export const ICONS = [
   'audio', 'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'heart', 'info', 'link', 'list',
   'next', 'people', 'pin', 'play', 'plus', 'refresh', 'repeat', 'search', 'star', 'start', 'subs', 'trash', 'tv', 'warn',
@@ -43,15 +40,15 @@ export const SHAPES = ['poster', 'wide', 'square'] as const;
 
 /**
  * The color of a short fact, by what it means: a rating that is good, middling or poor is `ok`, `warn`,
- * `error`, as rating sites color theirs. Each is a color of the player's theme, never the plugin's.
+ * `error`. Each is a color of the player's theme, never the plugin's.
  */
 export const TONES = ['normal', 'muted', 'accent', 'ok', 'warn', 'error'] as const;
 export type Tone = (typeof TONES)[number];
 
 /**
  * A plugin's own line icon: the path data (`d`) of a drawing in a 24 by 24 box, beginning with a move. The
- * same rule as the manifest's `glyph` (`valid_glyph`, `src/plugins/manifest.rs`): letters of a path's
- * commands, digits and what stands between numbers, so whatever it draws is lines in the player's box.
+ * same rule as the manifest's `glyph` (`valid_glyph`, `src/plugins/manifest.rs`): only a path's commands and
+ * numbers, so whatever it draws is lines in the player's box.
  */
 export const GLYPH = { max: 2048, pattern: '^ *[Mm][0-9 .,+eEMmLlHhVvCcSsQqTtAaZz-]*$' } as const;
 const GLYPH_RE = new RegExp(GLYPH.pattern);
@@ -59,9 +56,9 @@ const GLYPH_RE = new RegExp(GLYPH.pattern);
 export const validGlyph = (d: unknown): d is string => typeof d === 'string' && d.length <= GLYPH.max && GLYPH_RE.test(d);
 
 /**
- * A drawing in colors of its own (a rating service's mark): filled shapes in the same box, the first at the back.
- * Path data and six digits of a color are all there is to it, so it is nothing but shapes in the player's box:
- * an SVG as it is could carry styles, scripts and addresses. `max` is of all its path data together.
+ * A drawing in colors of its own (a rating service's mark): filled shapes in the same box, the first at the
+ * back. Only path data and `#rrggbb`: an SVG as it is could carry styles, scripts and addresses. `max` is of
+ * all its path data together.
  */
 export const SHAPES_OF_GLYPH = { count: 16, max: 8192, fill: '^#[0-9a-fA-F]{6}$' } as const;
 const FILL_RE = new RegExp(SHAPES_OF_GLYPH.fill);
@@ -72,7 +69,7 @@ export interface GlyphShape {
   fill?: string;
 }
 
-/** A plugin's own drawing: one line, in the color of the text beside it, or filled shapes. */
+/** One line, in the color of the text beside it, or filled shapes. */
 export type Drawing = string | readonly GlyphShape[];
 
 /** A drawing as the player draws it, or `null`. One shape that is wrong spoils it whole: half a mark is another mark. */
@@ -102,17 +99,16 @@ export interface Mark {
   text: string;
   /// Missing when the plugin gave none this player knows: an ordinary fact, whose `star` is yellow.
   tone?: Tone;
-  /// An icon of the player before the text, in its color. `glyph` stands in its place.
+  /// Before the text, in its color. `glyph` stands in its place.
   icon?: Icon;
-  /// A drawing of the plugin's before the text, as a button's: whose rating it is, said by a mark.
+  /// A drawing of the plugin's before the text: whose rating it is.
   glyph?: Drawing;
-  /// The drawing is 36 by 24 rather than 24 by 24, as tall and half as wide again: a mark wider than high (a plaque).
+  /// The drawing is 36 by 24 rather than 24 by 24: a mark wider than high (a plaque).
   wide?: boolean;
-  /// What the drawing stands for, in words, for a screen reader ("IMDb"): the text alone is read without it.
+  /// What the drawing stands for, for a screen reader ("IMDb").
   label?: string;
 }
 
-/** What is known of a title, in a line: words alone, or a mark. */
 export type Fact = string | Mark;
 
 /** A secondary action of a title, an icon button: watched, a favorite, a list. */
@@ -121,13 +117,13 @@ export interface Action {
   label: string;
   icon?: Icon;
   glyph?: Drawing;
-  /// Pressed or not; missing for an action that has no state.
+  /// Missing for an action that has no state.
   on?: boolean;
   busy?: boolean;
   disabled?: boolean;
 }
 
-/** What else can be done with a card's film, a row of the menu its “…” opens: open it on the service's site. */
+/** A row of the menu a card's “…” opens. */
 export interface MenuItem {
   id: string;
   label: string;
@@ -135,14 +131,14 @@ export interface MenuItem {
   glyph?: Drawing;
 }
 
-/** The type of a prop. `doc` is what the author reads. */
+/** `doc` is what the author reads. */
 export type PropSpec = (
-  /** `line`: one line, and a value with a line break or a tab is refused rather than changed. */
+  /** `line`: one line; a value with a line break or a tab is refused rather than changed. */
   | { type: 'string'; max: number; line?: boolean }
   | { type: 'number'; min: number; max: number; int?: boolean }
   | { type: 'bool' }
   | { type: 'enum'; of: readonly string[] }
-  /** An address of a picture. It is drawn only when the plugin may connect to its host. */
+  /** Drawn only when the plugin may connect to its host. */
   | { type: 'image' }
   /** Addresses of pictures, each as `image` takes one. */
   | { type: 'images'; max: number }
@@ -153,18 +149,16 @@ export type PropSpec = (
   | { type: 'facts'; max: number; each: number }
   /** `{ id, label, icon | glyph, on?, busy?, disabled? }` each, `label` up to `each` characters, no `id` twice. */
   | { type: 'actions'; max: number; each: number }
-  /** `{ id, label, icon?, glyph? }` each, `label` one line of up to `each` characters, no `id` twice; a drawing is the item's to have or not. */
+  /** `{ id, label, icon?, glyph? }` each, `label` one line of up to `each` characters, no `id` twice. */
   | { type: 'menu'; max: number; each: number }
-  /** A drawing of the plugin's own: path data of a line icon (`GLYPH`), or filled shapes (`SHAPES_OF_GLYPH`). */
+  /** Path data of a line icon (`GLYPH`), or filled shapes (`SHAPES_OF_GLYPH`). */
   | { type: 'glyph' }
 ) & {
   doc: string;
-  /** The tag cannot do without it: the build refuses a tag that lacks it. */
+  /** The build refuses a tag that lacks it. */
   required?: boolean;
-  /**
-   * The viewer changes this too, so the page owns it: what the plugin sets is taken only once the
-   * plugin has seen every change made so far ("Values the viewer changes" in `wire.ts`).
-   */
+  /** The viewer changes this too, so the page owns it: what the plugin sets is taken only once the plugin has
+   *  seen every change made so far ("Values the viewer changes" in `wire.ts`). */
   owned?: boolean;
 };
 
@@ -178,7 +172,7 @@ export interface TagSpec {
   doc: string;
   props: Record<string, PropSpec>;
   events: Record<string, EventSpec>;
-  /** 'any' tag, 'text' alone, nothing, or the tags listed. What else arrives is not drawn. */
+  /** What else arrives is not drawn. */
   children: 'any' | 'text' | 'none' | readonly string[];
 }
 
@@ -518,11 +512,10 @@ type Value<P> = P extends { type: 'string' | 'image' }
                       ? readonly MenuItem[]
                       : never;
 
-/** A tag's props as the page reads them: any may be missing, `required` is the build's word, not the wire's. */
+/** Any may be missing: `required` is the build's word, not the wire's. */
 export type TagProps<T extends Tag> = { readonly [K in keyof (typeof SCHEMA)[T]['props']]?: Value<(typeof SCHEMA)[T]['props'][K]> };
 export type TagEvents<T extends Tag> = keyof (typeof SCHEMA)[T]['events'];
 
-/** A prop's value after the decoder: one of the types above. */
 export type PropValue = string | number | boolean | readonly string[] | readonly Choice[] | readonly Fact[] | readonly Action[] | readonly MenuItem[] | readonly GlyphShape[];
 
 const TAGS: ReadonlyMap<string, TagSpec> = new Map(Object.entries(SCHEMA));
@@ -544,11 +537,11 @@ export function mayHold(parent: TagSpec | undefined, child: string | null): bool
   return Array.isArray(parent.children) && parent.children.includes(child);
 }
 
-/** What a viewer must never be shown by a plugin's text: control characters, and marks that turn the order of a line. */
+/** Control characters, and marks that turn the order of a line. */
 // eslint-disable-next-line no-control-regex
 const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;
 
-/** A text fit to draw: cut to `max`, its broken surrogates and unsafe characters gone. */
+/** Cut to `max`, its broken surrogates and unsafe characters gone. */
 export function cleanText(text: string, max: number): string {
   const cut = text.length > max ? text.slice(0, max) : text;
   return cut.toWellFormed().replace(UNSAFE, '');
@@ -563,7 +556,7 @@ function drawingOf({ glyph, icon }: Record<string, unknown>): { glyph: Drawing }
   return ICONS.includes(icon as Icon) ? { icon: icon as Icon } : null;
 }
 
-/** One mark of a card or a title's page, or `null`: it has no text. */
+/** `null`: it has no text. */
 function markOf(entry: unknown, each: number): Mark | null {
   if (typeof entry !== 'object' || entry === null) return null;
   const raw = entry as Record<string, unknown>;
@@ -585,7 +578,7 @@ function markOf(entry: unknown, each: number): Mark | null {
 /** The plugin's own name for an action or an item of a menu, which comes back to it with the press: never shown. */
 const ownName = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200;
 
-/** One action, or `null`: nothing to call it by, nothing to say of it, or nothing this player can draw. */
+/** `null`: nothing to call it by, nothing to say of it, or nothing this player can draw. */
 function actionOf(entry: unknown, each: number): Action | null {
   if (typeof entry !== 'object' || entry === null) return null;
   const raw = entry as Record<string, unknown>;
@@ -603,7 +596,7 @@ function actionOf(entry: unknown, each: number): Action | null {
   };
 }
 
-/** One item of a card's menu, or `null`: nothing to call it by, or nothing to say of it. A row reads without a drawing. */
+/** `null`: nothing to call it by, or nothing to say of it. A row reads without a drawing. */
 function menuItemOf(entry: unknown, each: number): MenuItem | null {
   if (typeof entry !== 'object' || entry === null) return null;
   const raw = entry as Record<string, unknown>;
@@ -623,14 +616,13 @@ function byId<T extends { id: string }>(value: readonly unknown[], max: number, 
   return [...out.values()];
 }
 
-/** An address of a picture the player may load. One with a broken surrogate cannot be encoded for the gate (`pictureAt`). */
+/** One with a broken surrogate cannot be encoded for the gate (`pictureAt`). */
 const validImage = (value: unknown, allowed: (url: string) => boolean): value is string =>
   typeof value === 'string' && value.length <= 4096 && value.isWellFormed() && allowed(value);
 
 /**
- * A value as its prop allows it, or `undefined`: the wrong type, an unknown name of an enum, a picture
- * from a host the plugin has no right to. Numbers are brought within their range and strings cut; nothing
- * here throws, whatever it is given.
+ * A value as its prop allows it, or `undefined`. Numbers are brought within their range and strings cut;
+ * nothing here throws, whatever it is given.
  */
 export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: string) => boolean): PropValue | undefined {
   switch (spec.type) {

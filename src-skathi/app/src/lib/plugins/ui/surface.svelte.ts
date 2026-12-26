@@ -1,6 +1,6 @@
 /**
- * One place on the page a plugin draws in: its batches in, its events out, and the end of it when the
- * stream is not what it should be.
+ * One place on the page a plugin draws in: its batches in, its events out, and the end of it when the stream
+ * is not what it should be.
  */
 import { flushSync, untrack } from 'svelte';
 import { menuOf } from './card-menu';
@@ -23,17 +23,14 @@ export interface SurfaceEvent {
 export interface SurfaceOptions {
   plugin: { id: string; name: string };
   post: (event: SurfaceEvent) => void;
-  /** Whether the plugin may show a picture from this address. */
   allowedImage: (url: string) => boolean;
-  /** Where the page loads that picture from; without it, from where it is. */
+  /** Without it, a picture is loaded from where it is. */
   pictureAt?: (url: string) => string | null;
-  /** The surface stopped: its stream was broken or over a limit. Nothing more is drawn or sent. */
+  /** Its stream was broken or over a limit: nothing more is drawn or sent. */
   onstop?: (fault: WireFault, detail: string) => void;
   /** The sheet's head around it draws the way back (`PageSeen.back`), so the page does not. */
   headed?: boolean;
-  /** What is drawn became another page, or the way back on it changed. */
   onpage?: (page: PageSeen) => void;
-  /** Another title's page came in place of what stood: it is read from its top. */
   onturn?: () => void;
 }
 
@@ -42,9 +39,7 @@ export interface PageSeen {
   shape: PageShape;
   /** Another one for another page, as far as it can be told. */
   key: string;
-  /** The text of the way back, as `back()` takes it; empty without one. */
   back: string;
-  /** It begins with a title's wide picture (`startsWithArt`). */
   art: boolean;
 }
 
@@ -62,21 +57,18 @@ export class Surface {
   readonly headed: boolean;
   readonly tree: UiTree;
   stopped = $state.raw<{ fault: WireFault; detail: string } | null>(null);
-  /** Kept on screen for the next isolate (`hold`): it shows what it showed, and lifts nothing out of its box. */
+  /** It shows what it showed, and lifts nothing out of its box (`hold`). */
   held = $state(false);
   /** The element everything is drawn in, for the keyboard's place (`#keepFocus`). */
   host = $state.raw<HTMLElement | undefined>();
 
-  /**
-   * Moves on when what is drawn stands elsewhere and no size says so: its element was lent to another
-   * box, or the plugin put two parts in another order. What follows the view is measured anew (`watchView`).
-   */
+  /** Moves on when what is drawn stands elsewhere and no size says so (another box, another order of its
+   *  parts): what follows the view is measured anew (`watchView`). */
   place = $state.raw(0);
 
   /** The list the viewer has just come back to, until its card has the keyboard again (`Cards`, `Shelf`). */
   returning = $state.raw<Return | null>(null);
   readonly #way = new WayBack();
-  /** What had the keyboard when they went back. */
   #focused: Element | null = null;
   #unwatch: (() => void) | null = null;
   #settling: ReturnType<typeof setTimeout> | undefined;
@@ -89,7 +81,6 @@ export class Surface {
   #ended = false;
   #page: PageSeen | null = null;
   #detail: Detail | null = null;
-  /** The viewer did something since the last page came. */
   #touched = false;
   readonly #options: SurfaceOptions;
 
@@ -108,7 +99,6 @@ export class Surface {
     return this.tree.dropped;
   }
 
-  /** The address an `<img>` is given for a picture of the plugin's, or null for none. */
   pictureAt(src: unknown): string | null {
     if (typeof src !== 'string' || !src) return null;
     return this.#options.pictureAt ? this.#options.pictureAt(src) : src;
@@ -131,7 +121,8 @@ export class Surface {
     if (this.#waiting || this.#ended) return;
     this.#waiting = requestAnimationFrame(() => {
       this.#waiting = 0;
-      // Many short batches are as long as one long one: the rest waits for the next frame, and input goes first.
+      // Many short batches are as long as one long one: the rest waits for the next frame, and input goes
+      // first.
       const began = performance.now();
       while (this.#queue.length && !this.#ended && performance.now() >= this.#resumeAt) {
         const next = this.#queue.shift() as ArrayBuffer;
@@ -171,8 +162,7 @@ export class Surface {
     const was = this.#page;
     if (!was || was.shape !== page.shape || was.key !== page.key || was.back !== page.back || was.art !== page.art) this.#options.onpage?.((this.#page = page));
     const turned = turnedTo(this.#detail, detail, this.#touched);
-    // A spinner, or a word beside it, between two drawings of one page is not another page: the title's page before it
-    // is still the last.
+    // A spinner, or a word beside it, between two drawings of one page is not another page.
     if (detail || (page.shape !== 'empty' && page.shape !== 'words')) this.#detail = detail;
     if (!turned) return;
     this.#touched = false;
@@ -183,10 +173,8 @@ export class Surface {
     this.place = untrack(() => this.place) + 1;
   }
 
-  /**
-   * The element with the keyboard is moved by a reorder, and an element that is moved loses it. Given
-   * back only when nobody has it: a field the batch drew with `autofocus` has taken it on purpose.
-   */
+  /** An element moved by a reorder loses the keyboard. Given back only when nobody has it: a field the batch
+   *  drew with `autofocus` has taken it on purpose. */
   #keepFocus(change: () => void): void {
     const had = this.host?.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     const field = had?.tagName === 'INPUT' ? { from: (had as HTMLInputElement).selectionStart, to: (had as HTMLInputElement).selectionEnd } : null;
@@ -201,13 +189,13 @@ export class Surface {
   #post(node: UiNode, event: string, fields: Record<string, unknown>, revision?: number): boolean {
     if (this.#ended || !node.live || !node.listens.has(event)) return false;
     if (event !== 'end') this.#touched = true;
-    // A list's own word that its end is near is nobody's doing, and a card's press is `open`'s: its play button is not.
+    // A list's own word that its end is near is nobody's doing, and a card's press is `open`'s.
     if (event !== 'end' && !(node.tag === 'fp-card' && event === 'press')) this.#acted(node, event);
     this.#options.post({ t: 'ev', s: this.id, n: node.id, e: event, v: fields, ...(revision === undefined ? {} : { r: revision }) });
     return true;
   }
 
-  /** Something happened to a node. The texts and switches that wait go first: the plugin answers by what it knows. */
+  /** The texts and switches that wait go first: the plugin answers by what it knows. */
   fire(node: UiNode, event: string, fields: Record<string, unknown> = {}): boolean {
     this.tree.flushOwned();
     return this.#post(node, event, fields);
@@ -216,21 +204,21 @@ export class Surface {
   /** A card was pressed: it may lead to a page the viewer comes back from. */
   open(card: UiNode, index: number, place: Place): boolean {
     this.#forgetReturn();
-    // First: a text that waits is the viewer's doing before this press.
+    // A text that waits is the viewer's doing before this press.
     this.tree.flushOwned();
     this.#way.opened(card, index, place);
     return this.fire(card, 'press');
   }
 
-  /** An item of a card's own menu was chosen: sent while the card still offers it, as the viewer's press (`PRESSES`). */
+  /** Sent only while the card still offers the item. */
   menu(card: UiNode, id: string): boolean {
     return menuOf(card).some((item) => item.id === id) && this.fire(card, 'menu', { id });
   }
 
   /**
-   * Escape, or the button in the sheet's head (`pressed`): the way back of the innermost detail page. False when
-   * there is none, or when that page was sent `back` already and stands there as it did: the plugin did not react,
-   * and the next Escape is the player's own again. The button has nothing else to do, and sends every press.
+   * Escape, or the button in the sheet's head (`pressed`): the way back of the innermost detail page. False
+   * when there is none, or when that page was sent `back` already and stands there as it did: the next Escape
+   * is the player's own again. The button sends every press.
    */
   back(pressed = false): boolean {
     const detail = this.#ended ? null : detailWithBack(this.tree.root);
@@ -246,7 +234,7 @@ export class Surface {
     this.#unwatch = atNextHand(() => this.#forgetReturn());
   }
 
-  /** The viewer is not taken anywhere any more: they are there, or did something of their own. */
+  /** The viewer is there, or did something of their own. */
   #forgetReturn(): void {
     this.#way.handled();
     this.#unwatch?.();
@@ -274,7 +262,7 @@ export class Surface {
     return document.activeElement === card;
   }
 
-  /** Enter in a field, or a button that sends: the form around it, if there is one. */
+  /** False when no form is around it. */
   submit(from: UiNode): boolean {
     let form: UiNode | null = from;
     while (form && form.tag !== 'fp-form') form = form.parent;
@@ -294,7 +282,7 @@ export class Surface {
   hold(): void {
     this.end();
     this.held = true;
-    // The keyboard leaves it; `SurfaceView` keeps it out, and a lifted menu or list closes by `held`.
+    // `SurfaceView` keeps the keyboard out; a lifted menu or list closes by `held`.
     const active = this.host?.ownerDocument.activeElement;
     if (active instanceof HTMLElement && this.host?.contains(active)) active.blur();
   }
@@ -309,7 +297,6 @@ export class Surface {
   }
 }
 
-/** Every named field inside a form, as the viewer left it. */
 export function valuesIn(form: UiNode): Record<string, string | boolean> {
   const values: Record<string, string | boolean> = Object.create(null);
   const walk = (node: UiNode) => {

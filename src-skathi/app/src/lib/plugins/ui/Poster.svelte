@@ -1,6 +1,5 @@
 <script lang="ts">
-  /// The picture of a title's page, with how much of the title was watched: a line along its bottom edge, or the
-  /// tick a card has. One of them at most, as on a card.
+  /// The picture of a title's page, with a line for how much was watched, or the tick a card has.
   import { Glyph } from './glyph';
   import { seenOf } from './marks';
   import Picture from './Picture.svelte';
@@ -31,7 +30,7 @@
     position: relative;
     display: block;
     flex: none;
-    /* The picture's own height: a row would stretch it to the words beside it. */
+    /* A row would stretch it to the words beside it. */
     align-self: flex-start;
   }
 

@@ -1,9 +1,7 @@
 /**
- * A plugin's colored icon and its color, read strictly: the host checked the picture itself
- * (`src/plugins/icon.rs`), and here the text is held to a PNG's data URL before it becomes a picture of
- * the page, and the color to six digits before it goes into a style.
- *
- * Pure but for `pictureUrl`, which makes an object URL.
+ * A plugin's colored icon and its color, read strictly. The host checked the picture itself
+ * (`src/plugins/icon.rs`); here the text is held to a PNG's data URL before it becomes a picture of the page,
+ * and the color to six digits before it goes into a style.
  */
 
 const PNG = 'data:image/png;base64,';

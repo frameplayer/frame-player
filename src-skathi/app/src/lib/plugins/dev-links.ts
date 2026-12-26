@@ -2,11 +2,11 @@
  * Developer mode's decisions, pure: what to do with the registrations `fp-plugin dev` wrote
  * (`src/plugins/dev_links.rs`), given what was done with them already. The loop is `dev-mode.svelte.ts`.
  *
- * - A folder the record runs the plugin from, switched on (`known: 'on'`, said by the host from its state),
- *   is loaded again at every new build; the host asks the record again as it loads (`Store::dev_link`).
- * - One it runs from, switched off by the viewer, is left alone: a build does not switch it back on.
- * - Any other folder is asked about, one at a time; a "no", or a yes the host then refused, holds for that
- *   folder until the player ends or developer mode is switched again.
+ * - `known: 'on'`, said by the host from its state: loaded again at every new build; the host asks the record
+ * again as it loads (`Store::dev_link`).
+ * - `'off'`, by the viewer: left alone, a build does not switch it back on.
+ * - Any other folder is asked about, one at a time; a "no", or a yes the host refused, holds until the player
+ * ends or developer mode is switched again.
  */
 
 export interface DevLink {

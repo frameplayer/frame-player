@@ -1,16 +1,12 @@
 /**
- * The card a plugin is shown by before it is installed (`PluginCard.svelte`): its name, its description,
- * its author, its icon or glyph, what it reaches. One shape for two sources, so the two questions look alike:
+ * The card a plugin is shown by before it is installed (`PluginCard.svelte`). One shape for two sources:
  *
- * - **the signed catalog index** (`cardOfIndex`), for the first question of a `?catalog=<id>` link,
- *   before anything is downloaded. The words are the package's own (the catalog's check holds the
- *   entry to them), the pictures are the site's, checked by their hashes by the host (`plugins/index.rs`);
+ * - **the signed catalog index** (`cardOfIndex`), for the first question of a `?catalog=<id>` link, before
+ * anything is downloaded. The pictures are checked by their hashes by the host (`plugins/index.rs`);
  * - **a package** (`cardOfPackage`), on the consent sheet, from the manifest the host read.
  *
- * A `?url=` link has no card before the press: what a link says of itself (a name in the address, a
- * page around it) is anybody's to write, so its question shows only the host it downloads from.
- *
- * Pure.
+ * A `?url=` link has no card before the press: what a link says of itself is anybody's to write, so its
+ * question shows only the host it downloads from.
  */
 import { cleanLine } from './film';
 import { accentOf, iconOf, iconOfPicture } from './look';
@@ -41,10 +37,8 @@ export interface PluginCard {
   userHosts: boolean;
   /** The author's picture, `{mime, data}` as the host sent it; the component makes it a picture. */
   avatar: { mime: 'image/png' | 'image/webp'; data: string } | null;
-  /**
-   * The signed release this card shows (the index entry's package address and hash), which a press on it
-   * is bound to: the download is of these files or of nothing. Null on a package's card.
-   */
+  /** The signed release this card shows (the index entry's package address and hash): a press downloads these
+   *  files or nothing. Null on a package's card. */
   release: { package: string; hash: string } | null;
 }
 
@@ -89,8 +83,8 @@ export function cardOfIndex(raw: unknown, locale: string): PluginCard | null {
 }
 
 /**
- * A package's card, from what the host read of it. The catalog's category and the author's picture are the index's
- * (`from`), given only when the host found these very files there.
+ * A package's card, from what the host read of it. `from` is the index's part, given only when the host found
+ * these very files there.
  */
 export function cardOfPackage(pack: { manifest: Manifest; locales: Locales }, locale: string, from: Pick<PluginCard, 'category' | 'avatar'> | null = null): PluginCard {
   const m = pack.manifest;
