@@ -143,7 +143,7 @@ describe('the options an isolate is created with', () => {
   });
 
   it('are a process only when the viewer said so', () => {
-    // The helper's JIT stays off (Skathi's default): argon-chat/skathi#450, which needed it, is fixed in the pin.
+    // The helper's JIT stays off (Skathi's default).
     expect(grantsOf(record({}, { level: 'process' }))).toMatchObject({ level: 'process', limits: { memory: 192 * 1024 * 1024 } });
     expect(grantsOf(record({}, { level: 'process' }))).not.toHaveProperty('jit');
     expect(grantsOf(record({}, { level: 'realm' as never })).level).toBe('vm');

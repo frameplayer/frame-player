@@ -1,4 +1,3 @@
-// The system's file panels.
 import { call } from './calls';
 import { mpv } from './native';
 
@@ -12,16 +11,15 @@ export interface OpenDialogOptions {
   directory?: boolean;
   /**
    * Not carried to the panel: the host's takes only `multiple` and `directory`.
-   * TODO(skathi-api): Skathi's `showOpenFilePicker` has the filters (`types`), and not the rest: it
-   * opens only inside a user's gesture (ours opens from a key's action after an `await` too), its
-   * `startIn` is a handle or a well-known folder and never a path, and it has no title.
+   * TODO(skathi-api): `showOpenFilePicker` has the filters (`types`), but opens only inside a user's gesture
+   * (ours opens after an `await` too), takes no path as `startIn`, and has no title.
    */
   title?: string;
   filters?: DialogFilter[];
   defaultPath?: string;
 }
 
-/** The open panel: one path, a list with `multiple`, `null` when canceled. */
+/** One path, a list with `multiple`, `null` when canceled. */
 export function open(options: OpenDialogOptions & { multiple: true }): Promise<string[] | null>;
 export function open(options?: OpenDialogOptions & { multiple?: false }): Promise<string | null>;
 export function open(options?: OpenDialogOptions): Promise<string | string[] | null>;
@@ -33,7 +31,7 @@ export function open(options: OpenDialogOptions = {}): Promise<string | string[]
   });
 }
 
-/** Skathi's `showSaveFilePicker` (the `dialogs` feature), as much of it as is used here. */
+/** As much of it as is used here. */
 type SaveFilePicker = (options: {
   suggestedName?: string;
   types?: { description?: string; accept: Record<string, string[]> }[];
@@ -43,10 +41,9 @@ type SaveFilePicker = (options: {
 }>;
 
 /**
- * The save panel and the writing, in one call: a text file where the viewer says. Answers the name
- * the file was given, `null` when the panel was canceled. Skathi's `showSaveFilePicker`, which
- * opens only inside a user's gesture, so this is called from the click itself, before any `await`.
- * The handle carries a name and no path, which is why the writing is here and not a call of its own.
+ * The save panel and the writing in one call, since the handle carries a name and no path. Answers the name
+ * the file was given, `null` when canceled. The panel opens only inside a user's gesture: call this from the
+ * click itself, before any `await`.
  */
 export function saveText(arg: { suggestedName: string; kind: string; extension: string; text: string }): Promise<string | null> {
   return call('dialogs.saveText', async () => {

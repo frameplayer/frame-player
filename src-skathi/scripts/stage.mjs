@@ -3,9 +3,8 @@
 //   src-skathi/fonts/                                      → src-skathi/app/public/fonts (version 1's face is left out)
 //   src-skathi/{lua,shaders}, LICENSE (the repository's), src-skathi/THIRD-PARTY-NOTICES.md
 //                                                          → src-skathi/resources/    (the host's resource dir)
-// Nothing comes from version 1's folders: the mpv scripts and the upscaler shaders are this folder's own copies.
-// Both targets are ignored by git and rebuilt whole on every run. Skathi wants the public dir inside
-// the app root, and the host reads its resources from one folder, as an installed app would.
+// Both targets are ignored by git and rebuilt whole on every run. Skathi wants the public dir inside the app
+// root, and the host reads its resources from one folder, as an installed app would.
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

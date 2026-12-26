@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// What changed in the version just updated to: the summary and each change's headline, from the
-  /// package's own notes (`whats-new.svelte.ts`). The details are a paragraph each and are on the
-  /// release's page, one press away.
+  /// What changed in the version just updated to: the summary and each change's headline, from the package's own notes
+  /// (`whats-new.svelte.ts`). The details are on the release's page.
   import { openUrl } from '$host/app';
   import Dialog from '$lib/components/Dialog.svelte';
   import { t } from '$lib/i18n.svelte';

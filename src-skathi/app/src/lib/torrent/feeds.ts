@@ -6,21 +6,16 @@ import { torrentPrefs } from './prefs.svelte';
 
 // ---- RSS feeds -------------------------------------------------------------
 
-/// Read a feed through Rust — the torrent proxy applies, since a feed URL names
-/// what is being watched as plainly as a magnet. Throws `not_feed` for a page
-/// that is not RSS or Atom.
+/// Read a feed through the host, by the torrent proxy: a feed URL names what is being watched as
+/// plainly as a magnet. Throws `not_feed` for a page that is not RSS or Atom.
 export async function readFeed(url: string): Promise<Feed> {
   return await feedRead<Feed>({ url, proxy: torrentPrefs.proxy });
 }
 
 /**
- * Turn a feed item into a magnet the ordinary torrent path can open.
- *
- * A `.torrent` URL is preferred even when the item also names a hash: fetching
- * it puts the metadata in the cache `torrent_add` reads first, so the magnet
- * built from its hash opens without a DHT lookup — where a bare hash would be
- * the ninety-second resolve. A magnet the feed supplies is used as it is, with
- * its trackers; a hash alone is the last resort.
+ * Turn a feed item into a magnet the ordinary torrent path can open. A `.torrent` URL is preferred:
+ * fetching it puts the metadata in the cache `torrentAdd` reads first, so the magnet opens without
+ * a DHT lookup. Then the feed's own magnet, with its trackers; a hash alone is the last resort.
  */
 export async function resolveFeedItem(
   item: FeedItem,
@@ -33,14 +28,13 @@ export async function resolveFeedItem(
       });
       return { magnet: magnetFor(got.info_hash, got.name ?? item.title), infoHash: got.info_hash };
     } catch (e) {
-      // With a hash or a magnet still in hand, a dead download link is not the
-      // end of it — the swarm can supply the metadata.
+      // With a hash or a magnet still in hand, the swarm can supply the metadata.
       if (!item.magnet && !item.info_hash) throw e;
       console.warn('[feed] .torrent download failed, falling back:', e);
     }
   }
-  // Only a hex magnet is used as it is: a base32 one is the same torrent, but
-  // the update path reads the hash out of the magnet and knows hex alone.
+  // Only a hex magnet is used as it is: the update path reads the hash out of the magnet and knows
+  // hex alone, not base32.
   const hex = item.magnet && /xt=urn:btih:([0-9a-f]{40})/i.exec(item.magnet)?.[1]?.toLowerCase();
   if (item.magnet && hex) return { magnet: item.magnet, infoHash: hex };
   if (item.info_hash) {

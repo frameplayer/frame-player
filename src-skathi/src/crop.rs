@@ -1,46 +1,26 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/crop.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
+//! Finding the black bars baked into a picture, measured on decoded frames; the answer is a
+//! rectangle mpv takes as `video-crop`. Began as version 1's `crop.rs`; a fix both players need is
+//! made in both files.
 //!
-//! Finding the black bars baked into a picture.
-//!
-//! A letterboxed film (2.39:1 content in a 16:9 frame) or a pillarboxed one
-//! (4:3 in 16:9) carries its bars as pixels, so nothing in the container says
-//! they are there. This measures them on decoded frames and answers a rectangle
-//! mpv can take as `video-crop`.
-//!
-//! **It looks at several frames from across the file, not the one on screen.**
-//! One frame answers for one scene: a night shot has dark edges that are
-//! picture, and a scene may leave the top of the frame black. The caller
-//! samples the length of the file, and `combine` keeps the *smallest* bar each
-//! edge showed, give or take one outlier. The picture reaching an edge in two
-//! frames is enough to say the edge is picture.
-//!
-//! Pure arithmetic on the luma plane and unit-tested, because a wrong answer
-//! here is a plausible picture with a strip missing, which nobody reports until
-//! a subtitle is cut in half.
+//! **It looks at several frames from across the file, not the one on screen**: a night shot has
+//! dark edges that are picture. `combine` keeps the *smallest* bar each edge showed, give or take
+//! one outlier.
 
-/// A sample this far above black, on the 8-bit scale, is picture. Letterbox
-/// bars are rarely exactly black: compression leaves them a few levels up, and
-/// 16 sits well above that noise and well below the darkest real scene detail
-/// that should stop the scan.
+/// A sample this far above black, on the 8-bit scale, is picture. Compression leaves bars a few
+/// levels above black; 16 is well above that and well below the darkest real detail.
 const BRIGHT_ABOVE_BLACK: u32 = 16;
 
-/// A row or column is still bar while no more than this fraction of its
-/// samples is bright (1 in 50). Not zero: a single hot pixel or a speck of
-/// grain in the bar must not end it.
+/// A row or column is still bar while no more than this fraction of its samples is bright (1 in
+/// 50): a hot pixel or a speck of grain must not end it.
 const BRIGHT_FRACTION_DEN: usize = 50;
 
-/// Bars thinner than this share of the dimension are ignored. A few rows at
-/// the edge are encoder padding or a soft edge, and cropping them would change
-/// the window's shape for nothing anyone can see.
+/// Bars thinner than this share of the dimension are ignored: encoder padding or a soft edge.
 const MIN_BAR_FRACTION: f64 = 0.01;
 
-/// Fewer valid frames than this and there is no answer. A short clip that is
-/// dark from start to end has nothing to measure.
+/// Fewer valid frames than this and there is no answer.
 const MIN_FRAMES: usize = 3;
 
-/// A crop that keeps less than this share of either dimension is treated as a
-/// misreading rather than a picture.
+/// A crop that keeps less than this share of either dimension is a misreading.
 const MIN_KEEP_FRACTION: f64 = 0.3;
 
 /// The luma plane of one decoded frame, as FFmpeg laid it out.
@@ -98,16 +78,14 @@ pub struct Rect {
     pub h: usize,
 }
 
-/// Measure one frame. `None` means the frame says nothing: it is black, or
-/// nearly, from edge to middle.
+/// Measure one frame. `None` when it is black, or nearly, from edge to middle.
 pub fn frame_bars(l: &Luma) -> Option<Bars> {
     let (w, h) = (l.width, l.height);
     if w < 16 || h < 16 {
         return None;
     }
     let limit = l.black() + BRIGHT_ABOVE_BLACK;
-    // Every pixel of a 4K row is not needed to tell a bar from a picture. A
-    // step keeps a frame at a few thousand reads per line whatever its size.
+    // A step keeps a frame at a few thousand reads per line whatever its size.
     let xs = (w / 480).max(1);
     let ys = (h / 270).max(1);
 
@@ -147,8 +125,7 @@ pub fn frame_bars(l: &Luma) -> Option<Bars> {
     while bottom < h / 2 && row_dark(h - 1 - bottom, 0, w) {
         bottom += 1;
     }
-    // The columns are judged only over the rows that are picture, or a
-    // letterbox would make every column look half black.
+    // Only over the rows that are picture, or a letterbox would make every column look half black.
     let (y0, y1) = (top, h - bottom);
     let mut left = 0;
     while left < w / 2 && col_dark(left, y0, y1) {
@@ -164,13 +141,9 @@ pub fn frame_bars(l: &Luma) -> Option<Bars> {
     Some(Bars { top, bottom, left, right })
 }
 
-/// Turn what the frames showed into one rectangle, or `None` when there is
-/// nothing worth cropping.
-///
-/// Each edge keeps its smallest bar, except that one frame may disagree when
-/// there are enough of them: a burnt-in subtitle standing in the bottom bar,
-/// or a logo in the corner, would otherwise veto the crop for the whole film.
-/// Two frames reaching an edge is not an outlier, it is the picture.
+/// What the frames showed as one rectangle, or `None` when there is nothing worth cropping. Each
+/// edge keeps its smallest bar, except that with five frames or more one may disagree: a burnt-in
+/// subtitle in the bar or a logo in the corner would otherwise veto the crop for the whole film.
 pub fn combine(frames: &[Bars], width: usize, height: usize) -> Option<Rect> {
     if frames.len() < MIN_FRAMES {
         return None;
@@ -183,8 +156,7 @@ pub fn combine(frames: &[Bars], width: usize, height: usize) -> Option<Rect> {
     let min_v = ((height as f64 * MIN_BAR_FRACTION).ceil() as usize).max(4);
     let min_h = ((width as f64 * MIN_BAR_FRACTION).ceil() as usize).max(4);
     let keep = |bar: usize, min: usize| if bar < min { 0 } else { bar };
-    // Rounded to even numbers, inward: 4:2:0 chroma has one sample per two
-    // pixels, and an odd edge would split one.
+    // Rounded to even numbers, inward: 4:2:0 chroma has one sample per two pixels.
     let even_up = |n: usize| (n + 1) & !1;
     let top = even_up(keep(pick(|b| b.top), min_v));
     let bottom = even_up(keep(pick(|b| b.bottom), min_v));

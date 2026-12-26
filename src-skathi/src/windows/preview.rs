@@ -1,37 +1,12 @@
-//! The preview core (ROADMAP-v2 V2-12), Windows: a second libmpv core in this process for the frame under
-//! a resting cursor. Always paused, no audio, no window, hardware decoding as playback asks for it, its
-//! own demuxer and decoder, and a render context of its own on the D3D11 render API (gpu-next, the
-//! first renderer this libmpv tries), drawing with playback's color options into a small texture. The
-//! storyboard stays with `thumbs.rs`. The macOS file of the same name is the reference; what differs here
-//! is the device, the textures and the measures of memory.
+//! The preview core: a second libmpv core in this process for the frame under a resting cursor. Always
+//! paused, no audio, no window, its own demuxer and decoder, and a render context of its own on the D3D11
+//! render API, drawing with playback's color options into a small texture. A hover is one `seek <pos>
+//! absolute+exact`, what a click on the seekbar does in playback, so the frame shown is the frame a click
+//! lands on.
 //!
-//! The device. A [`Gpu`] is one `ID3D11Device` with the one lock its immediate context needs: render_d3d11.h
-//! (mpv PR #18845) says no other thread may use the immediate context while an `mpv_render_*` function runs,
-//! and libplacebo's teardown (`d3d11_gpu_destroy`) calls `ClearState` on it. So every `mpv_render_*` call of
-//! every core on a device, and anything else of ours on its immediate context, holds [`Gpu::lock`]. mpv's
-//! d3d11va decoder threads do not: mpv turns on the device's multithread protection for them
-//! (hwdec_d3d11va.c), and we turn it on as well, for a core that decodes in software. One device per core
-//! (the default) or one for playback and the preview core (`--shared` in the selftest).
-//!
-//! Threads: a control thread (mpv's events, the seeks) and a render thread, which calls only
-//! `mpv_render_*` as render.h asks. A hover is one `seek <pos> absolute+exact`, what a click on the
-//! seekbar does in playback, so the frame shown is the frame a click lands on.
-//!
-//! Which render is the answer to a seek. mpv sends `playback-restart` and queues the frame to the
-//! video output on its next turn (playloop.c `handle_playback_restart`, then `write_video`), so the
-//! frame's update callback fires after the event was sent, though perhaps before this thread reads
-//! it. A seek also redraws the old frame at its start (vo_libmpv.c `VOCTRL_RESET`). So the answer is
-//! the first render of a frame mpv decoded (not a redraw, by render.h's frame info) that took in an
-//! update callback no older than `SETTLE` before the event was read;
-//! if none comes (the callback was taken in by an earlier render), one is forced after `FORCE_AFTER`.
-//!
-//! The target follows the display, as playback's default `sklayer` route does, whatever the file. An SDR
-//! display: 8-bit (R8G8B8A8) with playback's SDR `target-trc` (mpv.rs: `FPUI_SDR_TRC`, else the page's,
-//! else `auto`), so an HDR file is tone-mapped as playback tone-maps it there. An HDR display: what that
-//! route gives its swap chain (R10G10B10A2, ST 2084 in BT.2020) with the same `target-*` and
-//! `hdr-reference-white` options its control thread sets — for an SDR file too, because playback draws
-//! one into its HDR10 chain as well, through mpv's own SDR curve (BT.1886): an 8-bit sRGB answer, which
-//! Windows decodes with the sRGB curve, showed a 50 % gray at 51 nits against playback's 45 (white 240).
+//! Threads: a control thread (mpv's events, the seeks) and a render thread, which calls only `mpv_render_*`
+//! as render.h asks. Which render answers a seek: see [`SETTLE`]. The macOS file of the same name is its
+//! twin.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -63,13 +38,19 @@ const PARAM_NEXT_FRAME_INFO: c_int = 11;
 const INFO_PRESENT: u64 = 1;
 const INFO_REDRAW: u64 = 2;
 
-/// An update callback this much older than the read of `playback-restart` is still the new frame's.
+/// mpv sends `playback-restart` and queues the frame to the video output on its next turn, so the
+/// frame's update callback fires after the event was sent, though perhaps before this thread reads
+/// it; and a seek redraws the old frame at its start. So a seek's answer is the first render of a
+/// frame mpv decoded (not a redraw) that took in a callback no older than this before the event was
+/// read.
 const SETTLE: Duration = Duration::from_millis(3);
-/// No render after `playback-restart` for this long: draw what the video output holds.
+/// No such render for this long after `playback-restart` (an earlier render took the callback in):
+/// draw what the video output holds.
 const FORCE_AFTER: Duration = Duration::from_millis(40);
 /// A seek without its `playback-restart` (superseded seeks share one): ask the core whether it is done.
 const POLL_AFTER: Duration = Duration::from_millis(150);
-/// A poll that keeps reading the request's own time as `time-pos` takes it after this (see the poll).
+/// A poll that keeps reading the request's own time (mpv's placeholder, or a request on a frame's
+/// start).
 const POLL_GIVE: Duration = Duration::from_millis(1500);
 /// Software decoding's thread cap, the storyboard's own (`thumbs.rs` `DECODE_THREADS`).
 const SOFTWARE_THREADS: &str = "3";
@@ -83,7 +64,11 @@ type FrameFn = Box<dyn FnMut(&Frame) + Send>;
 
 // ---- the device ------------------------------------------------------------------------------------
 
-/// A D3D11 device and the lock of its immediate context (see the header).
+/// A D3D11 device and the one lock its immediate context needs: no other thread may use that
+/// context while an `mpv_render_*` function runs (render_d3d11.h), and libplacebo's teardown calls
+/// `ClearState` on it. So every `mpv_render_*` call of every core on a device, and anything else of
+/// ours on its immediate context, holds [`Gpu::lock`]. mpv's d3d11va decoder threads do not: the
+/// device's multithread protection covers them.
 pub struct Gpu {
     pub dev: ID3D11Device,
     ctx: ID3D11DeviceContext,
@@ -97,9 +82,9 @@ unsafe impl Send for Gpu {}
 unsafe impl Sync for Gpu {}
 
 impl Gpu {
-    /// A device on the adapter with that id (`luid`: Skathi's, as playback's own device is made in mpv.rs
-    /// `own_device`), else on the adapter of that index in DXGI's order (`None`: the first), made as playback
-    /// makes its own: BGRA and video support, not single-threaded.
+    /// A device on the adapter with that id (`luid`: Skathi's, as playback's own), else on the adapter of
+    /// that index in DXGI's order (`None`: the first), made as playback makes its own: BGRA and video
+    /// support, not single-threaded.
     pub fn new(adapter: Option<u32>, luid: Option<LUID>) -> Result<Self, String> {
         unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory1().map_err(|e| format!("CreateDXGIFactory1: {e}"))?;
@@ -122,8 +107,7 @@ impl Gpu {
         }
     }
 
-    /// The immediate context, for work of the caller's under [`Gpu::lock`] (preview_layer.rs: the copy into
-    /// its swap chain and the present).
+    /// The immediate context, for work of the caller's under [`Gpu::lock`].
     pub fn context(&self) -> &ID3D11DeviceContext {
         &self.ctx
     }
@@ -216,9 +200,10 @@ pub struct Display {
     pub peak: f64,
 }
 
-/// The render target's options for that display (see the header). `sdr_trc`: playback's own SDR transfer
-/// (mpv.rs: `FPUI_SDR_TRC`, else the page's `target-trc`, else `auto`); `None` reads `FPUI_SDR_TRC` or
-/// takes `auto`, as the selftest does.
+/// The render target's options, which follow the display as playback's `sklayer` route does, whatever
+/// the file. An SDR file on an HDR display is drawn in PQ too: through an 8-bit sRGB answer Windows
+/// would decode it with the sRGB curve, brighter than playback's BT.1886. `sdr_trc`: playback's own SDR
+/// transfer (mpv.rs); `None` reads `FPUI_SDR_TRC` or takes `auto`, as the selftest does.
 fn target(d: &Display, sdr_trc: Option<&str>) -> Vec<(&'static str, String)> {
     if d.hdr {
         vec![("target-trc", "pq".into()), ("target-prim", "bt.2020".into()), ("target-peak", format!("{:.0}", d.peak)), ("hdr-reference-white", format!("{:.0}", d.white))]
@@ -253,13 +238,13 @@ pub struct Settings {
     pub tune: bool,
     /// A link's options, carried from playback (preview_link.rs); empty for a file.
     pub carried: Vec<Arc<Carried>>,
-    /// A link: a frame of another place (`preview_link::is_astray`) is answered, and shown to nobody.
+    /// A link: a frame of another place (`preview_link::is_astray`) is answered, and not shown.
     pub link: bool,
 }
 
 /// One of playback's options, read as a node and set on the core as it is: a link's headers, cookies,
-/// proxy (`preview_link::CARRIED`). A node rather than a string, so a list keeps its items whole (a
-/// header with a comma in it) without escaping of our own.
+/// proxy (`preview_link::CARRIED`). A node keeps a list's items whole (a header with a comma in it)
+/// without escaping of our own.
 pub struct Carried {
     name: CString,
     node: super::Node,
@@ -366,7 +351,7 @@ struct Shared {
     /// come (software from the start, no hardware decoder for the file, or it gave up).
     tuned: AtomicU32,
     /// The timing's times on the hardware and on the software decoder, ms from the request to the
-    /// picture: set before `tuned` says which won, for the keeper's Auto (preview_verdict.rs).
+    /// picture: set before `tuned` says which won.
     timed: Mutex<(Vec<f64>, Vec<f64>)>,
 }
 
@@ -374,8 +359,8 @@ unsafe impl Send for Shared {}
 unsafe impl Sync for Shared {}
 
 /// An answered hover's picture, handed to the owner's callback on the control thread: the texture (drawn
-/// into again by the render after the next) and the device it is on, whose [`Gpu::lock`] the callback
-/// takes for anything it does on the immediate context.
+/// into again by the render after the next) and its device, whose [`Gpu::lock`] the callback takes for
+/// anything it does on the immediate context.
 pub struct Frame<'a> {
     pub texture: &'a ID3D11Texture2D,
     pub gpu: &'a Arc<Gpu>,
@@ -460,7 +445,7 @@ impl Preview {
     }
 
     /// [`open`](Self::open), given up as soon as `cancel` is set while it waits for the render context:
-    /// the keeper opens a core outside its lock, and playback's close sets it.
+    /// playback's close sets it.
     pub(super) fn open_or(api: Arc<Api>, path: &str, settings: Settings, cancel: &AtomicBool) -> Result<Self, String> {
         let opened = Instant::now();
         let handle = Raw(unsafe { (api.create)() });
@@ -607,8 +592,7 @@ impl Preview {
         self.wait_loaded_or(timeout, &AtomicBool::new(false))
     }
 
-    /// [`wait_loaded`](Self::wait_loaded), given up as soon as `cancel` is set: the keeper opens a core
-    /// outside its lock, and playback opening another file sets it.
+    /// [`wait_loaded`](Self::wait_loaded), given up as soon as `cancel` is set.
     pub fn wait_loaded_or(&self, timeout: Duration, cancel: &AtomicBool) -> Option<Duration> {
         let until = Instant::now() + timeout;
         loop {
@@ -629,9 +613,9 @@ impl Preview {
     }
 
     /// Stops the core before its owner lets it go: its threads stop decoding and drawing, and a hover
-    /// waiting in [`frame`](Self::frame) is answered at once. The keeper's close, so a hover that still
-    /// holds the core does not keep its decoder busy while playback opens another file; the handle and
-    /// the decoder session go with the last owner.
+    /// waiting in [`frame`](Self::frame) is answered at once, so one that still holds the core does not
+    /// keep its decoder busy while playback opens another file. The handle and the decoder session go
+    /// with the last owner.
     pub fn retire(&self) {
         self.shared.stop.store(true, Ordering::Release);
         self.shared.wake_render();
@@ -868,8 +852,8 @@ fn render_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, given: Option<Arc
             let i = next;
             next = (next + 1) % 2;
             let tex = shared.textures.lock().unwrap()[i].clone();
-            // Whether mpv draws a frame decoded since or the one it had (render.h's frame info): taken
-            // just before the render takes the frame in.
+            // Whether mpv draws a frame decoded since or the one it had: asked just before the render
+            // takes the frame in.
             let mut info = FrameInfo::default();
             let redraw = (api.render_get_info)(ctx, RenderParam { kind: PARAM_NEXT_FRAME_INFO, data: (&mut info as *mut FrameInfo).cast() }) >= 0
                 && (info.flags & INFO_PRESENT == 0 || info.flags & INFO_REDRAW != 0);
@@ -933,18 +917,15 @@ static SEEKS: AtomicU64 = AtomicU64::new(0);
 /// A fence not lifted within this is lifted anyway (a seek mpv took in and never started).
 const FENCE_WITHIN: Duration = Duration::from_secs(2);
 
-/// Which `playback-restart` can be the newest seek's. Without this, one that was an earlier seek's or a
-/// decoder timing step's, read after the hover's seek was sent, looked like the hover's own: `time-pos`
-/// already answers the new target while no frame of it is shown (mpv's placeholder), so the "close to the
-/// request" test passed, and a hover that came during the decoder timing was answered with the timing's
-/// picture (measured on a 10 s GOP: two of eight hovers showed another position's frame, 18.933 for 54.078).
+/// Which `playback-restart` can be the newest seek's. An earlier seek's, read after the hover's seek was
+/// sent, looks like the hover's own: `time-pos` already answers the new target while no frame of it is
+/// shown.
 ///
-/// The seek is sent with `mpv_command_async`; its reply is queued as mpv takes the command in, so a restart
-/// read before it was queued before the seek existed. That is not enough: a seek under way can finish in the
-/// same turn of mpv's loop that takes the next one in, and its restart comes after the reply. So the fence
-/// stays up until the first `seek` event after the reply: mpv sends one as it starts carrying a seek out, a
-/// seek it took in and had not started is replaced rather than carried out, and a seek it started sent its
-/// event before the reply. Every restart before that event is an earlier one's.
+/// The seek is sent with `mpv_command_async`; a restart read before its reply is an earlier one's. That is
+/// not enough: a seek under way can finish in the same turn of mpv's loop that takes the next one in, and
+/// its restart comes after the reply. So the fence stays up until the first `seek` event after the reply,
+/// which mpv sends as it starts carrying a seek out (one taken in and not started is replaced, not carried
+/// out).
 #[derive(Default)]
 struct Fence {
     /// The newest seek's reply, until it is read.
@@ -996,15 +977,12 @@ struct Flight {
     step: Option<Step>,
 }
 
-/// Which decoder answers a hover sooner is the machine's and the file's to say (measured on Apple
-/// silicon: VideoToolbox three to four times ahead of software on 4K HEVC, behind it on 1080p H.264
-/// and far behind on 4K60 VP9; on an RTX 5080 d3d11va was ahead on every kind measured, 1080p H.264
-/// included, by 2x to 15x). So once, after the first answered hover and with the cursor at rest,
-/// the same positions are sought with the hardware decoder and then with the software one, and the
-/// faster is kept, for this core and for the next of the file's kind. Several positions
-/// ([`TUNE_AT`]), because next to a keyframe either decoder has one or two frames to decode and the
-/// difference between them is not the one a hover deep in a group of pictures meets. A hover that
-/// comes meanwhile is answered by whichever decoder is set, and the timing starts over after it.
+/// Which decoder answers a hover sooner depends on the machine and the file. So once, after the
+/// first answered hover and with the cursor at rest, the same positions are sought with the
+/// hardware decoder and then with the software one, and the faster is kept, for this core and for
+/// the next of the file's kind. Several positions ([`TUNE_AT`]), because next to a keyframe either
+/// decoder has only a frame or two to decode. A hover that comes meanwhile is answered by whichever
+/// decoder is set, and the timing starts over after it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Step {
     /// Back on the hardware decoder after an interrupted timing (mpv seeks to its frame by itself).
@@ -1180,9 +1158,8 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
                 } else if tuning && tries >= TUNE_TRIES {
                     tuning = false;
                     shared.tuned.store(3, Ordering::Release);
-                    // The last start was cut short in its software half: without a verdict the core stays on
-                    // the decoder it was set up with (measured: a 10 s GOP with hovers 3 s apart was left on
-                    // software for good, 680-1370 ms a hover instead of 150-260).
+                    // The last start was cut short in its software half: without a verdict the core goes
+                    // back to the decoder it was set up with, or it stays on software for good.
                     if softened {
                         softened = false;
                         set(&api, mpv, "hwdec", &settings.hwdec);
@@ -1193,12 +1170,11 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
             let Some(f) = &mut flight else { continue };
             match &mut f.restart {
                 None => {
-                    // Superseded seeks share one event, and its frame time may be far from this request's
-                    // (the end of the file): once the core says it is not seeking, what it shows is the answer.
-                    // Unless `time-pos` is the request itself: mpv's placeholder while no frame of the seek is
-                    // shown, which is what it says while it makes a decoder anew (the decoder timing's switch),
-                    // `seeking` false meanwhile (measured: a 10 s GOP's hover answered with the timing's picture).
-                    // A request on a frame's very start says the same, so after `POLL_GIVE` it is taken as it is.
+                    // Superseded seeks share one event, and its frame time may be far from this request's (the end
+                    // of the file): once the core says it is not seeking, what it shows is the answer. Unless
+                    // `time-pos` is the request itself: mpv's placeholder while no frame of the seek is shown,
+                    // with `seeking` false meanwhile, as when it makes a decoder anew. A request on a frame's very
+                    // start says the same, so after `POLL_GIVE` it is taken as it is.
                     if !fence.up() && f.sent.elapsed() > POLL_AFTER && f.outstanding > 1 && get_flag(&api, mpv, c"seeking") == Some(false) {
                         let pts = get_f64(&api, mpv, c"time-pos").unwrap_or(f64::NAN);
                         if (pts - f.pos).abs() > 1e-6 || f.sent.elapsed() > POLL_GIVE {
@@ -1407,8 +1383,8 @@ fn stats(ms: &mut [f64]) -> (f64, f64, f64) {
     (median, ms[ms.len() - 1], ms[0])
 }
 
-/// The hover positions of a run, as fractions of the duration: spread over the file, none on a
-/// keyframe by construction (the clips' keyframes are on whole seconds), in an order that jumps.
+/// The hover positions of a run, as fractions of the duration: spread over the file, off the clips'
+/// keyframes (whole seconds), in an order that jumps.
 const HOVERS: [f64; 12] = [0.1371, 0.5129, 0.8713, 0.0457, 0.6642, 0.3018, 0.9471, 0.4236, 0.7754, 0.2189, 0.5893, 0.0911];
 
 /// `frameplayer --preview-selftest OUT_DIR [switches] FILE…`: the preview core on real files, no window.
@@ -1641,7 +1617,7 @@ pub fn selftest(dll: &str, args: &[String]) -> i32 {
             }
         }
 
-        // The read-back of a presented 4K frame (the poster of step 3).
+        // The read-back of a presented 4K frame.
         if let (true, Some(p)) = (readback, &stand_in) {
             let (mut copies, mut first) = (Vec::new(), None);
             let (mut bytes, mut format) = (0, DXGI_FORMAT_UNKNOWN);
@@ -1682,7 +1658,7 @@ pub fn selftest(dll: &str, args: &[String]) -> i32 {
         let m4 = probe::memory(&probe_gpu);
         println!("   preview core closed in {:.1} ms; left behind: private {:+.0} MiB, GPU local {:+.0} MiB, GPU non-local {:+.0} MiB", ms(closed), m4.0 - m1.0, m4.1 - m1.1, m4.2 - m1.2);
 
-        // The same hovers through today's path, with the stand-in still playing.
+        // The same hovers through thumbs.rs, with the stand-in still playing.
         if before && duration > 0.0 {
             crate::thumbs::forget_thumbs(path.clone());
             let t = Instant::now();

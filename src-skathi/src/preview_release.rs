@@ -1,14 +1,10 @@
-//! A preview core let go outside the keeper's locks (macos/preview_host.rs, windows/preview_host.rs), and
-//! playback's close waiting for it with a bound.
+//! A preview core let go outside the keeper's locks (macos/preview_host.rs, windows/preview_host.rs), and playback's
+//! close waiting for it with a bound.
 //!
-//! Dropping a core joins its render thread, and a render thread can stall (a GPU wait, a driver). So a
-//! core is never dropped under playback's or the keeper's lock, and **nothing that can wait for a drop is
-//! waited for under them either**: a core taken out of the keeper's state is counted here under its lock
-//! (which never waits), dropped after the locks are let go, and uncounted once its drop returned. Playback's
-//! close waits for the count to reach zero, holding no lock and at most until its deadline. A mutex held
-//! through the drop, which this replaces, put that wait under the locks: a hover replacing a stale core,
-//! or the idle reaper, waited for it while holding playback's lock, and a file change then waited for
-//! that lock with no bound for as long as another core's render thread stalled.
+//! Dropping a core joins its render thread, which can stall (a GPU wait, a driver). So **nothing that can wait for a
+//! drop is waited for under playback's or the keeper's lock**: a core is counted here under the lock (which never
+//! waits), dropped after the locks are let go, then uncounted. Playback's close waits for the count to reach zero,
+//! holding no lock and at most until its deadline.
 
 use std::ops::Deref;
 use std::sync::{Arc, Condvar, Mutex};

@@ -1,9 +1,5 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/dlna/discovery.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
-//!
-//! Finding a renderer: the SSDP search — multicast from every interface, the
-//! unicast sweep beside it — and the picker's discovery round, which reads each
-//! LOCATION into a device the moment it is heard.
+//! Finding a renderer: the SSDP search (multicast from every interface, the unicast sweep beside it)
+//! and the picker's round, which reads each LOCATION into a device the moment it is heard.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -13,32 +9,18 @@ use super::description::{describe, host_of};
 use super::trust::location_elsewhere;
 use super::{DlnaDeviceInfo, SSDP_ADDR};
 
-/// One SSDP search round, **sent from every LAN interface separately**.
+/// One SSDP search round, sent from every LAN interface separately: from `0.0.0.0` the routing table
+/// picks the interface of a multicast datagram, and on Windows a virtual adapter (Hyper-V, WSL, a
+/// VPN) wins it. `IP_MULTICAST_IF` decides, which only socket2 exposes. Replies come back unicast to
+/// the sending socket.
 ///
-/// The obvious version binds `0.0.0.0` and lets the stack pick, which is how
-/// this shipped and why it found nothing on Windows: the outgoing interface for
-/// a multicast datagram is chosen by the routing table, and a machine with
-/// Hyper-V, WSL or a VPN has virtual adapters that win it — the query leaves
-/// into a switch nobody is listening on. macOS with one real interface never
-/// showed it. `IP_MULTICAST_IF` is the control that actually decides, and
-/// neither std nor tokio exposes it, hence socket2.
+/// A unicast sweep runs beside it, `hints` and every LAN host asked directly (see
+/// [`crate::lan_sweep`]), for the router that drops multicast between the two segments.
 ///
-/// Replies are ordinary unicast datagrams back to the sending socket (unlike
-/// mDNS, where answers are multicast too), so each interface collects its own.
-///
-/// A unicast sweep runs beside it — `hints` and every LAN host asked directly
-/// (see [`crate::lan_sweep`]) — for the router that drops multicast between the
-/// machine's segment and the television's.
-///
-/// **Each LOCATION goes out on `found` the moment it is heard**, not in a list
-/// at the end of the round: what a caller does with one (an HTTP description
-/// fetch) must not wait for the slowest part of the search, and a duplicate is
-/// the receiver's to drop. Returns when the round is over.
-///
-/// **A LOCATION on another address than the one that answered is passed on, not refused**: a
-/// device with two interfaces may announce the other one. Whether such devices exist is what the
-/// verbose line (`location_elsewhere`, host and port only) is there to show; the LOCATION is held
-/// to the local network either way, when it is read (`describe`).
+/// Each LOCATION goes out on `found` the moment it is heard; a duplicate is the receiver's to drop.
+/// Returns when the round is over. One on another address than the one that answered is passed on and
+/// only logged, since a device with two interfaces may announce the other; it is held to the local
+/// network when it is read (`describe`).
 async fn ssdp_search(
     timeout: Duration,
     hints: &[std::net::Ipv4Addr],
@@ -105,10 +87,8 @@ async fn ssdp_search(
     for task in tasks {
         let _ = task.await;
     }
-    // The sweep is a fallback and must not be able to hold back what the
-    // multicast search already heard: when it stalled on a refused send, a
-    // renderer that had answered never reached the picker. Its own round is
-    // the send plus `timeout`, so twice that is generous.
+    // The sweep is a fallback, and one stalled on a refused send must not hold the round back. Its
+    // own round is the send plus `timeout`, so twice that is generous.
     if tokio::time::timeout(timeout * 2, &mut unicast).await.is_err() {
         unicast.abort();
         eprintln!("[dlna] unicast sweep overran its round, dropped");
@@ -129,9 +109,8 @@ pub(super) async fn ssdp_locations(timeout: Duration, hints: &[std::net::Ipv4Add
     locations
 }
 
-/// Unicast `M-SEARCH` to every sweep target. UPnP 1.1 has a device answer a
-/// search addressed to it exactly as it answers the multicast one; a 1.0
-/// device may stay silent, which costs nothing but its absence here.
+/// Unicast `M-SEARCH` to every sweep target: a UPnP 1.1 device answers it as it answers the
+/// multicast one, a 1.0 device may stay silent.
 async fn ssdp_sweep(
     timeout: Duration,
     hints: Vec<std::net::Ipv4Addr>,
@@ -175,9 +154,8 @@ async fn ssdp_sweep(
     }
 }
 
-/// One bound socket per usable IPv4 interface: loopback and link-local (APIPA,
-/// a Wi-Fi adapter with no lease) are skipped because nothing answers there and
-/// each costs the full search timeout.
+/// One bound socket per usable IPv4 interface. Loopback and link-local (APIPA, a Wi-Fi adapter with no
+/// lease) are skipped: nothing answers there, and each costs the full search timeout.
 pub(crate) fn ssdp_sockets() -> Vec<(std::net::Ipv4Addr, tokio::net::UdpSocket)> {
     let mut out = Vec::new();
     for iface in if_addrs::get_if_addrs().unwrap_or_default() {
@@ -218,19 +196,13 @@ pub(crate) fn header(text: &str, name: &str) -> Option<String> {
     })
 }
 
-/// One round of discovery. Devices that cannot be pushed to are dropped here
-/// rather than shown and refused later.
+/// One round of discovery; devices that cannot be pushed to are dropped here.
 ///
-/// **Every LOCATION is asked at once, and each renderer reaches `live` the
-/// moment it is read.** A round used to be the whole search and then each
-/// description and `GetProtocolInfo` in turn, 5 s of timeout apiece, published
-/// at the end — so one LOCATION that never answered (a NAS advertising an
-/// interface the LAN cannot reach is the measured case; a sleeping device is
-/// another) held back every renderer behind it, and the picker restarted the
-/// round before it could finish. Now the slowest device costs only itself.
+/// Every LOCATION is asked at once and each renderer reaches `live` the moment it is read: one that
+/// never answers (measured: a NAS advertising an interface the LAN cannot reach) costs only itself.
 ///
-/// Returns the round's whole list, which replaces `live` once the round is
-/// over: that is how a device that stopped answering leaves.
+/// Returns the round's whole list, which replaces `live`: that is how a device that stopped
+/// answering leaves.
 pub(super) async fn collect_renderers(
     timeout: Duration,
     hints: &[std::net::Ipv4Addr],
@@ -254,8 +226,7 @@ pub(super) async fn collect_renderers(
             }
             Some(read) = reads.join_next(), if !reads.is_empty() => {
                 let Ok(Some(device)) = read else { continue };
-                // The multicast and the unicast search can both hear one
-                // renderer, and a multi-homed one answers from each address.
+                // Both searches can hear one renderer, and a multi-homed one answers from each address.
                 if out.iter().any(|d| d.id == device.id) {
                     continue;
                 }
@@ -273,8 +244,7 @@ pub(super) async fn collect_renderers(
     out
 }
 
-/// Read one LOCATION into a renderer the picker can offer, or `None` for a
-/// device that is unreachable, unreadable or not a renderer.
+/// Read one LOCATION into a renderer the picker can offer, or `None` for anything else.
 async fn renderer_at(location: String) -> Option<DlnaDeviceInfo> {
     let client = http();
     let r = match describe(client, &location).await {
@@ -301,8 +271,6 @@ async fn renderer_at(location: String) -> Option<DlnaDeviceInfo> {
         name: r.friendly_name,
         model: r.model,
         ip,
-        // The LOCATION itself, so the device check reads the description this
-        // row was made from instead of guessing it from a control URL.
         location,
         control_url: control,
         rendering_url: r.rendering_control,
@@ -321,8 +289,7 @@ mod tests {
         assert_eq!(header(reply, "nope"), None);
     }
 
-    /// The row a found renderer becomes carries the LOCATION it was read from, Samsung's shape
-    /// included: nothing about that URL can be worked out from the control URL.
+    /// The row a found renderer becomes carries the LOCATION it was read from, Samsung's shape included.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_found_renderer_carries_its_location() {
         let tv = super::super::fake::start(super::super::fake::Habits { samsung_paths: true, ..Default::default() }).await;

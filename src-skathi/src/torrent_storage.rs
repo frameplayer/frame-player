@@ -1,48 +1,10 @@
-//! Torrent storage that opens a file when it is read and closes it when the
-//! budget says so.
+//! Torrent storage that opens a file when it is read and closes it when the budget says so:
+//! librqbit's own holds one descriptor per file of every torrent in the session, for good. Running
+//! out costs the process hardware decoding and its audio clock (.claude/rules/torrents-core.md).
 //!
-//! **librqbit's own storage holds one open file descriptor per file of the
-//! torrent, for as long as the torrent is in the session** — see
-//! `FilesystemStorage::init` in the vendored crate, which walks every entry of
-//! `file_infos` and keeps what it opened. That is a fine trade for a headless
-//! client with one torrent in flight, and a bad one here: persistence restores
-//! *every* torrent ever added when the session is built, and each of them pays
-//! its whole file list forever. Measured on one real installation: 9 torrents,
-//! 135 files, 144 descriptors held — one of them a Blu-ray release whose BDMV
-//! folder is 79 `.clpi`/`.mpls`/`.m2ts` files on its own, none of which anybody
-//! was watching.
-//!
-//! What that cost is in `raise_fd_limit` (lib.rs), and it is worth reading
-//! before touching this file: the ceiling is not a torrent problem, it is the
-//! moment the process loses hardware decoding and its audio clock, permanently.
-//! Raising the limit removes the cliff; this removes the waste, so the budget
-//! is spent on what is actually being watched rather than on nine seasons
-//! sitting still.
-//!
-//! The shape is the smallest one that can do that. A file is a path until
-//! somebody reads or writes it; the descriptor it then gets is registered with
-//! a pool, and when the pool is over its budget the oldest one is closed. A
-//! closed file reopens on its next access — positional reads and writes carry
-//! their own offset, so nothing is lost across that and nobody has to be told.
-//!
-//! Three properties this deliberately keeps, because each of them is load
-//! bearing somewhere else in the player:
-//!
-//! - **The files are still created at `init`**, exactly as upstream creates
-//!   them. `only_files: Some(vec![])` means nothing is selected and nothing is
-//!   preallocated, but every file of the torrent still comes into existence as
-//!   an empty file — which is what `torrent_offline_file` and `dir_size` have
-//!   been reading all along. Opening lazily must change how many descriptors
-//!   are held, never what is on the disk.
-//! - **Windows still gets `FSCTL_SET_SPARSE` before the first write.** NTFS has
-//!   no sparse file unless somebody asks, and upstream 9.x asks on the first
-//!   write rather than at creation; this does the same, once per descriptor's
-//!   lifetime, or a nine-episode season occupies all of itself again. It is
-//!   also what lets `file_disk_size` (torrent/storage.rs) measure a file by
-//!   what it holds rather than by its length there.
-//! - **`take()` leaves the old storage useless**, which is what librqbit means
-//!   by it — it is how a torrent being paused or deleted stops writing through
-//!   a storage somebody else may still hold.
+//! Kept as upstream has it: `init` creates every file, empty (`torrent_offline_file` and `dir_size`
+//! read them); Windows gets `FSCTL_SET_SPARSE` before the first write (`file_disk_size` counts on
+//! it); `take()` leaves the old storage useless.
 
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
@@ -55,34 +17,21 @@ use librqbit::storage::filesystem::{FilesystemStorageFactory, OurFileExt};
 use librqbit::storage::{BoxStorageFactory, StorageFactory, TorrentStorage};
 use librqbit::{ManagedTorrentShared, TorrentMetadata};
 
-/// How many torrent files may hold a descriptor at once, across every torrent
-/// in the session.
-///
-/// It is a budget rather than a limit on anything real: a file that loses its
-/// descriptor reopens on the next read, so being wrong here costs one `open`
-/// syscall and never an error. The number is chosen from what the player
-/// actually does at once — one file streaming to mpv, one being prefetched, one
-/// being checked against its resume data, and a peer set writing into whatever
-/// of a season is selected — with room to spare, against a limit that
-/// `raise_fd_limit` has by then taken into five figures.
+/// How many torrent files may hold a descriptor at once, across the session. Too few costs an
+/// `open` on the next read, never an error; enough for a file streaming, one prefetched, one
+/// checked and a peer set writing.
 const OPEN_FILE_BUDGET: usize = 64;
 
-/// Whether an access needs the file to be writable on the platform's terms.
-///
-/// The distinction exists for exactly one platform: Windows wants to be told a
-/// file is sparse before anything is written into it.
+/// Windows wants to be told a file is sparse before anything is written into it.
 #[derive(Clone, Copy)]
 enum Access {
     Read,
     Write,
 }
 
-/// One file of one torrent: a path, and a descriptor only while it is worth
-/// holding.
+/// A path, and a descriptor only while it is worth holding.
 struct LazyFile {
-    /// `None` for a BitTorrent v2 padding entry, which has no file behind it —
-    /// librqbit still indexes it, and reading one is a bug rather than a
-    /// condition to recover from.
+    /// `None` for a BitTorrent v2 padding entry, which has no file; reading one is a bug.
     path: Option<PathBuf>,
     fd: RwLock<Option<File>>,
     #[cfg(windows)]
@@ -99,10 +48,8 @@ impl LazyFile {
         })
     }
 
-    /// Close whatever descriptor this file holds. Used by the pool's eviction
-    /// and by `remove_file`, where the handle has to go before the name does —
-    /// Windows refuses to unlink an open file, and macOS agrees to it, which is
-    /// worse: the writes then go to a file with no name.
+    /// In `remove_file` the handle goes before the name: Windows refuses to unlink an open file,
+    /// and macOS lets the writes go on to a file with no name.
     fn close(&self) {
         let mut fd = self.fd.write().unwrap_or_else(|e| e.into_inner());
         *fd = None;
@@ -115,9 +62,7 @@ pub(crate) fn mark_file_sparse(f: &File) -> bool {
     use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
     use windows_sys::Win32::System::IO::DeviceIoControl;
 
-    // Same call librqbit makes, for the same reason and at the same moment —
-    // see the module comment. A refusal is not an error: the file simply
-    // occupies what it is given, which is how this behaved before 9.x.
+    // A refusal is not an error: the file occupies its whole length.
     // SAFETY: the handle of a file `f` keeps open for the call;
     // FSCTL_SET_SPARSE takes no input and gives no output, so every buffer
     // is null with a length of 0, and the call is synchronous (no OVERLAPPED).
@@ -135,13 +80,8 @@ pub(crate) fn mark_file_sparse(f: &File) -> bool {
     }
 }
 
-/// The descriptor budget, shared by every storage in the process.
-///
-/// **FIFO rather than a true LRU, and that is a considered choice.** Recency
-/// would have to be recorded on every read — a few hundred thousand of them per
-/// gigabyte — to improve a decision whose entire cost is one `open` syscall.
-/// What the queue is really for is a ceiling, and a ceiling does not need to
-/// know which file is hottest.
+/// The descriptor budget, shared by every storage in the process. **FIFO, not LRU, on purpose**:
+/// recency would be recorded on every read to save one `open`.
 struct FdPool {
     budget: usize,
     open: Mutex<VecDeque<Weak<LazyFile>>>,
@@ -155,20 +95,14 @@ impl FdPool {
         }
     }
 
-    /// Register a freshly opened file and close whatever the budget no longer
-    /// covers.
-    ///
-    /// **Eviction never blocks, and that is what makes it safe.** A victim is
-    /// taken with `try_write` and skipped when somebody is mid-read: two
-    /// threads each opening a file while holding another's lock would otherwise
-    /// be a deadlock with no way to see it coming, and the recovery here is to
-    /// close somebody else instead, which costs nothing.
+    /// Register a freshly opened file and close what the budget no longer covers. **Eviction never
+    /// blocks**: a victim somebody is reading is skipped (`try_write`), or two threads each opening
+    /// a file while holding another's lock would deadlock.
     fn admit(&self, file: &Arc<LazyFile>) {
         let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
         open.push_back(Arc::downgrade(file));
 
-        // Bounded by the queue's own length: a busy victim goes to the back, so
-        // without this a session where everything is in use would spin.
+        // A busy victim goes to the back: without a bound this would spin.
         let mut attempts = open.len();
         while open.len() > self.budget && attempts > 0 {
             attempts -= 1;
@@ -217,9 +151,7 @@ fn with_file<R>(
     let mut fd = file.fd.write().unwrap_or_else(|e| e.into_inner());
     let fresh = fd.is_none();
     if fresh {
-        // Never `create`: `init` is what brings a file into existence, and a
-        // read that silently conjures an empty one would turn a file somebody
-        // deleted behind our back into a file of zeros.
+        // Never `create`: a file deleted behind our back must not come back as zeros.
         let open = OpenOptions::new()
             .read(true)
             .write(true)
@@ -234,8 +166,7 @@ fn with_file<R>(
     let result = f(open).with_context(|| format!("error accessing {path:?}"));
     drop(fd);
 
-    // After the lock, or the pool could pick this very file as its victim and
-    // find it held.
+    // After the lock, or the pool could pick this very file and find it held.
     if fresh {
         pool.admit(file);
     }
@@ -254,8 +185,7 @@ pub struct LazyStorage {
     output_folder: PathBuf,
     files: Vec<Arc<LazyFile>>,
     pool: Arc<FdPool>,
-    /// Set by `take()`. See the module comment: the point of `take` is that
-    /// whoever still holds the old storage can no longer write through it.
+    /// Set by `take()`: whoever holds the old storage can no longer write through it.
     dead: AtomicBool,
 }
 
@@ -267,11 +197,8 @@ impl LazyStorage {
         self.files.get(file_id).context("no such file")
     }
 
-    /// Create every file of the torrent and remember where it is, holding none
-    /// of them open.
-    ///
-    /// Separate from `init` so it can be tested without a librqbit session —
-    /// everything interesting about this storage is here and in the pool.
+    /// Create every file of the torrent, holding none open. Apart from `init`, to be tested without
+    /// a librqbit session.
     fn create_files(
         &mut self,
         paths: impl IntoIterator<Item = Option<PathBuf>>,
@@ -284,10 +211,7 @@ impl LazyStorage {
                 continue;
             };
             std::fs::create_dir_all(path.parent().context("bug: no parent")?)?;
-            // Opened only to be created, and dropped at the end of the branch.
-            // `allow_overwrite` is honored even though every add in this player
-            // passes it — the refusal is the whole meaning of the other value,
-            // and inheriting it for free is cheaper than re-deciding it later.
+            // Opened only to be created.
             if allow_overwrite {
                 OpenOptions::new()
                     .create(true)
@@ -337,9 +261,7 @@ impl TorrentStorage for LazyStorage {
         with_file(file, &self.pool, Access::Write, |f| f.pwrite_all(offset, buf))
     }
 
-    /// Forwarded rather than left to the trait's default, which would split one
-    /// chunk into two writes. librqbit hands a piece over as two slices of one
-    /// buffer, and its own storage answers with a single `pwritev`.
+    /// Forwarded: the trait's default would split one chunk into two writes.
     fn pwrite_all_vectored(
         &self,
         file_id: usize,
@@ -353,9 +275,8 @@ impl TorrentStorage for LazyStorage {
     }
 
     fn remove_file(&self, file_id: usize, filename: &Path) -> anyhow::Result<()> {
-        // The handle goes before the name — see `LazyFile::close`. A file id
-        // out of range is not worth failing over: the removal below is the
-        // point, and it addresses the file by path.
+        // The handle goes before the name (`LazyFile::close`). The removal is by path, so a file id
+        // out of range does not matter.
         if let Some(file) = self.files.get(file_id) {
             file.close();
         }
@@ -380,10 +301,7 @@ impl TorrentStorage for LazyStorage {
     }
 
     fn take(&self) -> anyhow::Result<Box<dyn TorrentStorage>> {
-        // The file table is shared rather than copied: a descriptor open in one
-        // is open in the other, which is what upstream achieves by moving the
-        // handles out. What is not shared is the verdict — the new storage is
-        // alive and this one is not.
+        // The file table is shared, descriptors included; only `dead` is not.
         let next = LazyStorage {
             output_folder: self.output_folder.clone(),
             files: self.files.clone(),
@@ -401,12 +319,8 @@ struct LazyStorageFactory {
 }
 
 impl StorageFactory for LazyStorageFactory {
-    // `Box<dyn TorrentStorage>` rather than `LazyStorage` plus `.boxed()`, and
-    // that is not a style choice: `StorageFactoryExt::boxed` wraps the factory
-    // in a type whose `is_type_id` answers for the *wrapper* and never asks the
-    // factory inside it, so the override below would be silently discarded —
-    // as librqbit's own `timing`/`slow` middlewares' overrides already are.
-    // Boxing here keeps this factory the one that answers.
+    // Boxed here, not by `StorageFactoryExt::boxed`: its wrapper answers `is_type_id` for itself,
+    // and the override below would be silently discarded.
     type Storage = Box<dyn TorrentStorage>;
 
     fn create(
@@ -422,19 +336,10 @@ impl StorageFactory for LazyStorageFactory {
         }))
     }
 
-    /// **This is a filesystem storage, and it has to say so.**
-    /// `JsonSessionPersistenceStore::update_db` refuses to record a torrent
-    /// whose factory is not `FilesystemStorageFactory` — reasonably, since
-    /// restoring one means re-adding it against an output folder and letting
-    /// the default storage find the files again. That is exactly what this
-    /// does: same folder, same relative paths, same files on disk, and the only
-    /// difference is how many of them are open at once. Answering to the id is
-    /// how librqbit passes an underlying storage's identity through a wrapper
-    /// (`storage::middleware::timing`), so this is the mechanism rather than a
-    /// way around it. Without it every torrent is dropped from the session
-    /// store the moment it is added — no resume data, no restore, and a full
-    /// re-hash of everything on every open, which is what the five offline
-    /// torrent tests in torrent/tests.rs caught.
+    /// **This is a filesystem storage, and it has to say so**:
+    /// `JsonSessionPersistenceStore::update_db` refuses to record a torrent of any other factory,
+    /// and every open would re-hash everything. True of it: same folder, same relative paths, same
+    /// files.
     fn is_type_id(&self, type_id: std::any::TypeId) -> bool {
         type_id == std::any::TypeId::of::<Self>()
             || type_id == std::any::TypeId::of::<FilesystemStorageFactory>()
@@ -483,8 +388,6 @@ mod tests {
             .count()
     }
 
-    /// The whole point: a torrent with more files than the budget holds the
-    /// budget, not the file list. Without eviction this is 40.
     #[test]
     fn the_open_file_budget_is_a_ceiling() {
         let dir = scratch("budget");
@@ -501,8 +404,6 @@ mod tests {
         assert!(open_count(&s) <= 4);
     }
 
-    /// Creating the files must not open them — this is what the restored
-    /// torrents were paying, one descriptor each, for the life of the session.
     #[test]
     fn creating_the_files_opens_none_of_them() {
         let dir = scratch("create");
@@ -513,9 +414,7 @@ mod tests {
         }
     }
 
-    /// A file that lost its descriptor reads back exactly what was written
-    /// through the one it had before. Positional I/O is what makes reopening
-    /// free of consequences, and this is the assertion that says so.
+    /// Positional I/O makes reopening free of consequences.
     #[test]
     fn data_survives_being_evicted() {
         let dir = scratch("evict");
@@ -530,8 +429,6 @@ mod tests {
         }
     }
 
-    /// Writes at an offset land where they are aimed even when the descriptor
-    /// in between belonged to somebody else.
     #[test]
     fn offsets_are_absolute_across_reopens() {
         let dir = scratch("offsets");
@@ -547,8 +444,7 @@ mod tests {
         assert_eq!(&buf, b"head");
     }
 
-    /// `take()` hands the storage over and leaves nothing usable behind — the
-    /// contract librqbit relies on when a torrent is paused or deleted.
+    /// librqbit relies on it when a torrent is paused or deleted.
     #[test]
     fn take_leaves_the_old_storage_dead() {
         let dir = scratch("take");
@@ -562,9 +458,7 @@ mod tests {
         assert_eq!(&buf, b"x");
     }
 
-    /// Removing a file closes the descriptor first. On Windows the unlink
-    /// fails outright without it; on macOS it succeeds and leaves writes going
-    /// to a file with no name, which is the worse of the two.
+    /// See `LazyFile::close`.
     #[test]
     fn removing_a_file_closes_it_first() {
         let dir = scratch("remove");

@@ -1,14 +1,9 @@
-//! A live resize the pointer is doing, reported to the page as version 1's
-//! `frameplayer://window-resizing` (macos_chrome.rs `keep_corner_in_live_resize`): the interface's
-//! `chrome.resizing`, which takes every bar and floating surface away for the length of the drag and
-//! brings them back on release.
+//! A live resize the pointer is doing, reported to the page: the interface's `chrome.resizing`,
+//! which takes every bar and floating surface away for the length of the drag, since their work
+//! costs the resize its frames. Skathi reports no live resize.
 //!
-//! Skathi reports no live resize, so the page kept its bars up through one, and their work cost the
-//! frames: with the interface shown a 1080p resize ran at 96–107 fps with frames over 33 ms, against
-//! 113–117 and none with it hidden (measured).
-//!
-//! AppKit also calls a fullscreen transition a live resize; as in version 1, only a resize that a
-//! press began counts, and none while a fullscreen transition is under way.
+//! AppKit also calls a fullscreen transition a live resize, so only one that a press began counts,
+//! and none while a fullscreen transition is under way.
 
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,22 +46,16 @@ pub fn set_laid_out(unit: f64) {
     crate::child::set_fills(unit > 0.0);
 }
 
-/// What to hold through a transition from `from` to `to` (device pixels) for a picture that is laid
-/// out in the window from its middle, in a unit of `min(h, k * w)`: the size of the drawable to hold,
-/// to be shown filling the moving box.
+/// What to hold through a transition from `from` to `to` (device pixels) for a picture laid out in
+/// the window from its middle, in a unit of `min(h, k * w)`: the size of the drawable to hold, to be
+/// shown filling the moving box.
 ///
-/// Two sizes of such a picture are one picture at two scales about the middle, the scale being the
-/// ratio of their units. A held frame that fills a box (the larger of the two ratios, centered, the
-/// overhang cropped) is scaled by its height's ratio exactly when the box is no wider in shape than
-/// the frame; so where the unit is the height at both ends, the frame held is one of the start's
-/// height and of the wider of the two shapes, and filling is the right scale at every moment of the
-/// way and at its end, with no bars to remove and no step when the next size draws. The same with
-/// the axes exchanged where the unit is the width at both ends. A transition between the two cases
-/// (an upright window to a wide screen) has no frame that fills to the right scale: `None`, and the
-/// film's hold is what it gets.
-///
-/// Fitted, as a film is, the held frame was the right size too but stood between bars the next
-/// frame did not have (20 pt each side from a 1100x706 window to a 1728x1084 screen, measured).
+/// Two sizes of such a picture are one picture at two scales, the ratio of their units. A frame that
+/// fills a box is scaled by its height's ratio exactly when the box is no wider in shape than the
+/// frame; so where the unit is the height at both ends, the frame held has the start's height and the
+/// wider of the two shapes, and filling is the right scale all the way. The same with the axes
+/// exchanged where the unit is the width at both ends. Between the two cases no frame fills to the
+/// right scale: `None`, and the film's hold (fitted, with bars) is what it gets.
 pub fn similar_hold(from: (f64, f64), to: (f64, f64), k: f64) -> Option<(u32, u32)> {
     if from.0 < 1.0 || from.1 < 1.0 || to.0 < 1.0 || to.1 < 1.0 || k <= 0.0 {
         return None;
@@ -98,8 +87,8 @@ unsafe fn laid_out_hold(window: Id) -> Option<(u32, u32)> {
 
 static TRANSITION: AtomicBool = AtomicBool::new(false);
 static RESIZING: AtomicBool = AtomicBool::new(false);
-/// A live resize started in process by the test step `sweep:…:drag` (fullscreen.m), which has no event: it
-/// counts as one a press began, so the page hears it as it hears a drag of an edge.
+/// A live resize started in process by the test step `sweep:…:drag` (fullscreen.m), which has no event,
+/// counts as one a press began.
 static TEST_DRAG: AtomicBool = AtomicBool::new(false);
 
 /// fullscreen.m: the next live resizes are the test step's stand-in for a drag (until called with 0).
@@ -174,15 +163,14 @@ pub fn watch(report: Report) {
 
 /// A fullscreen transition starts: AppKit's `Will` notification, or fullscreen.m's own call for the
 /// kind without a Space. Through it (fullscreen.rs `mode`, not the fade) mpv's drawable keeps a size
-/// and Core Animation scales the live layer (child.rs `freeze`); the stub hides the interface
-/// (`data-fs-anim`). FPUI_FS_HOLD: `old` (default) the size before, `final` the size after, `none`
-/// no hold. Main thread.
+/// and Core Animation scales the live layer (child.rs `freeze`). FPUI_FS_HOLD: `old` (default) the
+/// size before, `final` the size after, `none` no hold. Main thread.
 pub fn fs_will(window: Id, entering: bool) {
     log_uptime("will");
     TRANSITION.store(true, Ordering::Relaxed);
     let anim = crate::fullscreen::mode() != crate::fullscreen::Mode::Fade;
     let hold = std::env::var("FPUI_FS_HOLD").unwrap_or_default();
-    // The demo's backdrop: its own hold, both ways (`similar_hold`). The film's path is below, as it was.
+    // The demo's backdrop has a hold of its own, both ways (`similar_hold`).
     let similar = if anim && hold.is_empty() { unsafe { laid_out_hold(window) } } else { None };
     if !entering {
         let w = WINDOWED.load(Ordering::Relaxed);
@@ -210,20 +198,11 @@ pub fn fs_will(window: Id, entering: bool) {
 }
 
 /// The transition is over (`Did`, either way, either kind): the one real resize. Main thread.
-// What the video does around `Did` on the way in (measured with FPUI_VIDEO_LOG and a window
-// capture, M3 Max, macOS 26, 1080p24 and 2160p60): the system shows none of the window's
-// updates for 130-280 ms, from about 50-100 ms after `Did` (at times from just before it):
-// the frames presented then never reach the screen, and Core Animation gives them no
-// presented time. The way out has no such hole. Bare mpv in a window of its own has the
-// same one with native fullscreen (132-213 ms, 4 entries of 4) and none without a Space
-// (`--native-fs=no`: no gap over two frame intervals, 4 of 4), so it is the fullscreen
-// Space's, not ours, and the glass's hold has no part in it (the same with
-// FPUI_GLASS_SYNC=0). Tried and not kept, for no gain beyond the runs' spread: thawing
-// 70-80 ms later, so that the drawables are remade inside the hole instead of in front
-// of it; the drawable at the screen's size from the start (FPUI_FS_HOLD=final); the page
-// left shown (FPUI_FS_PAGE=1). What does remove it is not entering a Space at all: fullscreen.m's
-// kind without one (the same build and clips, 6 entries each: the longest gap on screen 50-75 ms
-// against 175-250 at 1080p24, 33-67 against 175-217 at 2160p60, and no hole in a window capture).
+// Entering a fullscreen Space, the system shows none of the window's updates for 130-280 ms from
+// about 50-100 ms after `Did`: frames presented then never reach the screen and get no presented
+// time. Bare mpv has the same hole, and neither a later thaw, a drawable at the final size nor the
+// glass's hold changes it. Only not entering a Space does (fullscreen.m's kind without one); the
+// way out has no hole.
 pub fn fs_did(window: Id) {
     log_uptime("did");
     log_geometry(window, "at did");

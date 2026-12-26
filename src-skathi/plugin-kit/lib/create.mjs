@@ -67,8 +67,8 @@ function files(dir, at = '') {
 export const kitVersion = () => JSON.parse(readFileSync(join(KIT, 'package.json'), 'utf8')).version;
 
 /**
- * What the new plugin is, from what was given and the folder's name. `author` and `description` stay
- * undefined when nobody gave them: the template then has no author, and its own sentence in every language.
+ * `author` and `description` stay undefined when nobody gave them: the template then has no author, and its
+ * own sentence in every language.
  */
 export function defaults(base, { id, name, author, description, host, server = false, repository } = {}) {
   const own = ownName(base);
@@ -82,10 +82,10 @@ function folderProblem(dir) {
 }
 
 /**
- * Writes a new plugin into `dir`, which is not there or is empty. `id` and `name` as given, `author`,
- * `description` and `host` where they are; `server`, that the films are on the viewer's own server, whose address
- * they give, and not on `host`; `repository`, `<owner>/<name>` on GitHub, which the README's install button names; `kit`, the range of `@frameplayer/plugin` it depends on. Gives the
- * files written, relative to `dir`.
+ * Writes a new plugin into `dir`, which is not there or is empty. `server`: the films are on the viewer's own
+ * server, whose address they give, and not on `host`; `repository`, `<owner>/<name>` on GitHub, which the
+ * README's install button names; `kit`, the range of `@frameplayer/plugin` it depends on. Gives the files
+ * written, relative to `dir`.
  */
 export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOST, server = false, repository, kit = `^${kitVersion()}` }) {
   for (const [field, value] of Object.entries({ id, name, author, description, host, repository })) {

@@ -1,11 +1,10 @@
 // `@frameplayer/plugin/test`: a plugin run in a test, with a pretend player around it.
 //
-// The plugin is built as `fp-plugin build` builds it, and its module runs in this process as it runs in its
-// isolate: what it draws comes out as the same batches the player reads, and is read here into a tree of
-// nodes a test can look through and press. The player's half is pretended: its stores and keychain in
-// memory, the films it is asked to play kept in a list, the network through a `fetch` the test gives and
-// only to the hosts the plugin may reach. Nothing of it draws, and nothing of it is the player's own code:
-// the layout, the drawing and the player's checks of each prop are not tested here, only the plugin.
+// The plugin is built as `fp-plugin build` builds it and runs in this process as in its isolate; its batches
+// are read here into a tree of nodes a test can look through and press. The player's half is pretended:
+// stores and keychain in memory, the films it is asked to play kept in a list, the network through a `fetch`
+// the test gives and only to the hosts the plugin may reach. The layout, the drawing and the player's checks
+// of each prop are not tested here, only the plugin.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,7 +52,7 @@ const lineOf = (text, max) =>
         .trim()
     : '';
 
-/** The actions the player draws of those a page gives: the first few, each with an `id` of its own, a `label` and a drawing. */
+/** The first few, each with an `id` of its own, a `label` and a drawing, as the player draws them. */
 function drawnActions(node) {
   const drawn = new Map();
   for (const a of Array.isArray(node.props.actions) ? node.props.actions.slice(0, ACTIONS.max) : []) {
@@ -63,7 +62,7 @@ function drawnActions(node) {
   return [...drawn.values()];
 }
 
-/** The items of a card's menu the player offers: the first few, each with an `id` of its own and a `label`; a drawing is theirs to have or not. */
+/** As `drawnActions`; a drawing is theirs to have or not. */
 function offeredMenu(node) {
   const offered = new Map();
   for (const item of Array.isArray(node.props.menu) ? node.props.menu.slice(0, MENU.max) : []) {

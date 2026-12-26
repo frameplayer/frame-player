@@ -17,9 +17,8 @@ fn macos() {
     for fw in ["OpenGL", "IOSurface", "Metal", "AppKit", "QuartzCore", "CoreGraphics", "CoreFoundation", "CoreVideo"] {
         println!("cargo:rustc-link-lib=framework={fw}");
     }
-    // A development build finds the thumbnail decoder's FFmpeg (version 1's dylibs, through
-    // FFMPEG_DIR) by an rpath to the directory the links point into. An installed copy will carry
-    // its own rpath to Contents/Frameworks (not built yet).
+    // A development build finds the thumbnail decoder's FFmpeg by an rpath to the directory
+    // FFMPEG_DIR's links point into.
     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
     if let Ok(dir) = std::env::var("FFMPEG_DIR") {
         let link = std::path::Path::new(&dir).join("lib/libavutil.dylib");
@@ -45,7 +44,6 @@ fn macos() {
     // The mini player's resize cursor while another application is active (edges.m).
     println!("cargo:rerun-if-changed=src/macos/edges.m");
     cc::Build::new().file("src/macos/edges.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_edges");
-    // Quitting stops playback first (quit.rs).
     // FPUI_GLASS_STATS=1: the present command buffers' GPU time and the presented-time gaps (glass.rs).
     println!("cargo:rerun-if-changed=src/macos/present_stats.m");
     cc::Build::new().file("src/macos/present_stats.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_present_stats");

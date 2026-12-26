@@ -1,22 +1,12 @@
 //! The macOS menu bar in the page's language, with version 1's items (its `macos_menu.rs`), built
-//! into the menu Skathi makes (app_menu.m). The page tells the host its language (`app_menu`) and the
-//! window settings' check marks (`app_menu_checks`); an item does nothing itself but send the page
-//! `menu` `{id}`, which `runMenuAction` (app-menu.ts) runs: the menu and the context menu run the
-//! same code.
-//!
-//! Skathi builds the bar in English (the app's menu, File with Close Window, View with Enter Full
-//! Screen, Window with Minimize, Zoom and Bring All to Front) and has no call to add an item or to
-//! retitle one. app_menu.m therefore retitles those items, which keep their actions (so Close,
-//! Quit and fullscreen take the paths Skathi and fullscreen.m gave them), and puts version 1's
-//! items between them. There is no Edit menu, unlike version 1: Skathi's text fields take Cut, Paste
-//! and Select All from the keyboard themselves, which version 1's web view needed the menu for.
+//! into the menu Skathi makes (app_menu.m). An item does nothing itself but send the page `menu`
+//! `{id}`, which `runMenuAction` (app-menu.ts) runs, as the context menu does. No Edit menu: Skathi's
+//! text fields take Cut, Paste and Select All from the keyboard themselves.
 //!
 //! **The accelerator rule.** A key equivalent reaches the menu only when the page did not
-//! `preventDefault()` the keydown (Skathi's `app_menu.rs`), so an item's chord never takes a key
-//! from a binding of the page's: it is what the chord does when nothing in the page holds it. The
-//! hotkey editor still refuses every chord here (`MAC_MENU_ACCELERATORS` in `keys.svelte.ts`), since
-//! one bound there would make the menu item's shortcut silently stop working. **Adding or changing a
-//! chord here means editing that set.**
+//! `preventDefault()` the keydown. The hotkey editor still refuses every chord here
+//! (`MAC_MENU_ACCELERATORS` in `keys.svelte.ts`), since one bound there would make the item's
+//! shortcut silently stop working. **Adding or changing a chord here means editing that set.**
 
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::sync::OnceLock;
@@ -24,8 +14,7 @@ use std::sync::OnceLock;
 /// The titles app_menu.m puts in, in one language. The same order as its `FPMenuTitles`.
 pub struct Strings {
     pub about: &'static str,
-    /// The About panel's notice: LGPL-2.1 section 6 asks for a prominent one naming the libraries,
-    /// and that panel is where a viewer on a Mac looks for it.
+    /// The About panel's notice: LGPL-2.1 section 6 asks for a prominent one naming the libraries.
     pub credits: &'static str,
     pub settings: &'static str,
     pub services: &'static str,
@@ -40,8 +29,8 @@ pub struct Strings {
     pub info: &'static str,
     pub close_window: &'static str,
     pub view: &'static str,
-    /// The fullscreen item's two titles: AppKit retitles it by the window's state, in its own
-    /// language (fullscreen.m's validation puts these in instead).
+    /// The fullscreen item's two titles (fullscreen.m's validation puts these in place of AppKit's
+    /// own, which are in the system's language).
     pub enter_fullscreen: &'static str,
     pub exit_fullscreen: &'static str,
     pub mini: &'static str,
@@ -62,8 +51,8 @@ pub struct Strings {
 }
 
 /// The three tables mirror the page's dictionaries by hand: the menu is built natively and cannot
-/// reach them. Chinese follows Apple's own zh-CN menu wording (全屏幕, 缩放, 打开位置…) where a
-/// standard item exists, so it differs from the page's menus on purpose.
+/// reach them. Chinese follows Apple's own zh-CN menu wording (全屏幕, 缩放, 打开位置…), so it differs from
+/// the page's menus on purpose.
 pub const EN: Strings = Strings {
     about: "About Frame Player 2",
     credits: "Frame Player 2 is free software under the GNU GPL, version 3 or later. It uses mpv, FFmpeg, libplacebo and other libraries under the LGPL and other licenses. Full texts are in LICENSE and THIRD-PARTY-NOTICES.md inside the application.",
@@ -273,8 +262,8 @@ pub fn set_language(lang: &str) -> bool {
     unsafe { fpui_app_menu_build(&titles, site.as_ptr(), repo.as_ptr(), action) == 1 }
 }
 
-/// The window settings' check marks, which the page owns: the menu only shows them. Kept by
-/// app_menu.m across a rebuild in another language. Main thread.
+/// The window settings' check marks, which the page owns; app_menu.m keeps them across a rebuild.
+/// Main thread.
 pub fn set_checks(remember: bool, fit_to_video: bool, video_size: bool, always_on_top: bool, snap_mini: bool) {
     // SAFETY: AppKit's menu of this process, on the main thread; plain integers.
     unsafe { fpui_app_menu_checks(remember.into(), fit_to_video.into(), video_size.into(), always_on_top.into(), snap_mini.into()) }

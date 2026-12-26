@@ -1,12 +1,6 @@
 /**
- * The attempt-ordering guard.
- *
- * Worth testing for the reason the module exists: getting this wrong is silent
- * and permanent. Nothing throws, nothing logs — a stale answer simply lands
- * last and stays, and the symptom shows up somewhere else entirely (a track
- * list missing its subtitles, a download readout standing over the start
- * screen). None of that is visible in a screenshot, and none of it reproduces
- * on demand, since it needs two attempts to finish out of order.
+ * The attempt-ordering guard. Without it a stale answer lands last and stays, silently, and only
+ * when two attempts finish out of order.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -31,8 +25,7 @@ describe('latest', () => {
   it('re-reads on every access, which is what makes it usable after an await', async () => {
     const runs = latest();
     const run = runs.begin();
-    // A boolean captured at `begin` would answer the question as it stood
-    // before any waiting — the exact mistake this shape exists to prevent.
+    // A boolean captured at `begin` would answer as things stood before the wait.
     await Promise.resolve();
     expect(run.stale).toBe(false);
     runs.begin();
@@ -54,11 +47,7 @@ describe('latest', () => {
     expect(trackRun.stale).toBe(false);
   });
 
-  /**
-   * The failure the guard is for, played out: a slow first attempt resolving
-   * after a fast second one. Without the check the first write lands last and
-   * the newer answer is gone for good.
-   */
+  /** A slow first attempt resolving after a fast second one. */
   it('lets the newer answer win when the older one finishes last', async () => {
     const runs = latest();
     const published: string[] = [];

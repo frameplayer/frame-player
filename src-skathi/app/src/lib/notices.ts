@@ -1,10 +1,7 @@
 /**
- * THIRD-PARTY-NOTICES.md taken apart for the licenses dialog: what is shipped,
- * one entry each, with the license's text under it. Pure.
- *
- * Nothing of the file is lost by the taking apart: a component has its own
- * section's text, a crate or a package the texts of the licenses its row names,
- * and every chapter of the file is an entry too, whole.
+ * THIRD-PARTY-NOTICES.md taken apart for the licenses dialog. Pure. Nothing of
+ * the file is lost: a component has its own section's text, a package the texts
+ * of the licenses its row names, and every chapter is an entry too, whole.
  */
 
 export interface Notice {
@@ -21,8 +18,7 @@ export interface Notice {
 interface Section {
   level: number;
   title: string;
-  /// Everything up to the next heading of the same level or a higher one, its
-  /// own heading left out.
+  /// Up to the next heading of the same level or higher, without its own heading.
   text: string;
 }
 
@@ -110,9 +106,8 @@ function chapter(name: string, text: string): Notice {
   return { id: `t:${name}`, name, license: '', version: '', kind: 'chapter', text };
 }
 
-/// What the list shows: everything but the packages until something is typed,
-/// since there are hundreds of those, and then what answers, the names that
-/// begin with it first.
+/// Until something is typed the packages are left out, being hundreds; then what
+/// answers, the names that begin with it first.
 export function findNotices(all: readonly Notice[], query: string, limit: number): Notice[] {
   const q = query.trim().toLowerCase();
   if (!q) return all.filter((n) => n.kind !== 'package' || n.name === 'svelte' || n.name.startsWith('@'));

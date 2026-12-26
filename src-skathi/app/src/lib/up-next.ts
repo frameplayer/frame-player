@@ -1,12 +1,8 @@
 /**
- * The next file of a queue, offered in "continue watching" when the one before it was watched to
- * its end: a finished episode leaves the list (its position is deleted), and without this the
- * series went with it until the next episode had played for a while.
- *
- * Hangs off the history's "finished" moment (`onFinished`) rather than the end screen: a file is
- * finished in its closing credits as well, often closed before its last frame. The history keeps
- * the card (`rememberUpNext`); which file is the next one, and whether it is worth a card, is here
- * and in `nextWorthOffering`.
+ * The next file of a queue, offered in "continue watching" when the one before it was watched to its end, or the
+ * series would leave the list with the finished episode. Hangs off the history's `onFinished` rather than the end
+ * screen: a file is finished in its closing credits as well. Which next file is worth a card is
+ * `nextWorthOffering`'s.
  */
 
 import { getProperty } from '$host/mpv';
@@ -19,8 +15,8 @@ import { isQueuedRef } from './queue-ref';
 import { nextWorthOffering } from './recents';
 import { sourceId } from './source';
 
-/// Music, a local file or a link to one: `isAudioPath` answers no for every network source, and
-/// a link names its kind in its path, before the query. A local name keeps its `#` and `?`.
+/// `isAudioPath` answers no for every network source, and a link names its kind in its path, before the query. A
+/// local name keeps its `#` and `?`.
 function isMusic(path: string): boolean {
   if (!isNetworkSource(path)) return isAudioPath(path);
   return AUDIO_EXTENSIONS.includes(extensionOf(path.split(/[?#]/)[0]));
@@ -28,14 +24,13 @@ function isMusic(path: string): boolean {
 
 let started = false;
 
-/// The files whose next one was offered in this viewing of them. The finish is heard again with every
-/// position written in the credits, and a card the viewer removed meanwhile (or a list cleared) must
-/// not come back from the same viewing; opening the file again starts a new one (`upNextFileLoaded`).
+/// The files whose next one was offered in this viewing of them: the finish is heard again with every position
+/// written in the credits, and a card the viewer removed must not come back from the same viewing.
 const offered = new Set<string>();
 
 /**
- * A file opened: a viewing of it begins, which may offer its next file again. Its path is asked of
- * mpv: `file-loaded` can arrive before the `path` mirror has moved.
+ * A file opened: a viewing of it begins. Its path is asked of mpv: `file-loaded` can arrive before the `path`
+ * mirror has moved.
  */
 export function upNextFileLoaded() {
   void getProperty('path', 'string')
@@ -50,17 +45,15 @@ export function initUpNext() {
   started = true;
   onFinished((path) => {
     if (offered.has(path)) return;
-    // By the queue's own order, not the playhead: the position of a file is written once more as
-    // the queue moves on, when the playhead is already on the next one.
+    // By the queue's own order: a file's position is written once more when the playhead is already on the next one.
     const entries = playlist.all;
-    // The exact string first: a URL's path is case-sensitive, and `samePath` (for a local file's two
-    // spellings) is not.
+    // The exact string first: a URL's path is case-sensitive, and `samePath` is not.
     let at = entries.findIndex((e) => e.path === path);
     if (at < 0 && !isNetworkSource(path)) at = entries.findIndex((e) => samePath(e.path, path));
     const next = at < 0 ? undefined : entries[at + 1];
-    // A torrent waiting its turn has no address to make a card from, and may never have been opened.
+    // A torrent waiting its turn has no address to make a card from.
     if (!next || isQueuedRef(next.path) || isMusic(path) || isMusic(next.path)) return;
-    // Another open is under way: the queue read may be the one it replaces, of either kind.
+    // Another open is under way: the queue read may be the one it replaces.
     const origin = queueFrom();
     if (origin === 'pending') return;
     const finished = { id: sourceId(path), path };

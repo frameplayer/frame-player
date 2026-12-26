@@ -59,8 +59,8 @@ describe.each([['the set', SET], ['every hue at every level', OWN]] as const)('%
   });
   it('is not taken for a state, nor a state for it', () => {
     for (const k of ['error', 'warn', 'ok'] as const) {
-      // Between the yellow of the warning and its spare orange (hues 79 to 86) neither is at the full
-      // distance; the farther one is, and the glyph and the word stay.
+      // Between the warning's yellow and its spare orange (hues 79 to 86) neither is at the full
+      // distance; the farther one is.
       expect(list.filter(([, a]) => !isClear(a, statesFor(a)[k], 0.78)).map(([n]) => `${n} ${k}`)).toEqual([]);
     }
   });

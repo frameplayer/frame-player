@@ -1,21 +1,19 @@
 /**
- * What a plugin's film takes over from its own stream when another one replaces it (`playback.svelte.ts`): the
- * viewer chose another variant, or the plugin replaced a stream that failed. One film goes on; only the bytes change.
- *
- * Pure.
+ * What a plugin's film takes over from its own stream when another one replaces it (`playback.svelte.ts`):
+ * the viewer chose another variant, or the plugin replaced a stream that failed. Pure.
  */
 import type { CarriedTracks, FilmVariant, PluginSource } from './sources';
 
 /**
- * Where the replacement begins: where the film is now. At its end, a second before it, so that the viewer hears
- * what they changed and the end comes again by itself.
+ * Where the replacement begins: where the film is now, but at least a second before its end, so that the
+ * viewer hears what they changed and the end comes again by itself.
  */
 export function carriedPlace(pos: number, dur: number): number {
   const last = dur > 0 ? Math.max(0, dur - 1) : Infinity;
   return Number.isFinite(pos) ? Math.min(Math.max(0, pos), last) : 0;
 }
 
-/** The variants of the replacement: what its answer says, and for what it leaves out, what is known already. */
+/** The variants of the replacement: what its answer says, else what is known already. */
 export function variantsAfter(
   from: Pick<PluginSource, 'variants' | 'variant'>,
   said: { variants: FilmVariant[]; variant: string | null },
@@ -25,9 +23,9 @@ export function variantsAfter(
 }
 
 /**
- * The tracks the replacement opens with. Another variant is another sound, or other subtitles, by the menu it is of:
- * what its plugin names of that kind is the choice the viewer has just made, over the track that played before. The
- * other kind stays the viewer's, as both do with the same variant. `off`: they chose Off, and no subtitles is the choice.
+ * The tracks the replacement opens with. With another variant, a track its plugin names of the kind of the
+ * menu used (`kind`) wins over the one that played before; the other kind stays the viewer's. `off`: they
+ * chose Off.
  */
 export function tracksAfter(carried: CarriedTracks, over: { variantChanged: boolean; kind: 'audio' | 'subtitle' | 'off'; audioNamed: boolean; subtitleNamed: boolean }): CarriedTracks {
   if (over.kind === 'off') return { ...carried, sub: 'no' };

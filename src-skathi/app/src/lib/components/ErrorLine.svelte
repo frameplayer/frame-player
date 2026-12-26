@@ -1,8 +1,6 @@
 <script lang="ts">
-  /// An error a viewer may need to pass on (an issue, a forum post): its text is
-  /// selectable, unlike the rest of the interface, and a button at its end puts
-  /// it on the clipboard. The button turns into a check for a moment instead of
-  /// an OSD line, which a dialog would cover.
+  /// An error a viewer may need to pass on: its text is selectable, unlike the rest of the interface, and a button puts it
+  /// on the clipboard. The button turns into a check for a moment: an OSD line would be covered by a dialog.
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { t } from '$lib/i18n.svelte';
 

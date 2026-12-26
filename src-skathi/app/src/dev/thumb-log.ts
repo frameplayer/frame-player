@@ -1,12 +1,12 @@
-// A developer driver: the seek preview's frames, logged as they change.
 import { mpv } from '$host/native';
 
 export function installThumbLog(): void {
-  // FPUI_GLASS_THUMBLOG=1: the preview's frames (their source's tail, floor or not, loaded or not), per
+  // FPUI_GLASS_THUMBLOG=1: the seek preview's frames (their source's tail, floor or not, loaded or not), per
   // painted frame, when they change.
   if (mpv.glassEnv('FPUI_GLASS_THUMBLOG')) {
     let last = '';
-    // The same state as a square at FPUI_GLASS_THUMBLOG=x,y (one frame: blue, with a floor: magenta, none: black), so a capture carries it.
+    // The same state as a square at FPUI_GLASS_THUMBLOG=x,y (one frame: blue, with a floor: magenta, none:
+    // black), so a capture carries it.
     const at = mpv.glassEnv('FPUI_GLASS_THUMBLOG').split(',').map(Number);
     let mark: HTMLElement | null = null;
     if (at.length === 2) {

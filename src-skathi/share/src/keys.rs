@@ -1,10 +1,9 @@
 //! What two members of a room prove themselves with, and hide their addresses behind.
 //!
 //! The relay carries the members' offers (their addresses and certificates) and must be able to
-//! neither read nor replace them: whoever can replace a certificate can stand in the middle. So an
-//! offer is sealed with a key from a secret that travels with the invitation and never through the
-//! relay. Everything else follows from the offer: the certificate pinned in it is what a connection
-//! is accepted by.
+//! neither read nor replace them. So an offer is sealed with a key from a secret that travels with
+//! the invitation and never through the relay, and the certificate pinned in it is what a
+//! connection is accepted by.
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};

@@ -1,7 +1,6 @@
 /**
- * The frame stepper's conversation with mpv. What these guard is ordering:
- * mpv's absolute seeks replace a queued one, so the direction has to turn
- * before anything else seeks, and the decoder has to come back after it.
+ * What these guard is ordering: mpv's absolute seeks replace a queued one, so the direction turns
+ * before anything else seeks, and the decoder comes back after it.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,13 +19,12 @@ const FRAME = 1 / 60;
 let hold: Promise<void> | null = null;
 /// When the next command is released, whether the position moved.
 let heldMoves = true;
-/// Called with every property write, as it is sent: something the viewer does
-/// at that moment.
+/// Called with every property write: something the viewer does at that moment.
 let onSet: ((name: string, value: string) => void) | null = null;
 /// While set, `playback-restart` waits for it: a seek still running.
 let seekGate: Promise<void> | null = null;
-/// How many of the next `frame-step`s a seek of mpv's own swallows: the frame
-/// is not played and the position stays (the seek's restart is `seekGate`'s).
+/// How many of the next `frame-step`s a seek of mpv's own swallows: the frame is not played and the
+/// position stays.
 let swallowSteps = 0;
 
 vi.mock('$host/mpv', async (orig) => ({
@@ -85,8 +83,7 @@ vi.mock('$host/step-engine', async (orig) => ({
   frameStepProbe: vi.fn(async (args: { path: string; pos: number }) => {
     probes.push(args);
     if (probeGate) await probeGate;
-    // Ten-second groups, except past 60 s, where one runs for a hundred, and
-    // past 200 s, where the last group runs to the end of the file.
+    // Ten-second groups; past 60 s one of a hundred, past 200 s one to the end of the file.
     if (args.pos > 200) return { start: 200, next: null, prev: 190, longest: 10, ram: 36 * 1024 ** 3 };
     if (args.pos > 60) return { start: 60, next: 160, prev: 50, longest: 100, ram: 36 * 1024 ** 3 };
     const start = Math.floor(args.pos / 10) * 10;
@@ -261,7 +258,7 @@ describe('a step back', () => {
     const step = frameStepBy(-1);
     await new Promise((r) => setTimeout(r, 10));
     open('/films/next-episode.webm');
-    // Far from the old step's target, so an unguarded step would correct it.
+    // An unguarded step would correct this.
     props['time-pos'] = 120;
     hold = null;
     release();
@@ -333,7 +330,6 @@ describe('a step back', () => {
     await frameStepBy(-1);
     expect(frameStep.reverse).toBe(false);
     expect(sent.some((c) => c.includes('play-direction=backward'))).toBe(false);
-    // The track is never switched off at all.
     expect(sent.filter((c) => c.startsWith('set file-local-options/aid'))).toEqual([]);
   });
 
@@ -421,7 +417,7 @@ describe('a step back', () => {
     onSet = (name, value) => {
       if (name === 'file-local-options/play-direction' && value === 'forward') throw new Error('refused');
     };
-    // The play and the seek fail rather than run backward, once each, no loop.
+    // Once each, no loop.
     await expect(fs.frameStepBeforePlay()).rejects.toThrow();
     await expect(frameStepBeforeSeek()).rejects.toThrow();
     expect(frameStep.reverse).toBe(true);
@@ -508,8 +504,8 @@ describe('a step back', () => {
   it('never probes a torrent still downloading, and decodes it backward once it has arrived', async () => {
     torrentFile = { path: '/cache/torrents/x/episode.mkv', complete: false };
     open(TORRENT);
-    // Even with everything behind the position there: a hole reads as zeros,
-    // and the demuxer cannot be kept out of one.
+    // Even with everything behind the position there: a hole reads as zeros, and the demuxer cannot
+    // be kept out of one.
     torrentState.buffered = [[0, 0.5]];
     await frameStepBy(-1);
     await frameStepBy(-1);
@@ -644,13 +640,11 @@ describe('leaving a session', () => {
     clock += 1000;
     player.paused = false;
     frameStepNotePause();
-    // Somebody else started playback while mpv was going backward: turned
-    // forward, then the sound given back — in that order.
+    // Turned forward, then the sound given back, in that order.
     await vi.waitFor(() =>
       expect(sent).toEqual(['set file-local-options/play-direction=forward', 'set file-local-options/aid=1']),
     );
-    // Once the turn is in, a seek during playback does not touch the decoder:
-    // a change now would feed the new decoder mid-group packets.
+    // A decoder changed during playback would be fed mid-group packets.
     await vi.waitFor(() => expect(frameStepBeforeSeek()).toBeNull());
     sent.length = 0;
     player.paused = true;

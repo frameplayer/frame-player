@@ -1,35 +1,19 @@
-//! Which network interface the torrent traffic leaves by.
+//! Which network interface the torrent traffic leaves by: past the VPN or through it. librqbit
+//! scopes the sockets (`SessionOptions::bind_device_name`); this names the interfaces, tells the
+//! tunnels and finds the way out without one. The routing table is never touched.
 //!
-//! **The question this answers is "past the VPN or through it", and the player
-//! does not route anything itself to answer it.** librqbit already knows how to
-//! scope every socket it opens to one interface (`SessionOptions::
-//! bind_device_name` — `IP_BOUND_IF` on macOS, `IP_UNICAST_IF` on Windows via
-//! the vendored `librqbit-dualstack-sockets`), and a VPN's default route lives
-//! on its own adapter, so a socket scoped to the Wi-Fi simply never considers
-//! it. What is left for this module is the part only the player can do: say
-//! which interfaces exist, which of them is a tunnel, which one is the way out
-//! *without* the tunnel, and where the system would send a packet right now.
+//! No promise that the bypass works: a VPN's kill switch drops scoped packets too, which cannot be
+//! seen from here. Only the swarm: not mpv's loopback server, the casting server or the catalog.
 //!
-//! Three things it deliberately does not do. It does not touch the routing
-//! table — nothing here needs privileges or leaves a trace on the machine. It
-//! does not promise the bypass works: a VPN with a kill switch
-//! (`includeAllNetworks` on macOS, WFP filters on Windows — WireGuard turns one
-//! on by itself for a `0.0.0.0/0` tunnel) drops scoped packets as readily as any
-//! others, and that cannot be seen from here without sending traffic. And it
-//! does not cover the loopback server mpv reads from, the casting server or the
-//! catalog: this is about the swarm.
-//!
-//! Version 2's own copy of version 1's `net_route.rs`, whole: the torrent
-//! session's route on both systems, and on macOS AirPlay's one question of it
-//! (`lan_ip`). A fix both players need is made in both files.
+//! Version 2's own copy of version 1's `net_route.rs`; a fix both need is made in both files.
+//! AirPlay asks it `lan_ip`.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
 /// One interface, as the settings list shows it.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct NetIface {
-    /// What the bind is made with: the BSD name on macOS (`en0`), the alias on
-    /// Windows (`Wi-Fi`, `Ethernet 2`).
+    /// What the bind is made with: the BSD name on macOS (`en0`), the alias on Windows (`Wi-Fi`).
     pub name: String,
     /// What a person calls it: "Wi-Fi", "USB 10/100/1000 LAN". Equal to `name`
     /// when the system has nothing better (a VPN's `utun4`).
@@ -48,24 +32,19 @@ pub struct NetIface {
     ips: Vec<IpAddr>,
 }
 
-/// What the frontend asked for, in its own vocabulary — persisted in
-/// localStorage, so it is ours rather than an enum of librqbit's.
+/// What the page asked for; persisted in localStorage, so the spelling is ours.
 #[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Route {
-    /// Whatever the system does — through the VPN when one is up. What every
-    /// release before this one did, and the default.
+    /// Whatever the system does: through the VPN when one is up.
     #[default]
     Auto,
-    /// The interface the machine would use with no tunnel, found anew each
-    /// time a session is built (Wi-Fi today, Ethernet tomorrow).
+    /// The interface the machine would use with no tunnel, found anew for each session built.
     Direct,
     /// One named interface, whatever it is — including a particular tunnel.
     Iface { name: String },
 }
 
-/// The settings view: every interface, which one is the bypass, and where the
-/// traffic goes if nobody chooses.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct NetView {
     pub interfaces: Vec<NetIface>,
@@ -82,10 +61,8 @@ pub fn view() -> NetView {
     let direct = direct_of(&all).map(|i| i.name.clone());
     let via = default_route_iface(&all).cloned();
     let via_vpn = via.as_ref().is_some_and(|v| v.vpn);
-    // **Only what can carry a torrent is offered**: a way out with a router
-    // behind it, or a tunnel. A virtual machine's bridge has an address and no
-    // route anywhere — measured on a Mac with three of them, they were half the
-    // list — and choosing one is a torrent that never finds a peer.
+    // **Only what can carry a torrent is offered**: a way out with a router behind it, or a tunnel.
+    // A virtual machine's bridge has an address and no route, so it never finds a peer.
     let interfaces = all.into_iter().filter(|i| i.vpn || i.gateway).collect();
     NetView {
         direct,
@@ -95,10 +72,8 @@ pub fn view() -> NetView {
     }
 }
 
-/// Turn a preference into the device name librqbit binds to, or `None` for the
-/// system route. An error is a sentence key the frontend translates — failing
-/// is the honest answer, since quietly falling back to the system route would
-/// send the traffic exactly where the viewer asked it not to go.
+/// The device name librqbit binds to, or `None` for the system route. An error is a key the page
+/// translates: falling back would send the traffic where the viewer asked it not to go.
 pub fn resolve(route: &Route) -> Result<Option<String>, String> {
     match route {
         Route::Auto => Ok(None),
@@ -115,10 +90,8 @@ pub fn resolve(route: &Route) -> Result<Option<String>, String> {
     }
 }
 
-/// Our address on the way out past any VPN; failing that, on the interface of
-/// the system route. AirPlay has no device address to choose an interface by
-/// (the system picks the receiver after the URL exists), so the LAN server
-/// binds to the interface a television on this network can reach.
+/// Our address on the way out past any VPN; failing that, on the system route. For AirPlay's LAN
+/// server: the system picks the receiver after the URL exists, so there is no device to choose by.
 #[cfg(target_os = "macos")]
 pub fn lan_ip() -> Option<IpAddr> {
     let all = interfaces();
@@ -133,23 +106,17 @@ pub fn lan_ip() -> Option<IpAddr> {
     Some(sock.local_addr().ok()?.ip())
 }
 
-/// The bypass: a way out that is not a tunnel and has a router behind it, in
-/// the system's own order of preference.
+/// A way out that is not a tunnel and has a router behind it, in the system's order.
 fn direct_of(list: &[NetIface]) -> Option<&NetIface> {
     list.iter()
         .filter(|i| !i.vpn && i.gateway && i.ips.iter().any(|ip| ip.is_ipv4()))
         .min_by_key(|i| i.rank)
 }
 
-/// Which interface the system would send a packet to the internet by, asked
-/// of the system itself rather than guessed from names. `connect` on a UDP
-/// socket sends nothing — it only runs the route lookup and fixes the source
-/// address — so this costs one syscall and no traffic, and it sees every way a
-/// VPN can take the route: a replaced default, the `0/1` + `128/1` pair, a
-/// scoped primary service.
+/// Which interface the system would send a packet to the internet by. `connect` on a UDP socket
+/// sends nothing, only runs the route lookup, so it sees every way a VPN can take the route.
 fn default_route_iface(list: &[NetIface]) -> Option<&NetIface> {
-    // Any public address serves: nothing is sent, and a VPN that routes the
-    // internet routes all of it.
+    // Any public address serves: nothing is sent.
     let probe = SocketAddr::from((Ipv4Addr::new(1, 1, 1, 1), 53));
     let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     sock.connect(probe).ok()?;
@@ -157,17 +124,14 @@ fn default_route_iface(list: &[NetIface]) -> Option<&NetIface> {
     list.iter().find(|i| i.ips.contains(&local))
 }
 
-/// Name prefixes that are never a way out of the machine on macOS: tunnels of
-/// every kind, and Apple's own peer-to-peer links, which carry addresses but no
-/// route anywhere.
+/// Never a way out of the machine on macOS: tunnels, and Apple's own peer-to-peer links.
 #[cfg(target_os = "macos")]
 const MAC_TUNNEL: &[&str] = &["utun", "ipsec", "ppp", "tun", "tap", "wg", "gif", "stf"];
 #[cfg(target_os = "macos")]
 const MAC_SKIP: &[&str] = &["lo", "awdl", "llw", "anpi", "ap"];
 
-/// A usable address: not loopback, not link-local. A tunnel interface that
-/// exists but is not up carries only `fe80::`, which is what hides the four
-/// idle `utun`s every Mac has.
+/// Not loopback, not link-local: an idle `utun`, of which every Mac has several, carries only
+/// `fe80::`.
 fn usable(ip: &IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => !v4.is_loopback() && !v4.is_link_local() && !v4.is_unspecified(),
@@ -240,8 +204,7 @@ pub fn interfaces() -> Vec<NetIface> {
         .collect()
 }
 
-/// The list `getifaddrs` returns, owned: freed on drop, walked as references
-/// that cannot outlive it.
+/// The list `getifaddrs` returns, freed on drop.
 #[cfg(target_os = "macos")]
 struct IfAddrs(*mut libc::ifaddrs);
 
@@ -296,17 +259,15 @@ fn sockaddr_ip(sa: *const libc::sockaddr) -> Option<IpAddr> {
     }
 }
 
-/// `utun4` starts with `utun`, but `en0` must not start with `e`: a prefix
-/// counts only when what follows it is the unit number.
+/// A prefix counts only when what follows it is the unit number.
 #[cfg(target_os = "macos")]
 fn starts_with_unit(name: &str, prefix: &str) -> bool {
     name.strip_prefix(prefix)
         .is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit()))
 }
 
-/// What SystemConfiguration knows and `getifaddrs` does not: the names people
-/// see, and which interfaces have a router — with the rank of the service that
-/// owns each, which is the system's order of preference.
+/// What `getifaddrs` does not know: the names people see, and which interfaces have a router, with
+/// the rank of the service that owns each.
 #[cfg(target_os = "macos")]
 mod mac_sc {
     use core_foundation::array::{CFArray, CFArrayRef};
@@ -428,8 +389,7 @@ mod mac_sc {
         let order: Vec<String> = store
             .dict("Setup:/Network/Global/IPv4")
             .and_then(|d| d.find(CFString::new("ServiceOrder")).map(|v| v.clone()))
-            // `CFArray` has no `downcast` (it is generic, so not a
-            // `ConcreteCFType`): checked by type id and wrapped by hand.
+            // `CFArray` has no `downcast` (it is generic): checked by type id.
             .filter(|v| v.type_of() == CFArray::<CFType>::type_id())
             // SAFETY: an array, checked by type id just above, held alive by
             // `v`; the get rule takes a reference of our own.
@@ -473,19 +433,16 @@ pub fn interfaces() -> Vec<NetIface> {
     use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
     use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR};
 
-    /// IANA ifType values that are a way out of the machine: Ethernet and
-    /// 802.11. Everything else (PPP 23, tunnel 131, "proprietary virtual" 53 —
-    /// which is what Wintun, and so WireGuard and most modern VPNs, present)
-    /// is either a tunnel or not a route anywhere.
+    /// IANA ifType values. Only Ethernet and 802.11 are a way out of the machine; 53, "proprietary
+    /// virtual", is what Wintun presents, and so WireGuard and most modern VPNs.
     const IF_ETHERNET: u32 = 6;
     const IF_WIFI: u32 = 71;
     const IF_PPP: u32 = 23;
     const IF_VIRTUAL: u32 = 53;
     const IF_TUNNEL: u32 = 131;
     const IF_LOOPBACK: u32 = 24;
-    /// Adapters that present as Ethernet and are VPNs all the same — OpenVPN's
-    /// TAP driver, AnyConnect's miniport and their kind. Matched against the
-    /// driver description, lower-cased.
+    /// Adapters that present as Ethernet and are VPNs all the same. Matched against the driver
+    /// description, lower-cased.
     const VPN_WORDS: &[&str] = &[
         "tap-windows", "wintun", "wireguard", "openvpn", "ovpn", "vpn", "tunnel",
         "nordlynx", "anyconnect", "fortinet", "globalprotect", "pangp", "tailscale",
@@ -512,8 +469,7 @@ pub fn interfaces() -> Vec<NetIface> {
         if sa.is_null() {
             return None;
         }
-        // Read by offset rather than through the union-heavy structs: the
-        // layout of `sockaddr_in`/`sockaddr_in6` is the one fixed thing here.
+        // By offset: the layout of `sockaddr_in`/`sockaddr_in6` is fixed.
         // SAFETY: an address inside the adapter list's buffer. Its family
         // says which of the two it is, and the system stores each at that
         // struct's size, so the bytes read (4 at 4, 16 at 8) are inside it.
@@ -539,8 +495,7 @@ pub fn interfaces() -> Vec<NetIface> {
         | GAA_FLAG_SKIP_ANYCAST
         | GAA_FLAG_SKIP_MULTICAST
         | GAA_FLAG_SKIP_DNS_SERVER;
-    // The documented dance: 15 KB is Microsoft's recommended first guess, and
-    // the call says how much it wanted when that is not enough.
+    // 15 KB is Microsoft's recommended first guess; the call says how much it wanted.
     let mut size: u32 = 15 * 1024;
     let mut buf: Vec<u64> = Vec::new();
     for _ in 0..4 {
@@ -601,8 +556,7 @@ pub fn interfaces() -> Vec<NetIface> {
             label: name.clone(),
             addr: first_addr(&ips),
             vpn,
-            // A virtual switch with no router behind it (Hyper-V's Default
-            // Switch) is Ethernet too; the gateway is what rules it out.
+            // A virtual switch with no router (Hyper-V's Default Switch) is Ethernet too.
             gateway: gateway && physical,
             // Windows' own choice between two ways out is the metric.
             rank: a.Ipv4Metric.saturating_mul(1000).saturating_add(index),
@@ -625,10 +579,9 @@ pub async fn net_interfaces() -> NetView {
         .unwrap_or(NetView { interfaces: Vec::new(), direct: None, via: None, via_vpn: false })
 }
 
-/// Scope a reqwest client to the same interface as the session, for the
-/// requests the player makes to trackers itself. `interface()` on macOS; on
-/// Windows reqwest has no such thing, so the interface's address is bound
-/// instead, and the strong host model does the rest.
+/// Scope a reqwest client to the session's interface, for the player's own requests to trackers. On
+/// Windows reqwest has no `interface()`: the interface's address is bound, and the strong host
+/// model does the rest.
 pub fn scope_client(builder: reqwest::ClientBuilder, device: Option<&str>) -> reqwest::ClientBuilder {
     let Some(device) = device else { return builder };
     #[cfg(target_os = "macos")]
@@ -680,8 +633,7 @@ mod tests {
         assert!(!starts_with_unit("apple0x", "ap"));
     }
 
-    /// What this machine has — for looking at, not asserting: run with
-    /// `cargo test --lib net_route::tests::show -- --nocapture`.
+    /// For looking at: `cargo test --lib net_route::tests::show -- --nocapture`.
     #[test]
     fn show() {
         let v = view();

@@ -2,7 +2,7 @@
 import { mpv } from '$host/native';
 
 export function installCounters(): void {
-  // FPUI_GLASS_COUNTERS=<ms>: mpv's drop counters every <ms>, on the native clock (frame pacing).
+  // FPUI_GLASS_COUNTERS=<ms>: mpv's drop counters every <ms>, on the native clock.
   const counters = Number(mpv.glassEnv('FPUI_GLASS_COUNTERS'));
   if (counters > 0) {
     void import('$host/mpv').then((p) =>
@@ -17,8 +17,7 @@ export function installCounters(): void {
 }
 
 export function installStep(): void {
-  // FPUI_GLASS_STEP=<ms>: frame steps in process: paused, a `frame-step` every <ms> from 5 s on,
-  // logged with the native clock.
+  // FPUI_GLASS_STEP=<ms>: paused, a `frame-step` every <ms> from 5 s on, logged with the native clock.
   const step = Number(mpv.glassEnv('FPUI_GLASS_STEP'));
   if (step > 0) {
     void import('$host/mpv').then((p) => {
@@ -36,7 +35,7 @@ export function installStep(): void {
 }
 
 export function installSeekHold(): void {
-  // FPUI_GLASS_SEEK=<s> (glass4): paused on that frame, for captures of the same picture.
+  // FPUI_GLASS_SEEK=<s>: paused on that frame, for captures of the same picture.
   const seekTo = mpv.glassEnv('FPUI_GLASS_SEEK');
   if (seekTo) {
     // Twice: a window that comes up frontmost may be told to play after the first.
@@ -47,7 +46,7 @@ export function installSeekHold(): void {
         console.log(`[glass] seek ${seekTo}`);
         const r = document.querySelector('.osc')?.getBoundingClientRect();
         if (r) console.log(`[glass] osc ${r.left} ${r.top} ${r.width} ${r.height}`);
-        // glass-shader-v3: each control's box, for per-control contrast.
+        // For per-control contrast.
         document.querySelectorAll('.osc button, .osc .time').forEach((el, i) => {
           const b = (el as HTMLElement).getBoundingClientRect();
           const id = el.getAttribute('aria-label') || el.getAttribute('title') || (el as HTMLElement).className.replace(/svelte-\S+/g, '').trim() || `#${i}`;

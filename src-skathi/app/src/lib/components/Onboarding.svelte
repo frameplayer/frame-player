@@ -1,63 +1,28 @@
 <script lang="ts">
-  /// Onboarding's surface: a panel at the top right of the window, and a
-  /// shield over the rest of it.
+  /// Onboarding's surface: a panel at the top right of the window, and a shield over the rest of it.
   ///
-  /// The player behind the panel is the preview, so it has to look alive and
-  /// must not be operated: the shield takes every pointer event below the
-  /// title bar, which stays the window's own (the traffic lights, dragging).
-  /// The panel is the one thing on it that answers.
-  ///
-  /// The shield is not deaf, though. It asks what lies under the pointer and
-  /// answers for it:
-  /// - over the picture (and the bar's empty parts) a drag moves the window
-  ///   and a double click does what the viewer gave it (fullscreen by
-  ///   default), as on the picture of a film; a single click does nothing,
-  ///   except on the Habits step, where the click and the wheel do what was
-  ///   just chosen there (a pause stops the sun, a seek moves the playhead,
-  ///   with the player's OSD), so a habit can be tried at once;
-  /// - over the seekbar the hover preview follows the pointer, and a press or
-  ///   a drag moves the demo's playhead (the bar's made-up values and nothing
-  ///   else: `scrubDemo`), under the pointing hand a film's seekbar has;
+  /// The player behind the panel is the preview: it looks alive and must not be operated, so the shield takes
+  /// every pointer event below the title bar and answers for what lies under the pointer:
+  /// - over the picture (and the bar's empty parts) a drag moves the window and a double click does what
+  ///   the viewer gave it; a click and the wheel do something on the Habits step only, what was just
+  ///   chosen there, so that a habit can be tried at once;
+  /// - over the seekbar the hover preview follows the pointer, and a press or a drag moves the demo's
+  ///   playhead (`scrubDemo`);
   /// - over any other control of the bar the cursor says "not here".
   ///
-  /// **A few controls stay the viewer's**, because what they do is not the
-  /// film's: fullscreen is the window's, and is one key or one traffic light
-  /// away in any case; and when the demo has a sound, the volume is the
-  /// viewer's real one (the mute button, the slider, and the wheel wherever
-  /// it is the volume over a film); and on the Habits step play/pause, which pauses and resumes the
-  /// sun as a click tried there does (`tryPause`), so the bar's own button is not the one thing
-  /// that cannot do what the step is about. Those are not answered for by the shield; they are
-  /// lifted over it. The bar is raised above the shield and made deaf whole
-  /// (`pointer-events: none`), and a live control is given its ears back, so
-  /// a press on it is an ordinary press on an ordinary button, with its own
-  /// cursor, hover and tooltip, and everything else of the bar still falls
-  /// through to the shield (`LIVE`, and the rules under `data-onboarding`).
+  /// A few controls stay the viewer's: fullscreen, the volume when the demo has a sound, and play/pause on
+  /// the Habits step (`tryPause`). The bar is lifted over the shield and made deaf whole
+  /// (`pointer-events: none`), and a live control is given its ears back (`LIVE`, and the rules under
+  /// `data-onboarding`), so a press on it is an ordinary press, and the rest falls through to the shield.
   ///
-  /// **The sound can be turned off from the panel itself**: a speaker beside
-  /// the title, which is the bar's own mute and shows the same state. The
-  /// bar's button is live too, but it is one glyph of nine on a bar the
-  /// viewer has just been told not to operate; the thing that makes a sound
-  /// has to carry its own switch where the eye already is.
+  /// The cursor is said twice, by the control and by the shield, and the two have to agree. Skathi asks every
+  /// painted box that declares a `cursor`, the last painted one under the pointer wins, and `pointer-events:
+  /// none` does not take a box out of that; but for the one event of a press or a release it asks only the
+  /// boxes the event is for. So each deaf control declares the demo's cursor itself, and the shield the same
+  /// one for the point the pointer is at (`under`). `getComputedStyle` is no evidence of this; the window's
+  /// own cursor is (the host's `FPUI_PTR_TEST`).
   ///
-  /// **The cursor is said twice, by the control and by the shield, and the
-  /// two have to agree.** Skathi does not take the cursor from the element the
-  /// page's hit test finds. Every painted box that declares a `cursor` is
-  /// asked, the last painted one under the pointer wins, and `pointer-events:
-  /// none` does not take a box out of that question: so over the lifted bar
-  /// the answer is the deaf button's own (`pointer`, from Controls.svelte),
-  /// whatever the shield under it says. For the one event of a press or a
-  /// release the engine narrows the question to the boxes the event is for,
-  /// the deaf ones drop out, and the shield's answer shows until the next
-  /// frame. That was the pointing hand over controls that cannot be used,
-  /// blinking to "not here" on a press. So each deaf control declares the
-  /// demo's cursor itself (the rules under `data-onboarding`), and the shield
-  /// declares the same one for the point the pointer is at (`under`).
-  /// `getComputedStyle` of the topmost element is not evidence of any of
-  /// this; the window's own cursor is (the host's `FPUI_PTR_TEST`).
-  ///
-  /// **It is one panel**, with the look and the accent on it. A step is a branch of the `{#if}` below
-  /// and an entry in `ALL_STEPS` (onboarding-steps.ts); the frame around it (the title, the language,
-  /// skip, done, and with a second step the dots, back and next) is this component's.
+  /// A step is a branch of the `{#if}` below and an entry in `ALL_STEPS` (onboarding-steps.ts).
   import { GLYPHS } from '../bar-icons';
   import { barMoving } from '../bar-motion';
   import { windowPointerRefresh } from '$host/window';
@@ -107,13 +72,12 @@
   const PREVIEW_HOLD_MS = 6000;
 
   function touched(key: AppearanceKey) {
-    // The preview's own choice shows the preview; so does anything that may
-    // move it (the theme and the bar's style take it along while it follows).
+    // Whatever may move the preview shows it too: the theme and the bar's style take it along.
     if (key === 'preview') holdPreview(true, PREVIEW_HOLD_MS);
     else if (onboarding.previewHeld) holdPreview(true, PREVIEW_HOLD_MS);
   }
 
-  /// The languages in the panel's own control: two letters each, the name in full for whoever asks.
+  /// Two letters each, the name in full for whoever asks.
   const SHORT = { ru: 'RU', en: 'EN', zh: '中文' } as const;
 
   /// The shortcuts the last step names, as they are bound.
@@ -132,8 +96,7 @@
 
   let panelEl = $state<HTMLElement | null>(null);
 
-  /// A right click anywhere on the shield or the panel: the menu of one line that says the real one
-  /// comes after the setup (OnboardingMenuLater.svelte).
+  /// A right click anywhere on the shield or the panel (OnboardingMenuLater.svelte).
   function menuLater(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
@@ -146,8 +109,7 @@
     leftHabits();
   });
 
-  /// The panel has the focus for as long as it is up: at its opening, and at
-  /// a step whose button went with the one before.
+  /// The panel has the focus for as long as it is up, also after a step whose button went with it.
   $effect(() => {
     void onboarding.step;
     if (panelEl && !panelEl.contains(document.activeElement)) panelEl.focus();
@@ -168,10 +130,8 @@
   type Under = 'seek' | 'control' | 'picture';
   /// The bar's controls other than the seekbar: what a press would operate.
   const CONTROLS = '.osc .controls button, .osc .volumebar, .osc .seekrow button';
-  /// The controls that stay the viewer's (see above). The stylesheet below
-  /// names the same ones. In a narrow window the volume slider is a popup
-  /// over the mute button (Controls.svelte, `volPopped`): live with the rest
-  /// of the volume, and over the seekbar's end while it is up.
+  /// The controls that stay the viewer's (see above). The stylesheet below names the same ones. In a narrow
+  /// window the volume slider is a popup over the mute button (Controls.svelte, `volPopped`).
   const LIVE = $derived(
     [
       '.fs',
@@ -184,15 +144,9 @@
   let shieldEl = $state<HTMLElement | null>(null);
   let under = $state<Under>('picture');
 
-  /// The shield's cursor follows `under`, and `under` follows the pointer's
-  /// last event: the engine chose the cursor for that event from the boxes as
-  /// they were painted before it, so the first event on a new kind of place
-  /// shows the cursor of the place the pointer came from, until the next one
-  /// (measured on Windows: the pointing hand kept over the picture and over
-  /// the bar's empty parts after one event off the seekbar, for as long as
-  /// the pointer rested; the arrow with a second event). Once the shield's
-  /// new class has been painted the host is asked to have the engine look
-  /// again where the pointer is. A host without the call changes nothing.
+  /// The engine chose the cursor for an event from the boxes as they were painted before it, so the first
+  /// event on a new kind of place shows the cursor of the place before, for as long as the pointer rests.
+  /// Once the shield's new class has been painted the engine is asked to look again.
   $effect(() => {
     void under;
     void scrubbing;
@@ -206,12 +160,11 @@
     return !!r && r.width > 0 && x >= r.left && x < r.right && y >= r.top && y < r.bottom;
   }
 
-  /// By the boxes, not by a hit test: the bar under the shield is deaf, and a
-  /// hit test does not report what cannot be hit.
+  /// By the boxes: a hit test does not report the bar, which is deaf.
   function whatIsUnder(e: MouseEvent): Under {
     const { clientX: x, clientY: y } = e;
-    // Before the seekbar, which it covers: only a popup that is deaf lets the
-    // pointer through to the shield at all (a demo without a sound).
+    // Before the seekbar, which it covers: only a deaf popup (a demo without a sound) lets the pointer
+    // through to the shield at all.
     if (holds(document.querySelector(POPUP), x, y)) return demo.sound ? 'picture' : 'control';
     if (holds(document.querySelector('.osc .seekwrap'), x, y)) return 'seek';
     for (const el of document.querySelectorAll(CONTROLS)) {
@@ -236,18 +189,15 @@
     return () => document.documentElement.removeAttribute('data-onboarding-habits');
   });
 
-  /// The wheel over the picture or the bar: the player's own handler, which
-  /// knows what a demo lets a wheel do (`onDemoWheel`), and nothing further up.
+  /// The player's own handler knows what a demo lets a wheel do (`onDemoWheel`).
   function onShieldWheel(e: WheelEvent) {
     e.stopPropagation();
     onWheel(e);
   }
 
-  /// A press on the picture that may become a drag of the window (the same
-  /// 5px as the picture's own, `onVideoPointerDown`).
+  /// A press on the picture that may become a drag of the window (5px, as `onVideoPointerDown`).
   let dragStart: { x: number; y: number } | null = null;
-  /// A press on the seekbar is held: the playhead follows the pointer until
-  /// the release, wherever over the shield it goes meanwhile.
+  /// A press on the seekbar is held until the release, wherever over the shield the pointer goes.
   let scrubbing = $state(false);
 
   function onDown(e: PointerEvent) {
@@ -311,9 +261,8 @@
     leavePreview();
   }
 
-  /// A press on the picture that the release ended where it began (within the drag's 5px) and that
-  /// did not move the window: only such a press is a click. A drag of the window from the picture ends
-  /// with no click at all on some systems and with one at the release on others.
+  /// Only a press that the release ended where it began (within the drag's 5px) is a click: a drag of the
+  /// window from the picture ends with no click on some systems and with one on others.
   let pressAt: { x: number; y: number } | null = null;
   let dragged = false;
 
@@ -324,15 +273,13 @@
     return dx * dx + dy * dy <= 25;
   }
 
-  /// The panel keeps the keyboard: a press on the picture behind it does not take Enter, Tab and
-  /// the arrows away from its buttons.
+  /// A press on the picture behind the panel does not take the keyboard away from it.
   function keepPanelFocus() {
     if (panelEl && !panelEl.contains(document.activeElement)) panelEl.focus();
   }
 
-  /// A click on the picture. On the Habits step it does what the viewer has just chosen there, so the
-  /// choice can be tried (`video-click.ts`, as `onVideoClick`): a pause stops the sun and says so,
-  /// fullscreen goes at once. Elsewhere a click does nothing: the picture is not the film's.
+  /// On the Habits step a click does what the viewer has just chosen there (`video-click.ts`, as
+  /// `onVideoClick`). Elsewhere it does nothing.
   function onClick(e: MouseEvent) {
     e.stopPropagation();
     keepPanelFocus();
@@ -344,8 +291,7 @@
 
   function onDblClick(e: MouseEvent) {
     e.stopPropagation();
-    // The viewer who gave the double click no meaning has none here either. On every step, since
-    // fullscreen is the window's; its two clicks have already done what clicks do.
+    // On every step, since fullscreen is the window's.
     if (whatIsUnder(e) !== 'picture' || dragged) return;
     if (doubleInForce(windowPrefs.clicks) === 'fullscreen') void toggleFullscreen();
   }
@@ -355,11 +301,9 @@
   /// The part of the panel that scrolls when the window is too low for it.
   let bodyEl = $state<HTMLElement | null>(null);
 
-  /// **The panel is as tall as its tallest step, at every step**, so that the buttons and the window
-  /// stay where they are on the way through. No constant knows that height (it is the language's, and
-  /// grows with every choice added), so a step that is not shown lies out in `.onb-ghosts`, a box
-  /// of no height, and is measured there. In a window with
-  /// no room for the tallest the panel is as low as it must be, and a step scrolls only for itself.
+  /// The panel is as tall as its tallest step, at every step, so that the buttons and the window stay where
+  /// they are. The height is the language's, so a step that is not shown lies out in `.onb-ghosts` and is
+  /// measured there. In a window too low for the tallest a step scrolls only for itself.
   const heights = $state<Partial<Record<OnboardingStep, number>>>({});
   const most = (of: Partial<Record<OnboardingStep, number>>) =>
     Math.max(0, ...onboarding.steps.map((step) => of[step] ?? 0));
@@ -369,22 +313,17 @@
   const lookAlone = $derived(onboarding.steps.length === 1 && onboarding.step === 'look');
   const before = lookNow();
   const changed = $derived(onboarding.allLook && !sameLook(before, lookNow()));
-  /// Every choice of the look is longer than any step: it scrolls in the height the steps have, and is
-  /// no reason for a taller window.
+  /// Every choice of the look is longer than any step: it scrolls, and is no reason for a taller window.
   function measured(px: number) {
     if (!onboarding.allLook) heights[onboarding.step] = px;
   }
   const BODY_PAD = 12;
   const bodyPx = $derived(most(heights) ? Math.ceil(most(heights)) + BODY_PAD : 0);
-  /// **A window too low for the panel is asked to be taller.** By what the
-  /// panel is short of, measured on the panel: the choices' height is their
-  /// language's and grows with every choice added, so no constant knows it.
-  /// Looked at once the panel has faded in and the bar has come to rest, and
-  /// again after each answer, because the first measure is taken against a
-  /// bar that may not have been drawn yet; a few times and no more, so a
-  /// screen with no room left is not asked for ever. Only at opening, at a
-  /// step and on the way out of fullscreen (which has the size while it
-  /// lasts): a window the viewer makes lower afterwards is theirs.
+  /// A window too low for the panel is asked to be taller, by what the panel is measured to be short of.
+  /// Once the panel has faded in and the bar has come to rest, and again after each answer, because the
+  /// first measure may be against a bar not drawn yet; a few times and no more, or a screen with no room
+  /// left is asked for ever. Only at opening, at a step and on the way out of fullscreen: a window the
+  /// viewer makes lower afterwards is theirs.
   let opened = false;
   $effect(() => {
     void onboarding.step;
@@ -406,14 +345,8 @@
     return () => clearTimeout(id);
   });
 
-  /// A fullscreen change sends the interface away until the viewer next moves
-  /// (`chrome.hushed`). Here the interface is the preview, and a change made
-  /// from the keyboard would leave the panel over a bare picture: it comes
-  /// back by itself once the transition is over, in both directions
-  /// (`chrome.showcase`). It used to be asked back from here by a timer of
-  /// the grace period's own length, 900 ms against 900 ms: when the timer
-  /// won by a fraction of a millisecond the poke fell inside the grace, was
-  /// not taken for activity, and the bars stayed away until the pointer moved.
+  /// A fullscreen change sends the interface away until the viewer next moves (`chrome.hushed`). Here the
+  /// interface is the preview, so it comes back by itself once the transition is over.
   $effect(() => {
     chrome.showcase = true;
     return () => {
@@ -422,10 +355,7 @@
   });
 </script>
 
-<!-- The context menu as it opens under the pointer: the menu's own rows (the global `.menu-item`,
-     the real names and glyphs, the first one hovered) on the theme's plate, over the demo's picture,
-     at four fifths of its size, and the system's arrow at its corner. Drawn, not the menu: nothing in
-     it can be pressed. -->
+<!-- The context menu as it opens under the pointer, drawn: nothing in it can be pressed. -->
 {#snippet menuPicture()}
   <span class="onb-menu-pic" aria-hidden="true">
     <img class="onb-menu-ground" src={DEMO_FRAME} alt="" />
@@ -443,14 +373,13 @@
       </span>
     </span>
     {#if IS_MAC}
-      <!-- macOS's arrow as the landing page's mock-ups draw it (site, Icons.astro `i-cursor`): black,
-           a white rim, the tail rounded. -->
+      <!-- As the landing page's mock-ups draw it (site, Icons.astro `i-cursor`). -->
       <svg class="onb-cursor mac" viewBox="0 0 11 18" width="13" height="21.3">
         <path d="M1.501 0.2601L9.884 8.6611C10.937 9.7171 10.19 11.5191 8.699 11.5191L7.475 11.519L8.6908 14.4067C8.9038 14.9127 8.9068 15.4727 8.6998 15.9817C8.4918 16.4917 8.0978 16.8897 7.5898 17.1027C7.3338 17.2097 7.0658 17.2637 6.7918 17.2637C5.9608 17.2637 5.2158 16.7687 4.8938 16.0027L3.616 12.965L2.784 13.7031C1.703 14.6591 0 13.8921 0 12.4481V0.8811C0 0.0971 0.947 -0.2949 1.501 0.2601Z" fill="#fff" />
         <path d="M0.9995 1.5292C0.9995 1.3982 1.1585 1.3322 1.2505 1.4252L9.1585 9.3502C9.5895 9.7822 9.2835 10.5192 8.6735 10.5192L5.9695 10.5177L7.7691 14.7936C7.9961 15.3336 7.7421 15.9546 7.2031 16.1806C6.6621 16.4076 6.0421 16.1546 5.8161 15.6156L3.9985 11.2917L2.1385 12.9392C1.7225 13.3072 1.0806 13.0507 1.0065 12.5274L0.9995 12.4262V1.5292Z" fill="#000" />
       </svg>
     {:else}
-      <!-- Windows' arrow as the mock-ups draw it (`i-cursor-win`): white, a black edge. -->
+      <!-- As the mock-ups draw it (`i-cursor-win`). -->
       <svg class="onb-cursor win" viewBox="0 0 11 18" width="13" height="21.3">
         <path d="M1.1 1.5V15.6L4.5 12.5L6.8 17.2L8.9 16.2L6.7 11.6H10.4Z" fill="#fff" stroke="#000" stroke-width="1" stroke-linejoin="round" />
       </svg>
@@ -472,9 +401,8 @@
   {:else if step === 'habits'}
     <HabitsChoices />
   {:else if step === 'done'}
-    <!-- macOS: the player takes its video types when the step's button is pressed
-         (`nextStep`), not when the switch moves. No card of its own: two short lines
-         and the switch, so the step stays under the look's height. -->
+    <!-- macOS: the player takes its video types when the step's button is pressed (`nextStep`), not when
+         the switch moves. -->
     {#if IS_MAC && offersDefaultApp()}
       <div class="onb-default">
         <span class="onb-default-text">
@@ -544,9 +472,8 @@
   onwheel={onShieldWheel}
 ></div>
 
-<!-- The panel, over the lifted bar: a layer of the shield's own box that takes
-     no events itself, with the panel in it. What reaches the panel stops
-     there; it is not the picture's click. -->
+<!-- A layer of the shield's own box that takes no events itself. What reaches the panel stops there: it is
+     not the picture's click. -->
 <div class="onb-layer">
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
@@ -594,8 +521,7 @@
             </svg>
           </button>
         {/if}
-        <!-- The way out of a later step. On the first one it is the footer's
-             own button, where the later one has the way back. -->
+        <!-- On the first step the way out is the footer's own button. -->
         {#if !onboarding.first || lookAlone}
           <button
             class="onb-tool"
@@ -615,9 +541,8 @@
       {/key}
     </div>
 
-    <!-- Not while the window is resized by hand: the panel's width is its own, so their heights do not change
-         (`heights` keeps them), and Skathi restyles the whole page at every step of a live resize, these copies of
-         the other steps with it, over half of onboarding's elements (KNOWN-ISSUES 89). Back at the release. -->
+    <!-- Not while the window is resized by hand: their heights do not change (`heights` keeps them), and Skathi
+         restyles the whole page at every step of a live resize, these copies with it (KNOWN-ISSUES 89). -->
     <div class="onb-ghosts" aria-hidden="true">
       {#if !chrome.resizing}
         {#each onboarding.steps as step (step)}
@@ -628,9 +553,8 @@
       {/if}
     </div>
 
-    <!-- Two buttons on the end side ("Later" beside the import) leave the panel's
-         316px no room for the dots as well; on the last step they say nothing the
-         button does not, so they give way there, and the quiet buttons narrow. -->
+    <!-- Two buttons on the end side leave no room for the dots; on the last step the dots say nothing the button
+         does not. -->
     <footer class="onb-foot" class:crowded>
       <span class="onb-side">
         {#if onboarding.allLook}
@@ -670,8 +594,7 @@
 {/if}
 
 <style>
-  /* Below the title bar, over everything else of the player. Under the
-     context menu (60) and the fullscreen veil (100). */
+  /* Below the title bar, under the context menu (60) and the fullscreen veil (100). */
   .onb-shield {
     position: absolute;
     left: 0;
@@ -679,13 +602,11 @@
     bottom: 0;
     top: var(--top-reach, 48px);
     z-index: 40;
-    /* Its own, for the picture and the bar's empty parts, and for the event of
-       a press anywhere on the deaf bar (see the script). */
+    /* For the picture and the bar's empty parts, and for the event of a press on the deaf bar (see the script). */
     cursor: default;
   }
 
-  /* Over a control of the bar that the demo does not let be used, and over
-     its seekbar: the same cursors the controls themselves declare below. */
+  /* The same cursors the controls themselves declare below. */
   .onb-shield.blocked {
     cursor: not-allowed;
   }
@@ -694,25 +615,20 @@
     cursor: pointer;
   }
 
-  /* The bar over the shield, deaf, and its live controls hearing again (the
-     script's `LIVE`). 41 is one over the shield; the bar has no z-index of its
-     own otherwise, and gets it back when onboarding goes. */
+  /* The bar over the shield, deaf, and its live controls hearing again (the script's `LIVE`). */
   :global(html[data-onboarding] .osc) {
     z-index: 41;
     pointer-events: none;
   }
 
-  /* While the volume's popup is up the bar stands over the panel as well (43):
-     with the transport first the mute button is under the panel's column, and
-     the panel, ending 10px over the bar, lay across the upper third of the
-     slider. The popup is the thing in hand for as long as it is there. */
+  /* While the volume's popup is up the bar stands over the panel as well: with the transport first the mute
+     button is under the panel's column, and the panel would lie across the slider. */
   :global(html[data-onboarding] .osc:has(.volpop)) {
     z-index: 43;
   }
 
-  /* What cannot be used says so itself, steadily: a deaf box still answers
-     for the cursor over it (see the script), so the control's own `pointer`
-     has to go, and `:disabled`'s arrow with it. The seekbar keeps its own. */
+  /* A deaf box still answers for the cursor over it (see the script), so the control's own `pointer` has to go,
+     and `:disabled`'s arrow with it. The seekbar keeps its own. */
   :global(html[data-onboarding] .osc .controls button),
   :global(html[data-onboarding] .osc .controls button:disabled),
   :global(html[data-onboarding] .osc .controls .volumebar),
@@ -731,9 +647,7 @@
     cursor: pointer;
   }
 
-  /* The popup's plate around its slider: a surface of the viewer's own, with
-     the arrow, over a seekbar that says something else. On its way out it is
-     deaf again, as anywhere (Controls.svelte). */
+  /* The popup's plate around its slider: a surface of the viewer's own. On its way out it is deaf again. */
   :global(html[data-onboarding-sound] .osc .controls .volpop) {
     pointer-events: auto;
     cursor: default;
@@ -743,8 +657,7 @@
     pointer-events: none;
   }
 
-  /* The panel's layer: the shield's box, two over it (the bar is between),
-     and deaf, so that only the panel in it is a surface. */
+  /* The shield's box, two over it (the bar is between), and deaf. */
   .onb-layer {
     position: absolute;
     left: 0;
@@ -755,15 +668,14 @@
     pointer-events: none;
   }
 
-  /* The panel is a real surface: the arrow, whatever the shield is saying. */
+  /* A real surface: the arrow, whatever the shield is saying. */
   .onb-panel {
     cursor: default;
     pointer-events: auto;
   }
 
-  /* Top right, clear of the control bar where the window is tall enough for
-     that: the bar is what is being chosen, so it stays in view. In a window
-     too low for both the panel keeps 240px and lies over the bar's top. */
+  /* Top right, clear of the control bar, which is what is being chosen. In a window too low for both the panel
+     keeps 240px and lies over the bar's top. */
   .onb-panel {
     position: absolute;
     top: 0;
@@ -794,8 +706,8 @@
     flex: 0 0 auto;
   }
 
-  /* A line of its own and not a wrapping row with the text under it: Skathi laid the first frames of
-     that out with the text beside the title, and the panel grew by a line half a second later. */
+  /* A line of its own and not a wrapping row with the text under it: Skathi lays the first frames of that out
+     with the text beside the title, and the panel then grows by a line. */
   .onb-line {
     display: flex;
     align-items: center;
@@ -824,8 +736,6 @@
     font-size: 12px;
   }
 
-  /* The sound's own switch (the bar's speaker, at the panel's scale) and the
-     way out. */
   .onb-tool {
     flex: 0 0 auto;
     display: grid;
@@ -856,8 +766,7 @@
     height: 18px;
   }
 
-  /* The one part that scrolls: the title and the buttons stay in a window of
-     any height. */
+  /* The one part that scrolls. */
   .onb-body {
     box-sizing: border-box;
     flex: 1 1 auto;
@@ -872,8 +781,7 @@
     animation: onb-in 0.18s ease;
   }
 
-  /* Where the other steps are measured: the panel's own width and padding, no height, nothing painted,
-     nothing to press or to focus. */
+  /* Where the other steps are measured: the panel's own width and padding, no height, nothing painted. */
   .onb-ghosts {
     position: absolute;
     left: 0;
@@ -938,10 +846,8 @@
     gap: 8px;
   }
 
-  /* The picture: a strip of the demo's frame, the menu opened at a point near its left, two rows of
-     it, cut by the strip's bottom as a screen would cut a part of it. Its height is what the step has
-     under the look's (the tallest, 539px on macOS), in Russian on macOS, where this card has four
-     lines: 96px was right while the look had its subtitle (the step 579 without it). */
+  /* A strip of the demo's frame with the menu at a point near its left, cut by the strip's bottom. Its height is
+     what the step has under the look's, the tallest, in Russian on macOS, where this card has four lines. */
   .onb-menu-pic {
     position: relative;
     display: block;
@@ -1014,9 +920,8 @@
     color: var(--fg);
   }
 
-  /* The arrow is there before the menu is, its tip a few px left of the menu's corner (24, 10) and a
-     little under its top, so that it does not stand on the corner itself. The tip is 0.6px into the
-     macOS arrow's box and 1.3, 1.8 into the Windows one's (the mock-ups' 11x18 drawn at 13x21.3). */
+  /* The arrow is there before the menu is, its tip a few px left of the menu's corner (24, 10) and a little under
+     its top. The tip is 0.6px into the macOS arrow's box and 1.3, 1.8 into the Windows one's. */
   .onb-cursor {
     position: absolute;
     display: block;
@@ -1069,8 +974,7 @@
     font-size: 12.5px;
   }
 
-  /* Two sides of one width, so the dots stand in the middle whatever the
-     buttons say; a side whose button is wider takes what it needs. */
+  /* Two sides of one width, so the dots stand in the middle whatever the buttons say. */
   .onb-side {
     flex: 1 1 0;
     display: flex;

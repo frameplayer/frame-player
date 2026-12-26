@@ -1,25 +1,17 @@
-//! What a release's main file carries, for the catalog's "Tracks" button: its audio and subtitle
-//! streams, and the picture's codec and size, read through the loopback server the way mpv would
-//! read the file.
+//! What a release's main file carries, for the catalog's "Tracks" button: its streams, read through the
+//! loopback server the way mpv would read the file.
 //!
-//! Only the container's own description is wanted, so FFmpeg is asked for nothing past its open: the
-//! header (Matroska's Tracks, MP4's moov) names every stream with its codec, language and title, and
-//! the short probe after it fills in what a header can leave out, such as a stream's channel count.
-//! The server turns those reads into piece priority, so the swarm is asked for the head of the file,
-//! and the tail as well when an MP4 keeps its index at the end; the page holds the torrent for no
-//! longer than this call takes (`lib/torrent/probe.svelte.ts`), and the reconciler pauses it after.
-//!
-//! **The deadline is the point.** A piece no peer has stalls a read for ever, and FFmpeg asks its
-//! interrupt callback while it opens and probes, so one clock bounds the whole call wherever it runs
-//! out (`credits.rs` has the same for a file with holes).
+//! FFmpeg is asked for nothing past its open and its short probe, so the swarm is asked for the head of the
+//! file, and the tail when an MP4 keeps its index there. The page holds the torrent no longer than the call
+//! (`lib/torrent/probe.svelte.ts`). A piece no peer has stalls a read for ever: FFmpeg asks its interrupt
+//! callback while it opens and probes, so one deadline bounds the whole call.
 
 use std::time::{Duration, Instant};
 
 use ffmpeg_the_third as ffmpeg;
 use serde::Serialize;
 
-/// How long the swarm gets to hand over the header. A well-seeded release answers in a few seconds;
-/// past this the release is not one that would play either.
+/// How long the swarm gets to hand over the header; a well-seeded release answers in a few seconds.
 const DEADLINE: Duration = Duration::from_secs(60);
 
 /// One audio or subtitle stream as the container describes it.
@@ -55,20 +47,17 @@ pub struct Tracks {
     pub subtitles: Vec<Track>,
 }
 
-/// Only a file of a torrent this player serves itself, on the port its server listens on now: the
-/// page names the URL, and this must not become a way to have FFmpeg fetch another address — not
-/// even another service on this machine.
+/// Only a file of a torrent this player serves itself, on the port its server listens on now: the page names
+/// the URL, and this must not become a way to have FFmpeg fetch another address.
 fn is_stream_url(url: &str, port: u16) -> bool {
     url.strip_prefix("http://127.0.0.1:")
         .and_then(|rest| rest.split_once('/'))
         .is_some_and(|(p, path)| p.parse::<u16>().ok() == Some(port) && !p.starts_with('0') && path.starts_with("t/"))
 }
 
-/// What FFmpeg may use to read the file. **The URL is ours; what the file says is the release's.**
-/// A "video" that is really a playlist (HLS, DASH, concat) would have FFmpeg open the addresses it
-/// lists, straight from this machine, past the torrent session's proxy and route, on a click that
-/// was only a look. So the protocols are the loopback server's own and the demuxers are the
-/// containers a release's video comes in; anything else fails as unreadable.
+/// What FFmpeg may use to read the file. **The URL is ours; what the file says is the release's**: a "video"
+/// that is really a playlist (HLS, DASH, concat) would have FFmpeg open the addresses it lists, past the
+/// session's proxy and route. So only the loopback server's protocols and the containers a release comes in.
 const PROTOCOLS: &str = "http,tcp";
 const FORMATS: &str = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,flv,asf,ogg";
 

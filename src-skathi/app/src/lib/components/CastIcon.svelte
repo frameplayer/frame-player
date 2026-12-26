@@ -1,11 +1,9 @@
 <script lang="ts">
-  /// The glyph in front of a television row: what kind of thing it is, as far
-  /// as the device says (`deviceKind`), and AirPlay's own mark for the one row
-  /// that opens the system's list.
+  /// The glyph in front of a television row: what kind of thing it is, as far as the device says (`deviceKind`), and
+  /// AirPlay's own mark for the one row that opens the system's list.
   import type { DeviceKind } from '$lib/cast.svelte';
 
-  /// 18 beside a row of the picker; larger beside the current device, whose
-  /// name and state stand in two lines of bigger text.
+  /// Larger beside the current device, whose name and state stand in two lines of bigger text.
   let { kind, size = 18 }: { kind: DeviceKind | 'airplay'; size?: number } = $props();
 </script>
 
@@ -40,8 +38,7 @@
 <style>
   .cast-icon {
     flex: none;
-    /* The row's secondary strength, in color rather than opacity: a thin
-       glyph re-rasterizes when it leaves full opacity (css.md). */
+    /* In color rather than opacity: a thin glyph re-rasterizes when it leaves full opacity (css.md). */
     color: rgba(232, 232, 236, 0.55);
   }
 </style>

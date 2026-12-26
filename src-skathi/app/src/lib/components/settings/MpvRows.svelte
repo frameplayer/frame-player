@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// The mpv-backed rows of one section, drawn from their `SETTINGS` entries
-  /// in `MpvSettings` — the Video, Audio and Subtitles tabs each lay several
-  /// of these out between the player's own settings.
+  /// The mpv-backed rows of one section, drawn from their `SETTINGS` entries in `MpvSettings`; the Video, Audio and
+  /// Subtitles tabs lay several of these out between the player's own settings.
   import { tick } from 'svelte';
 
   import SetField from '$lib/components/settings/SetField.svelte';
@@ -15,9 +14,8 @@
   interface Props {
     mpv: MpvSettings;
     group: SettingDef['group'];
-    /// A slider's drag turns the sheet see-through (`peek` on Dialog) so its
-    /// effect on the picture can be judged; the tab that wants that passes
-    /// this, and the row being dragged is marked `live`.
+    /// A slider's drag turns the sheet see-through (`peek` on Dialog) so its effect on the picture can be judged; the
+    /// row being dragged is marked `live`.
     onpeek?: (key: string, e: PointerEvent) => void;
     peeking?: string | null;
   }
@@ -26,8 +24,7 @@
 
   let langQueryEl = $state<HTMLInputElement | undefined>();
 
-  /// What the row says under its name: for HDR output what an HDR file does
-  /// with the choice on this display, once the host knows the display.
+  /// For HDR output, what an HDR file does with the choice on this display, once the host knows the display.
   function hintOf(s: SettingDef): string | undefined {
     const display = mpv.displayHdr;
     if (s.key !== 'target-colorspace-hint' || !display) return s.hint;
@@ -37,8 +34,7 @@
     return t(IS_MAC ? 'set.hdr_on_mac' : 'set.hdr_on_win');
   }
 
-  /// A line equal to the default is the default: `target-colorspace-hint=auto`,
-  /// which Auto wrote before it became the default, shows as Auto.
+  /// A line equal to the default is the default: a written `target-colorspace-hint=auto` shows as Auto.
   function chosen(s: SettingDef, v: string | null): boolean {
     const saved = mpv.settingsValues[s.key];
     return saved === v || (v === null && saved === s.liveDefault);
@@ -53,10 +49,6 @@
   }
 </script>
 
-<!-- One mpv-backed setting, drawn from its `SETTINGS` entry. A snippet rather
-     than a loop body because the tabs are now laid out in sections, and the
-     player's own settings (SDR color, the adjustments, leveling) sit between
-     mpv's inside them. -->
 {#each mpv.SETTINGS.filter((s) => s.group === group && (!s.windowsOnly || IS_WINDOWS)) as s (s.key)}
   {@render mpvSetting(s)}
 {/each}
@@ -73,10 +65,8 @@
     {#if s.kind === 'devices'}
       <div class="segmented vertical set-field">
         {#each mpv.audioDevices as device (device.name)}
-          <!-- mpv's own list starts with `auto`, and that is also its
-               default — mapped to null so choosing it CLEARS the
-               mpv.conf line instead of pinning "auto" in writing, the
-               same meaning "по умолчанию" has everywhere else here. -->
+          <!-- mpv's own list starts with `auto`, its default: mapped to null, so choosing it CLEARS the mpv.conf line
+               instead of pinning "auto" in writing. -->
           {@const value = device.name === 'auto' ? null : device.name}
           <button
             class="segopt"
@@ -89,19 +79,15 @@
       </div>
     {:else if s.kind === 'langs'}
       {@const codes = mpv.langsOf(s)}
-      <!-- Chips in priority order, then the way to add one. The empty
-           state says "авто" as a word rather than showing an empty
-           strip, which reads as a control that failed to render. -->
+      <!-- Chips in priority order, then the way to add one. With none it says "auto": an empty strip reads as a control
+           that failed to render. -->
       <div class="langs">
         {#if !codes.length}
           <span class="langs-auto">{t('vset.lang_auto')}</span>
         {/if}
         {#each codes as code, i (code)}
-          <!-- Two buttons in a chip, never nested: a button inside a
-               button is invalid and the inner one stops being clicked.
-               The first chip is the preferred language and says so by
-               being filled, which is also why clicking it does nothing
-               — it is already what it would become. -->
+          <!-- Two buttons in a chip, never nested: the inner one would not be clicked. The first chip is the preferred
+               language, so it is filled and its click does nothing. -->
           <span class="lang-chip" class:first={i === 0}>
             <button
               class="lang-name"
@@ -152,9 +138,8 @@
         <span class="slider-value">{value.toFixed(s.decimals)}{s.suffix ?? ''}</span>
       </div>
     {:else if s.kind === 'text'}
-      <!-- The shared field of the sheet. No `stopPropagation`: a key typed
-           here already belongs to the field (`onKeydown` in input.svelte.ts),
-           and Escape must still reach the player to close the sheet. -->
+      <!-- No `stopPropagation`: a key typed here already belongs to the field (`onKeydown` in input.svelte.ts), and Escape
+           must still reach the player to close the sheet. -->
       <SetField
         value={mpv.settingsValues[s.key] ?? ''}
         placeholder={s.placeholder}
@@ -191,10 +176,6 @@
 {/snippet}
 
 {#snippet langPicker(s: SettingDef)}
-      <!-- Sixty languages behind a search field, which is the whole
-         shape of this control: the common case is two clicks and the
-         long tail is one word of typing away, without either being
-         in the other's way. -->
     <div class="lang-picker">
       <input
         class="lang-search"
@@ -206,8 +187,7 @@
         bind:this={langQueryEl}
         bind:value={mpv.langQuery}
         onkeydown={(e) => {
-          // Enter takes the first hit — with a filtered list of one,
-          // reaching for the mouse is the whole cost of the feature.
+          // Enter takes the first hit.
           if (e.key === 'Enter') {
             e.preventDefault();
             const hit = searchLanguages(mpv.langQuery, mpv.langsOf(s))[0];
@@ -246,9 +226,7 @@
     font-size: 13px;
   }
 
-  /* The chip is the container and both controls sit inside it, because a button
-     inside a button is invalid markup and the inner one stops receiving clicks.
-     Its own background carries the state; neither child paints one. */
+  /* The chip's own background carries the state; neither button paints one. */
   .lang-chip {
     display: flex;
     align-items: center;
@@ -275,9 +253,7 @@
     color: var(--accent-text);
   }
 
-  /* The first chip is already what clicking it would make it, so it is inert —
-     and says so by not changing under the pointer rather than by being dimmed,
-     which would read as unavailable. */
+  /* Inert, and says so by not changing under the pointer: dimmed, it would read as unavailable. */
   .lang-name:disabled {
     cursor: default;
   }
@@ -292,9 +268,7 @@
     border: none;
     border-radius: 50%;
     background: transparent;
-    /* Color, never opacity: this is a 1.4px stroke that is always on screen,
-       and taking it off full opacity makes WKWebView re-rasterize and wobble it
-       (the same finding as the torrent list's delete cross). */
+    /* Color, never opacity: a 1.4px stroke taken off full opacity is re-rasterized and wobbles (WKWebView). */
     color: var(--fg3);
     cursor: pointer;
     transition: color 0.12s ease, background 0.12s ease;
@@ -310,8 +284,6 @@
     height: 9px;
   }
 
-  /* 26 outer, border included — and it always was, because a <button> is
-     border-box in both engines' own stylesheets, reset or no reset. */
   .lang-add {
     display: grid;
     place-items: center;
@@ -356,16 +328,10 @@
   .lang-list {
     max-height: 176px;
     overflow-y: auto;
-    /* Part of scrolling vertically rather than an extra: setting one axis
-       computes the other from `visible` to `auto`. */
+    /* Setting one axis computes the other from `visible` to `auto`. */
     overflow-x: hidden;
   }
 
-  /* `width: 100%` is the row filling the list rather than overhanging it by its
-     own 20px of padding, and that held before the global reset as well: this is
-     a <button>, and both engines' stylesheets already make one border-box. The
-     reset changes nothing here — worth knowing before "fixing" a row that was
-     never broken. */
   .lang-option {
     display: flex;
     align-items: baseline;
@@ -393,8 +359,7 @@
     white-space: nowrap;
   }
 
-  /* The code is here for the person who knows their file is tagged `jpn` and
-     cannot read 日本語 — the same reason the search matches on codes. */
+  /* For somebody who knows their file is tagged `jpn` and cannot read 日本語: the search matches on codes too. */
   .lang-option-code {
     flex: none;
     color: var(--fg3);

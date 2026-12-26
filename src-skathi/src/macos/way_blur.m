@@ -1,11 +1,9 @@
 // The blur of the mini player's way into its tab past the screen's edge and back (morph.m, the ways with `tab`).
 //
-// The window goes from the film's shape to a narrow upright one, and the picture held in it is squeezed with it
-// (child.rs `stretch`). Seen sharp that is a film out of its proportions; blurred as the tab blurs it (MiniTab.svelte:
-// the same radius and saturation), it is the film's colors gathering into the tab. The page cannot draw it: its views
-// are hidden for the way. So the filter is on the video layer: on the way in it comes up while the window still stands
-// (the way waits for the page's restyle, morph.m `settled`), run by the window server, and stays until the page, with the
-// tab's own blur, is shown (child.rs `show_page`); on the way back it is there from the start and clears with the steps.
+// The picture is squeezed with the window (child.rs `stretch`), so it is blurred as the tab blurs it (MiniTab.svelte:
+// the same radius and saturation). The page's views are hidden for the way, so the filter is on the video layer: on
+// the way in it comes up before the first step and stays until the page is shown (child.rs `show_page`); on the way
+// back it is there from the start and clears with the steps.
 //
 // `CAFilter` is QuartzCore's own and not public: where it is not there, or its keys are not, the way goes without it.
 

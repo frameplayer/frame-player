@@ -1,26 +1,12 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/airplay_hls.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files. What differs:
-//! no Tauri, so the cache and the ffmpeg job are the casting service's, and `prepare` is a plain
-//! function `cast_module.rs` calls.
+//! The HLS rendition AirPlay is given when the viewer's tracks and subtitles have to reach the
+//! television: the video stream-copied into fMP4 segments, each audio track a rendition, each text
+//! subtitle WebVTT segments, and a master playlist. Began as version 1's `airplay_hls.rs`; a fix
+//! both players need is made in both files.
 //!
-//! The HLS rendition AirPlay is given when the viewer's tracks and subtitles
-//! have to reach the television: the video stream-copied into fMP4 segments,
-//! every audio track as its own rendition, every text subtitle as WebVTT
-//! segments, and a master playlist that offers them — switched on the
-//! receiver through AVFoundation's selection groups, without a reload.
-//!
-//! Measured on an LG set before any of this was written (docs/airplay.md):
-//! the receiver follows a selection made on the Mac for HLS renditions where
-//! it ignored the same selection for an MP4, shows WebVTT where it showed no
-//! `mov_text` at all, and seeks inside the stream — but refuses a variant that
-//! declares 4K or HDR, which is why the frontend keeps the MP4 copy as the
-//! fallback and remembers which receiver refused what.
-//!
-//! One ffmpeg run cuts everything, because ffmpeg's HLS muxer cannot carry
-//! several subtitle variants itself (it refuses with "No streams to mux"):
-//! the video and each audio track are HLS outputs of the same invocation, each
-//! subtitle a plain WebVTT file that is cut into segments here, on the video's
-//! own segment boundaries.
+//! Measured on an LG set (docs/airplay.md): the receiver follows a selection made on the Mac for
+//! HLS, not for an MP4, but refuses a variant that declares 4K or HDR, so the page keeps the MP4
+//! copy as the fallback. ffmpeg's HLS muxer cannot carry several subtitle variants, so the WebVTT
+//! is cut here, on the video's segment boundaries.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -146,8 +132,7 @@ pub fn format_time(t: f64) -> String {
     format!("{:02}:{:02}:{:02}.{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
 }
 
-/// The cues of a WebVTT file; anything else in it (the header, NOTE, STYLE,
-/// REGION blocks) is not a cue and is left behind.
+/// The cues of a WebVTT file; its other blocks (the header, NOTE, STYLE, REGION) are left behind.
 pub fn parse_vtt(text: &str) -> Vec<Cue> {
     let normalized = text.replace("\r\n", "\n");
     let mut cues = Vec::new();
@@ -177,11 +162,10 @@ pub fn segment_durations(playlist: &str) -> Vec<f64> {
         .collect()
 }
 
-/// A subtitle track cut into one WebVTT segment per video segment, each with
-/// every cue that overlaps it (a cue spanning a boundary is repeated, as the
-/// HLS spec asks, and the player shows it once). The timestamp map anchors
-/// cue time zero to media time zero: ffmpeg's fMP4 segments start at the
-/// source's own zero (measured), unlike its TS segments, which start at 1.4 s.
+/// A subtitle track cut into one WebVTT segment per video segment, each with every cue that
+/// overlaps it (repeated across a boundary, as the HLS spec asks). The timestamp map anchors cue
+/// time zero to media time zero: ffmpeg's fMP4 segments start at the source's own zero, its TS
+/// segments at 1.4 s.
 pub fn cut_vtt(cues: &[Cue], durations: &[f64], prefix: &str) -> (String, Vec<(String, String)>) {
     let target = durations.iter().cloned().fold(0.0_f64, f64::max).ceil().max(1.0) as u64;
     let mut playlist = format!(
@@ -214,10 +198,9 @@ pub fn cut_vtt(cues: &[Cue], durations: &[f64], prefix: &str) -> (String, Vec<(S
     (playlist, files)
 }
 
-/// A rendition's NAME: the release's title for the track, else its language,
-/// else a number — and unique within its group, which the spec requires. A
-/// quoted string of a playlist holds no `"` and no line break, so a title's
-/// own become `'` and a space.
+/// A rendition's NAME: the track's title, else its language, else a number; unique within its
+/// group, which the spec requires. A quoted string of a playlist holds no `"` and no line break, so
+/// a title's own become `'` and a space.
 fn names(tracks: &[TrackSource], hidden: bool, fallback: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for (k, t) in tracks.iter().enumerate() {
@@ -283,8 +266,7 @@ pub fn master(plan: &HlsPlan, bandwidth: u64) -> String {
     m
 }
 
-/// Where a session's rendition lives: beside the Cast HLS sessions, so "clear
-/// the casting cache" and its leftover sweep cover these too.
+/// Beside the Cast HLS sessions, so clearing the casting cache and its sweep cover these too.
 pub fn sessions_root(service: &CastService) -> PathBuf {
     service.cache_dir().join(crate::cast::HLS_DIR)
 }

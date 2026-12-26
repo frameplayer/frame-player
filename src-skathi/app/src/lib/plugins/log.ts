@@ -1,8 +1,6 @@
 /**
- * What a plugin wrote to its log, and what the player has to say of its runs.
- *
- * For whoever writes or mends the plugin. Kept in memory, shown only in the settings, and in no
- * report: these are the plugin's words about the viewer's library.
+ * What a plugin wrote to its log, and what the player has to say of its runs. Kept in memory, shown only in
+ * the settings, and in no report: these are the plugin's words about the viewer's library.
  */
 import { cleanLine } from './film';
 

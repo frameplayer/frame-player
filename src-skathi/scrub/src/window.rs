@@ -1,10 +1,8 @@
 //! A stretch of the file's packets in decode order, and what it says about a place in the film.
 //!
-//! Containers keep packets in decode order, and a packet's own time may be ahead of its neighbors': a picture
-//! is stored after the later one it is predicted from. A stream says how far this goes (`reorder`: how many
-//! pictures may be stored before one that is shown earlier), and that is what makes the window's answers
-//! certain without an index of the whole file: once `reorder + 1` packets later than a place have been read,
-//! every packet at or before that place has been read too.
+//! Containers keep packets in decode order: a picture is stored after the later one it is predicted from. A stream says
+//! how far this goes (`reorder`: how many pictures may be stored before one that is shown earlier), so once `reorder +
+//! 1` packets later than a place have been read, every packet at or before it has been read too.
 
 /// Bytes a window may hold before what is behind the playhead goes.
 const KEEP_BYTES: usize = 48 << 20;

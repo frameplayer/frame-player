@@ -1,12 +1,10 @@
 <script lang="ts">
-  /// An announcement's post: media on top, then the text and the list, and at most two actions in the
-  /// footer. Opened from any surface, or by itself when an entry's `show.auto` says `post` — then it
-  /// closes after `autoClose` seconds unless the pointer or the focus is on it.
+  /// An announcement's post: media on top, then the text and the list, and at most two actions in the footer. Opened from
+  /// any surface, or by itself when an entry's `show.auto` says `post`: then it closes after `autoClose` seconds unless the
+  /// pointer or the focus is on it.
   ///
-  /// The player's own dialog shell (`Dialog`), so it is the same sheet as every other one in version
-  /// 2. A video cannot play in the page (Skathi has no `<video>` and no frames of other pages): its
-  /// poster carries a play mark, and pressing it plays the file in the player or opens YouTube in the
-  /// browser (`playVideo`).
+  /// Skathi has no `<video>` and no frames of other pages: a video's poster carries a play mark, and pressing it plays the
+  /// file in the player or opens YouTube in the browser (`playVideo`).
   import { closePost, playVideo, runAction, type Shown } from '$lib/announce.svelte';
   import { localize, type Block } from '$lib/announce/feed';
   import Dialog from '$lib/components/Dialog.svelte';
@@ -27,7 +25,7 @@
   /// Media on top: the first picture or video leads, the rest follow in order.
   const lead = $derived(entry.post.blocks.findIndex((b) => b.type === 'image' || b.type === 'video'));
   const ordered = $derived(lead < 0 ? entry.post.blocks : [entry.post.blocks[lead], ...entry.post.blocks.filter((_, i) => i !== lead)]);
-  /// The pointer or the focus is on the post: the countdown waits.
+  /// The countdown waits.
   let held = $state(false);
   let left = $state(0);
 

@@ -1,7 +1,4 @@
-/**
- * Where the film's title starts, wherever it is shown (at the top, in the control bar): in the center, or
- * at the left. The viewer's plain choice: it follows no other choice of the look and clashes with none.
- */
+/** Where the film's title starts, wherever it is shown. A plain choice, not one of the linked choices of the look. */
 import { tick } from 'svelte';
 import { BAR_MOVED_EVENT } from './bar-place';
 

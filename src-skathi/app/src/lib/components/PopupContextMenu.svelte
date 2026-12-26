@@ -1,20 +1,12 @@
 <script lang="ts">
   import { menuEnds } from '$lib/menu-ends';
-  /// The right-click menu in windows of its own: the same rows as `ContextMenu`
-  /// (`ContextRows`), each level a popup of the engine's that belongs to the
-  /// player's window and may pass its edges. Behind the switch of
-  /// `popup-menu.svelte.ts`; `Dialogs` mounts this or the menu inside the window.
+  /// The right-click menu in windows of its own: the rows of `ContextMenu` (`ContextRows`), each level a popup of
+  /// the engine's that belongs to the player's window and may pass its edges (`popup-menu.svelte.ts` has the switch).
   ///
-  /// What the engine does here and the menu inside the window does by hand:
-  /// where a level goes (at the point, beside the row that opened it, flipped
-  /// and clamped to the screen's work area: nothing of `floating.ts` or of the
-  /// player's viewport is used), the hover that opens a submenu and holds it
-  /// open on the way to it, the arrows, Escape one level at a time, and closing
-  /// everything on a press outside or when the player stops being in front.
-  ///
-  /// What stays the page's: the rows, the material (`popup-material.ts`), the
-  /// see-through state while a picture slider is dragged, and an arrow on a
-  /// slider's row, which the engine would spend on leaving the submenu.
+  /// The engine does what `ContextMenu` does by hand: where a level goes, the hover that opens a submenu and holds it
+  /// on the way there, the arrows, Escape one level at a time, closing on a press outside or when the player leaves
+  /// the front. The page keeps the rows, the material (`popup-material.ts`), the see-through state while a picture
+  /// slider is dragged, and an arrow on a slider's row, which the engine would spend on leaving the submenu.
   import { filmBehind } from '$lib/start-screen.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import ContextRows, { type CtxSub, type MenuActions } from '$lib/components/ContextRows.svelte';
@@ -35,8 +27,7 @@
   import { mini, windowPrefs } from '$lib/window-prefs.svelte';
 
   interface Props {
-    /// Where the right click landed, in the player's window. `sub` opens with a
-    /// submenu already out (the picture panel's key).
+    /// Where the right click landed, in the player's window. `sub` opens with a submenu already out.
     at: { x: number; y: number; sub?: 'picture' };
     fullscreen: boolean;
     /// `reason` is for the verbose log (`menu-log.ts`): a row closing it gives none.
@@ -48,9 +39,7 @@
 
   const SUBS: readonly CtxSub[] = ['file', 'frame', 'playback', 'geometry', 'picture', 'window'];
 
-  /// The material is a level's for as long as it is open (the engine takes a
-  /// window's backdrop when it makes it), so it is read once: a change of
-  /// theme closes the menu, and the next one is made of the new theme.
+  /// Read once: the engine takes a window's backdrop when it makes it, and a change of theme closes the menu.
   const theme = untrack(() => appearance.look.theme);
   const material = popupMaterial(theme);
   const fill = plateFill(getComputedStyle(document.documentElement).getPropertyValue('--plate'), material.plate);
@@ -60,8 +49,7 @@
   const subEls: Partial<Record<CtxSub, HTMLElement>> = {};
   const heads: Partial<Record<CtxSub, HTMLElement>> = {};
 
-  /// The engine says a level closed whoever closed it. The top one going is the
-  /// menu going, except when this component is the one moving it to a new point.
+  /// The top level going is the menu going, except when this component is moving it to a new point.
   let moving = false;
   const top = popupLevel(
     () => material.backdrop,
@@ -71,8 +59,7 @@
       if (open) watch(true);
       if (!open && !moving) {
         watch(false);
-        // Not asked for by the page: the engine took it down (a press outside every level, Escape, the
-        // player no longer the active window). What the page saw just before is the log's clue (issue #140).
+        // Not asked for by the page. What the page saw just before is the log's clue.
         close(reason === 'close' ? 'top level closed' : `the engine closed it: ${reason} (page saw: ${recentCauses()})`);
       }
     },
@@ -91,8 +78,8 @@
     ]),
   ) as Record<CtxSub, ReturnType<typeof popupLevel>>;
 
-  /// The verbose log's lines (`menu-log.ts`, issue #140). Nothing while it is off, nothing per pointer move.
-  /// `reason`: why the level closed, null as it opens.
+  /// The verbose log's lines (`menu-log.ts`), none per pointer move. `reason`: why the level closed, null as
+  /// it opens.
   function said(level: string, reason: PopupCloseReason | null) {
     if (!menuLogOn()) return;
     if (reason === null) {
@@ -145,8 +132,7 @@
 
   const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 
-  /// A right click while the menu is up hands it a new point, and Svelte keeps
-  /// the component: the menu moves there.
+  /// A right click while the menu is up moves it to the new point.
   $effect(() => {
     const point = at;
     untrack(() => {
@@ -160,8 +146,8 @@
     });
   });
 
-  /// The picture panel's key: the submenu out as the menu opens. Its row has to
-  /// have been drawn in the menu's own window before a level can stand beside it.
+  /// The submenu out as the menu opens. Its row has to have been drawn in the menu's own window before a level
+  /// can stand beside it.
   async function openFromKey(key: CtxSub) {
     await tick();
     await frame();
@@ -170,8 +156,8 @@
     if (head && topShown) levels[key].openBeside(head, true);
   }
 
-  /// The picture slider being dragged: both levels go see-through but for that
-  /// slider's row, as inside the window, and the system's material with them.
+  /// The picture slider being dragged: both levels go see-through but for its row, and the system's material
+  /// with them.
   let peeking = $state<AdjustParam | null>(null);
   function startPeek(k: AdjustParam, e: PointerEvent) {
     if (e.button !== 0) return;
@@ -185,8 +171,7 @@
   $effect(() => {
     popupMaterialShown(!peeking);
   });
-  /// The bars stay away from the first touch of a slider until the picture panel
-  /// closes (ContextMenu.svelte has why), and a question it asked goes with it.
+  /// As in ContextMenu.svelte.
   $effect(() => {
     if (subShown.picture) return;
     chrome.tuning = false;
@@ -207,9 +192,8 @@
     }
   });
 
-  /// An arrow to the side on a picture slider's row is the slider's: before the
-  /// engine's own handler (a capture on the document), which would take the
-  /// left arrow for "leave this submenu".
+  /// An arrow to the side on a picture slider's row is the slider's: a capture, before the engine's own handler,
+  /// which would take the left arrow for "leave this submenu".
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') noteMenuCause('escape');
     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.metaKey || e.ctrlKey) return;
@@ -235,16 +219,13 @@
     dismissAdjustConflict();
   });
 
-  /// Which row has the submenu, and when (KNOWN-ISSUES 82, 87): the engine's motion aim (`aim: "motion"`,
-  /// argon-chat/skathi#252, the port of what was `lib/menu-aim.ts` here; `host/popup-menu.ts` asks for it). Heading
-  /// into the submenu and moving, it stays; otherwise the row under the pointer has the mark and its submenu at once.
-  /// A held pointer that stops on another row gives it to that row after 75 ms; a pass over the rows at a sweep's
-  /// speed opens nothing until it stops (24 ms without a move) or lingers on one row for 60 ms (on macOS every
-  /// submenu is a window made and taken away). The row whose submenu is out shows a weaker fill while the pointer
-  /// is elsewhere (`data-hot`, below). `FPUI_GLASS_MENU_AIM=engine` asks for the engine's default wedge instead.
+  /// Which row has the submenu, and when, is the engine's motion aim (KNOWN-ISSUES 82, 87; `host/popup-menu.ts` asks
+  /// for it): heading into the submenu, it stays; otherwise the row under the pointer has it at once, but a pass over
+  /// the rows at a sweep's speed opens nothing until it stops or lingers, since on macOS every submenu is a window
+  /// made and taken away. `FPUI_GLASS_MENU_AIM=engine` asks for the engine's default wedge instead.
 
-  /// The row under the pointer in the top level: the row whose submenu is out looks open but not hovered
-  /// while the pointer is anywhere else.
+  /// The row under the pointer in the top level: the row whose submenu is out looks open but not hovered while
+  /// the pointer is anywhere else (`data-hot`, below).
   let hot: HTMLElement | null = null;
   function setHot(row: HTMLElement | null) {
     if (row === hot) return;
@@ -316,8 +297,7 @@
 </script>
 
 {#if topShown}
-  <!-- A press in a level must not move the page's focus (the player keeps the
-       keyboard), and nothing pressed here is a press on the film under it. -->
+  <!-- A press in a level must not move the page's focus, nor be a press on the film under it. -->
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     class="popmenu"
@@ -370,8 +350,7 @@
   {/if}
 {/each}
 
-<!-- A row's tip is drawn in the level the row is in: each level is a window of
-     its own, and a rectangle measured in it means nothing in the player's. -->
+<!-- Drawn in the level the row is in: a rectangle measured in one window means nothing in another. -->
 {#snippet tip(level: HTMLElement | undefined)}
   {#if tips.tooltip && level && tips.host === level}
     <Tooltip tooltip={tips.tooltip} maxWidth={tips.maxWidth} />
@@ -379,8 +358,7 @@
 {/snippet}
 
 {#snippet head(key: CtxSub, glyph: GlyphName, label: string, disabled: boolean)}
-  <!-- The engine opens the submenu: on a hover that rests on the row, on the
-       right arrow and on Enter. The click is for a press. -->
+  <!-- The engine opens the submenu on hover, on the right arrow and on Enter. The click is for a press. -->
   <button
     class="menu-item submenu-head"
     class:open={subShown[key]}
@@ -403,12 +381,9 @@
 {/snippet}
 
 <style>
-  /* A level fills its window: the corner, the rim and the shadow are the
-     system's, so the plate has none of its own. What is behind the plate is
-     the window's backdrop (popup-material.ts), not a filter of the page's.
-     The font is named here: what a window of its own draws does not take the
-     page's from `html` and `body` (measured: the system's face, every row 1px
-     lower). */
+  /* A level fills its window: the corner, the rim and the shadow are the system's, and what is behind the plate is
+     the window's backdrop (popup-material.ts). The font is named here, since what a window of its own draws does not
+     take the page's from `html` and `body`. */
   .popmenu {
     box-sizing: border-box;
     min-width: 256px;
@@ -421,9 +396,8 @@
     transition: background-color 0.15s ease;
   }
 
-  /* No hand in a level (KNOWN-ISSUES 77): the frame of the player's window drawn as a level is created
-     took a row's `pointer` at the pointer's place, a flash of the hand on every right click. The
-     level's own window sets no cursor, so nothing in it ever showed the hand. */
+  /* No hand in a level (KNOWN-ISSUES 77): the frame of the player's window drawn as a level is created would take a
+     row's `pointer`, a flash of the hand on every right click. */
   .popmenu,
   .popmenu :global(*) {
     cursor: default;
@@ -465,16 +439,14 @@
     background: var(--fill);
   }
 
-  /* The row whose submenu is out, while the pointer is in that submenu, on its way there or on another row:
-     open, but not the row under the pointer (which has the hover's fill), and lighter than it. The
-     keyboard's mark keeps the full fill. */
+  /* The row whose submenu is out, while the pointer is elsewhere: open, and lighter than the row under the pointer.
+     The keyboard's mark keeps the full fill. */
   .popmenu .menu-item.submenu-head.open:not([data-hot]):not([data-keyboard]) {
     background: var(--card);
   }
 
-  /* The row the arrows are on (the engine marks it), and with a ring when it
-     was reached by the keyboard. */
-  /* `own-fill`: a button with a fill of its own (a download), which this one took away under the pointer. */
+  /* The row the arrows are on (the engine marks it), with a ring when the keyboard reached it. `own-fill`: a button
+     with a fill of its own (a download), which this would take away under the pointer. */
   .popmenu :global([role='menuitem'][data-active]:not(:disabled):not(.own-fill)) {
     background: var(--fill);
   }

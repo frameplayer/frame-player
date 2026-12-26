@@ -27,8 +27,8 @@ security unlock-keychain -p "$password" "$keychain"
 import_p12() { # base64 p12, its password
   local p12="$tmp/identity.p12"
   (umask 077; printf '%s' "$1" | base64 --decode > "$p12")
-  # Every tool that signs with these keys: one left out asks for the keychain in a dialog nobody sees
-  # and waits for ever. vpk's Setup.pkg is signed by productbuild (it hung beta.83's first run).
+  # Every tool that signs with these keys: one left out asks for the keychain in a dialog nobody sees and
+  # waits for ever (productbuild signs vpk's Setup.pkg).
   security import "$p12" -k "$keychain" -P "$2" -T /usr/bin/codesign -T /usr/bin/productsign \
     -T /usr/bin/productbuild -T /usr/bin/pkgbuild -T /usr/bin/security
   rm -f "$p12"

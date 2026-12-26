@@ -1,23 +1,10 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/frame_step.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files. What differs:
-//! no Tauri — the probe is a plain blocking function, run by `#[task]` on Skathi's pool from
-//! `macos/app.rs` and `windows/app.rs`; and `group_at` seeks again from further back when the
-//! demuxer lands past the position (its comment says why), which version 1's does not yet.
+//! What the frame stepper needs to know before it lets mpv decode backward: how long the groups of
+//! pictures around a position are, and how much memory this machine has. `play-direction=backward`
+//! decodes a group once and holds all of it in memory (docs/rules/mpv-playback.md, frame stepping).
 //!
-//! What the frame stepper needs to know before it lets mpv decode backward.
-//!
-//! Stepping back by one frame through mpv's own `frame-back-step` is an exact
-//! seek: decode from the keyframe before the target up to it. On a file whose
-//! keyframes are seconds apart that costs a second or more *per press*. mpv's
-//! backward playback (`play-direction=backward`) does the same decode once and
-//! keeps every frame of the group, so the presses after it are one frame
-//! period each — at the price of holding a whole group of pictures, decoded,
-//! in memory. That price is the question this module answers: how long the
-//! groups around a position are, and how much memory this machine has.
-//!
-//! Only packets are read — the container's index and the key flags — never a
-//! frame decoded, so a probe is a few milliseconds on a local file. See the
-//! frame-stepping line in docs/rules/mpv-playback.md.
+//! Only packets are read, never a frame decoded: a few milliseconds on a local file. Began as
+//! version 1's `frame_step.rs`; a fix both players need is made in both files. `group_at` seeks
+//! again from further back when the demuxer lands past the position, which version 1's does not.
 
 use ffmpeg::media;
 use ffmpeg_the_third as ffmpeg;
@@ -25,8 +12,7 @@ use ffmpeg_the_third as ffmpeg;
 /// Stop reading after this much of the file past the position: a group longer
 /// than this is not one backward playback should hold anyway.
 const MAX_SCAN_SECS: f64 = 120.0;
-/// …and after this many packets of any stream, for a stream with broken
-/// timestamps (a packet without one, or another stream's, counts all the same).
+/// …and after this many packets of any stream, for a stream with broken timestamps.
 const MAX_SCAN_PACKETS: usize = 50_000;
 const PTS_EPS: f64 = 0.0005;
 /// `group_from`'s answer when the demuxer put it past the position.
@@ -56,8 +42,7 @@ struct Probe {
     start_offset: f64,
     /// Packets of any stream read before a scan gives up; a test lowers it.
     max_packets: usize,
-    /// How far back of the position `group_at` seeks, try after try; a test
-    /// shortens it.
+    /// How far back of the position `group_at` seeks, try after try.
     retreats: &'static [f64],
 }
 
@@ -78,16 +63,10 @@ impl Probe {
 
     /// The keyframe at or before `t` and the one after it.
     ///
-    /// A container may seek by decoding time, which runs ahead of the
-    /// presentation time by the reorder delay wherever there are B-frames: in
-    /// an MP4 a keyframe shown at 10.000 is decoded at 9.967, so a seek to
-    /// 9.999 lands *on* it and nothing read says where the group containing
-    /// 9.999 begins. That was the probe for the previous group every time (it
-    /// asks for a millisecond before a keyframe), measured on H.264 and HEVC
-    /// with B-frames: `prev` never found. So a seek that lands past the
-    /// position is made again from further back; the scan keeps the last
-    /// keyframe at or before the position, so starting earlier costs packets
-    /// read, not the answer.
+    /// A container may seek by decoding time, which runs ahead of the presentation time wherever
+    /// there are B-frames: in an MP4 a keyframe shown at 10.000 is decoded at 9.967, so a seek to
+    /// 9.999 lands *on* it and nothing read says where the group containing 9.999 begins. Such a
+    /// seek is made again from further back, which costs packets read, not the answer.
     fn group_at(&mut self, t: f64) -> Result<(f64, Option<f64>), String> {
         let mut last = Err(String::new());
         for &back in self.retreats {
@@ -128,8 +107,7 @@ impl Probe {
                 } else if start.is_some() {
                     return Ok((start.unwrap_or(0.0), Some(at)));
                 } else {
-                    // The demuxer landed past the position: nothing here says
-                    // where the group containing it begins.
+                    // Nothing here says where the group containing the position begins.
                     return Err(LANDED_AFTER.into());
                 }
             }
@@ -153,10 +131,9 @@ fn previous_group(p: &mut Probe, start: f64) -> Result<Option<f64>, String> {
     }
     match p.group_at(start - 0.001) {
         Ok((s, _)) if s < start - PTS_EPS => Ok(Some(s)),
-        // Every seek, from as far as 30 s back, landed on `start` or after it:
-        // the group behind is longer than that, or the index cannot say where
-        // it begins. Either way its size is unknown, and an answer without it
-        // would let backward decoding hold a group nobody measured.
+        // Every seek, from as far as 30 s back, landed on `start` or after it: the size of the
+        // group behind is unknown, and an answer without it would let backward decoding hold a
+        // group nobody measured.
         Ok(_) => Err(format!("previous group: {LANDED_AFTER}")),
         Err(e) => Err(format!("previous group: {e}")),
     }
@@ -164,9 +141,8 @@ fn previous_group(p: &mut Probe, start: f64) -> Result<Option<f64>, String> {
 
 fn probe_with(mut p: Probe, pos: f64) -> Result<GopProbe, String> {
     let (start, next) = p.group_at(pos)?;
-    // Any failure to measure the group behind (a read error, a scan limit, a
-    // seek that cannot get before `start`) is the probe's: an answer that says
-    // nothing of the group behind would be taken for one with none.
+    // A failure to measure the group behind is the probe's: an answer that says nothing of it would
+    // be taken for one with none.
     let prev = previous_group(&mut p, start)?;
     let mut longest = 0.0f64;
     if let Some(n) = next {
@@ -176,18 +152,14 @@ fn probe_with(mut p: Probe, pos: f64) -> Result<GopProbe, String> {
         longest = longest.max(start - pv);
     }
     if longest <= 0.0 {
-        // Only one keyframe found (the last group of a file, or a file with a
-        // single one): the group runs at least to the position.
+        // Only one keyframe found: the group runs at least to the position.
         longest = (pos - start).max(0.0);
     }
     Ok(GopProbe { start, next, prev, longest, ram: physical_memory() })
 }
 
-/// Blocking: reads the container's packets. Called from a `#[task]`.
-///
-/// Only on a file that is all there: a torrent still downloading is sparse, a
-/// hole reads back as zeros rather than failing, and nothing here can stop the
-/// demuxer reading one (the page does not ask until the file is complete).
+/// Blocking: called from a `#[task]`. Only on a file that is all there: a hole of a torrent still
+/// downloading reads back as zeros, and nothing here can stop the demuxer reading one.
 pub fn frame_step_probe(path: String, pos: f64) -> Result<GopProbe, String> {
     probe(&path, pos)
 }
@@ -249,8 +221,7 @@ mod tests {
                 assert!(n > pos, "the next keyframe must lie after the position");
             }
             assert!(g.longest > 0.0);
-            // Past the first group there is a group before it to find — and with
-            // B-frames a seek a millisecond before a keyframe lands on it.
+            // With B-frames a seek a millisecond before a keyframe lands on it.
             if g.start > 0.01 {
                 assert!(g.prev.is_some_and(|p| p < g.start), "the previous keyframe must be found");
             }
@@ -267,9 +238,8 @@ mod tests {
             tight.max_packets = 3;
             let behind = previous_group(&mut tight, whole.start);
             assert!(behind.as_ref().is_err_and(|e| e.ends_with(SCAN_LIMIT)), "{behind:?}");
-            // A seek that cannot get before `start` (a single try, which on a
-            // file with B-frames lands on it, as a coarse index would): the
-            // group behind is unknown, and that is an error, not `None`.
+            // A single try, which on a file with B-frames lands on `start`: the group behind is
+            // unknown, an error and not `None`.
             let mut once = Probe::open(&path).expect("open");
             once.retreats = &[0.0];
             match previous_group(&mut once, whole.start) {

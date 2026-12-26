@@ -1,6 +1,6 @@
 /**
- * Resuming asks the privacy rules too: a position that waits in the store for a decision (a torrent
- * under a whitelist before the torrents' folder is known) must not move the knob in the meantime.
+ * A position that waits in the store for a privacy decision (a torrent under a whitelist before the torrents'
+ * folder is known) must not move the knob in the meantime.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

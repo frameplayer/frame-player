@@ -4,15 +4,15 @@ import { observedSize } from '$lib/dom';
 import { scrolledTo } from '$lib/scrolled';
 import type { Place } from './way-back';
 
-/** Where a pressed card stands, `down` its list's first line. */
+/** `down`: the top of the card's line in its list. */
 export function standsAt(card: Element, down: number): Place {
   const top = card.getBoundingClientRect().top - scrollerOf(card).getBoundingClientRect().top;
   return { top, list: top - down, left: card.closest('.rail-view')?.scrollLeft ?? 0 };
 }
 
 /**
- * Scrolls the page to where a list stood: so that its card, `down` its first line now, is where it was on
- * screen, whatever has changed above it, or, with no card (`null`), the list itself.
+ * Scrolls the page so that a list's card, `down` its line's top now, is where it was on screen, whatever has
+ * changed above it; with no card (`null`), the list itself.
  */
 export function putBack(list: Element, down: number | null, place: Place): void {
   const box = scrollerOf(list);
@@ -22,7 +22,7 @@ export function putBack(list: Element, down: number | null, place: Place): void 
   if (rail) rail.scrollLeft = place.left;
 }
 
-/** Scrolls the page no more than it takes to have all of a card in view. Skathi moves the focus and leaves what scrolls where it was. */
+/** Scrolls no more than it takes to have all of a card in view: Skathi moves the focus and leaves the scroll where it was. */
 export function reveal(list: Element, down: number, height: number): void {
   const box = scrollerOf(list);
   const top = list.getBoundingClientRect().top + down;
@@ -33,7 +33,7 @@ export function reveal(list: Element, down: number, height: number): void {
 
 const BY_HAND = ['pointerdown', 'wheel', 'keydown'] as const;
 
-/** Calls `then` at the viewer's next press, turn of the wheel or key, and not for the one being handled now. */
+/** At the viewer's next press, turn of the wheel or key, and not for the one being handled now. */
 export function atNextHand(then: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   const timer = setTimeout(() => {
@@ -45,7 +45,7 @@ export function atNextHand(then: () => void): () => void {
   };
 }
 
-/** The box that scrolls an element up and down, or the document's. */
+/** The nearest box that scrolls up and down, or the document's. */
 export function scrollerOf(el: Element): HTMLElement {
   for (let box = el.parentElement; box; box = box.parentElement) {
     const y = getComputedStyle(box).overflowY;
@@ -56,7 +56,6 @@ export function scrollerOf(el: Element): HTMLElement {
 
 export interface Seen {
   width: number;
-  /** The stretch in view, from the element's own top. */
   from: number;
   to: number;
 }
@@ -95,7 +94,7 @@ export function watchView(el: HTMLElement, set: (seen: Seen) => void): () => voi
       const size = observedSize(e);
       if (e.target === el) {
         next.width = size.width;
-        // Longer or shorter with the page as long as it was: cards went over to it from a list above.
+        // With the page as long as it was, cards went over to it from a list above.
         if (size.height !== height) more = true;
         height = size.height;
       }
@@ -111,7 +110,8 @@ export function watchView(el: HTMLElement, set: (seen: Seen) => void): () => voi
   const root = el.closest('.plugin-ui');
   if (root && root !== box) observer.observe(root);
   box.addEventListener('scroll', scrolled, { passive: true });
-  // Made anew mid-resize too (a plugin's change can move the grid): its first look waits for the release as well.
+  // Made anew mid-resize too (a plugin's change can move the grid): its first look waits for the release as
+  // well.
   if (!deferWhileResizing(measure)) measure();
   return () => {
     observer.disconnect();

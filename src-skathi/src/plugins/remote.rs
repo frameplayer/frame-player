@@ -1,24 +1,21 @@
-//! A plugin's film read in parts by FFmpeg, for what the Skip button needs: the sound of its first minutes
-//! and of its last (`intro.rs`), never the whole of it.
+//! A plugin's film read in parts by FFmpeg for the Skip button (`intro.rs`): the sound of its first minutes and
+//! of its last, never the whole of it.
 //!
-//! **FFmpeg never reaches the network itself.** It is given an `AVIOContext` of ours for the film and an
-//! `io_open` of ours for everything the film names (a playlist's segments, its renditions), and both read
-//! through the gate (`gate::fetch_part`): every hop asked of the plugin's record before it is made, the plugin's
-//! headers and its own cookies, the addresses it may reach and nothing else, the viewer's accepted certificates
-//! held. Anything that is not `http:` or `https:` is refused at `io_open`, so FFmpeg's own protocols (a file, a
-//! pipe, `crypto+`) are never asked. An encrypted playlist is therefore not read, and has no detection.
+//! - **FFmpeg never reaches the network itself.** Its `AVIOContext` for the film and its `io_open` for
+//!   everything the film names (a playlist's segments, its renditions) are ours and read through the gate
+//!   (`gate::fetch_part`): every hop asked of the plugin's record before it is made, only the addresses the
+//!   plugin may reach, its headers and its own cookies, the viewer's accepted certificates. `io_open` refuses
+//!   all but `http:` and `https:`, so FFmpeg's own protocols (a file, a pipe, `crypto+`) are never asked, and
+//!   an encrypted playlist has no detection.
+//! - **Bounded**: a byte budget for everything a reading fetches (`Limits::bytes`) and a deadline. Either ends
+//!   it as FFmpeg's interrupt does, and a reading cut short keeps no fingerprint (`intro.rs`).
+//! - **Only the windows.** A server that answers ranges is read where FFmpeg seeks, in parts of `CHUNK`; one
+//!   that does not is read whole up to `WHOLE_LIMIT` (a playlist, a segment), so a plain file from it has no
+//!   detection. `intro.rs` discards every stream but the sound before reading, so a segmented stream fetches no
+//!   picture.
 //!
-//! **Bounded**: a reading has a byte budget for everything it fetches (`Limits::bytes`) and a deadline; either
-//! ends it as FFmpeg's interrupt does, and a fingerprint of part of a window is never kept (`intro.rs` treats a
-//! read cut short as no fingerprint).
-//!
-//! **Only the windows.** A server that answers ranges is read where FFmpeg seeks, in parts of `CHUNK`; one
-//! that does not is read whole only up to `WHOLE_LIMIT` (a playlist, a segment), so a plain file from such a
-//! server has no detection. A segmented stream fetches only the segments FFmpeg asks for, and the picture's
-//! renditions are left out (`intro.rs` discards every stream but the sound before reading).
-//!
-//! The reading runs on a thread that may block (a worker of the host's, the network runtime's blocking pool);
-//! each part waits on the network runtime (`net_runtime::block_on`).
+//! It blocks its thread (a worker of the host's, the network runtime's blocking pool): each part waits on the
+//! network runtime (`net_runtime::block_on`).
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};

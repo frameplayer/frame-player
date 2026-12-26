@@ -1,9 +1,6 @@
 /**
- * The subtitle panel's automatic search: what it may send, and for which file.
- *
- * The search opens by itself for a local file, and what it sends names what is being
- * watched — so it must answer for the file the dialog was opened for, never one under
- * an excluded folder, and never the last file's title under the next file's name.
+ * The subtitle panel's automatic search. What it sends names what is being watched, so it must answer for the file
+ * the dialog was opened for, never one under an excluded folder, and never the last file's title.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

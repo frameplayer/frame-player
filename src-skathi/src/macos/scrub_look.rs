@@ -1,7 +1,6 @@
-//! What the scrub engine's pictures are drawn with (scrub.rs): the colors and the place mpv gives the frame it
-//! shows, worked out from its own properties. Where the two would not be the same picture there is no [`Look`], and the
-//! engine is not used: the picture would change under the viewer at the release. Held against mpv's own frames by
-//! `frameplayer --scrub-selftest`.
+//! What the scrub engine's pictures are drawn with (scrub.rs): the colors and the place mpv gives the frame it shows,
+//! from its own properties. Where the two would not be the same picture there is no [`Look`] and the engine is not
+//! used: the picture would change at the release. Checked by `frameplayer --scrub-selftest`.
 
 /// `ScrubLook` of kernels.metal.
 #[repr(C, align(16))]

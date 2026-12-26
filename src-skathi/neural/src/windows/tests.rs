@@ -1,6 +1,16 @@
 use super::*;
 use crate::onnx::{Blob, Op};
 
+/// Held by a test for as long as it has anything of the card's: bound first, so let go of last. Windows' own renderer in
+/// software, which is all a build machine has, falls over in its shader compiler (`d3d10warp.dll`) when several threads
+/// give it work, and it still compiles at a dispatch: a lock round the making of things is not enough. A real card is
+/// given the tests side by side.
+pub(super) fn turn() -> Option<MutexGuard<'static, ()>> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let microsofts = card().and_then(|c| unsafe { c.GetDesc1() }).is_ok_and(|d| d.VendorId == 0x1414);
+    microsofts.then(|| TURN.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
 /// The backend on this machine's card, or `None` where there is none to test with: a build machine has only
 /// the software one.
 fn direct() -> Option<Arc<Direct>> {
@@ -137,6 +147,7 @@ fn worst(got: &[u16], want: &[Vec<f64>; 3]) -> f64 {
 
 #[test]
 fn every_way_of_writing_colors_comes_out_as_it_went_in() {
+    let _turn = turn();
     let Some(d) = direct() else { return };
     for (w, h) in [(96, 64), (97, 65)] {
         let mut net = d.build(&twice(), w, h).unwrap();
@@ -162,6 +173,7 @@ fn every_way_of_writing_colors_comes_out_as_it_went_in() {
 
 #[test]
 fn a_decoders_surface_is_read_from_its_own_slice() {
+    let _turn = turn();
     let Some(d) = direct() else { return };
     let look = Look { w: 97, h: 65, matrix: 709, full_range: false, chroma: 0 };
     let mut net = d.build(&twice(), look.w, look.h).unwrap();
@@ -218,6 +230,7 @@ fn a_decoders_surface_is_read_from_its_own_slice() {
 
 #[test]
 fn a_picture_outlives_the_backend_and_goes_back_to_be_used_again() {
+    let _turn = turn();
     let Some(d) = direct() else { return };
     let look = Look { w: 64, h: 64, matrix: 709, full_range: false, chroma: 0 };
     let mut net = d.build(&twice(), 64, 64).unwrap();
@@ -238,6 +251,7 @@ fn a_picture_outlives_the_backend_and_goes_back_to_be_used_again() {
 /// Every step a network may have, each against the same thing worked out here.
 #[test]
 fn the_steps_mean_what_onnx_says() {
+    let _turn = turn();
     let Some(d) = direct() else { return };
     let half = |f: f32| -> u16 {
         // Only for the few plain numbers below.
@@ -287,6 +301,7 @@ fn the_steps_mean_what_onnx_says() {
 
 #[test]
 fn what_is_not_a_frame_is_not_kept() {
+    let _turn = turn();
     let Some(d) = direct() else { return };
     let look = Look { w: 64, h: 64, matrix: 709, full_range: false, chroma: 0 };
     let mut s = source(&(Default::default(), [0; 3]), 0, &look);
@@ -345,6 +360,7 @@ fn through(card: &Arc<Card>, graph: Graph, input: &[f32]) -> Result<Vec<f32>, St
 /// The motion network's steps with weights that are alike in no direction, against their definitions.
 #[test]
 fn a_halving_and_a_doubling_are_pytorchs() {
+    let _turn = turn();
     let Some(d) = direct() else { return };
     let mut seed = 7u32;
     let mut numbers = |n: usize| -> Vec<f32> {
@@ -402,6 +418,7 @@ fn what_the_card_never_answered_for_stays_until_it_is_done() {
     let look = Look { w: 96, h: 64, matrix: 709, full_range: false, chroma: 0 };
     let bytes = planes(look.w, look.h, true).bytes(3);
     for upscaled in [true, false] {
+        let _turn = turn();
         let Some(d) = direct() else { return };
         let (card, _) = d.card().unwrap();
         let mut net = d.build(&twice(), look.w, look.h).unwrap();

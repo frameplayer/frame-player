@@ -1,8 +1,6 @@
 <script lang="ts">
-  /**
-   * The reminder that AnimeJaNai is chosen and not downloaded
-   * (`neural-hint.svelte.ts`), where "skip intro" stands, which goes first.
-   */
+  /** The reminder that AnimeJaNai is chosen and not downloaded (`neural-hint.svelte.ts`), where "skip intro" stands,
+   * which goes first. */
   import { corner, standsInCorner } from '$lib/corner.svelte';
   import { t } from '$lib/i18n.svelte';
   import { neural } from '$lib/neural.svelte';

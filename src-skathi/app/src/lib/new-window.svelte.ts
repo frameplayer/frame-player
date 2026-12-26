@@ -1,15 +1,11 @@
-/// "Open in a new window": another window of the player, and the viewer's switch that sends every
-/// file the system hands over to one.
+/// "Open in a new window": another window of the player, and the switch that sends every file the
+/// system hands over to one. Off by default.
 ///
-/// **Off by default.** One window that takes the new file is what most players do and what version
-/// 1 does (ROADMAP-v2 V2-13 has the count). With the switch on, a file opened from the system while
-/// something plays goes to a new window; a player on its start screen still takes it itself, since
-/// an empty window beside the film is what nobody asked for. A drop on the window and the open
-/// dialog are aimed at this window and stay in it.
+/// With the switch on, a file opened from the system while something plays goes to a new window; a
+/// player on its start screen takes it itself. A drop and the open dialog stay in this window.
 ///
 /// A new window is a process of its own with a copy of the settings (`$host/new-window`): what is
-/// changed there, and what is watched there, is handed to the first player to keep (`guest-save.ts`). `isGuestWindow` is what the settings say
-/// so by.
+/// changed or watched there is handed to the first player to keep (`guest-save.ts`).
 import { canOpenWindow, isGuestWindow, openWindow } from '$host/new-window';
 import { audioDurations } from '$host/files';
 import { looksLikeDub } from './dub-match';
@@ -71,9 +67,8 @@ export async function arrivalsGoToNewWindow(paths: readonly string[]): Promise<b
   if (paths.some((path) => kind(path) === 'film')) return true;
   const audios = paths.filter((path) => kind(path) === 'audio');
   if (!audios.length) return false;
-  // Sound is a dub or a song, as the loader tells them apart (`loadFiles`): a song is a file to
-  // play, and goes to a window of its own; a dub is a track of the film here. A song playing has
-  // no dubs.
+  // A song is a file to play and gets a window of its own; a dub is a track of the film here
+  // (told apart as in `loadFiles`). A song playing has no dubs.
   const film = player.filePath;
   if (isAudioPath(film) || (player.tracksOf === film && player.pictureTracks === 0)) return true;
   const lengths = await audioDurations({ paths: audios }).catch(() => [] as (number | null)[]);

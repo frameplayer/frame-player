@@ -1,8 +1,7 @@
 //! The torrent session a share runs in: its own, beside the one the player opens magnets with.
 //!
-//! Apart from it because every switch is the other way round. It uploads (the player's does not
-//! unless asked), it has no DHT, no trackers and no local discovery, and it listens on 127.0.0.1:
-//! its peers are the ends of `bridge.rs`.
+//! Apart from it because every switch is the other way round: it uploads, has no DHT, no trackers
+//! and no local discovery, and listens on 127.0.0.1, its peers being the ends of `bridge.rs`.
 
 use std::{
     fs::File,
@@ -61,9 +60,8 @@ impl Engine {
     /// can write to it, shorten it or delete it (`ReadOnly`).
     pub async fn offer(&self, path: &Path, made: Made) -> Result<Film> {
         let shared = metainfo::read(&made.metainfo)?;
-        // All pieces held: they were hashed a moment ago, and the engine would read the whole film
-        // again to learn it. It checks only a few of them, so the file's stamp is what is trusted, here
-        // and at every read.
+        // All pieces held: they were hashed a moment ago. The engine checks only a few of them, so
+        // the file's stamp is what is trusted, here and at every read.
         let mut held = vec![0xffu8; shared.pieces.div_ceil(8)];
         if shared.pieces % 8 != 0 {
             *held.last_mut().expect("a film has a piece") = 0xffu8 << (8 - shared.pieces % 8);
@@ -131,8 +129,7 @@ impl StorageFactory for ReadOnlyFactory {
         Ok(Box::new(ReadOnly::open(&self.0, self.1)?))
     }
     /// The store that holds the record of pieces refuses a torrent on any storage but its own file
-    /// one. What it would restore from that is never asked for: the folder is this share's and goes
-    /// with it.
+    /// one. What it would restore from that is never asked for.
     fn is_type_id(&self, id: std::any::TypeId) -> bool {
         id == std::any::TypeId::of::<librqbit::storage::filesystem::FilesystemStorageFactory>()
     }

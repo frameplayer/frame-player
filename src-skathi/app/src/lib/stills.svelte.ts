@@ -1,12 +1,7 @@
 /**
- * Small pictures for the rows of a list over the film: a chapter's frame, a
- * queue entry's.
- *
- * Local files alone (a stream has nothing to decode it from but the stream),
- * one decode at a time, and only for a row that is on screen: a keyframe decode
- * competes with playback (docs/rules/thumbnails.md). A menu that closes takes
- * what it still wanted with it; what was decoded stays for the next opening.
- * Nothing is written to disk.
+ * Small pictures for the rows of a list over the film: a chapter's frame, a queue entry's. Local files alone, one
+ * decode at a time, and only for a row that is on screen: a keyframe decode competes with playback
+ * (docs/rules/thumbnails.md). What was decoded stays for the next opening; nothing is written to disk.
  */
 
 import { SvelteMap } from 'svelte/reactivity';

@@ -1,15 +1,9 @@
 /**
- * A sound file sent to a receiver — a song, an album, an audiobook — decided apart from a film's
- * ladder, because nothing in that ladder fits it: the containers are not a film's, a cover is not a
- * picture to refuse, and the film's sound rung (E-AC-3 in an MP4 with a video stream) is a
- * television's format, not a speaker's.
- *
- * Three answers, pure, so tested: the file as it is, when the receiver plays its codec in its
- * container; the track **copied** into a container the receiver does play (seconds, nothing lost);
- * or **re-encoded** — a lossless source to a lossless format (FLAC for Cast, ALAC for AirPlay), any
- * other to AAC 256k. Never asked: encoding sound runs far faster than it plays, a lossless source
- * loses nothing, and the copy is cached like the film rung's. A shape the host's ffmpeg cannot write
- * (version 2's Windows build lists its encoders and muxers) it writes as AAC or a copy in an MP4.
+ * A sound file sent to a receiver, apart from a film's ladder: its containers are not a film's and
+ * a cover is not a picture to refuse. Three answers, pure: the file as it is; the track **copied**
+ * into a container the receiver plays; or **re-encoded**, a lossless source to FLAC (Cast) or ALAC
+ * (AirPlay), any other to AAC 256k. Never asked about: it is fast, and cached. A shape the host's
+ * ffmpeg cannot write it writes as AAC or a copy in an MP4.
  */
 
 import type { SoundOut } from '$host/cast';
@@ -19,9 +13,8 @@ export type SoundReceiver = 'cast' | 'airplay';
 /// The shape of a sound copy: the container, and the track copied or re-encoded into it.
 export type SoundShape = Pick<SoundOut, 'ext' | 'codec'>;
 
-/// What a receiver plays as it is: codec (mpv's / FFmpeg's name) → the containers it takes it in.
-/// Cast is the Default Media Receiver's list (a Nest speaker's included); AirPlay is what
-/// AVFoundation opens, the set every Apple receiver shares.
+/// What a receiver plays as it is: codec (FFmpeg's name) → its containers. Cast is the Default
+/// Media Receiver's list, AirPlay what AVFoundation opens.
 const DIRECT: Record<SoundReceiver, Record<string, readonly string[]>> = {
   cast: {
     aac: ['m4a', 'm4b', 'mp4'],
@@ -44,9 +37,8 @@ const DIRECT: Record<SoundReceiver, Record<string, readonly string[]>> = {
   },
 };
 
-/// A codec the receiver decodes, in a container it does not open (an MKA, a raw ADTS stream, an
-/// MP4 named otherwise): the track copied into its own container. AirPlay takes FLAC in an MP4,
-/// as the film's copy already gives it (`AIRPLAY_AUDIO_COPY`).
+/// A codec the receiver decodes, in a container it does not open: copied into this one. AirPlay
+/// takes FLAC in an MP4.
 const COPY_INTO: Record<SoundReceiver, Record<string, SoundOut['ext']>> = {
   cast: {
     aac: 'm4a',
@@ -68,8 +60,8 @@ const COPY_INTO: Record<SoundReceiver, Record<string, SoundOut['ext']>> = {
   },
 };
 
-/// The most a Cast receiver takes of a lossless track (FLAC up to 96 kHz on a Nest speaker or a
-/// Chromecast Audio): above it the track is re-encoded, which brings it down (the host's `aformat`).
+/// The most a Cast receiver takes of a lossless track (a Nest speaker, a Chromecast Audio); above
+/// it the track is re-encoded.
 const CAST_MAX_RATE = 96_000;
 
 /// Codecs that lose nothing, re-encoded into one that loses nothing either.
@@ -79,24 +71,22 @@ function lossless(codec: string): boolean {
   return LOSSLESS.includes(codec) || codec.startsWith('pcm_') || codec.startsWith('dsd_');
 }
 
-/// The answer for a sound file: `null` when the receiver plays it as it is, else the copy to make.
-/// An unknown codec is re-encoded to AAC, which every receiver plays. `rate`: the track's sample rate
-/// (0 when not known).
+/// `null` when the receiver plays the file as it is, else the copy to make. An unknown codec
+/// becomes AAC, which every receiver plays. `rate`: the sample rate, 0 when not known.
 export function soundPlan(codec: string, ext: string, receiver: SoundReceiver, rate = 0): SoundShape | null {
   const c = codec.toLowerCase();
   if (DIRECT[receiver][c]?.includes(ext.toLowerCase()) && !tooFine(c, receiver, rate)) return null;
   return soundCopy(c, receiver, rate);
 }
 
-/// A lossless track finer than a Cast receiver takes, or one whose rate is not known (`0`): neither
-/// sent as it is nor copied, but re-encoded to FLAC, whose filter holds it to 96 kHz — losing
-/// nothing at or below that, where a copy of an unknown rate could cache a 192 kHz track as it is.
+/// A lossless track finer than a Cast receiver takes, or of an unknown rate: re-encoded to FLAC,
+/// whose filter holds it to 96 kHz and loses nothing below that.
 function tooFine(codec: string, receiver: SoundReceiver, rate: number): boolean {
   return receiver === 'cast' && (rate <= 0 || rate > CAST_MAX_RATE) && lossless(codec);
 }
 
-/// The copy for this codec, even where the file would play as it is: a track other than the file's
-/// first has to be cut out of it, since a receiver given the file plays the first.
+/// The copy for this codec, even where the file would play as it is: a receiver given the file
+/// plays its first track, so any other is cut out.
 export function soundCopy(codec: string, receiver: SoundReceiver, rate = 0): SoundShape {
   const c = codec.toLowerCase();
   if (tooFine(c, receiver, rate)) return { ext: 'flac', codec: 'flac' };
@@ -106,9 +96,8 @@ export function soundCopy(codec: string, receiver: SoundReceiver, rate = 0): Sou
   return { ext: 'm4a', codec: 'aac' };
 }
 
-/// A re-encode of a stream whose codec is only a guess (the decoder's, with no track list to say
-/// which stream it is): never a copy, which would carry whatever the stream really is; lossless
-/// to lossless when the guess is, AAC otherwise — under the rate filter either way.
+/// A re-encode of a stream whose codec is only a guess: never a copy, which would carry whatever
+/// the stream really is.
 export function soundEncode(guess: string, receiver: SoundReceiver): SoundShape {
   const c = guess.toLowerCase();
   if (c && lossless(c)) return receiver === 'cast' ? { ext: 'flac', codec: 'flac' } : { ext: 'm4a', codec: 'alac' };

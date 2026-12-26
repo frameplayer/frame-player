@@ -1,16 +1,13 @@
 /**
  * Which addresses a plugin may reach, as two questions that are never one:
  *
- * - `playerLoads`: may the **player** load this for the plugin? For the places an address of a plugin's
- *   is used without its isolate: a picture the page draws, and a film with its subtitles handed to mpv.
- *   An `<img>` and mpv fetch by themselves, and without the question a plugin could name any address
- *   there and the player would call it. The manifest's `mediaHosts` count here.
+ * - `playerLoads`: may the **player** load this for the plugin (a picture the page draws, a film with its
+ * subtitles)? An `<img>` and mpv fetch by themselves, so without the question a plugin could make the player
+ * call any address. The manifest's `mediaHosts` count here.
  * - `scriptFetches`: may the plugin's own **script** fetch this? Its isolate is held to that by its grants
- *   (`grantsOf`, `grants.ts`); asked here before the viewer is asked for an address. `mediaHosts` never count.
+ * (`grantsOf`); asked here before the viewer is asked for an address. `mediaHosts` never count.
  *
  * Both are held to the host's own cases, `src/plugins/access-vectors.txt`.
- *
- * Pure.
  */
 
 /** What the viewer's record lets a plugin reach: the approved manifest's hosts, and the addresses granted. */
@@ -74,8 +71,6 @@ function reach(access: Access, address: string, player: boolean): Via | null {
   return player && named(access.media) ? 'media' : null;
 }
 
-/** By what the player may load `address` for the plugin (a film, its subtitles, a picture), or null when it may not. */
 export const playerLoads = (access: Access, address: string): Via | null => reach(access, address, true);
 
-/** By what the plugin's own script may fetch `address`, or null when it may not: a media host alone never. */
 export const scriptFetches = (access: Access, address: string): Via | null => reach(access, address, false);

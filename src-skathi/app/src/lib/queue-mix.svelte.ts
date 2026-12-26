@@ -1,11 +1,10 @@
 /**
- * A queue the viewer puts together of files, links and torrents (ROADMAP-v2 V2-49): adding to it, opening the entries
- * mpv cannot open by itself, passing over the ones that do not open, and the saved playlists played as one.
+ * A queue the viewer puts together of files, links and torrents: adding to it, opening the entries mpv
+ * cannot open by itself, passing over the ones that do not open, and the saved playlists played as one.
  *
- * mpv's playlist stays the queue. A torrent's file stands in it by a reference (`queue-ref.ts`), which mpv is never
- * given: it holds the stretch around the film up to the nearest one, and `playlist.before` and `after` hold the rest,
- * as they do of a long season. When such an entry's turn comes it is opened here, as a new film, and the queue is put
- * around it again (`queueFilms`).
+ * A torrent's file stands in the queue by a reference (`queue-ref.ts`), which mpv is never given: it holds
+ * the stretch around the film up to the nearest one, `playlist.before` and `after` the rest. When such an
+ * entry's turn comes it is opened here, and the queue is put around it again (`queueFilms`).
  */
 import { pathsExist } from '$host/files';
 import { open as pickPath } from '$host/dialogs';
@@ -57,7 +56,7 @@ function sourceOfTorrent(hash: string): string {
   return torrentSourceOf(hash) ?? rememberedTorrent(hash)?.magnet ?? magnetFor(hash);
 }
 
-/** The entry as a saved list keeps it. Null for one that cannot be opened again by what it is: a plugin's film, a room's. */
+/** Null for an entry that cannot be opened again by what it is: a plugin's film, a room's. */
 export function itemOf(entry: Pick<PlaylistEntry, 'path' | 'title' | 'named'>): QueueItem | null {
   const { path } = entry;
   if (isPluginRef(path) || isPluginSource(path) || isShareSource(path) || isDemoSource(path) || isAnnouncementSource(path)) return null;
@@ -92,7 +91,7 @@ export function queueAsItems(): { items: QueueItem[]; at: number; left: number }
 
 // ---- Adding ----
 
-/** Whether anything may be added to the queue: a plugin's is put together anew at each of its films, by the plugin. */
+/** Nothing may be added to a plugin's queue: the plugin puts it together anew at each of its films. */
 const pluginsQueue = () => playlist.all.some((e) => isPluginRef(e.path) || isPluginSource(e.path)) || isPluginSource(player.filePath ?? '');
 
 /// A queue on its way to the screen with its first film: a playlist opened, or films added with nothing open.
@@ -112,7 +111,7 @@ export async function addToQueue(items: readonly QueueItem[]) {
     said();
     return;
   }
-  // Its first film is being handed to mpv. Asked and not simply awaited: two additions at once would both find nothing open.
+  // Its first film is being handed to mpv. Asked first: two additions at once would both find nothing open.
   if (queueBusy()) await queueSettled();
   // A link may take ten seconds to come up, and the queue around it is there already.
   const onItsWay = opening.busy && queueFrom() === 'chosen' && player.playlistCount > 0;
@@ -192,7 +191,7 @@ async function prepare(film: QueuedFilm, run: Attempt, want: number | null): Pro
   const urls = new Map(info.files.map((f) => [f.index, f.url]));
   const url = urls.get(ref.file ?? videos[first].index);
   if (!url) return { dead: t('start.torrent_lost') };
-  // How its files are reopened from the start screen, as for a torrent opened by hand; the history's rules are asked there.
+  // So that its files are reopened from the start screen; the history's rules are asked there.
   rememberTorrent(info, isMagnet(source) ? source : magnetFor(info.info_hash, info.name));
   if (torrent.info?.info_hash !== info.info_hash) torrent.info = info;
   const ready: Ready = { url, torrent: { keys: [ref.key, hash], urls } };
@@ -205,8 +204,8 @@ async function prepare(film: QueuedFilm, run: Attempt, want: number | null): Pro
 }
 
 /**
- * The queue as it stands now, with what was prepared for its film at `at` in it. One whole torrent becomes its files,
- * and this torrent's files their addresses: mpv goes through them by itself. The other torrents' wait again.
+ * The queue as it stands now, with what was prepared for its film at `at` in it: a whole torrent becomes
+ * its files, and this torrent's files their addresses. The other torrents' wait by reference again.
  */
 function withReady(films: readonly QueuedFilm[], at: number, ready: Ready): { films: QueuedFilm[]; at: number } {
   const waiting = films.map((film) => ({ ...film, path: waitingPath(film.path) }));
@@ -223,7 +222,7 @@ function withReady(films: readonly QueuedFilm[], at: number, ready: Ready): { fi
 
 /// How long a skipped entry's popup may be taken for seen before the next film covers it.
 const SAID_MS = 1200;
-/// The last entry that did not open on the way to the film being opened, what to say of it, and when it was said (0: not yet).
+/// The last entry that did not open on the way to the film being opened, and when that was said (0: not yet).
 let passed: { path: string; text: string; at: number } | null = null;
 
 function sayPassed(path: string, text: string, why?: string) {
@@ -233,8 +232,8 @@ function sayPassed(path: string, text: string, why?: string) {
 
 const skipped = (name: string) => t('queue.skipped', { title: name });
 
-/// The films tried and dead since one last came up, by what they are (`waitingPath`): a queue that repeats ends all the
-/// same. Not by their addresses: a torrent's file that failed waits by its reference again once another one is opened.
+/// The films tried and dead since one last came up, so that a queue that repeats ends. By `waitingPath`,
+/// not by their addresses: a torrent's file waits by its reference again once another one is opened.
 const failedFilms = new Set<string>();
 /// The way the queue was going when it was last asked for an entry.
 let going: 1 | -1 = 1;
@@ -242,13 +241,12 @@ let going: 1 | -1 = 1;
 let alone = false;
 
 /**
- * Opens the film at `at` with the queue around it. One that cannot be opened is said, and the next one `step`'s way is
- * tried; a picked one (`step` null) is only said while a film is on screen, which plays on: one mpv finds dead after
- * the film has gone brings it back (`comeBack`).
+ * Opens the film at `at` with the queue around it. One that cannot be opened is said, and the next one
+ * `step`'s way is tried; a picked one (`step` null) is only said while a film is on screen, which plays on.
  *
- * `queue`: the films of a queue that is not on screen yet, or a look at the one that is. **It is read again when the
- * film is ready**: a torrent takes up to a minute and a half to be found, and what was added, taken out and moved
- * meanwhile is the queue the film goes into. The film itself is found in it by what it is.
+ * `queue`: the films of a queue not on screen yet, or a look at the one that is. **It is read again when
+ * the film is ready**: a torrent takes up to a minute and a half to be found, and the film goes into the
+ * queue as the viewer has changed it meanwhile.
  */
 async function playFilms(queue: QueuedFilm[] | (() => QueuedFilm[]), at: number, step: QueueStep, list: string | null, want: number | null = null, run = beginOpen()): Promise<boolean> {
   const mine = typeof queue === 'function' ? null : { films: queue, run };
@@ -401,7 +399,7 @@ function homeOf(picked: string): Home | null {
 const LEFT_POLL_MS = 100;
 const LEFT_WAIT_MS = 60_000;
 
-/** The picked entry did not open: the film it was picked over again, where it was. mpv may have gone on to another. */
+/** The picked entry did not open: the film it was picked over again, where it was. */
 async function comeBack(from: Home, path: string, name: string, loads: number, opens: { readonly stale: boolean }) {
   await queueSettled();
   for (const until = Date.now() + LEFT_WAIT_MS; ; await new Promise((r) => setTimeout(r, LEFT_POLL_MS))) {
@@ -433,7 +431,7 @@ async function comeBack(from: Home, path: string, name: string, loads: number, o
 const IDLE_LOOK_MS = 150;
 
 /**
- * An entry did not open. mpv goes on by itself to the next one it holds; where it holds no more, the queue goes on
+ * An entry did not open. mpv goes on to the next one it holds; where it holds no more, the queue goes on
  * from here. Not in a room, which has its own word for it (`syncNoteLoadFailed`). From the bridge.
  */
 export function queueLoadFailed() {
@@ -488,9 +486,8 @@ async function goOnIfIdle(opens: { readonly stale: boolean }, loads: number, pat
 const LINK_WAIT_MS = 400;
 
 /**
- * mpv has gone on to another entry of the queue. One it opens by itself has no open of ours around it, and a link may
- * be ten seconds with yt-dlp over the last film's frame: the loading plate stands for it as for any link. It goes when
- * a film is up or the failure is said. From the bridge.
+ * mpv has gone on to another entry of the queue. A link may be ten seconds with yt-dlp over the last film's
+ * frame, with no open of ours around it, so the loading plate is raised for it here. From the bridge.
  */
 export function queuePathMoved() {
   const path = player.filePath;

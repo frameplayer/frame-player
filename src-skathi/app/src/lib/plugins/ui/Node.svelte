@@ -1,6 +1,6 @@
 <script lang="ts">
-  /// One tag of the schema as the player draws it. The simple ones are here; a tag with a state or a
-  /// geometry of its own is a component beside this one.
+  /// One tag of the schema as the player draws it. A tag with a state or a geometry of its own is a component
+  /// beside this one.
   import { t } from '$lib/i18n.svelte';
   import { spin } from '$lib/loop';
   import Cards from './Cards.svelte';
@@ -22,7 +22,7 @@
   import TitleActions from './TitleActions.svelte';
   import { textOf, type UiNode } from './tree.svelte';
 
-  /// `round`: told by a title's page to what stands in it, and by a row to its buttons (`roundRow`): draw them round.
+  /// `round`: told by a title's page to what stands in it, and by a row to its buttons (`roundRow`).
   let { node, surface, round = false }: { node: UiNode; surface: Surface; round?: boolean } = $props();
 
   const RATIO = { poster: '2 / 3', wide: '16 / 9', square: '1 / 1' } as const;
@@ -40,9 +40,8 @@
 
   const BUTTON = { normal: 'btn-fill', primary: 'primary', quiet: 'btn-quiet', danger: 'btn-danger' } as const;
 
-  /// A title's description longer than a few lines is cut to `DETAIL_LINES` with a way to read the rest: the
-  /// buttons under it stay in sight, and no plugin has to cut it and draw that button itself. Decided by length,
-  /// not by measuring the box, which a resize may not read.
+  /// A title's long description is cut to `DETAIL_LINES` with a button to read the rest, so that the buttons
+  /// under it stay in sight. Decided by length, not by measuring the box, which a resize may not read.
   const DETAIL_LINES = 5;
   const DETAIL_LETTERS = 420;
   const longText = (text: string | undefined) => !!text && (text.length > DETAIL_LETTERS || text.split('\n').length > DETAIL_LINES);
@@ -51,11 +50,11 @@
   /// A title's page with a `backdrop`: the picture's height, how far the poster reaches up into it, and the
   /// sheet's padding it is drawn across (`.settings-body`: 4px over, 20px each side).
   const HERO = { height: 300, overlap: 120, under: 16, top: 4, side: 20 } as const;
-  /// A backdrop that failed to load leaves the shade alone, over the sheet.
+  /// A backdrop that failed to load leaves the shade alone.
   let backdropFailed = $state<string | null>(null);
 
-  /// The least of a button its watched part takes, in percent: about the round end of a resume button. A share and
-  /// not `max(18px, …)`, whose percent Skathi does not count in a background's size (0.13): it filled the button whole.
+  /// The least of a button its watched part takes, in percent: about the round end of a resume button. Not
+  /// `max(18px, …)`: Skathi does not count its percent in a background's size, and fills the button whole.
   const LEAST_WATCHED = 10;
 
   function press() {
@@ -71,7 +70,7 @@
   <span class="spinner-ring pring" style="width: {size}px; height: {size}px" {@attach spin}></span>
 {/snippet}
 
-<!-- Where the sheet has no head of the player's to hold it (a plugin's settings): the section's head has the button itself. -->
+<!-- Only where no head of the player's holds the button (a plugin's settings). -->
 {#snippet wayBack(words: string | undefined)}
   {#if words && !surface.headed}
     <button class="btn-quiet pback" onclick={() => surface.fire(node, 'back')}>
@@ -80,7 +79,6 @@
   {/if}
 {/snippet}
 
-<!-- The name of a title and, at its line's end, what else can be done with it. -->
 {#snippet titleLine(p: TagProps<'fp-detail'>, over: boolean)}
   <div class="pdetail-line" class:over>
     <h2 class="phead" class:pdetail-name={over} style={over ? undefined : letters(HEAD[1])}>{p.title ?? ''}</h2>
@@ -184,8 +182,8 @@
   {@const p = node.props as TagProps<'fp-detail'>}
   {@const backdrop = surface.pictureAt(p.backdrop)}
   {@const posterW = p.shape === 'wide' ? 228 : 150}
-  <!-- The picture from edge to edge of the sheet, the name and the facts on its lower edge, the poster reaching
-       up into it; under it the description and what the page holds, beside the poster. -->
+  <!-- The picture from edge to edge of the sheet, the name and the facts on its lower edge, the poster
+       reaching up into it. -->
   <article class="pdetail hero" style="--hero-h: {HERO.height}px; --hero-top: {HERO.top}px; --hero-side: {HERO.side}px">
     {@render wayBack(p.back)}
     <div class="pdetail-hero">
@@ -277,7 +275,7 @@
 {/if}
 
 <style>
-  /* An icon alone, large: as tall as the buttons with words in its row, and nothing under it but its color on hover. */
+  /* An icon alone, large: as tall as the buttons with words in its row, without their plate. */
   .iconbtn.plarge {
     width: 36px;
     height: 36px;
@@ -291,7 +289,7 @@
     background: var(--press);
   }
 
-  /* Beside a resume button, starting over: round, in the color of what is left of that one, its icon as its words. */
+  /* Starting over, beside a resume button: round, in the color of what is left of that one. */
   .iconbtn.plarge.pfilled {
     border-radius: 50%;
     background: var(--accent-dim);
@@ -328,16 +326,13 @@
     flex-wrap: wrap;
   }
 
-  /* What takes the rest of a row: a button beside a long line rather than under it, until less than a
-     short line is left. Only a row's child grows; elsewhere it is what it was. */
+  /* A button stands beside a long line rather than under it, until less than a short line is left. Only a row's child grows. */
   :global(.prow) > .grow {
     flex: 1 1 240px;
     max-width: none;
   }
 
-  /* The toggle (22 high) stands level with the label's first line: 20 and 1 over and under it, so without a
-     hint the two are one line of 22, and with one, or a label that wraps, the rest goes on below. Not the
-     settings' `.row-toggle`, whose label is shorter than its toggle and has room for a hint under it. */
+  /* The toggle (22 high) stands level with the label's first line: 20 and 1 over and under it. */
   .pswitch {
     display: flex;
     align-items: flex-start;
@@ -377,8 +372,8 @@
     white-space: pre-line;
   }
 
-  /* The ellipsis is what makes the clamp count lines over the whole text: without it Skathi counts the wraps alone,
-     so the first paragraph used them all up and each one after it was drawn as one line, cut at the edge. */
+  /* The ellipsis makes the clamp count lines over the whole text: without it Skathi counts the wraps of
+     the first paragraph alone, and draws each one after it as one line, cut at the edge. */
   .ptext.cut {
     display: -webkit-box;
     overflow: hidden;
@@ -416,9 +411,8 @@
     white-space: nowrap;
   }
 
-  /* An icon before the words: its box has 2 to 3px of its own around the drawing, which the padding and the gap
-     do not add to. The drawing stands about 3px nearer the edge than the words do at the other end, as a mark
-     reads as beginning further in than a letter does, and about 8 from the words with the box's side and the first letter's counted. */
+  /* An icon's box has 2 to 3px of its own around the drawing, which the padding and the gap allow for: the
+     drawing stands about 3px nearer the edge than the words do at the other end. */
   .pbutton.leads {
     gap: 5px;
     padding-left: 11px;
@@ -434,7 +428,7 @@
     padding-left: 8px;
   }
 
-  /* Half its height: the buttons of a title's page, and beside a compact select (`roundRow`). Every kind as tall as the select. */
+  /* Half its height, and every kind as tall as a compact select (`roundRow`). */
   .pbutton.round {
     min-height: 36px;
     border-radius: 18px;
@@ -525,8 +519,7 @@
     min-width: 0;
   }
 
-  /* The name takes the line and the actions stand at its end; with less than a short name's room left for it
-     they go under it. */
+  /* With less than a short name's room left for the name, the actions go under it. */
   .pdetail-line {
     display: flex;
     flex-wrap: wrap;
@@ -564,7 +557,6 @@
     line-height: 18px;
   }
 
-  /* A page with a backdrop. The picture is drawn across the sheet's padding, to its edges. */
   .pdetail.hero {
     gap: 0;
   }
@@ -576,8 +568,8 @@
     overflow: hidden;
   }
 
-  /* The picture goes into the sheet at its bottom, so that it has no edge. By a mask on the box: the sheet's own
-     color laid over it was an edge, since the sheet is see-through, and Skathi masks no `<img>`. */
+  /* The picture fades into the sheet by a mask on the box: the sheet is see-through, so its color laid
+     over the picture would show an edge, and Skathi masks no `<img>`. */
   .pdetail-art {
     position: absolute;
     inset: 0;
@@ -594,7 +586,6 @@
     object-position: center 30%;
   }
 
-  /* Dark enough under the name. */
   .pdetail-shade {
     position: absolute;
     inset: 0;
@@ -611,7 +602,7 @@
     gap: 6px;
   }
 
-  /* The picture's height is fixed: a name or a second name past its room is cut, not drawn over the top. */
+  /* The picture's height is fixed: a long name is cut, not drawn over the top. */
   .pdetail-name {
     display: -webkit-box;
     max-height: 120px;
@@ -637,11 +628,11 @@
     line-height: 20px;
   }
 
-  /* Over the picture's lower edge: lifted off it by a short shadow (a long one is drawn as a dark block under it). */
+  /* A short shadow: a long one is drawn as a dark block under it. */
   .pdetail-poster {
     position: relative;
     flex: none;
-    /* Its own height, not that of the words beside it, or its shadow is drawn around an empty column. */
+    /* Not the height of the words beside it, or its shadow is drawn around an empty column. */
     align-self: flex-start;
     border-radius: var(--r1);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
@@ -658,10 +649,9 @@
     gap: 6px;
   }
 
-  /* A button that goes on with something fills with how much of it was watched: the whole in a dimmer tone,
-     the watched part over it, cut by the button's own shape. A background and not an element, which would have
-     to stand under the words. A little still shows (`LEAST_WATCHED`). Three classes and more,
-     to outweigh each kind's own rest, hover and press. */
+  /* A button that goes on with something fills with how much of it was watched, over a dimmer tone. A
+     background, not an element, which would have to stand under the words. Three classes, to outweigh each
+     kind's own rest, hover and press. */
   .pbutton.pwatched.pwatched.pwatched {
     --dim: var(--watched-rest);
     --seen: var(--watched-seen);
@@ -672,22 +662,20 @@
     background-size: var(--watched) 100%;
   }
 
-  /* Their words are the fainter ones. */
   .pbutton.pwatched.pwatched.pwatched:global(.btn-quiet),
   .pbutton.pwatched.pwatched.pwatched:global(.btn-danger) {
     --dim: var(--watched-rest-quiet);
     --seen: var(--watched-seen-quiet);
   }
 
-  /* Off or busy, it is the plain pair: its words are the faint ones then, unreadable on an accent. */
+  /* Off or busy, it is the plain pair: its words are then too faint for an accent. */
   .pbutton.pwatched.pwatched.pwatched:global(.primary):not(:disabled) {
     --dim: var(--accent-dim);
     --seen: var(--accent-seen);
   }
 
-  /* The veil every control takes under the pointer (10 %, 16 % pressed), over both parts, as a shadow that
-     fills the button: a background image from a custom property that `:hover` sets is drawn at rest too
-     (KNOWN-ISSUES 67). */
+  /* The veil every control takes under the pointer, over both parts, as a shadow that fills the button: a
+     background image from a custom property that `:hover` sets is drawn at rest too (KNOWN-ISSUES 67). */
   .pbutton.pwatched:hover:not(:disabled) {
     box-shadow: inset 0 0 0 40px var(--hover);
   }

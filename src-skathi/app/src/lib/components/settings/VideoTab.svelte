@@ -1,6 +1,4 @@
 <script lang="ts">
-  /// Settings → Video: the picture (mpv's HDR rows, the SDR color, the global
-  /// picture adjustments), decoding and online quality.
   import { filmBehind } from '$lib/start-screen.svelte';
   import { IS_MAC } from '$lib/platform';
   import { t } from '$lib/i18n.svelte';
@@ -29,9 +27,8 @@
     mpv: MpvSettings;
     /// The decoder mpv actually picked, read by the dialog when it opens.
     hwdecCurrent: string | null;
-    /// The slider being dragged: a picture parameter here, an mpv key on the
-    /// subtitles tab. The dialog's, because it is what turns the whole sheet
-    /// see-through (`peek` on Dialog).
+    /// The slider being dragged: a picture parameter here, an mpv key on the subtitles tab. The dialog's, which turns the
+    /// whole sheet see-through (`peek` on Dialog).
     peeking: string | null;
   }
 
@@ -51,11 +48,8 @@
 <div class="set-group">{t('sec.picture')}</div>
 <div class="set-panel">
   <MpvRows {mpv} group="picture" />
-  <!-- macOS only: the difference is between mpv and AVFoundation, and on
-       Windows there is no system player whose curve anyone expects. A pill,
-       not a switch — both positions are named ways of drawing, neither is
-       "off". Kept by the player rather than in mpv.conf (see
-       `applySdrColor`). -->
+  <!-- macOS only: the difference is between mpv and AVFoundation. A pill, not a switch: neither position is "off". Kept by
+       the player rather than in mpv.conf (`applySdrColor`). -->
   {#if IS_MAC}
     <SettingRow id="vset.sdr_color" hint={t('vset.sdr_color_hint')}>
       <div class="segmented">
@@ -78,10 +72,7 @@
   {/if}
 </div>
 
-<!-- The global end of the picture adjustments; the file and playlist ends
-     are in the context menu, next to the picture they are judged against.
-     Dragging a slider here turns the sheet see-through for the same
-     reason it does there. -->
+<!-- The global end of the picture adjustments; the file and folder ends are in the context menu. -->
 <div class="set-group">{t('vset.adjust')}</div>
 <div class="set-panel peek-keep" class:peeking={!!peeking}>
   {#each ADJUST_PARAMS as k (k)}
@@ -206,9 +197,8 @@
     flex: 1 1 240px;
   }
 
-  /* While a slider is dragged only its own row is left, on a ground of its own
-     (SettingRow's `live`): the sheet around it has gone transparent (Dialog's
-     `peek`) and this card, which the page keeps, hides its other rows itself. */
+  /* While a slider is dragged only its own row is left (SettingRow's `live`): the sheet has gone transparent (Dialog's
+     `peek`), and this card, which the page keeps, hides its other rows itself. */
   .set-panel.peek-keep.peeking {
     background: transparent;
     box-shadow: none;

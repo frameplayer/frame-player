@@ -3,10 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { DICTS } from './i18n.svelte';
 import { parts, plainLine } from './parts';
 
-// The separator between two facts of a line is drawn by the page (`Sep.svelte`, placed by
-// `Parts.svelte`), not typed: a "·" in a string or glued on in code comes back in whatever face and
-// weight is chosen, at a different height in each. What a viewer reads therefore carries none, and
-// the text-only places get theirs from `plainLine` (parts.ts), the one place it is written in code.
+// The separator between two facts of a line is drawn by the page (`Sep.svelte`, placed by `Parts.svelte`), not
+// typed: a "·" in a string is drawn by whatever face is chosen, at a different height in each. The text-only places
+// get theirs from `plainLine` (parts.ts).
 const GLYPHS = /[·•・∙⋅]/;
 
 // Strings that can only be text and are shown as a field's placeholder: an <input> holds no element.

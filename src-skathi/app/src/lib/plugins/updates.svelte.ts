@@ -1,16 +1,15 @@
 /**
  * Updates of the installed plugins, from the signed catalog index.
  *
- * Once a day, and when asked (Settings → Plugins), the host reads the whole index and answers which installed
- * plugins it lists a later release of (`native:plugins` `catalogUpdates`): the same request from everybody, so
- * the site is never told which plugins a viewer has. No request is made while there is no plugin it could be
- * about. A plugin outside the catalog is never looked for: its author's releases are reviewed by nobody, and
- * asking for them would say who has it.
+ * Once a day, and when asked, the host reads the whole index and answers which installed plugins it lists a
+ * later release of (`native:plugins` `catalogUpdates`): the same request from everybody, so the site is never
+ * told which plugins a viewer has. No request is made while there is no plugin it could be about. A plugin
+ * outside the catalog is never looked for: its author's releases are reviewed by nobody, and asking for them
+ * would say who has it.
  *
- * What is found is offered on the plugin's row and page; the press (`updatePlugin`) ends at the same sheet as
- * any installation. With "Update plugins automatically" on, a plugin that came from the catalog is updated
- * without a question when the new version asks for nothing new (`updateQuietly`); every other one waits for
- * the press. Off by default: an update is new code of somebody else's.
+ * The press on an offer (`updatePlugin`) ends at the same sheet as any installation. With "Update plugins
+ * automatically" on (off by default: an update is new code of somebody else's), a plugin from the catalog is
+ * updated without a question when the new version asks for nothing new (`updateQuietly`).
  */
 import { costlyConnection } from '$host/network';
 
@@ -22,7 +21,7 @@ import { seam } from './seam';
 import type { PluginRecord } from './types';
 
 const DAY_MS = 24 * 60 * 60_000;
-/** How often what is due is looked at: a check a day after the last, an update that could not be made yet. */
+/** How often what is due is looked at. */
 export const TICK_MS = 10 * 60_000;
 /** The player's start is left to the player. */
 export const FIRST_MS = 60_000;
@@ -38,7 +37,7 @@ const FOUND_KEY = 'frameplayer.pluginUpdates';
 export interface PluginUpdate {
   id: string;
   version: string;
-  /** The version it was found for: with another installed, it is no offer. */
+  /** With another version installed, it is no offer. */
   installed: string;
   package: string;
   hash: string;
@@ -46,7 +45,7 @@ export interface PluginUpdate {
   asks?: string;
 }
 
-/** What the host, or the store, says was found; anything that is not an update is left out. */
+/** Anything that is not an update is left out. */
 export function readUpdates(raw: unknown): PluginUpdate[] {
   if (!Array.isArray(raw)) return [];
   const text = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length < 4096;
@@ -59,7 +58,7 @@ export function readUpdates(raw: unknown): PluginUpdate[] {
 
 const withheld = (plugin: PluginRecord): string => (plugin.refused ?? []).join(' ');
 
-/** How long ago; a clock set back leaves a time in the future, which says nothing. */
+/** A clock set back leaves a time in the future, which says nothing. */
 const since = (then: number): number => (then > Date.now() ? Infinity : Date.now() - then);
 
 function stored(): { at: number; found: PluginUpdate[] } {
@@ -82,14 +81,12 @@ function storedAuto(): boolean {
 class PluginUpdates {
   auto = $state(storedAuto());
   found = $state.raw<PluginUpdate[]>([]);
-  /** A check asked for by hand is under way, and what the last one answered. */
   checking = $state(false);
   checked = $state<'done' | 'failed' | null>(null);
 }
 
 export const pluginUpdates = new PluginUpdates();
 
-/** The last check that was answered. */
 let at = 0;
 let failedAt = 0;
 /** When an automatic update last failed, by the release's hash. */
@@ -103,13 +100,11 @@ function keep(): void {
   }
 }
 
-/** The update offered for this plugin, or null. */
 export function updateOf(plugin: PluginRecord): PluginUpdate | null {
   if (plugin.dev || plugin.problem) return null;
   return pluginUpdates.found.find((u) => u.id === plugin.manifest.id && u.installed === plugin.manifest.version) ?? null;
 }
 
-/** Something the catalog could have an update for. */
 export const checkable = (): boolean => plugins.available && plugins.list.some((p) => !p.dev && !p.problem);
 
 let reading: Promise<boolean> | null = null;
@@ -128,7 +123,6 @@ function check(): Promise<boolean> {
       });
       at = Date.now();
       failedAt = 0;
-      // A press that failed is answered by now.
       if (pluginUpdates.checked === 'failed') pluginUpdates.checked = 'done';
       keep();
       return true;
@@ -143,7 +137,6 @@ function check(): Promise<boolean> {
   return reading;
 }
 
-/** The settings' button. */
 export async function checkPluginUpdates(): Promise<void> {
   if (pluginUpdates.checking || !checkable()) return;
   pluginUpdates.checking = true;
@@ -199,9 +192,8 @@ const questionUp = (): boolean =>
   !!plugins.ask || plugins.busy || plugins.picking || linkInstall.fetching !== null || linkInstall.reading || linkInstall.linking || linkInstall.filing;
 
 /**
- * The offer's press: the catalog's release is downloaded and its sheet put. No question before the download,
- * as a link has: the viewer pressed here, not on a page. What went wrong is `plugins.error`, which the
- * settings show.
+ * The offer's press. No question before the download, as a link has: the viewer pressed here, not on a page.
+ * What went wrong is `plugins.error`.
  */
 export async function updatePlugin(id: string): Promise<void> {
   if (!plugins.available || questionUp()) return;
@@ -243,7 +235,7 @@ async function tick(): Promise<void> {
   }
 }
 
-/** From the page's start, after `initPlugins`: nothing in a window that runs no plugins. */
+/** After `initPlugins`. Nothing in a window that runs no plugins. */
 export function initPluginUpdates(): void {
   clearTimeout(timer);
   if (!plugins.available) return;

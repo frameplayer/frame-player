@@ -17,9 +17,7 @@
 </div>
 
 <style>
-  /* Opaque: with no picture mpv paints only its black field, and the blurred
-     wash is the whole of the background — and where there is no cover, the
-     player's own dark (gotcha 10 holds either way). */
+  /* Opaque: with no picture mpv paints only its black field, and this is the whole of the background. */
   .audio-ground {
     position: absolute;
     inset: 0;

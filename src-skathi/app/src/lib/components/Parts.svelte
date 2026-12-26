@@ -1,11 +1,10 @@
 <script lang="ts">
-  /// A line of facts about one thing, with `Sep` between them: "S01E04 · 29:40 left", "2024 · Drama ·
-  /// 2 h 9 min". A part that is missing is left out with its separator, so a line never starts or ends
-  /// with one, or has two in a row. One line by default, each part cut with an ellipsis when the row
-  /// is too narrow (the longest gives the most); `wrap` lets the parts go onto further lines whole.
+  /// A line of facts about one thing, with `Sep` between them: "S01E04 · 29:40 left". A part that is missing is left out
+  /// with its separator. One line by default, each part cut with an ellipsis when the row is too narrow (the longest gives
+  /// the most); `wrap` lets the parts go onto further lines whole.
   ///
-  /// A row of boxes rather than text with a box in it: to Skathi an element among text breaks the
-  /// line whatever `white-space` says (KNOWN-ISSUES 60's card caption), so each part is its own box.
+  /// A row of boxes rather than text with a box in it: to Skathi an element among text breaks the line whatever
+  /// `white-space` says.
   import { parts, type Part } from '$lib/parts';
   import Sep from './Sep.svelte';
 

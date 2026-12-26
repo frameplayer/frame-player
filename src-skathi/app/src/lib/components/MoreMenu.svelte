@@ -1,19 +1,10 @@
 <script lang="ts">
-  /// The control bar's right-hand tools, folded into one panel.
+  /// The control bar's right-hand tools, folded into one panel. That cluster grows with the *file* (chapters, dubs,
+  /// subtitles), and past a certain width it takes the space the center column needs, so play/prev/next slide left of
+  /// center: `Controls` decides when that would happen, and which tools exist.
   ///
-  /// It exists because that cluster grows with the *file*: a release with
-  /// chapters, several dubs and subtitles carries seven buttons where a plain
-  /// stream carries three. The row is a `1fr auto 1fr` grid and a `1fr` column
-  /// cannot shrink below its content, so past a certain width the right cluster
-  /// takes the space the center column needs and play/prev/next visibly slide
-  /// left of center. `Controls` decides when that would happen; this is what it
-  /// folds them into.
-  ///
-  /// Every row here is the same control as the button it replaces, so none of
-  /// them is written twice: which tools exist is decided once in `Controls` and
-  /// arrives as props, and picking a row calls the same `toggleMenu` the button
-  /// would have called — the panel is *replaced* by the one it names rather
-  /// than nesting it, which is the OSC's one-menu-at-a-time rule.
+  /// Picking a row calls the same `toggleMenu` as the button it replaces: the panel is *replaced* by the one it names, by
+  /// the one-menu-at-a-time rule.
   import { t } from '$lib/i18n.svelte';
   import { hint } from '$lib/keys.svelte';
   import type { OscMenu } from '$lib/overlays.svelte';
@@ -24,17 +15,13 @@
   import TrackTag from './TrackTag.svelte';
 
   interface Props {
-    /// Which tools this file offers. Passed rather than recomputed from
-    /// `player`/`playlist`/`cast` here: the buttons in the bar ask the same
-    /// questions, and two copies of that answer would drift the day one of
-    /// them gains a condition.
+    /// Which tools this file offers, decided once in `Controls`.
     showQueue: boolean;
     showChapters: boolean;
     showAudio: boolean;
     showSubs: boolean;
     showCast: boolean;
-    /// The tags the track buttons carry, so a folded bar loses none of what
-    /// they said.
+    /// The tags the track buttons carry.
     audioTag: TrackBadge | null;
     subTag: TrackBadge | null;
     onPick: (kind: OscMenu) => void;
@@ -55,9 +42,7 @@
 </script>
 
 {#snippet tool(kind: OscMenu, glyph: GlyphName, label: string, badge: TrackBadge | null = null)}
-  <!-- A row that leads somewhere, drawn like the context menu's submenu heads
-       for the same reason: what follows is another panel, and a row that opens
-       one has to look different from a row that acts. -->
+  <!-- Drawn like the context menu's submenu heads: a row that opens a panel has to look different from one that acts. -->
   <button class="menu-item tool" onclick={() => onPick(kind)}>
     <Glyph name={glyph} />
     <span class="label">{label}</span>
@@ -78,9 +63,7 @@
 <div class="menu moremenu">
   <MenuBody>
     <div class="menu-title">{t('osc.more_title')}</div>
-    <!-- The one row that acts in place, exactly as its button does: the label is
-         the current mode, so the row answers "what is the repeat set to" as well
-         as changing it, and the panel stays up to show the new answer. -->
+    <!-- The one row that acts in place, as its button does: the panel stays up to show the new mode. -->
     <button class="menu-item tool" class:sel={player.loopMode !== 'off'} onclick={onCycleLoop}>
       <Glyph name="repeat" /><span class="label">{t(LOOP_LABEL[player.loopMode])}</span> <span class="hint">{hint('loop')}</span>
     </button>
@@ -96,8 +79,7 @@
 </div>
 
 <style>
-  /* Narrower than the lists: these rows are labels, not release names, and the
-     panel opens under a button that sits near the window's right edge. */
+  /* Narrower than the lists: labels, not release names. */
   .menu.moremenu {
     min-width: 250px;
   }

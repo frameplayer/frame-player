@@ -1,36 +1,36 @@
 ---
 paths:
-  - "src/routes/+page.svelte"
-  - "src/lib/bridge.svelte.ts"
-  - "src/lib/seekbar.svelte.ts"
-  - "src/lib/player.svelte.ts"
-  - "src/lib/player/**"
-  - "src/lib/playback.svelte.ts"
-  - "src/lib/seek.svelte.ts"
-  - "src/lib/seek-steps.svelte.ts"
-  - "src/lib/playlist.svelte.ts"
-  - "src/lib/frame-step*.ts"
-  - "src/lib/step-engine.svelte.ts"
-  - "src/lib/endscreen.svelte.ts"
-  - "src/lib/crop*.ts"
-  - "src/lib/picture-adjust.svelte.ts"
-  - "src/lib/upscale*.ts"
-  - "src/lib/now-playing.svelte.ts"
-  - "src/lib/audio-screen.svelte.ts"
-  - "src/lib/music.ts"
-  - "src/lib/components/AudioScreen.svelte"
+  - "{src,src-skathi/app/src}/routes/+page.svelte"
+  - "{src,src-skathi/app/src}/lib/bridge.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/seekbar.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/player.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/player/**"
+  - "{src,src-skathi/app/src}/lib/playback.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/seek.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/seek-steps.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/playlist.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/frame-step*.ts"
+  - "{src,src-skathi/app/src}/lib/step-engine.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/endscreen.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/crop*.ts"
+  - "{src,src-skathi/app/src}/lib/picture-adjust.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/upscale*.ts"
+  - "{src,src-skathi/app/src}/lib/now-playing.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/audio-screen.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/music.ts"
+  - "{src,src-skathi/app/src}/lib/components/AudioScreen.svelte"
   - "src-tauri/src/audio_meta.rs"
-  - "src/lib/audio-output.svelte.ts"
-  - "src/lib/mediainfo.ts"
-  - "src/lib/screenshot.ts"
-  - "src/lib/zoom*.ts"
-  - "src/lib/components/MediaInfoDialog.svelte"
-  - "src/lib/components/SkipButton.svelte"
-  - "src/lib/components/ChapterMenu.svelte"
-  - "src/lib/components/QueueMenu.svelte"
-  - "src/lib/components/EndScreen.svelte"
-  - "src/lib/components/SeekBar.svelte"
-  - "src/lib/components/Osc.svelte"
+  - "{src,src-skathi/app/src}/lib/audio-output.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/mediainfo.ts"
+  - "{src,src-skathi/app/src}/lib/screenshot.ts"
+  - "{src,src-skathi/app/src}/lib/zoom*.ts"
+  - "{src,src-skathi/app/src}/lib/components/MediaInfoDialog.svelte"
+  - "{src,src-skathi/app/src}/lib/components/SkipButton.svelte"
+  - "{src,src-skathi/app/src}/lib/components/ChapterMenu.svelte"
+  - "{src,src-skathi/app/src}/lib/components/QueueMenu.svelte"
+  - "{src,src-skathi/app/src}/lib/components/EndScreen.svelte"
+  - "{src,src-skathi/app/src}/lib/components/SeekBar.svelte"
+  - "{src,src-skathi/app/src}/lib/components/Osc.svelte"
   - "src-tauri/src/frame_step.rs"
   - "src-tauri/src/step_engine.rs"
   - "src-tauri/src/crop.rs"
@@ -39,39 +39,16 @@ paths:
   - "src-tauri/src/screenshot.rs"
   - "src-tauri/lua/**"
   - "src-tauri/shaders/**"
-  - "src-skathi/app/src/routes/+page.svelte"
-  - "src-skathi/app/src/lib/bridge.svelte.ts"
-  - "src-skathi/app/src/lib/seekbar.svelte.ts"
-  - "src-skathi/app/src/lib/player.svelte.ts"
-  - "src-skathi/app/src/lib/player/**"
-  - "src-skathi/app/src/lib/playback.svelte.ts"
-  - "src-skathi/app/src/lib/seek.svelte.ts"
-  - "src-skathi/app/src/lib/seek-steps.svelte.ts"
   - "src-skathi/app/src/lib/undo*.ts"
-  - "src-skathi/app/src/lib/playlist.svelte.ts"
-  - "src-skathi/app/src/lib/frame-step*.ts"
-  - "src-skathi/app/src/lib/step-engine.svelte.ts"
-  - "src-skathi/app/src/lib/endscreen.svelte.ts"
   - "src-skathi/app/src/lib/skip-*.ts"
   - "src-skathi/src/skip_times.rs"
-  - "src-skathi/app/src/lib/crop*.ts"
-  - "src-skathi/app/src/lib/picture-adjust.svelte.ts"
-  - "src-skathi/app/src/lib/upscale*.ts"
-  - "src-skathi/app/src/lib/now-playing.svelte.ts"
-  - "src-skathi/app/src/lib/audio-screen.svelte.ts"
-  - "src-skathi/app/src/lib/music.ts"
-  - "src-skathi/app/src/lib/components/AudioScreen.svelte"
-  - "src-skathi/app/src/lib/audio-output.svelte.ts"
-  - "src-skathi/app/src/lib/mediainfo.ts"
-  - "src-skathi/app/src/lib/screenshot.ts"
-  - "src-skathi/app/src/lib/zoom*.ts"
-  - "src-skathi/app/src/lib/components/MediaInfoDialog.svelte"
-  - "src-skathi/app/src/lib/components/SkipButton.svelte"
-  - "src-skathi/app/src/lib/components/ChapterMenu.svelte"
-  - "src-skathi/app/src/lib/components/QueueMenu.svelte"
-  - "src-skathi/app/src/lib/components/EndScreen.svelte"
-  - "src-skathi/app/src/lib/components/SeekBar.svelte"
-  - "src-skathi/app/src/lib/components/Osc.svelte"
+  - "src-skathi/src/{audio_meta,audio_output,frame_step,crop,ytdlp}.rs"
+  - "src-skathi/src/macos/now_playing.rs"
+  - "src-skathi/lua/**"
+  - "src-skathi/shaders/*.glsl"
+  - "src-skathi/app/src/lib/{precise-seek,seek-cost}.ts"
+  - "src-skathi/app/src/lib/queue-mix.svelte.ts"
+  - "src-skathi/app/src/lib/saved-playlists.svelte.ts"
 ---
 
 # mpv-playback — the short form
@@ -83,13 +60,13 @@ Bash, which is why `CLAUDE.md` says to read it before changing the area.
 
 Each line is the rule; the chapter it links to is the whole of it.
 
-**Two generations.** Everything said about mpv's properties, events and seeking holds for both pages: version 2's page calls `src-skathi/app/src/host/mpv.ts` (the same verbs, four formats and no `node`), which goes to the host's `native:mpv`. What is said about the wrapper's own crashes, the `wid` embedding and `src-tauri/` Rust is version 1's; version 2 draws through mpv's render API (`v2-host.md`). **Version 2's host runs every call into mpv on the page's thread** (`mpv_command`), and mpv's core takes it only between two steps of its work, so a call made while mpv is busy holds the page: a gesture's preview seek is in flight until its frame is there (`playback-restart`, or `DRAG_LAND_MS`), not until the command returned, and the 1 s resync waits while a seek gesture runs (`src-skathi/KNOWN-ISSUES.md` 66; `kdrag` of `FPUI_GLASS_SEQ` measures a drag). The flags are version 1's: keyframe previews on a slow file, the release exact. **Precise seeking** (version 2): the held seekbar's drag is relative from the press, and a pointer taken above the bar moves the playhead by `preciseFactor` of its own movement (1 at the bar, falling by a constant ratio per pixel to 0.1 at 200px; `precise-seek.ts`, tested), in the bar and the mini player alike; the release is the drag's place, a plain click the pointer's. Held, the popup shows the time and the hint (`seek.precise_hint`) and no frame, and no thumbnail is asked for: the picture is the frame. `src-tauri/lua/` and `src-tauri/shaders/` are shipped by both. The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
+**Two generations.** Everything said about mpv's properties, events and seeking holds for both pages: version 2's page calls `src-skathi/app/src/host/mpv.ts` (the same verbs, four formats and no `node`), which goes to the host's `native:mpv`. What is said about the wrapper's own crashes, the `wid` embedding and `src-tauri/` Rust is version 1's; version 2 draws through mpv's render API (`v2-picture.md`) and ships its own `src-skathi/{lua,shaders}/`. **Version 2's host runs every call into mpv on the page's thread** (`mpv_command`), and mpv's core takes it only between two steps of its work, so a call made while mpv is busy holds the page: a gesture's preview seek is in flight until its frame is there (`playback-restart`, or `DRAG_LAND_MS`), not until the command returned, and the 1 s resync waits while a seek gesture runs (`src-skathi/KNOWN-ISSUES.md` 66; `kdrag` of `FPUI_GLASS_SEQ` measures a drag). Flags as in version 1: keyframe previews on a slow file, the release exact. **Precise seeking** (version 2): the held seekbar's drag is relative from the press, and a pointer taken above the bar moves the playhead by `preciseFactor` of its own movement (1 at the bar, falling by a constant ratio per pixel to 0.1 at 200px; `precise-seek.ts`, tested), in the bar and the mini player alike; the release is the drag's place, a plain click the pointer's. Held, the popup shows the time and the hint (`seek.precise_hint`) and no frame, and no thumbnail is asked for: the picture is the frame. `src-tauri/lua/` and `src-tauri/shaders/` are shipped by both. The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
 
 ## Modules
 
 | Path | What lives there |
 |---|---|
-| `src/lib/playback.svelte.ts` | **Playback as one thing, whichever machine is decoding it.** Position, duration, paused, volume, the current chapter and a `can` record of what the session supports, plus the verbs (`togglePause`, `seekBy`, `seekFraction`, `jumpToChapter`, `stepChapter`, `advance`, `openEntry`, `setVolume`, `nudgeVolume`, `toggleMute`) that route themselves. It exists because the rule "while `cast.remote`, read `cast.time` rather than mpv's" is one that has to be *remembered*, and forgetting it is silent: mpv is parked **paused** on the frame it handed over, so its mirrors do not look wrong, they look frozen at a plausible value. Two things it deliberately does not do. It does not cover the **seekbar gesture**: a local drag is a stream of preview seeks with the exact/keyframe probe behind it and a remote one is a single command on release, so hiding that would leave the caller unable to see what a gesture costs — those branches stay written out in `seek.svelte.ts`, which therefore stays *below* this module (importing it there is a cycle through `step-engine`). And it does not route hotkeys case by case: `CAST_BEHAVIOR` is a `Record<ActionId, …>`, so **a new action is a compile error until somebody classifies it** — the same device as `SKIP_LABEL`, and the answer to a bug class that was entirely omissions. Everything routable is a verb rather than a table entry, because a verb serves the buttons and the menus as well as the key; `refusedBySession` only says no |
+| `src/lib/playback.svelte.ts` | **Playback as one thing, whichever machine is decoding it.** Position, duration, paused, volume, the current chapter and a `can` record of what the session supports, plus the verbs (`togglePause`, `seekBy`, `seekFraction`, `jumpToChapter`, `stepChapter`, `advance`, `openEntry`, `setVolume`, `nudgeVolume`, `toggleMute`) that route themselves. It exists because the rule "while `cast.remote`, read `cast.time` rather than mpv's" is one that has to be *remembered*, and forgetting it is silent: mpv is parked **paused** on the frame it handed over, so its mirrors do not look wrong, they look frozen at a plausible value. It does not cover the **seekbar gesture**: a local drag is a stream of preview seeks with the exact/keyframe probe behind it and a remote one is a single command on release, so hiding that would leave the caller unable to see what a gesture costs — those branches stay written out in `seek.svelte.ts`, which therefore stays *below* this module (importing it there is a cycle through `step-engine`). Nor does it route hotkeys case by case: `CAST_BEHAVIOR` is a `Record<ActionId, …>`, so **a new action is a compile error until somebody classifies it** — the same device as `SKIP_LABEL`, and the answer to a bug class that was entirely omissions. Everything routable is a verb rather than a table entry, because a verb serves the buttons and the menus as well as the key; `refusedBySession` only says no |
 | `src/lib/seek.svelte.ts` | Everything that moves the playhead — seekbar drag, wheel scrub, arrows, digit jumps — and the per-file exact/keyframe probe they share. Moved as one unit on purpose: this is the most invariant-dense code in the player and the least covered by tests. It reaches the frame-stepper through `initSeek` hooks so it need not know the sidecar exists |
 | `src/lib/player.svelte.ts` + `src/lib/player/` | mpv state mirrors, `initPlayer` (options + observers + events), commands, tracks, file loading. Knows nothing about the UI; the page subscribes through hooks. `player.svelte.ts` is the public face and only re-exports — every importer goes through it — and the code is one module per seam under `player/`, dependencies running one way: `state.svelte.ts` (`player` and its types) at the bottom; `files.ts` (extensions, network sources, external-track folders), `filters.ts` (`@fpnorm`, the SDR color mode, the viewer's mpv.conf keys), `tracks.ts` (`readList`, tracks, `matchTrack`), `chapters.ts` (chapters, `skipKind`); `mirrors.ts` (`OBSERVED`, `RESYNC`, the one `applyProperty`, `resyncState`, `positionNow` and the waits the event path releases); `commands.ts` (playback, repeat, speed, delays, A–B, picture geometry); `ytdlp.svelte.ts`; and `session.ts` (`initPlayer`, its hooks, `loadFiles` — together because both read the hooks) at the top. Nothing under `player/` imports the public face |
 | `src/lib/frame-step.svelte.ts`, `frame-step-plan.ts` + `src-tauri/src/frame_step.rs` | Frame stepping as it ships: the session (software decoding while stepping, backward decoding on slow files, handing mpv back before any seek or play), the budget and landing arithmetic (pure, tested), and the probe that measures the groups around a position and the machine's memory. See the frame-stepping line in [rules/mpv-playback](../../docs/rules/mpv-playback.md) |
@@ -113,7 +90,7 @@ Each line is the rule; the chapter it links to is the whole of it.
 - **Version 2: a queue the viewer puts together holds what mpv cannot open, and mpv is never given it.** A torrent's file waits as `queued://torrent/…` in `playlist.before` / `after` (indexes under −1), and mpv holds the stretch up to the nearest one: walk `playlist.all` and `neighbor`, never mpv's count. `queue-mix.svelte.ts` opens an entry at its turn, says a dead one and passes over it once (`failedFilms`), steps in after mpv's own forward skip only where mpv is idle, and brings back the film a dead entry was picked over (`comeBack`). Entries are compared by `waitingPath`, never by a loopback address; every way to another entry claims the player before its first wait (`claimQueue`, `claimStep`), and what writes a queue asks `hasTheList(run)`, not `run.stale`; a preparation is applied to the queue as it is when it ends. → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **An audio file is the one exception to the end of a file, and it is decided per file.** No picture but cover art (`albumart`) → the web view's screen, `file-local-options/keep-open=yes` + `prefetch-playlist` so the album plays on gaplessly (not while casting, in a room, or with auto-advance off), `audio-display=no` so mpv never makes the cover the video; the tags wait until the tracks are read for *this* file, and a song (`isSong`, under 20 min) stays out of the position store. → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **Seek flags are a performance contract, not a detail**: `hr-seek=yes` makes any seek without an explicit flag *exact*, and that cost is a property of the **file** — so it is probed once per file (`issueSeek` times the first one, `fileSlowSeek`/`wantExact()` decide from then on, `resetSeekProbe()` on `path`), never switched mid-gesture. **Version 2** (`seek-cost.ts`): the cost is timed to `playback-restart`, never to the command's return, which is immediate on every file; links, a seek another one followed and the last second do not count; and a drag faster than 30 s of film a second shows keyframes on any file, exact at rest and on release. → [mpv-playback](../../docs/rules/mpv-playback.md)
-- **Version 2 on macOS: where the scrub engine takes the film, a gesture sends mpv one seek.** `engine.go` stands in for the previews of a drag and of the wheel, and `engine.end(sent)` closes every way out of a gesture (release, cancel, the wheel's rest): a gesture that ends without it leaves the engine's picture over mpv's. mpv stands still meanwhile, so it is paused for the gesture, the wheel's too (`holdForEngine`): playing on, it reached the end of the film under the hand. **A press of a seek key does not pause**: `engineJump` shows the exact picture (`step`, none on the way) and sends mpv one absolute seek from `whereNow()`, not from the mirror, which is behind when the next press comes. A key's repeats are the wheel's scrub under `keyHeld` (`holdSeek`), ended by the release, any other press, a blur or `KEY_LOST_MS`, never by the wheel's 180 ms: a key may repeat slower. Not in an A–B loop, where a key's steps go round. Where it answers no, the previews of `wantExact` are what runs, and each repeat is a seek. → [v2-host](v2-host.md)
+- **Version 2 on macOS: where the scrub engine takes the film, a gesture sends mpv one seek.** `engine.go` stands in for the previews of a drag and of the wheel, and `engine.end(sent)` closes every way out of a gesture (release, cancel, the wheel's rest): a gesture that ends without it leaves the engine's picture over mpv's. mpv stands still meanwhile, so it is paused for the gesture, the wheel's too (`holdForEngine`): playing on, it reached the end of the film under the hand. **A press of a seek key does not pause**: `engineJump` shows the exact picture (`step`, none on the way) and sends mpv one absolute seek from `whereNow()`, not from the mirror, which is behind when the next press comes. A key's repeats are the wheel's scrub under `keyHeld` (`holdSeek`), ended by the release, any other press, a blur or `KEY_LOST_MS`, never by the wheel's 180 ms: a key may repeat slower. Not in an A–B loop, where a key's steps go round. Where it answers no, the previews of `wantExact` are what runs, and each repeat is a seek. → [v2-picture](v2-picture.md)
 - **Frame stepping goes through mpv, made fast in two moves that mpv itself undoes at the next file.** A step back takes the decoder to software for the session (hardware is 2–10× slower at a one-frame seek) and gives it back only while paused, so our play controls wait for it before unpausing (during playback a hardware AV1/VP9 decoder fails on mid-group packets and mpv stays in software, at 3–4× the power); from the second step back in a row on a slow file on this disk (local, or a torrent — one still downloading only where its map of arrived bytes covers the groups being decoded, since a hole reads back as zeros), mpv decodes backward (`play-direction=backward`) with the audio track off, inside a memory budget, with every landing checked because an overflow is silent; the track comes back only after the turn forward, or it lands on the next keyframe. All of it through `file-local-options/`, and every seek goes through `frameStepBeforeSeek` first, because turning the direction queues a seek that would replace the viewer's. → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **Frame export and external tracks go through mpv, not around it.** `screenshot-to-file` keeps exactly what the VO decoded, HDR tone mapping included — which is precisely what the StepEngine canvas path got wrong, so do not … → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **Every list property is read through sub-properties, and they do not all behave alike.** `track-list`, `chapter-list`, `playlist` and `audio-device-list` are all implemented on mpv's side by the same helper, which exposes … → [mpv-playback](../../docs/rules/mpv-playback.md)

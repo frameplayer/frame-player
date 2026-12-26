@@ -1,22 +1,11 @@
-//! `native:cast`: casting to a television, on both platforms. Google Cast (`cast/`) and DLNA (`dlna/`)
-//! as version 1 has them: the device lists, the session, the LAN file server, preparing a file, the
-//! cache, the device check, and a torrent still downloading served through the torrent session
-//! (`cast_serve_torrent`).
+//! `native:cast`: casting to a television, on both platforms: Google Cast (`cast/`), DLNA (`dlna/`)
+//! and, on a Mac, AirPlay.
 //!
-//! **How a call that waits is answered.** A function of a Skathi module runs on the page's thread
-//! and holds it; a `#[task]` runs on one of Skathi's four workers, which the storyboard's decoding
-//! uses too. So:
-//! - what only reads or writes state behind a mutex is a plain function (`castStatus`, `castControl`,
-//!   `castDisconnect`, the lists);
-//! - what touches the disk for a moment is a `#[task]` (the cache's size, clearing it, a cancel);
-//! - what waits on a television or on ffmpeg (a load, a DLNA control, the device check, a prepare
-//!   that can take minutes) is **started** by a plain function that takes a number and returns at
-//!   once: the work runs on the casting runtime (`net_runtime.rs`), and its answer comes back as the
-//!   `done` event, `{id, ok, value | error}`. `host/cast.ts` turns the pair into a promise. No worker
-//!   is held, however long the television takes.
-//! - a prepare's progress is the `prepare` event, a fraction 0..1.
-//!
-//! An event is dropped while no page listens (a reload): the page that asked is gone with its promise.
+//! **How a call that waits is answered.** A plain function holds the page's thread and a `#[task]`
+//! one of Skathi's four workers. So state behind a mutex is a plain function, a moment of the disk
+//! a `#[task]`, and what waits on a television or on ffmpeg is started by a plain function that
+//! takes a number and answered by the `done` event, `{id, ok, value | error}` (a promise in
+//! `host/cast.ts`); a prepare's progress is the `prepare` event, 0..1.
 use std::future::Future;
 use std::sync::OnceLock;
 
@@ -58,8 +47,7 @@ fn parse<T: serde::de::DeserializeOwned>(what: &str, value: Value) -> Result<T, 
     serde_json::from_value(value).map_err(|e| format!("{what}: {e}"))
 }
 
-/// The player is quitting (both platforms' quit paths): the television is told, the server closes,
-/// ffmpeg is killed. See `cast::shutdown`.
+/// The player is quitting (both platforms' quit paths). See `cast::shutdown`.
 pub fn shutdown() {
     crate::airplay::api::shutdown();
     dlna::shutdown(dlna::service(), cast::service());

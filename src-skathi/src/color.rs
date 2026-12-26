@@ -1,39 +1,21 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/color.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
+//! A decoded frame into sRGB or PQ bytes. Began as version 1's `color.rs`; a fix both need is made
+//! in both files.
 //!
-//! Turning a decoded frame into something a person can look at.
+//! SDR stays on swscale, told the matrix and the range at the call site. HDR comes here: swscale
+//! gives `yuv444p16le`, only resized, and the rest is floating point on a 320px frame.
 //!
-//! The thumbnail service used to hand every frame to swscale with nothing but
-//! the pixel formats — no matrix, no range, no transfer — which means swscale
-//! falls back to its default coefficients (BT.601) whatever the file says. For
-//! an ordinary SDR file that is a small hue error; for anything HDR it is not,
-//! and for **Dolby Vision profile 5 it is the pink picture** that gets reported
-//! as "the previews are broken while the video is fine".
-//!
-//! So there are two paths. Everything SDR stays on swscale, which is fast and
-//! correct once it is told the matrix and the range (`sws_setColorspaceDetails`
-//! at the call site). Everything HDR comes through here: swscale is asked for
-//! `yuv444p16le` — a format change and a resize, no matrix applied — and the
-//! rest is done in floating point on a 320px frame, which is some forty
-//! thousand pixels and costs nothing next to decoding one.
-//!
-//! What this is not: a color-managed pipeline. It is what makes a *preview*
-//! recognizable — the frame the viewer is about to seek to. mpv renders the
-//! real thing through libplacebo, and that stays the only correct answer for
-//! anything the viewer looks at properly (which is why saving a frame goes
-//! through mpv's own `screenshot-to-file` and not through here).
+//! Enough for a preview, not a color-managed pipeline: a saved frame goes through mpv's own
+//! `screenshot-to-file`.
 
-/// How the luminance and the color of a frame are encoded, when it is not the
-/// ordinary SDR case swscale can be trusted with.
+/// How a frame's luminance and color are encoded, when it is not SDR.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Hdr {
     /// SMPTE ST 2084 — HDR10, and the common case for a 4K release.
     Pq,
     /// ARIB STD-B67 — HLG, mostly broadcast.
     Hlg,
-    /// Dolby Vision profile 5: the picture is IPT-PQ-C2 rather than Y'CbCr, and
-    /// the RPU that carries the reshaping curves is not something a plain
-    /// decoder applies. See `dolby5_to_linear` for what is approximated away.
+    /// Dolby Vision profile 5: IPT-PQ-C2 rather than Y'CbCr, its RPU not applied by a plain decoder
+    /// (`dolby5_to_linear`).
     Dolby5,
 }
 
@@ -44,30 +26,23 @@ pub enum Primaries {
     Bt2020,
 }
 
-/// ITU reference white: what a correctly graded HDR frame puts a sheet of paper
-/// at, and therefore what becomes white on an SDR thumbnail. Applies to PQ and
-/// HLG, whose code values mean nits.
+/// ITU reference white, 203 nits: what becomes white on an SDR thumbnail of PQ or HLG.
 const DIFFUSE_WHITE: f32 = 203.0 / 10_000.0;
 
-/// How much brighter a start-screen card of an HDR film is than the SDR picture mpv makes of it. mpv
-/// (libplacebo) puts SDR white at 203 nits; a studio's SDR grade of the same film is mastered for 100, so
-/// the scene below its highlights comes out about half as bright as that grade, and beside the HDR picture
-/// it reads as a pale copy. Measured on five scenes of one episode released both as HDR10 and as SDR: the
-/// mean difference from the SDR release falls from 5-15 levels of 255 to 2-3 with this gain. The hover
-/// previews do not take it: they stand beside a picture mpv drew.
+/// How much brighter a card of an HDR film is than mpv's SDR picture of it: mpv puts SDR white at 203 nits, a studio's
+/// SDR grade at 100. Within 2-3 levels of 255 of the SDR release on five scenes (5-15 without it). Hover previews do
+/// not take it: they stand beside a picture mpv drew.
 pub const CARD_GAIN: f32 = 203.0 / 100.0;
 
-/// The black a PQ card is raised to, as light (0.05 nits): mpv lifts the shadows when it fits a film into
-/// SDR's contrast, and a card decoded here without it comes out darker than a captured one. Fitted on the
-/// same five scenes: 3 levels of 255 from the SDR release, 9 without it, 15 before the gain.
+/// The black a PQ card is raised to (0.05 nits, as light): mpv lifts the shadows when it fits a film into SDR's
+/// contrast. Fitted on the same five scenes.
 const CARD_BLACK: f32 = 0.05 / 10_000.0;
 
 /// The linear level the shoulder of `lift_for_card` starts at; below it the gain is plain.
 const CARD_KNEE: f32 = 0.5;
 
-/// A pixel of mpv's SDR picture of an HDR frame (sRGB, 0-1), brightened for a card (`CARD_GAIN`). The gain
-/// is taken from the largest channel and applied to all three, so the hue stays; light the gain would put
-/// above the knee rolls off to white, which stays white.
+/// A pixel of mpv's SDR picture of an HDR frame (sRGB, 0-1), brightened for a card. One gain, taken from the largest
+/// channel, so the hue stays; above the knee it rolls off to white.
 pub fn lift_for_card(rgb: [f32; 3]) -> [f32; 3] {
     let lin = rgb.map(|v| srgb_eotf(v.clamp(0.0, 1.0)));
     let max = lin[0].max(lin[1]).max(lin[2]);
@@ -85,34 +60,16 @@ pub fn lift_for_card(rgb: [f32; 3]) -> [f32; 3] {
     lin.map(|v| srgb_oetf((v * mapped / max).clamp(0.0, 1.0)))
 }
 
-/// The same anchor for a Dolby Vision profile 5 base layer, which is a fitted
-/// number rather than a standard one: its levels only mean nits once the RPU
-/// has reshaped them, and a plain decoder never does that.
-///
-/// Fitted against the player's own output — mpv renders these files correctly
-/// through libplacebo — on four scenes of one episode spanning the range worth
-/// spanning: a sunlit park, a warm interior, a dim greenhouse and a near-black
-/// night exterior. Reading a profile 5 frame at 203 like PQ renders that
-/// interior almost black; the robe that carries the scene measures **2.9 nits**
-/// in this signal.
-///
-/// **60 rather than the 40 the screenshots alone gave**, which is worth
-/// recording because it says what the fitting can and cannot settle: a still
-/// compared side by side gets the *hue* exact and leaves half a stop of
-/// brightness inside the noise, and half a stop is precisely what reads as "a
-/// bit bright" once the previews are in front of somebody in the player. The
-/// number is a knob, not a derivation — one constant, and raising it darkens
-/// everything by the same amount, which is the point of anchoring per file
-/// rather than per frame.
+/// White for a Dolby Vision profile 5 base layer: fitted, since its levels mean nits only once the
+/// RPU has reshaped them. Fitted against the player's own output on four scenes, from a sunlit park
+/// to a night exterior; at 203 an interior comes out almost black. A larger value darkens every
+/// frame alike.
 const DOLBY_WHITE: f32 = 60.0 / 10_000.0;
 
-/// How far above white the roll-off reaches before it clips, in units of white.
-/// Extended Reinhard: highlights compress instead of turning into flat patches,
-/// which on a thumbnail is the difference between a lamp and a white blob.
+/// How far above white the roll-off reaches before it clips, in units of white (extended Reinhard).
 const HIGHLIGHT_HEADROOM: f32 = 4.0;
 
-/// SMPTE ST 2084 (PQ) EOTF. Input is the encoded value, output is luminance
-/// with 1.0 = 10 000 nits.
+/// SMPTE ST 2084 (PQ) EOTF: the encoded value to luminance, 1.0 = 10 000 nits.
 pub fn pq_eotf(v: f32) -> f32 {
     const M1: f32 = 2610.0 / 16384.0;
     const M2: f32 = (2523.0 / 4096.0) * 128.0;
@@ -123,13 +80,11 @@ pub fn pq_eotf(v: f32) -> f32 {
     ((p - C1).max(0.0) / (C2 - C3 * p)).powf(1.0 / M1)
 }
 
-/// ARIB STD-B67 (HLG) EOTF, scene light, normalized the same way as `pq_eotf`
-/// against a 1000-nit display — the reference HLG peak.
+/// ARIB STD-B67 (HLG) EOTF on a 1000-nit display, on the scale of `pq_eotf`.
 pub fn hlg_eotf(v: f32) -> f32 {
     const A: f32 = 0.17883277;
     const B: f32 = 1.0 - 4.0 * A;
-    // `ln` is not const, and spelling the value out by hand is how a constant
-    // stops matching the formula above it.
+    // `ln` is not const.
     let c = 0.5 - A * (4.0 * A).ln();
     let v = v.clamp(0.0, 1.0);
     let e = if v <= 0.5 {
@@ -137,27 +92,14 @@ pub fn hlg_eotf(v: f32) -> f32 {
     } else {
         (((v - c) / A).exp() + B) / 12.0
     };
-    // System gamma for a 1000-nit reference display, then to the 10 000-nit
-    // scale everything downstream works in.
+    // System gamma for a 1000-nit reference display, then the 10 000-nit scale.
     e.powf(1.2) * 0.1
 }
 
 /// IPT → LMS' (still PQ-encoded), the inverse of the Ebner–Fairchild matrix.
 ///
-/// **This is IPT and not ICtCp, and the difference is not academic.** The two
-/// are near neighbors — ICtCp is BT.2100's requantized descendant of IPT — and
-/// the ICtCp inverse is the one every reference to "Dolby Vision uses ICtCp"
-/// leads to. Fitting both against a frame whose colors are known (a
-/// greenhouse the player renders green) settles it: over the bank of leaves,
-/// the ICtCp inverse gives `r/g/b 0.53 / 0.27 / 0.20` — foliage rendered red —
-/// while IPT gives `0.40 / 0.44 / 0.15`. The failure is not subtle once there
-/// is something in frame whose color is not negotiable, and it is invisible on
-/// interiors and skin, which is exactly where it was first judged "plausible".
-///
-/// The plane order goes with it: `I, P, T`, so the **U plane is P** (the
-/// red–green axis, where a Y'CbCr reader expects blue–yellow) and the V plane
-/// is T. Reading them the ICtCp way — Ct then Cp — is a second, independent way
-/// to get the same class of wrongness.
+/// **IPT, not ICtCp**: the ICtCp inverse renders foliage red and looks plausible on interiors and
+/// skin. The planes are `I, P, T`: the U plane is P (red–green), the V plane T.
 fn ipt_to_lms(i: f32, p: f32, t: f32) -> [f32; 3] {
     [
         i + 0.097_569 * p + 0.205_226 * t,
@@ -166,15 +108,9 @@ fn ipt_to_lms(i: f32, p: f32, t: f32) -> [f32; 3] {
     ]
 }
 
-/// Undo the 2 % channel cross-talk Dolby mixes into LMS before encoding — the
-/// "C2" in IPT-PQ-C2. It exists to keep saturated colors inside the container
-/// gamut; leaving it in place tints everything.
-/// The mix is `(1 − 3a)·I + a·J` (each row keeps its sum at 1, so neutral stays
-/// neutral), and its inverse is `(I − a·J) / (1 − 3a)` — a **(1 − a)** on the
-/// diagonal, not the (1 − 2a) that mirrors the forward matrix and is the shape
-/// one writes by hand. The difference is 2 % of every channel: too small to see
-/// on a thumbnail and exactly the kind of thing that then stays wrong for
-/// years, which is what `crosstalk_undo_inverts_the_mix` is for.
+/// Undo the 2 % channel cross-talk Dolby mixes into LMS before encoding (the "C2"); left in, it
+/// tints everything. The mix is `(1 − 3a)·I + a·J`, so the inverse has **(1 − a)** on its diagonal,
+/// not the (1 − 2a) of the forward matrix.
 fn undo_crosstalk([l, m, s]: [f32; 3]) -> [f32; 3] {
     const A: f32 = 0.02;
     let d = 1.0 - 3.0 * A;
@@ -214,9 +150,8 @@ fn bt709_to_bt2020([r, g, b]: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-/// Linear BT.2020 → linear BT.709. Values outside the smaller gamut go negative
-/// and are clipped by the caller, which is the honest thing to do at this size:
-/// a gamut mapper would cost more than the whole conversion.
+/// Linear BT.2020 → linear BT.709. Values outside the smaller gamut go negative and are clipped by
+/// the caller.
 fn bt2020_to_bt709([r, g, b]: [f32; 3]) -> [f32; 3] {
     [
         1.660_491 * r - 0.587_641 * g - 0.072_850 * b,
@@ -243,12 +178,8 @@ fn srgb_oetf(x: f32) -> f32 {
     }
 }
 
-/// Y'CbCr → R'G'B' for a normalized, range-corrected pixel.
-///
-/// Only two matrices are worth carrying: BT.2020 non-constant luminance, which
-/// every HDR release uses, and BT.709 for the odd file that is PQ-tagged
-/// without being BT.2020. Constant-luminance BT.2020 exists on paper and in
-/// approximately no files.
+/// Y'CbCr → R'G'B' for a normalized, range-corrected pixel: BT.2020 non-constant luminance, or
+/// BT.709 for the odd file that is PQ-tagged without being BT.2020.
 fn ycbcr_to_rgb(y: f32, cb: f32, cr: f32, bt2020: bool) -> [f32; 3] {
     let (kr, kb) = if bt2020 { (0.2627, 0.0593) } else { (0.2126, 0.0722) };
     let kg = 1.0 - kr - kb;
@@ -259,36 +190,17 @@ fn ycbcr_to_rgb(y: f32, cb: f32, cr: f32, bt2020: bool) -> [f32; 3] {
     ]
 }
 
-/// Dolby Vision profile 5, as far as it can be taken without the RPU.
-///
-/// **What is missing and why it is still worth doing.** The base layer is
-/// reshaped: the RPU carries polynomial and MMR curves that map these codes
-/// back to the mastered signal, and libavcodec does not apply them (libplacebo
-/// does, which is why the picture is right in the player and wrong here). So
-/// both the color and the *level* of what comes out are approximations — the
-/// color a good one, once the matrix above is the right one, and the level a
-/// calibration, which is what `DOLBY_WHITE` is.
+/// Dolby Vision profile 5 without the RPU, whose reshaping curves libavcodec does not apply: the
+/// color is a good approximation, the level a calibration (`DOLBY_WHITE`).
 fn dolby5_to_linear(i: f32, p: f32, t: f32) -> [f32; 3] {
     let lms = ipt_to_lms(i, p, t);
     let linear = [pq_eotf(lms[0]), pq_eotf(lms[1]), pq_eotf(lms[2])];
     lms_to_bt2020(undo_crosstalk(linear))
 }
 
-/// Where white sits for this frame.
-///
-/// **One number for the whole file, never the frame's own light.** Exposing
-/// each frame from its own percentile was the first shape of this and it is
-/// wrong in the way that gets reported: it hands every frame the same average
-/// brightness, so a night scene comes back as a gray afternoon. Measured across
-/// four scenes of one episode, the 99.5th percentile runs from 4.8 nits (jets
-/// at dusk) to 95.8 (a sunlit park) — a factor of twenty, i.e. twenty times the
-/// wrong gain — while what the viewer wants from a preview is precisely the
-/// difference between those two scenes.
-///
-/// For PQ and HLG the encoded value means nits, so the anchor is the ITU
-/// reference white of 203 and there is nothing to calibrate. A profile 5 base
-/// layer means nothing until the RPU has reshaped it, so its anchor is fitted
-/// instead — see `DOLBY_WHITE`.
+/// Where white sits: **one number for the whole file, never the frame's own light**, or a night
+/// scene comes back as a gray afternoon (the 99.5th percentile of four scenes of one episode runs
+/// from 4.8 to 95.8 nits).
 fn white_point(kind: Hdr) -> f32 {
     match kind {
         Hdr::Dolby5 => DOLBY_WHITE,
@@ -296,21 +208,16 @@ fn white_point(kind: Hdr) -> f32 {
     }
 }
 
-/// Everything above white rolls off towards `HIGHLIGHT_HEADROOM` instead of
-/// clipping there.
+/// Above white, rolls off towards `HIGHLIGHT_HEADROOM` instead of clipping.
 fn expose(x: f32, white: f32) -> f32 {
     let y = x / white;
     const W2: f32 = HIGHLIGHT_HEADROOM * HIGHLIGHT_HEADROOM;
     (y * (1.0 + y / W2)) / (1.0 + y)
 }
 
-/// A whole frame of planar 16-bit YUV → packed sRGB bytes.
-///
-/// `planes` are Y, U, V as little-endian 16-bit samples with their own strides
-/// in *samples* — for Dolby Vision that is I, P, T rather than luma and two
-/// chroma difference signals, which is what `ipt_to_lms` is about.
-/// `full_range` is the frame's own flag; `card` makes the picture of a start-screen
-/// card (`CARD_GAIN`, `CARD_BLACK`). The output is `w * h * 3` bytes, tight.
+/// A frame of planar 16-bit YUV → packed sRGB, `w * h * 3` bytes. `planes` are Y, U, V (for Dolby
+/// Vision I, P, T), strides in *samples*; `full_range` is the frame's own flag; `card`: the picture
+/// of a start-screen card (`CARD_GAIN`, `CARD_BLACK`).
 #[allow(clippy::too_many_arguments)]
 pub fn yuv444_16_to_srgb(
     planes: [&[u16]; 3],
@@ -322,10 +229,8 @@ pub fn yuv444_16_to_srgb(
     full_range: bool,
     card: bool,
 ) -> Vec<u8> {
-    // Dolby Vision is signaled limited-range by the container as often as not,
-    // and it is neither: the RPU decides. Full range is the better guess — it
-    // is what the format specifies — and being wrong costs a little contrast
-    // rather than the hue.
+    // The container's range flag means little for Dolby Vision, whose RPU decides. Full is what the
+    // format specifies, and being wrong costs contrast, not hue.
     let full = full_range || kind == Hdr::Dolby5;
     let white = white_point(kind) / if card { CARD_GAIN } else { 1.0 };
     let black = if card && kind == Hdr::Pq { pq_oetf(CARD_BLACK) } else { 0.0 };
@@ -366,9 +271,8 @@ pub fn yuv444_16_to_srgb(
     out
 }
 
-/// A PQ cell (`yuv444_16_to_pq`: packed PQ codes in BT.2020) → the picture of a start-screen card, with the
-/// arithmetic of a card decoded from the file (`yuv444_16_to_srgb` with `card`), so a card made of the
-/// storyboard is not darker in the shadows than its neighbors.
+/// A PQ cell (`yuv444_16_to_pq`) → a start-screen card, with the arithmetic of a card decoded from
+/// the file, so the two do not differ in the shadows.
 pub fn pq_to_card(rgb: &[u8]) -> Vec<u8> {
     let black = pq_oetf(CARD_BLACK);
     let mut out = Vec::with_capacity(rgb.len());
@@ -379,20 +283,15 @@ pub fn pq_to_card(rgb: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A whole frame of planar 16-bit YUV → packed R'G'B' bytes **in PQ and BT.2020**: the signal mpv
-/// writes for an HDR picture shown as HDR (`target-trc=pq`, `target-prim=bt.2020`, no tone mapping),
-/// so a storyboard cell made from it goes onto the same layer as the preview core's exact frame and
-/// the hand-over between the two changes neither brightness nor color (ROADMAP-v2 V2-12, step 5).
+/// A frame of planar 16-bit YUV → packed R'G'B' **in PQ and BT.2020**: what mpv writes for an HDR
+/// picture shown as HDR, so a storyboard cell and the preview core's exact frame share a layer with
+/// no change of light (ROADMAP-v2 V2-12, step 5).
 ///
-/// - **PQ in BT.2020** (HDR10, and the base layer of Dolby Vision 7 and 8) is only the matrix: the
-///   code values already are what the layer is tagged with, and nothing is linearized.
-/// - **PQ in BT.709**, **HLG** and **Dolby Vision profile 5** go through linear light: HLG with its
-///   1000-nit system gamma, as `hlg_eotf` reads it and as mpv converts it to PQ; profile 5 with the
-///   same calibration as the SDR path (`DOLBY_WHITE` lands on 203 nits), so it is no more and no less
-///   approximate than the SDR cell it stands in for.
+/// PQ in BT.2020 (HDR10, the base layer of Dolby Vision 7 and 8) is only the matrix. The others go
+/// through linear light; profile 5 with `DOLBY_WHITE` landing on 203 nits.
 ///
-/// Eight bits of PQ step about four times as coarsely as the ten mpv writes, so the rounding is
-/// dithered (a 4x4 ordered pattern): a sky then reads as grain at this size, not as bands.
+/// Eight bits of PQ step four times as coarsely as mpv's ten, so the rounding is dithered (4x4
+/// ordered): a sky reads as grain, not bands.
 pub fn yuv444_16_to_pq(
     planes: [&[u16]; 3],
     strides: [usize; 3],
@@ -443,21 +342,16 @@ pub fn yuv444_16_to_pq(
 mod tests {
     use super::*;
 
-    /// The two ends and the reference point of the PQ curve, from ST 2084
-    /// itself: these are what every later step is measured against, so an
-    /// arithmetic slip here would quietly mis-expose every HDR preview.
+    /// The two ends and the reference point of the curve, from ST 2084.
     #[test]
     fn pq_hits_its_reference_levels() {
         assert!(pq_eotf(0.0).abs() < 1e-6);
         assert!((pq_eotf(1.0) - 1.0).abs() < 1e-3);
-        // 0.5081 is the ST 2084 code for 100 nits, i.e. 0.01 of the 10 000-nit
-        // scale everything here works in.
+        // 0.5081 is the ST 2084 code for 100 nits.
         assert!((pq_eotf(0.508_1) - 0.01).abs() < 5e-4, "{}", pq_eotf(0.508_1));
     }
 
-    /// Neutral in must be neutral out, whatever the path: a gray frame that
-    /// comes back tinted is precisely the bug this module exists to fix, and it
-    /// is the one failure a person notices instantly.
+    /// Neutral in, neutral out, whatever the path.
     #[test]
     fn gray_stays_gray() {
         for (kind, card) in [(Hdr::Pq, false), (Hdr::Dolby5, false), (Hdr::Pq, true)] {
@@ -480,8 +374,7 @@ mod tests {
         }
     }
 
-    /// A card's brightening keeps black, white and the hue, is the plain gain in the shadows, and never
-    /// folds: a brighter pixel stays the brighter one.
+    /// Black, white and the hue stay, the shadows take the plain gain, and the curve never folds.
     #[test]
     fn a_card_is_lifted_without_clipping_or_folding() {
         assert_eq!(lift_for_card([0.0; 3]), [0.0; 3]);
@@ -494,8 +387,7 @@ mod tests {
         assert!(grays.windows(2).all(|w| w[1] > w[0] && w[1] <= 1.0 + 1e-4));
     }
 
-    /// A card made of a storyboard's PQ cell and one decoded from the file are the same picture: within a
-    /// few levels, which is the cell's eight bits and its dither.
+    /// Within a few levels: the cell's eight bits and its dither.
     #[test]
     fn a_card_is_the_same_from_a_cell_and_from_the_file() {
         for nits in [0.2f32, 1.0, 5.0, 50.0, 200.0] {
@@ -510,7 +402,6 @@ mod tests {
         }
     }
 
-    /// The PQ curve and its inverse meet: a cell's code values are only as right as this round trip.
     #[test]
     fn pq_oetf_inverts_the_eotf() {
         for v in [0.0f32, 0.1, 0.3, 0.508_1, 0.58, 0.75, 1.0] {
@@ -518,8 +409,7 @@ mod tests {
         }
     }
 
-    /// An HDR10 cell is the file's own PQ signal: a 203-nit gray in BT.2020 comes back as the PQ code
-    /// for 203 nits on all three channels, which is what mpv writes for it on an HDR layer.
+    /// A 203-nit gray in BT.2020 comes back as the PQ code for 203 nits on all three channels.
     #[test]
     fn pq_cells_keep_the_signal() {
         let code = pq_oetf(203.0 / 10_000.0);
@@ -539,8 +429,6 @@ mod tests {
         assert!((nits - 203.0).abs() < 20.0, "HLG reference white came out at {nits} nits");
     }
 
-    /// The cross-talk undo has to be the exact inverse of the mix, or every
-    /// color drifts by 2 % in a direction nobody would think to look for.
     #[test]
     fn crosstalk_undo_inverts_the_mix() {
         const A: f32 = 0.02;
@@ -558,23 +446,15 @@ mod tests {
         }
     }
 
-    /// **A dark frame has to come back dark.** This is the bug that shipped in
-    /// the first version of this module: the white point was the frame's own
-    /// 99.5th percentile, so a night exterior was scaled up until it looked
-    /// like an overcast afternoon, and every scene of a film arrived at the
-    /// same average brightness. The exposure now depends on the encoding and
-    /// nothing else, which is what makes two scenes comparable.
+    /// **A dark frame comes back dark**: the exposure depends on the encoding, never on the frame.
     #[test]
     fn exposure_does_not_depend_on_the_frame() {
         let level = |nits: f32| (srgb_oetf(expose(nits / 10_000.0, DOLBY_WHITE)) * 255.0) as u8;
-        // The medians of two real scenes of the calibration episode, in this
-        // signal: jets at dusk against a sunlit park.
+        // The medians of two scenes of the calibration episode: jets at dusk and a sunlit park.
         let night = level(0.45);
         let day = level(4.94);
-        // Deliberately loose, and about the *relationship* rather than the
-        // level: `DOLBY_WHITE` is a calibration and will be nudged again, while
-        // what must never come back is a night frame arriving at the same
-        // brightness as a daylight one.
+        // Loose, and about the *relationship* rather than the level: `DOLBY_WHITE` is a
+        // calibration.
         assert!(night < 40, "a night frame came back at {night}");
         assert!(day > night + 40, "day {day} is not clear of night {night}");
     }

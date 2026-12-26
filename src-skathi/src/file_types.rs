@@ -1,11 +1,7 @@
-//! The file types the player opens, from `../file-types.json`: the one list the macOS bundle's
-//! Info.plist is written from (`scripts/file-types.mjs`), the macOS default-app commands
-//! (`macos/default_app.rs`) and the Windows registration (`windows/shell.rs`) read. Embedded at
-//! compile time, so a build and its list are one.
-//!
-//! Beside the list, the parts of both systems' handling that are data rather than calls, kept here
-//! so the tests run on either machine: the registry layout Windows is given ([`registry`]) and the
-//! record of the handlers macOS had before the player took a type ([`previous`]).
+//! The file types the player opens, from `../file-types.json`, embedded at compile time; the
+//! bundle's Info.plist is written from the same list (`scripts/file-types.mjs`). Beside it, what
+//! the tests can hold on either system: the Windows registry layout ([`registry`]) and the handlers
+//! macOS had before ([`previous`]).
 
 use serde::Deserialize;
 
@@ -18,8 +14,7 @@ pub struct Group {
     /// "Video file": the tail of each extension's type name on Windows.
     #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     pub description: String,
-    /// macOS' LSHandlerRank, read on Windows for the same meaning: `Alternate` is a type the player
-    /// opens and does not claim.
+    /// macOS' LSHandlerRank, read on Windows too: `Alternate` is opened and not claimed.
     #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     pub rank: String,
     /// Without the dot, lowercase.
@@ -42,8 +37,7 @@ fn parse(text: &str) -> Result<Vec<Group>, String> {
     serde_json::from_str::<File>(text).map(|f| f.groups).map_err(|e| e.to_string())
 }
 
-/// The groups, in the file's order. The tests hold the file to parsing, so an empty list here is a
-/// build nobody tested.
+/// In the file's order. The tests hold the file to parsing.
 pub fn groups() -> &'static [Group] {
     static PARSED: std::sync::OnceLock<Vec<Group>> = std::sync::OnceLock::new();
     PARSED.get_or_init(|| {
@@ -74,10 +68,9 @@ pub mod registry {
     pub const REGISTERED_APPLICATIONS: &str = "Software\\RegisteredApplications";
     const PROG_ID_PREFIX: &str = "FramePlayer2.";
 
-    /// The ProgId a `magnet:` link opens through once the viewer has picked the player for it.
-    /// The player is one *candidate* for the scheme (`Capabilities\URLAssociations`), never its
-    /// owner: `Classes\magnet` is a torrent client's, and nothing here writes it. Version 1's is
-    /// `FramePlayer.Magnet`, so the two are offered side by side.
+    /// The ProgId a `magnet:` link opens through once the viewer has picked the player. A
+    /// *candidate* for the scheme (`Capabilities\URLAssociations`), never its owner:
+    /// `Classes\magnet` is a torrent client's.
     pub const MAGNET_PROG_ID: &str = "FramePlayer2.Magnet";
 
     pub fn classes(path: &str) -> String {
@@ -105,8 +98,7 @@ pub mod registry {
         format!("{} {}", ext.to_ascii_uppercase(), group.description.to_lowercase())
     }
 
-    /// Quoted: the install folder may hold a space, and an unquoted command is then resolved by
-    /// the shell trying one space after another.
+    /// Quoted: the install folder may hold a space.
     pub fn command(exe: &str) -> String {
         format!("\"{exe}\" \"%1\"")
     }
@@ -124,10 +116,8 @@ pub mod registry {
         Value { key: key.into(), name: name.into(), value: value.into() }
     }
 
-    /// Everything the registration writes whatever the machine holds: a ProgId per extension with
-    /// its icon and its one verb, the player on each extension's "Open with" list, the
-    /// capabilities and the `RegisteredApplications` entry. An extension's default is not here:
-    /// that one depends on what the extension holds ([`default_extensions`]).
+    /// Everything the registration writes whatever the machine holds. An extension's default is not
+    /// here: that depends on what it holds ([`default_extensions`]).
     pub fn fixed_values(exe: &str, groups: &[Group]) -> Vec<Value> {
         let command = command(exe);
         let icon = format!("{exe},0");
@@ -191,9 +181,8 @@ pub mod registry {
         Some((id.to_string(), keep))
     }
 
-    /// What the extension's default is to become when the player gives it back: `Some("")` to
-    /// remove the default, `Some(previous)` to put that back, `None` when it is not the player's
-    /// any more (somebody chose another since) and is left alone.
+    /// What the default is to become when the player gives it back: `Some("")` to remove it, `None`
+    /// when somebody chose another since.
     pub fn give_back(id: &str, current: Option<&str>, backup: Option<&str>) -> Option<String> {
         if !current.is_some_and(|c| c.eq_ignore_ascii_case(id)) {
             return None;
@@ -205,10 +194,9 @@ pub mod registry {
     }
 }
 
-/// The handlers macOS had for each type before the player took it, kept so that a restore can put
-/// them back: `{ "<type>": "<bundle id>" | null }` in the data folder (`default_app.rs`). `null`
-/// is a type nobody opened before; it is remembered so it is not taken for one the player was
-/// given by the viewer, and nothing can be restored for it.
+/// The handlers macOS had before the player took each type: `{ "<type>": "<bundle id>" | null }` in
+/// the data folder (`default_app.rs`). `null` is a type nobody opened, remembered so it is not
+/// taken for the viewer's choice.
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod previous {
@@ -216,9 +204,8 @@ pub mod previous {
 
     pub type Record = BTreeMap<String, Option<String>>;
 
-    /// Before the player takes `uti`: the handler it has now is remembered, unless one is
-    /// remembered already (an earlier take, whose handler is the one to give back) or the type is
-    /// the player's already (the viewer chose it, and there is nothing to give back).
+    /// Before the player takes `uti`: its handler is remembered, unless one is already (the one to
+    /// give back) or the type is the player's (the viewer chose it).
     pub fn remember(record: &mut Record, uti: &str, current: Option<&str>, ours: &str) {
         if record.contains_key(uti) || current == Some(ours) {
             return;

@@ -1,29 +1,11 @@
-//! Which of the drivers' own video processors the adapter the picture is drawn on accepts (ROADMAP-v2
-//! V2-28): NVIDIA RTX Video Super Resolution, NVIDIA RTX Video HDR and Intel Video Super Resolution, the
-//! three vendor extensions mpv's `d3d11vpp` filter sets (`scaling-mode=nvidia`, `nvidia-true-hdr`,
-//! `scaling-mode=intel`).
+//! Which of the drivers' own video processors the adapter the picture is drawn on accepts: NVIDIA RTX
+//! Video Super Resolution, NVIDIA RTX Video HDR and Intel Video Super Resolution, the three vendor
+//! extensions mpv's `d3d11vpp` filter sets (ROADMAP-v2 V2-28).
 //!
-//! The answer is the GPU and its driver, not the viewer's setting: each of them does something only
-//! while it is enabled in the vendor's own control panel, and no driver call says whether it is (measured
-//! on an RTX 5080: the extension is accepted with S_OK both ways and leaves the pixels as they were; see
-//! the V2-28 run's RESULTS.md). It is also not whether Windows has HDR on now, which `hdrStatus` says.
-//!
-//! How each is asked, on a throw-away D3D11 device on the same adapter with a video processor like the
-//! one `d3d11vpp` makes:
-//! - The HRESULT alone means nothing: an NVIDIA driver answers S_OK to a Get and a Set of any GUID,
-//!   Intel's included. What a Get writes is the answer: a 4-byte `VideoProcessorGetStreamExtension` of
-//!   NVIDIA's TrueHDR GUID writes 1 where the driver has RTX Video HDR (Chromium's own check), and the
-//!   same on the VSR (PPE) GUID writes 1 on an RTX card with a driver that has VSR; an unknown GUID
-//!   leaves 0.
-//! - RTX: an NVIDIA adapter (vendor 0x10de) whose name says RTX, the PPE Get answering 1 and the Set
-//!   mpv makes accepted. The name is there because what the PPE Get answers on a GTX could not be seen
-//!   on this PC: VSR needs the Tensor cores of an RTX card.
-//! - RTX HDR: an NVIDIA adapter whose name says RTX and the TrueHDR Get answering 1.
-//! - Intel: an Intel adapter (vendor 0x8086) accepting the three Sets mpv makes. Not verified on Intel
-//!   hardware (the PC this was written on has none).
-//!
-//! Asked once per adapter and kept: the answer only changes with a driver update or another adapter.
-//! Whether the viewer has them on now is `system_upscalers_active` below, asked anew each time.
+//! Asked once per adapter, on a throw-away D3D11 device with a video processor like the one `d3d11vpp`
+//! makes. The HRESULT alone means nothing: an NVIDIA driver answers S_OK to a Get and a Set of any GUID,
+//! Intel's included. What a 4-byte Get writes is the answer: 1 where the driver has the feature, 0 for an
+//! unknown GUID. Whether the viewer has them on is `system_upscalers_active`, asked anew each time.
 
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -60,8 +42,12 @@ impl Upscalers {
 static CACHE: Mutex<Option<(LUID, Upscalers)>> = Mutex::new(None);
 
 /// The adapter the picture is drawn on (`adapter_in_use`: the page asks before playback has a device too),
-/// else the system's first. All false when the system
-/// does not answer. Not for the render thread: a device is made the first time.
+/// else the system's first. All false when the system does not answer. Not for the render thread: a device
+/// is made the first time.
+///
+/// RTX asks for "RTX" in the adapter's name as well: VSR needs an RTX card's Tensor cores, and what a GTX
+/// answers to the Get is unknown. Intel is accepting the three Sets mpv makes; not verified on Intel
+/// hardware.
 pub fn system_upscalers() -> Upscalers {
     let skathi = super::adapter_in_use();
     let Some((luid, adapter)) = (unsafe { adapter(skathi) }) else { return Upscalers::default() };
@@ -160,30 +146,22 @@ unsafe fn probe(adapter: &IDXGIAdapter1) -> Result<(Upscalers, String), String> 
 
 // ---- Whether the driver applies them now ----------------------------------------------------------
 //
-// `system_upscalers` says what the GPU and its driver can do; the viewer turns each feature on or off in
-// the NVIDIA App (System > Video > RTX Video Enhancements: "Super Resolution" and "HDR"), and the driver
-// takes the extension with S_OK either way. The signal that the feature works is what it does to a
-// frame, so this asks the driver the way playback would: a synthetic frame through a throw-away video
-// processor on the adapter the picture is drawn on, with the extension and without, and the pixels
-// compared (measured on an RTX 5080, driver 610.62, see the V2-28b run's RESULTS.md):
-// - VSR: with Super Resolution off the frame through the extension is bit-identical to the plain one;
-//   with it on, almost every pixel differs (96 % on the test frame). The driver engages only within a
-//   size window (`PROBE_IN`); a windowless background process is answered like any other.
-// - RTX Video HDR: SDR white through the TrueHDR extension into a BT.2020/PQ target comes out at the
-//   desktop's SDR white with HDR off in the NVIDIA App, a plain gamma curve; with it on the curve is
-//   expanded towards the App's peak. The answer is the curve's shape at the top (white over 80 % gray:
-//   (1 / 0.8)^2.2 = 1.63 for the plain curve, 3.4 expanded), which holds whatever the desktop's SDR
-//   white and the App's peak are. With Windows HDR off the driver does not convert at all: no answer.
-// - The driver serves one video at a time: while another processor is playing through VSR (this
-//   player's own `d3d11vpp`, in this process or another; other apps' videos not tried), the probe's frame is passed through as if the switch
-//   were off; a paused one does not hold it. So a frame left alone is only "off" when the switch also
-//   reads off (`switches`, the values the NVIDIA App writes for the driver); with the switch on it is
-//   "on, busy with another video", which for the viewer is on.
+// The viewer turns each feature on or off in the NVIDIA App ("RTX Video Enhancements"), and the driver takes the
+// extension with S_OK either way. So this asks with pixels: a synthetic frame through a throw-away video processor
+// with the extension and without, compared (numbers from an RTX 5080):
+// - VSR: off, the frame is bit-identical to the plain one; on, 96 % of the pixels differ. The driver engages only
+//   within a size window (`PROBE_IN`).
+// - RTX Video HDR: SDR white into a BT.2020/PQ target comes out on a plain gamma curve when off, on one expanded
+//   towards the App's peak when on. The answer is the curve's shape at the top (white over 80 % gray: (1 / 0.8)^2.2 =
+//   1.63 plain, 3.4 expanded), which holds whatever the SDR white and the peak are. With Windows HDR off the driver
+//   does not convert at all: no answer.
+// - The driver serves one video at a time: while another processor plays through VSR (this player's own, in this
+//   process or another; other apps' videos not tried), the probe's frame passes through as if the switch were off; a
+//   paused one does not hold it. So a frame left alone is "off" only when the switch also reads off (`switches`).
 //
-// A switch flipped in the App reaches a processor made after it (seen on the next call, under 2 s), so
-// nothing is kept: each call makes its own device and processors. A call costs ~0.1-0.15 s with the
-// features off, ~0.2-0.4 s with them on (VSR's model loads per processor); it is for when a mode is
-// chosen or the picture menu opens, never per frame, never on the render thread.
+// A switch flipped in the App reaches only a processor made after it, so nothing is kept: each call makes its own
+// device and processors, ~0.1-0.15 s with the features off, ~0.2-0.4 s on (VSR's model loads per processor). For when
+// a mode is chosen or the picture menu opens, never per frame, never on the render thread.
 
 /// What the driver does now: `None` where it could not be told (not an NVIDIA RTX adapter, the driver
 /// without the feature, an error).
@@ -193,10 +171,10 @@ pub struct Active {
     pub rtx_hdr: Option<bool>,
 }
 
-/// The test frame's size and the size it is scaled to: a doubling like playback's, as small as the
-/// driver still engages on (measured, `active_engages_on_sizes`): VSR takes an input from about 310 to
-/// 1440 lines high and up to 2560 wide, and never a downscale; RTX Video HDR an output 360 lines high
-/// or more. Below those the driver passes the frame through as if the switch were off.
+/// The test frame's size and the size it is scaled to: a doubling like playback's, small but within
+/// what the driver engages on (`active_engages_on_sizes`): VSR an input of about 310 to 1440 lines and
+/// up to 2560 wide, never a downscale; RTX Video HDR an output of 360 lines or more. Outside those the
+/// frame passes through as if the switch were off.
 pub const PROBE_IN: (u32, u32) = (640, 360);
 pub const PROBE_OUT: (u32, u32) = (1280, 720);
 
@@ -213,26 +191,23 @@ pub struct Reading {
 
 /// The answer from a reading. Pure, so the thresholds are tested.
 pub fn verdict(r: &Reading, vsr_known: bool, hdr_known: bool) -> Active {
-    // A sharpened frame differs in almost every pixel (96 % measured, 0 with the switch off); 1 % is
-    // far from both states.
+    // 96 % measured with the switch on, 0 with it off: 1 % is far from both.
     let rtx = vsr_known.then_some(r.vsr_differ > 0.01);
-    // Plain curve 1.63, expanded 3.4 at the App's default (peak 650, middle gray 50); 2.2 is between with
-    // room both ways. Not an answer: a white that did not come out (0), or one far above any peak the App
-    // offers (1000 nits), which is the SDR code passed into the PQ target unconverted. The driver does that
-    // whenever Windows HDR is off, with the switch on or off: RTX Video HDR cannot act then, nor be asked.
+    // Plain curve 1.63, expanded 3.4 at the App's default (peak 650, middle gray 50); 2.2 leaves room both
+    // ways. Not an answer: a white that did not come out (0), or one far above any peak the App offers
+    // (1000 nits): the SDR code passed into the PQ target unconverted, which the driver does whenever
+    // Windows HDR is off, with the switch on or off.
     let converted = r.white_nits > 1.0 && r.gray_nits > 0.1 && r.white_nits < 2000.0;
     let rtx_hdr = (hdr_known && converted).then(|| r.white_nits / r.gray_nits > 2.2);
     Active { rtx, rtx_hdr }
 }
 
 /// The NVIDIA App's settings as it leaves them for the driver: DWORDs under the adapter's key in the
-/// display class (`HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-…}\NNNN`, readable without
-/// elevation): `_User_Global_VAL_SuperResolution` (0 off, 1-4 a quality, 5 Auto),
-/// `_User_Global_VAL_TrueHDR` (0 or 1) and `_User_Global_VAL_TrueHDR_P`, the peak in nits RTX Video HDR
-/// converts to (the App's "Peak brightness", 650 by default); absent until the App first sets them,
-/// which is the default: off, and the default peak. Not the truth on its own (the App's private format,
-/// which the next App may change): the switches only tell "off" from "busy" (`combine`), and the peak
-/// only labels the converted picture for mpv.
+/// display class, readable without elevation: `_User_Global_VAL_SuperResolution` (0 off, 1-4 a quality,
+/// 5 Auto), `_User_Global_VAL_TrueHDR` (0 or 1) and `_User_Global_VAL_TrueHDR_P` (the App's "Peak
+/// brightness" in nits, 650 by default); absent until the App first sets them, which means off and the
+/// default peak. The App's private format, which its next version may change: so the switches only tell
+/// "off" from "busy" (`combine`), and the peak only labels the converted picture for mpv.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Switches {
     pub vsr: bool,
@@ -241,8 +216,7 @@ pub struct Switches {
     pub hdr_peak: Option<u32>,
 }
 
-/// The App's peak as a brightness mpv can be told, or `None`: its slider stays within a few hundred
-/// and a few thousand nits, and a value outside 100-10000 is not a peak worth labeling a picture with.
+/// The App's peak as a brightness mpv can be told: a value outside 100-10000 nits is not a peak.
 pub fn hdr_peak(raw: Option<u32>) -> Option<u32> {
     raw.filter(|p| (100..=10_000).contains(p))
 }
@@ -283,9 +257,9 @@ pub fn combine(probe: Active, switches: Option<(bool, bool)>) -> Active {
 /// Serializes the calls: two at once would only measure each other.
 static ACTIVE_LOCK: Mutex<()> = Mutex::new(());
 
-/// What `system_upscalers_active` answers: what the driver does now, and the peak RTX Video HDR
-/// converts to. mpv's filter does not know that peak and labels the converted picture 1000 nits
-/// whatever it is, so the page labels it again (`@fpvppmax`, upscale-plan.ts).
+/// What the driver does now, and the peak RTX Video HDR converts to: mpv's filter does not know it
+/// and labels the converted picture 1000 nits whatever it is, so the page labels it again
+/// (`@fpvppmax`, upscale-plan.ts).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Now {
     pub active: Active,
@@ -299,8 +273,8 @@ impl Now {
 }
 
 /// Whether the driver applies RTX Video Super Resolution and RTX Video HDR now, on the adapter the
-/// picture is drawn on, and the peak it converts to. Never cached (the viewer may flip the switch, or
-/// move the slider, while the player runs).
+/// picture is drawn on. Never cached: the viewer may flip the switch or move the slider while the
+/// player runs.
 pub fn system_upscalers_active() -> Now {
     let _one = ACTIVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let skathi = super::adapter_in_use();
@@ -514,14 +488,14 @@ pub unsafe fn measure_active(adapter: &IDXGIAdapter1, inp: (u32, u32), out: (u32
     let mut r = Reading::default();
     let mut note = String::new();
 
-    // VSR: the same frame through a plain processor and one with the extension, 8-bit BGRA out (the
-    // format it engages in; a 10-bit RGB target makes the driver write PQ, see RESULTS.md).
+    // VSR, 8-bit BGRA out: the format it engages in (a 10-bit RGB target makes the driver write
+    // PQ).
     let vp = Vp::new(&dev, &test_frame(inp.0, inp.1), inp, out)?;
     let probe = vp.vdev.CreateVideoProcessor(&vp.en, 0).map_err(|e| format!("processor: {e}"))?;
     let vsr_known = get_flag(&vp.vctx, &probe, &NVIDIA_PPE) == 1;
     let hdr_known = get_flag(&vp.vctx, &probe, &NVIDIA_TRUE_HDR) == 1;
-    // Each feature is measured on its own: one that fails (an error, or the driver refusing the
-    // extension) is unknown, and the other keeps its answer.
+    // Each feature is measured on its own: one that fails is unknown, and the other keeps its
+    // answer.
     let vsr = vsr_known.then(|| -> Result<f64, String> {
         let plain = vp.blit(inp, out, DXGI_FORMAT_B8G8R8A8_UNORM, false, &|_, _| 0)?;
         let vsr = vp.blit(inp, out, DXGI_FORMAT_B8G8R8A8_UNORM, false, &|c, p| {

@@ -1,8 +1,7 @@
 /**
- * The interface's type: its text face (Onest, Inter, Golos Text or Rubik) and whose digits stand in
- * that text, "auto" (the text face's own) or another of the four (the owner, task 13; the digits came
- * first, «Детали 2» 17: no tabular digits, no Onest alternates). Pure: the choice, as stored, and the
- * two families the stylesheet's stacks read (`--face-digits, --face`, app.css).
+ * The interface's type: its text face, and whose digits stand in that text, "auto" (the text face's
+ * own) or another of the four. Pure: the choice as stored, and the two families the stylesheet's
+ * stacks read (`--face-digits, --face`, app.css).
  *
  * The faces other than Onest are brought to Onest's x-height, line box and weight in their files
  * (scripts/make-faces.py), so nothing here sizes or weighs them.
@@ -45,7 +44,7 @@ export function digitsFace(face: Face, digits: DigitsChoice): Face {
 
 /**
  * The two custom properties the stacks begin with. Digits of the text's own face need no family of
- * their own: the text family stands in both places.
+ * their own.
  */
 export function faceVars(face: Face, digits: DigitsChoice): { '--face': string; '--face-digits': string } {
   const d = digitsFace(face, digits);
@@ -63,7 +62,6 @@ export function parseFace(raw: string | null): Face {
   return (FACES as readonly string[]).includes(raw ?? '') ? (raw as Face) : DEFAULT_FACE;
 }
 
-/** What was stored; before the text face could be chosen, Onest's digits were stored as nothing. */
 export function parseDigits(raw: string | null): DigitsChoice {
   return (DIGITS_CHOICES as readonly string[]).includes(raw ?? '') ? (raw as DigitsChoice) : DEFAULT_DIGITS;
 }

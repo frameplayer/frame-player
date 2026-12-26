@@ -1,10 +1,7 @@
 /**
- * What is kept of a film a plugin opened: its card, under its reference, and nothing of its
- * address.
- *
- * The address is a server of the viewer's own, often with a key in it. These tests write through
- * the history's own writer and then read every store back as text, since a leak here is a string
- * in storage nobody looks at.
+ * What is kept of a film a plugin opened: its card, under its reference, and nothing of its address, which is
+ * a server of the viewer's own, often with a key in it. The tests write through the history's own writer and
+ * read every store back as text.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

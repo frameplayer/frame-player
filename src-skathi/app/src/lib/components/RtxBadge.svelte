@@ -1,8 +1,6 @@
 <script lang="ts">
-  /// "RTX OFF" out of the right edge, covered by "RTX ON", and gone: NVIDIA's
-  /// upscaler has just taken the picture. A wink at the way the feature is
-  /// advertised, and the one place that says so without the menu open. Drawn
-  /// here from boxes and two words, with no mark of NVIDIA's own.
+  /// "RTX OFF" out of the right edge, covered by "RTX ON", and gone: NVIDIA's upscaler has just taken the picture. Drawn
+  /// from boxes and two words, with no mark of NVIDIA's own.
   import { t } from '$lib/i18n.svelte';
 
   interface Props {
@@ -14,15 +12,13 @@
 
   let { on, mini }: Props = $props();
 
-  /// The whole of it, in and out: the length of the `rtx-*` animations below.
+  /// The length of the `rtx-*` animations below.
   const LIFE_MS = 2250;
 
   let up = $state(false);
 
-  /// `on` is read through to the state it is computed from, so a re-read of
-  /// the driver's answer that came back the same (each opening of the Picture
-  /// menu asks again) would rerun the effect below; a `$derived` lets through
-  /// only a change of the value itself.
+  /// The state `on` is computed from is replaced by an equal answer (each opening of the Picture menu asks the driver
+  /// again), which would rerun the effect below; a `$derived` lets through only a change of the value itself.
   const isOn = $derived(on);
 
   // Raised by the change to on, not by being on: it reports a moment.
@@ -49,9 +45,8 @@
   <div class="rtx-badge afloat" aria-hidden="true">
     <div class="rtx-back"></div>
     <div class="rtx-sec">{@render label(offWords)}</div>
-    <!-- The green field carries its own words and is cut by the same edge, so
-         it covers "OFF" as it comes out from under the stripe; its words are
-         moved back by as much, and stand still. -->
+    <!-- The green field carries its own words and is cut by the same edge, so it covers "OFF" as it comes out from under the
+         stripe; its words are moved back by as much, and stand still. -->
     <div class="rtx-wipe">
       <div class="rtx-fill"><div class="rtx-still">{@render label(words)}</div></div>
     </div>
@@ -60,8 +55,7 @@
 {/if}
 
 <style>
-  /* Against the right edge under the title bar, across from the popup on the
-     left (Osd.svelte). Sizes in px throughout: the shapes are `path()` clips. */
+  /* Across from the popup on the left (Osd.svelte). Sizes in px throughout: the shapes are `path()` clips. */
   .rtx-badge {
     position: absolute;
     top: calc(var(--top-reach, 48px) + 12px);
@@ -191,7 +185,7 @@
     }
   }
 
-  /* No travel: the plate is simply there, saying ON, for its moment. */
+  /* No travel: the plate is simply there for its moment. */
   @media (prefers-reduced-motion: reduce) {
     .rtx-badge,
     .rtx-fill,

@@ -1,8 +1,6 @@
 /**
- * Why a plugin does not play what the viewer asked for, when it says so (`{ refused, action }` from its `open`): a
- * reason of a fixed few, said in the player's own words, and what its button does. Nothing a plugin writes is shown.
- *
- * Pure.
+ * Why a plugin does not play what the viewer asked for (`{ refused, action }` from its `open`): one of a few
+ * fixed reasons, said in the player's own words, and what its button does. Nothing a plugin writes is shown.
  */
 import type { MessageKey } from '$lib/i18n.svelte';
 
@@ -16,21 +14,20 @@ const REASONS = {
   network: 'plugin.refused_network',
 } as const satisfies Record<string, MessageKey>;
 
-/** What the notice's button does. */
 export type RefusedAction = { kind: 'settings' } | { kind: 'retry' } | { kind: 'section'; section: string; route?: string };
 
 export interface Refused {
-  /** The sentence, which takes the plugin's `name`; null for a reason this player does not know. */
+  /** Takes the plugin's `name`; null for a reason this player does not know. */
   words: MessageKey | null;
   action: RefusedAction | null;
   /** What was not understood, for the plugin's log. */
   odd: string | null;
 }
 
-/** The plugin's own note to itself of where in a section to begin: as long as a search may be with its filters. */
+/** The plugin's own note of where in a section to begin: as long as a search with its filters may be. */
 const MAX_ROUTE = 2000;
 
-/** The refusal in a plugin's answer, or null when it is not one. `sections`: the ids its manifest has. */
+/** Null when the answer is no refusal. `sections`: the ids its manifest has. */
 export function readRefusal(answer: Record<string, unknown>, sections: readonly string[]): Refused | null {
   if (answer.refused === undefined || answer.refused === null) return null;
   const said = typeof answer.refused === 'string' ? answer.refused : '';

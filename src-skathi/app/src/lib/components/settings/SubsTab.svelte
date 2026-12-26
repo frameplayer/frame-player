@@ -23,9 +23,8 @@
   }
 
   let { mpv, peeking = $bindable() }: Props = $props();
-  /// A file in the player's font folder and the families it declares — what
-  /// `sub-font` can be set to (subtitle_fonts.rs). Empty for a file that was
-  /// put there by hand and cannot be read as a font.
+  /// A file in the player's font folder and the families it declares, what `sub-font` can be set to
+  /// (subtitle_fonts.rs). None for a file that cannot be read as a font.
   interface ImportedFont {
     name: string;
     families: string[];
@@ -35,7 +34,7 @@
   let fontBusy = $state(false);
 
   const fontDef = $derived(mpv.SETTINGS.find((s) => s.key === 'sub-font'));
-  /// The family in force, compared as libass compares it — without case.
+  /// Compared as libass compares it, without case.
   const currentFamily = $derived((mpv.settingsValues['sub-font'] ?? '').trim().toLowerCase());
 
   function isCurrent(font: ImportedFont): boolean {
@@ -62,16 +61,14 @@
     if (!player.ready) return true;
     if (isUserConfKey('sub-fonts-dir')) return false;
     const directory = await subtitleFontsDir();
-    // mpv compares option values before notifying its subtitle decoder. Set a
-    // different value first so reloading the same directory sees file changes.
-    // sublines.lua follows it into `osd-fonts-dir` and rebuilds its overlays.
+    // mpv compares option values before notifying its subtitle decoder: a different value first, so reloading the
+    // same directory sees file changes. sublines.lua follows it into `osd-fonts-dir`.
     await command('set', ['sub-fonts-dir', '']);
     await command('set', ['sub-fonts-dir', directory]);
     return true;
   }
 
-  /// What the backend's refusal means to the viewer; anything unnamed is a
-  /// general failure, and its text goes to the console.
+  /// Anything unnamed is a general failure, and its text goes to the console.
   function fontError(e: unknown): string {
     switch (String(e)) {
       case 'font_exists':
@@ -120,9 +117,8 @@
     fontBusy = true;
     try {
       await subtitleFontRemove({ name: font.name });
-      // A family nothing provides any more would leave the field naming a
-      // font libass silently replaces — so the choice goes back to default,
-      // unless another file (another weight, say) still declares it.
+      // libass silently replaces a family nothing provides: the choice goes back to default, unless another file
+      // (another weight, say) still declares it.
       const wasCurrent = isCurrent(font);
       const listed = await refreshFonts();
       if (wasCurrent && fontDef && !fonts.some(isCurrent)) mpv.setSetting(fontDef, null);
@@ -137,10 +133,8 @@
     }
   }
 
-  /// The sheet goes see-through while a look slider is dragged, as it does for
-  /// the picture's: under the dimmed backdrop a subtitle's size, place or
-  /// opacity cannot be judged at all. The bars go too (`tuning`), which also
-  /// takes the subtitles' lift off, so what is seen is where they really sit.
+  /// The sheet goes see-through while a look slider is dragged, or a subtitle's size, place or opacity cannot be judged.
+  /// The bars go too (`tuning`), which takes the subtitles' lift off: what is seen is where they really sit.
   function startPeek(key: string, e: PointerEvent) {
     if (e.button !== 0) return;
     // See-through only over a film (`filmBehind`): over the start screen nothing is hidden.
@@ -159,8 +153,7 @@
 <div class="set-group">{t('sec.sub_look')}</div>
 <div class="set-panel peek-keep" class:peeking={!!peeking}>
   <MpvRows {mpv} group="look" onpeek={startPeek} {peeking} />
-  <!-- Not a line of mpv.conf: the lift is the player's own, so the switch
-       sits after mpv's rows rather than among them. -->
+  <!-- Not a line of mpv.conf: the lift is the player's own. -->
   <SwitchRow
     id="set.sub_lift"
     hint={t('set.sub_lift_hint')}
@@ -171,10 +164,7 @@
 <div class="set-group">{t('sec.sub_fonts')}</div>
 <div class="set-panel">
   <MpvRows {mpv} group="fonts" />
-  <!-- The same list as the excluded folders in History: a row per file, a
-       cross to take it out, the dashed button to add one under the list. A
-       row is also the way to pick its family — typing a name read off a file
-       is what the field alone asked for. -->
+  <!-- A row is also the way to pick its family. -->
   <SettingRow id="vset.fonts" hint={t('vset.fonts_hint')}>
     {#snippet below()}
       <div class="fonts">
@@ -239,10 +229,8 @@
 </div>
 
 <style>
-  /* While a slider is dragged only its own row is left, on a backing of its
-     own: the sheet around it has gone transparent (Dialog's `peek`) and this
-     panel, its direct child, is kept and hides its other rows itself. The
-     rows are `MpvRows`', hence `:global`. */
+  /* While a slider is dragged only its own row is left: the sheet has gone transparent (Dialog's `peek`), and this panel,
+     its direct child, is kept and hides its other rows itself. The rows are `MpvRows`', hence `:global`. */
   .set-panel.peek-keep.peeking {
     background: transparent;
     box-shadow: none;
@@ -256,8 +244,7 @@
     opacity: 0;
   }
 
-  /* ---- Imported fonts: the excluded-folder list of History, with the row
-     itself a button that picks the family. ---- */
+  /* ---- Imported fonts ---- */
   .fonts {
     display: flex;
     flex-direction: column;

@@ -3,11 +3,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DURATION_TOLERANCE, compareLocal, contentIdOf, contentOf, localOpen, restated, sameContent } from './content';
 import type { ContentRef } from './protocol';
 
-// What a room is watching is the one thing here whose wrong answer is both
-// silent and expensive: `sameContent` deciding two references are different
-// restarts the film for everybody, and deciding they are the same leaves a
-// viewer on the previous episode with a timeline that looks perfectly healthy.
-
 const torrent = (index: number, over: Partial<Extract<ContentRef, { kind: 'torrent' }>> = {}) =>
   ({
     kind: 'torrent',
@@ -29,8 +24,7 @@ const file = (over: Partial<Extract<ContentRef, { kind: 'file' }>> = {}) =>
 describe('sameContent', () => {
   it('is identity, not equality — a late title must not read as a different film', () => {
     expect(sameContent(torrent(3), torrent(3, { title: 'Эпизод 3' }))).toBe(true);
-    // A duration that firmed up after the file opened, and a magnet rebuilt from
-    // the info hash rather than remembered. Both are routine.
+    // A duration that firmed up after the file opened, and a magnet rebuilt from the info hash.
     expect(sameContent(torrent(3), torrent(3, { duration: 1401.2 }))).toBe(true);
     expect(sameContent(torrent(3), torrent(3, { magnet: 'magnet:?xt=urn:btih:AAAA' }))).toBe(true);
   });
@@ -40,8 +34,7 @@ describe('sameContent', () => {
   });
 
   it('does not care about the case of an info hash', () => {
-    // One end reads it out of a URL, the other out of a remembered magnet, and
-    // trackers publish both cases.
+    // Trackers publish both cases.
     expect(sameContent(torrent(1), torrent(1, { infoHash: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }))).toBe(true);
   });
 
@@ -58,9 +51,6 @@ describe('sameContent', () => {
   it('compares local files by release hash and nothing else', () => {
     expect(sameContent(file(), file({ title: 'другое имя' }))).toBe(true);
     expect(sameContent(file(), file({ hash: 'deadbeef' }))).toBe(false);
-    // Without a hash on both sides there is nothing to compare but a name, and
-    // two people's copies of a film rarely share one — so the honest answer is
-    // "not the same", and `compareLocal` is where that becomes a sentence.
     expect(sameContent(file({ hash: '' }), file({ hash: '' }))).toBe(false);
   });
 
@@ -77,9 +67,7 @@ describe('sameContent', () => {
 
 describe('contentIdOf', () => {
   it('speaks the same vocabulary as the watch history', () => {
-    // `sourceId('http://127.0.0.1:PORT/t/<hash>/<i>/…')` produces exactly this,
-    // which is what makes "is the room on the file I have open" one comparison
-    // rather than a second notion of identity.
+    // What `sourceId` makes of the player's own loopback address of the file.
     expect(contentIdOf(torrent(3))).toBe(
       'torrent:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/3',
     );
@@ -116,9 +104,6 @@ describe('compareLocal', () => {
   });
 
   it('calls a different hash with the same length a different rip', () => {
-    // The common and useful case: two people have the same film from different
-    // releases. The timeline is approximately right, and saying so is worth more
-    // than refusing.
     expect(compareLocal(file({ hash: 'abc123' }), { src: '/f.mkv', duration: 5400, hash: 'zzz' })).toBe('rip');
   });
 
@@ -142,13 +127,8 @@ describe('compareLocal', () => {
   });
 });
 
-// What the room is handed for a torrent nobody remembered.
-//
-// The failure is entirely on the *other* machine and cannot be seen from this
-// one: a magnet built from an info hash alone is DHT-only, so a guest on a
-// network that filters UDP waits out the ninety-second resolve and gets
-// nothing, while the host — whose metadata is cached beside the data — sees a
-// room working perfectly.
+// What the room is handed for a torrent nobody remembered: a magnet of the hash alone is DHT-only,
+// and fails only on the *other* machine.
 describe('the magnet a room is handed', () => {
   const HASH = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   const live = {
@@ -171,8 +151,7 @@ describe('the magnet a room is handed', () => {
   });
 
   it('does not borrow them from a different torrent', async () => {
-    // `torrent.info` is whatever the client last resolved, and during a switch
-    // that is legitimately not the file being published.
+    // `torrent.info` is whatever was last resolved, which during a switch is another file.
     const ref = await contentOf(`http://127.0.0.1:9000/t/${'b'.repeat(40)}/0/S01E01.mkv`, {
       title: 'Episode 1',
       duration: 1400,

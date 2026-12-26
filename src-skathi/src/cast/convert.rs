@@ -1,45 +1,18 @@
-//! Version 2's own; version 1 has no conversion rung.
+//! **Converting for the television**: the one rung of the ladder that re-encodes the picture, for a
+//! codec neither transport decodes (MPEG-4 Part 2 in an AVI). H.264 8-bit from the machine's
+//! **hardware** encoder only: `libx264` is GPL and the shipped FFmpeg is LGPL. The two shapes and
+//! the measurements: docs/casting.md, "Converting for the television".
 //!
-//! **Converting for the television**: the one rung of the ladder that re-encodes the picture. It
-//! exists for a picture neither transport will decode — MPEG-4 Part 2 (XviD, DivX) in an AVI is
-//! the case it was written for: Cast refuses the codec outright, and a television's own DLNA
-//! renderer may list `video/avi` and still fail to open it. The picture becomes H.264 (8-bit
-//! 4:2:0, High profile, level 4.1 or 4.2), encoded by the machine's **hardware** encoder, because
-//! the license rules out the software one (`libx264` is GPL; the shipped FFmpeg is LGPL).
+//! - **Cast: HLS of 4-second MPEG-TS segments, H.264 and stereo AAC.** The playlist lists the whole
+//!   film before a frame is encoded; the server **holds** a request for a segment not made yet
+//!   (`wait_segment`), and a request far from the encoder restarts it there. Keyframes are forced
+//!   on the film's own 4 s grid and timestamps carry the place in the film, so runs' segments join.
+//! - **DLNA: one progressive MPEG-TS from the playhead**, growing while it is served without a
+//!   length (`serve_growing` in server.rs). It cannot be seeked by bytes: a seek starts a new one.
 //!
-//! Two shapes, one per transport (docs/casting.md, "Converting for the television"):
-//!
-//! - **Cast: HLS of 4-second MPEG-TS segments, H.264 and stereo AAC** — the one HLS cell measured
-//!   to play on a real receiver. The playlist is written whole before anything is encoded
-//!   (`#EXT-X-PLAYLIST-TYPE:VOD`, every segment of the picture listed — its length is the video
-//!   stream's, not the container's), so the receiver sees an ordinary film with its full length and
-//!   a seek bar it may use anywhere. A segment that is not encoded yet is **held** by the LAN server
-//!   until it is (`wait_segment`), and one that is far from where the encoder is — a seek ahead, or
-//!   back past where it started — **restarts the encoder at that segment**, up to the first segment
-//!   an earlier run already made. Keyframes are forced every 4 s from the segment's own start, which
-//!   is on the film's 4 s grid, so a segment's boundaries do not depend on where the run that made it
-//!   started, and the timestamps carry the segment's place in the film (`-output_ts_offset`): two
-//!   runs make segments that join.
-//! - **DLNA: one progressive MPEG-TS from the playhead**, growing while it is encoded and served
-//!   without a length (`serve_growing` in server.rs). The audio is copied when a television takes
-//!   it in a TS (AAC, AC-3, E-AC-3, MP3, MP2) and the stream starts at the film's beginning; from
-//!   anywhere else it is encoded again (AC-3 for AC-3 and E-AC-3, AAC otherwise), because a copied
-//!   stream cut at the seek keeps the packets before the picture's keyframe and starts seconds ahead
-//!   of the picture. Such a stream cannot be seeked by bytes, so it is announced as not seekable, and
-//!   a seek from the player starts a new one at the target.
-//!
-//! **Who owns the encoder.** One conversion per player, and every attempt to start one takes a new
-//! number (`ConvertSlot::epoch`) before it reads a byte of the file: a stop — the session ending,
-//! another attempt — bumps it, and an attempt that finds its number gone after any wait ends
-//! without installing anything. Each conversion keeps its own ffmpeg (not the prepare's shared
-//! slot), replaced under the conversion's lock, so a restart or a stale run never kills another
-//! conversion's encoder, and a run that is spawned after its conversion stopped kills itself.
-//!
-//! The encoder is chosen at run time: on a Mac VideoToolbox; on Windows NVENC, Quick Sync, AMF and
-//! Media Foundation, in that order, each tried with two frames (bounded in time) before it is
-//! believed. A success is remembered for the run of the player, a failure is not: the next attempt
-//! asks again. An encoder that passed its trial and then fails to start the real encode is
-//! forgotten, and the next candidate is tried for the same attempt.
+//! **Who owns the encoder.** One conversion per player; every start and stop takes a new number
+//! (`ConvertSlot::epoch`), and an attempt whose number is gone after a wait installs nothing. Each
+//! conversion keeps its own ffmpeg, replaced under its lock, so a stale run kills nobody else's.
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -50,17 +23,16 @@ use super::{ffmpeg_command, CastService};
 
 /// A segment's length, and the keyframe interval: the receiver measured with 4-second segments.
 pub(crate) const SEGMENT: f64 = 4.0;
-/// How far past the encoder a request may be before the encoder is moved to it rather than
-/// waited for: 24 s of film, which a run at the slowest measured speed (9× at 1080p) makes in
-/// under three seconds.
+/// How far past the encoder a request may be before the encoder is moved to it rather than waited
+/// for: 24 s of film, under three seconds at the slowest measured speed (9× at 1080p).
 const AHEAD: usize = 6;
-/// How long a request for a segment is held before it is answered "not there". Inside a
-/// receiver's own HTTP timeout, past any first segment of a run that is going to work.
+/// How long a request for a segment is held before it is answered "not there": inside a receiver's
+/// own HTTP timeout.
 const HOLD: Duration = Duration::from_secs(25);
 /// The DLNA stream is handed to the renderer once this much of it exists.
 const TS_LEAD_BYTES: u64 = 512 * 1024;
 /// An encoder whose output has not moved for this long is stuck (a hung driver, a source that
-/// stopped reading): the run ends with an error rather than leaving a television waiting.
+/// stopped reading): the run ends with an error.
 const STALL: Duration = Duration::from_secs(30);
 /// How long the two-frame trial of an encoder may take before it counts as a failure.
 const TRIAL_LIMIT: Duration = Duration::from_secs(15);
@@ -94,10 +66,9 @@ impl Encoder {
         }
     }
 
-    /// The level as this encoder's option reads it. VideoToolbox, NVENC and AMF have a level option
-    /// of their own whose named values are `4.1` and `4.2`; Quick Sync has none, so `-level`
-    /// reaches the codec context's integer, which reads `4.1` as 4 — and Intel's own numbers are 41
-    /// and 42 (`MFX_LEVEL_AVC_41`, `qsvenc.c` copies the integer into `CodecLevel`; FFmpeg n8.1.2).
+    /// The level as this encoder's option reads it. Quick Sync has no level option of its own, so
+    /// `-level` reaches the codec context's integer, which reads `4.1` as 4: Intel's numbers are 41
+    /// and 42 (`MFX_LEVEL_AVC_41`). The others take the named values.
     fn level_arg(self, level: &str) -> String {
         match self {
             Encoder::Qsv => level.replace('.', ""),
@@ -105,11 +76,9 @@ impl Encoder {
         }
     }
 
-    /// The encoder's own options for a picture of this bitrate and level. Every one is told to
-    /// make the forced keyframes IDR frames where it has a switch for it, because a segment must
-    /// start with one: NVENC `-forced-idr`, Quick Sync and AMF `-forced_idr` (without it AMF makes a
-    /// forced keyframe a plain I frame). VideoToolbox makes a forced keyframe an IDR by itself;
-    /// Media Foundation is asked for a keyframe per forced frame and has no switch for the kind.
+    /// The encoder's own options for this bitrate and level. A segment must start with an IDR frame,
+    /// so a forced keyframe is made one wherever there is a switch (without it AMF makes a plain I
+    /// frame). VideoToolbox does it by itself; Media Foundation has no switch for the kind.
     fn args(self, bitrate: u32, level: &str) -> Vec<String> {
         let rate = format!("{bitrate}k");
         let max = format!("{}k", bitrate * 3 / 2);
@@ -120,8 +89,7 @@ impl Encoder {
         match self {
             Encoder::VideoToolbox => {
                 push(&mut a, &["-profile:v", "high", "-level:v", &level, "-b:v", &rate, "-maxrate", &max, "-bufsize", &buf]);
-                // Hardware only: a software fallback inside VideoToolbox would be slower than the
-                // film, which is the one thing this rung must not be.
+                // Hardware only: a software fallback inside VideoToolbox would be slower than the film.
                 push(&mut a, &["-allow_sw", "0"]);
             }
             Encoder::Nvenc => push(
@@ -137,7 +105,7 @@ impl Encoder {
                 &["-quality", "balanced", "-profile:v", "high", "-level:v", &level, "-rc", "vbr_peak", "-b:v", &rate, "-maxrate", &max, "-bufsize", &buf, "-forced_idr", "1"],
             ),
             // Media Foundation picks the system's hardware transform when there is one; it has no
-            // level switch and takes a keyframe request per frame, which `-force_key_frames` makes.
+            // level switch.
             Encoder::MediaFoundation => push(&mut a, &["-rate_control", "cbr", "-b:v", &rate, "-hw_encoding", "1"]),
         }
         a
@@ -169,8 +137,8 @@ fn with_first(all: &[Encoder], vendor: Option<u32>) -> Vec<Encoder> {
     first
 }
 
-/// The encoders in the order they are tried here: on Windows a card the viewer chose goes before the others
-/// (gpu_choice.rs), so that a film is not converted on the one they turned away from.
+/// The encoders in the order they are tried: on Windows the chosen card's goes first
+/// (gpu_choice.rs).
 fn in_order() -> Vec<Encoder> {
     #[cfg(windows)]
     return with_first(candidates(), crate::gpu_choice::chosen_vendor());
@@ -191,8 +159,7 @@ pub(crate) fn listed_encoders(output: &str) -> Vec<String> {
         .collect()
 }
 
-/// The first candidate that the tool lists and that encodes a frame. Pure but for `works`, which
-/// is the trial.
+/// The first candidate that the tool lists and that passes its trial (`works`).
 pub(crate) fn choose(candidates: &[Encoder], listed: &[String], mut works: impl FnMut(Encoder) -> bool) -> Option<Encoder> {
     candidates
         .iter()
@@ -217,9 +184,8 @@ fn wait_bounded(child: &mut std::process::Child, limit: Duration) -> Option<std:
     }
 }
 
-/// Two frames through the encoder, to nowhere. A listed encoder whose hardware is not there (NVENC
-/// without an NVIDIA card) fails here, in a fraction of a second, instead of in front of a viewer;
-/// one that hangs (a driver that never answers) is killed after `TRIAL_LIMIT`.
+/// Two frames through the encoder, to nowhere: a listed encoder whose hardware is not there (NVENC
+/// without an NVIDIA card) fails here, and one that hangs is killed after `TRIAL_LIMIT`.
 fn trial(ffmpeg: &Path, encoder: Encoder) -> bool {
     let mut cmd = ffmpeg_command(ffmpeg);
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", "color=c=black:s=320x240:r=25:d=0.4"])
@@ -235,12 +201,11 @@ fn trial(ffmpeg: &Path, encoder: Encoder) -> bool {
     wait_bounded(&mut child, TRIAL_LIMIT).is_some_and(|s| s.success())
 }
 
-/// The encoder that worked last in this run of the player. Only a success is kept: a trial that
-/// failed (a driver busy for a moment, a GPU that was asleep) is asked again next time.
+/// The encoder that worked last in this run of the player. A failure is not kept: a driver may be
+/// busy for a moment, a GPU asleep.
 static WORKING: Mutex<Option<Encoder>> = Mutex::new(None);
 
-/// The encoder to convert with, leaving out `skip` (the ones that failed this attempt): the one
-/// that worked before, or the first candidate that is listed and passes its trial.
+/// The encoder to convert with, leaving out `skip` (the ones that failed this attempt).
 pub(crate) fn find_encoder(ffmpeg: &Path, skip: &[Encoder]) -> Option<Encoder> {
     let known = *WORKING.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(e) = known.filter(|e| !skip.contains(e)) {
@@ -276,16 +241,16 @@ fn forget_encoder(encoder: Encoder) {
 /// What the conversion needs to know of the file, read by FFmpeg itself.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Source {
-    /// The picture's stream, by its index in the file: FFmpeg's best video stream that is not a
-    /// cover picture. The encode maps this one, so what is measured is what is converted.
+    /// The picture's stream, by its index in the file: the encode maps this one, so what is measured
+    /// is what is converted.
     pub video_stream: usize,
     pub width: u32,
     pub height: u32,
     pub fps: f64,
     pub bit_depth: u32,
     pub hdr: bool,
-    /// The picture's length from the file's start, in seconds: where the video stream ends, which a
-    /// longer audio track does not change. 0 when it cannot be known.
+    /// The picture's length from the file's start, in seconds: where the video stream ends, whatever
+    /// a longer audio track says. 0 when it cannot be known.
     pub duration: f64,
     /// The chosen audio track: its codec's name and its channels.
     pub audio: Option<(String, u32)>,
@@ -293,8 +258,8 @@ pub(crate) struct Source {
 
 const NOPTS: i64 = i64::MIN;
 
-/// Where a stream ends, in seconds of the file's own clock, read from its packets near the end:
-/// what a container that does not record a stream's length (Matroska) still says.
+/// Where a stream ends, in seconds of the file's own clock, read from its packets near the end: a
+/// container may not record a stream's length (Matroska).
 fn scan_end(ictx: &mut ffmpeg_the_third::format::context::Input, stream: usize, container_end: f64) -> Option<f64> {
     use ffmpeg_the_third as ffmpeg;
     let tb = ictx.stream(stream)?.time_base();
@@ -323,8 +288,7 @@ pub(crate) fn probe(path: &Path, audio_index: usize) -> Result<Source, String> {
     use ffmpeg_the_third as ffmpeg;
     use ffmpeg::format::stream::Disposition;
     let mut ictx = ffmpeg::format::input(path).map_err(|_| "unreadable".to_string())?;
-    // FFmpeg's own choice (it passes over a one-frame cover even where the container does not
-    // mark it as one), never a cover picture; the encode maps this stream by its index.
+    // FFmpeg's own choice passes over a one-frame cover even where the container does not mark it.
     let cover = |s: &ffmpeg::format::stream::Stream| s.disposition().contains(Disposition::ATTACHED_PIC);
     let video = ictx
         .streams()
@@ -386,8 +350,7 @@ pub(crate) fn refusal(source: &Source) -> Option<&'static str> {
     if source.hdr || source.bit_depth > 8 {
         return Some("hdr");
     }
-    // A picture whose length is not known cannot be listed as a film, and would be cut short or
-    // promised past its end: refused rather than guessed.
+    // Without a length it cannot be listed as a film: refused rather than guessed.
     if source.duration < 0.5 {
         return Some("no_duration");
     }
@@ -408,8 +371,8 @@ pub enum Target {
 pub(crate) enum Audio {
     None,
     Copy,
-    /// Encoded with one of FFmpeg's own encoders (LGPL: `aac`, `ac3`): channels, kbit/s, and
-    /// whether a 5.1 source is folded to stereo by the downmix the HLS rendition uses.
+    /// Encoded with one of FFmpeg's own encoders (LGPL: `aac`, `ac3`), `kbps` in kbit/s; `fold_51`
+    /// folds a 5.1 source to stereo with the HLS rendition's downmix.
     Encode { codec: &'static str, channels: u32, kbps: u32, fold_51: bool },
 }
 
@@ -435,21 +398,18 @@ pub(crate) fn audio_plan(target: Target, audio: Option<&(String, u32)>) -> Audio
     let Some((codec, channels)) = audio else { return Audio::None };
     let channels = if *channels == 0 { 2 } else { *channels };
     match target {
-        // Measured on the receiver: HLS plays H.264 with stereo AAC; AC-3 and E-AC-3 are refused
-        // and 5.1 AAC in TS starts and then kills the receiver's app (docs/casting.md). Always
-        // encoded, even from stereo AAC: segments of two runs join, and a copied stream cannot be
-        // cut where the picture is (`audio_from`), so every run encodes it the same way.
+        // Measured on the receiver: HLS plays H.264 with stereo AAC; AC-3 and E-AC-3 are refused, and
+        // 5.1 AAC in TS starts and then kills the receiver's app (docs/casting.md). Encoded even from
+        // stereo AAC, so that segments of two runs join (`audio_from`).
         Target::Hls => Audio::Encode { codec: "aac", channels: 2, kbps: 192, fold_51: channels == 6 },
         Target::Ts if TS_AUDIO_COPY.contains(&codec.as_str()) => Audio::Copy,
         Target::Ts => aac(channels.min(6)),
     }
 }
 
-/// The audio of a run that starts at `start`. A copied stream is cut at the packet, not at the
-/// picture: `-ss` before the input keeps the audio from before the video's keyframe (measured: a
-/// DLNA stream from 5 s had its sound 5 s ahead of the picture). So from anywhere but the
-/// beginning, what would be copied is encoded again — as AC-3 where it was AC-3 or E-AC-3 (the
-/// surround a television's own player was made for), as AAC otherwise.
+/// The audio of a run that starts at `start`. `-ss` before the input keeps a copied stream's
+/// packets from before the video's keyframe (measured: sound 5 s ahead of the picture), so away
+/// from the beginning a copy is encoded instead: as AC-3 where it was AC-3 or E-AC-3, else AAC.
 pub(crate) fn audio_from(plan: &Audio, source: Option<&(String, u32)>, start: f64) -> Audio {
     if *plan != Audio::Copy || start <= 0.0 {
         return plan.clone();
@@ -464,8 +424,7 @@ pub(crate) fn audio_from(plan: &Audio, source: Option<&(String, u32)>, start: f6
     }
 }
 
-/// The bitrate for this picture, kbit/s: what a television's H.264 decoder and a home network
-/// take without a second thought, scaled by the picture's area.
+/// The bitrate for this picture, kbit/s: what a television's decoder and a home network take.
 pub(crate) fn video_bitrate(width: u32, height: u32) -> u32 {
     let pixels = width as u64 * height as u64;
     if pixels <= 720 * 576 {
@@ -477,8 +436,7 @@ pub(crate) fn video_bitrate(width: u32, height: u32) -> u32 {
     }
 }
 
-/// The H.264 level: 4.1 is 1080p at 30 frames, which Cast and every television of the last
-/// decade decode; a faster 1080p needs 4.2 (Chromecast's own limit).
+/// The H.264 level: 4.1 is 1080p at 30 frames, which televisions decode; a faster 1080p needs 4.2.
 pub(crate) fn video_level(width: u32, height: u32, fps: f64) -> &'static str {
     let macroblocks = (width.div_ceil(16) * height.div_ceil(16)) as f64;
     if macroblocks * fps.max(1.0) > 245_760.0 {
@@ -488,21 +446,18 @@ pub(crate) fn video_level(width: u32, height: u32, fps: f64) -> &'static str {
     }
 }
 
-/// The most macroblocks a second level 4.2 decodes (H.264 Table A-1): the highest level asked for,
-/// and Chromecast's own limit (1080p at 60).
+/// The most macroblocks a second level 4.2 decodes (H.264 Table A-1), Chromecast's own limit.
 const MAX_MACROBLOCK_RATE: f64 = 522_240.0;
 
-/// How many of the source's frames make one of the output's: 1 while level 4.2 holds the picture
-/// at its own rate, more for a faster one (1080p at 120 keeps every second frame, at 60). Only
-/// whole steps, so the frames kept are the source's own, evenly spaced.
+/// One frame of the output for this many of the source's: 1 while level 4.2 holds the source's own
+/// rate. Whole steps only, so the frames kept are the source's own, evenly spaced.
 pub(crate) fn frame_step(width: u32, height: u32, fps: f64) -> u32 {
     let macroblocks = (width.div_ceil(16) * height.div_ceil(16)) as f64;
     (macroblocks * fps.max(1.0) / MAX_MACROBLOCK_RATE).ceil().max(1.0) as u32
 }
 
-/// The source's rate as the plan uses it: the probed average, or 25 when there is none or it is
-/// past any real camera's (a broken header). A high-speed source keeps its own rate, so
-/// `frame_step` brings it down to what the level decodes rather than taking it for 25.
+/// The probed average rate, or 25 when there is none or it is past any real camera's (a broken
+/// header).
 pub(crate) fn source_rate(fps: f64) -> f64 {
     if fps.is_finite() && fps > 0.0 && fps <= 1000.0 { fps } else { 25.0 }
 }
@@ -519,8 +474,7 @@ pub(crate) struct Plan {
     pub source_audio: Option<(String, u32)>,
     pub bitrate: u32,
     pub level: &'static str,
-    /// The keyframe interval in frames, beside the forced ones: a stream with no frame near a
-    /// multiple of 4 s still gets keyframes.
+    /// The keyframe interval in frames, beside the forced ones.
     pub gop: u32,
     /// One frame of the output for this many of the source's (`frame_step`).
     pub step: u32,
@@ -529,8 +483,7 @@ pub(crate) struct Plan {
 impl Plan {
     pub(crate) fn new(target: Target, encoder: Encoder, source: &Source, audio_index: usize) -> Plan {
         let fps = source_rate(source.fps);
-        // The output's rate: a picture faster than the level allows is brought down to one it
-        // does, and the level and the keyframe interval are the output's.
+        // The output's rate: the level and the keyframe interval are the output's.
         let step = frame_step(source.width, source.height, fps);
         let fps = fps / step as f64;
         Plan {
@@ -563,14 +516,14 @@ impl Plan {
     }
 }
 
-/// A directory as a part of an output template: the HLS muxer reads `%` in the segment name as a
-/// format, so a path that has one (`C:\Users\100%\…`) must say it twice.
+/// A directory as a part of an output template: the HLS muxer reads `%` as a format, so it is
+/// doubled.
 fn template_dir(dir: &str) -> String {
     dir.replace('%', "%%")
 }
 
 /// The ffmpeg arguments for one run from `segment`, for at most `length` seconds of film (`None`:
-/// to the end). Pure, so a test pins it.
+/// to the end).
 pub(crate) fn args(src: &str, plan: &Plan, start: f64, segment: usize, length: Option<f64>, dir: &str) -> Vec<String> {
     let mut a: Vec<String> = ["-y", "-hide_banner", "-loglevel", "error", "-nostats", "-nostdin", "-progress", "pipe:1"]
         .map(String::from)
@@ -587,8 +540,8 @@ pub(crate) fn args(src: &str, plan: &Plan, start: f64, segment: usize, length: O
     if let Some(length) = length {
         a.extend(["-t".into(), format!("{length:.3}")]);
     }
-    // An interlaced picture is deinterlaced (`deint=interlaced` leaves a progressive one alone);
-    // H.264 4:2:0 wants even sides; and 8-bit 4:2:0 is what the hardware encoders take.
+    // `deint=interlaced` leaves a progressive picture alone; H.264 4:2:0 wants even sides, and
+    // 8-bit 4:2:0 is what the hardware encoders take.
     let step = if plan.step > 1 { format!("framestep={},", plan.step) } else { String::new() };
     a.extend(["-vf".into(), format!("bwdif=mode=send_frame:deint=interlaced,{step}scale=trunc(iw/2)*2:trunc(ih/2)*2,format=nv12")]);
     a.extend(plan.encoder.args(plan.bitrate, plan.level));
@@ -616,8 +569,7 @@ pub(crate) fn args(src: &str, plan: &Plan, start: f64, segment: usize, length: O
             a.extend(["-f".into(), "hls".into(), "-hls_time".into(), format!("{SEGMENT}"), "-hls_list_size".into(), "0".into()]);
             a.extend(["-hls_flags".into(), "temp_file+independent_segments".into()]);
             a.extend(["-start_number".into(), segment.to_string()]);
-            // The segment's place in the film, so a run started at a seek makes segments that
-            // join the ones made before it.
+            // The segment's place in the film, so that runs' segments join.
             if start > 0.0 {
                 a.extend(["-output_ts_offset".into(), format!("{start:.3}")]);
             }
@@ -632,16 +584,14 @@ pub(crate) fn args(src: &str, plan: &Plan, start: f64, segment: usize, length: O
     a
 }
 
-/// How many segments a film of `duration` seconds at `fps` is cut into: one more for every 4 s
-/// boundary a frame begins at or after, since the keyframe forced there begins a segment (measured
-/// with the packaged ffmpeg: 101 frames at 25 make `seg00001.ts` of 0.04 s, 100 make one segment).
-/// A length that only runs past a boundary without a frame beginning there (23.976 drifts off the
-/// grid) is no segment: the encoder never makes it. The length includes the last frame's own.
+/// How many segments a film is cut into: one more for every 4 s boundary a frame begins at or after,
+/// since the keyframe forced there begins a segment (measured with the packaged ffmpeg). A length
+/// that only runs past a boundary, with no frame beginning there, is no segment.
 pub(crate) fn segment_count(duration: f64, fps: f64) -> usize {
     let frame = 1.0 / source_rate(fps);
     let last_frame = (duration - frame).max(0.0);
-    // The tolerance absorbs floating-point error and a probed length's rounding, and nothing more:
-    // 2998 frames at 29.97 end their last frame's start 0.1 ms before a boundary.
+    // Absorbs floating-point error and a probed length's rounding, and nothing more: 2998 frames
+    // at 29.97 end their last frame's start 0.1 ms before a boundary.
     ((last_frame + 1e-5) / SEGMENT).floor() as usize + 1
 }
 
@@ -669,9 +619,8 @@ pub(crate) fn segment_index(name: &str) -> Option<usize> {
     (digits.len() == 5 && digits.bytes().all(|b| b.is_ascii_digit())).then(|| digits.parse().ok())?
 }
 
-/// FFmpeg's error line as a log may carry it: every path in it replaced, the ones this conversion
-/// knows by name and anything else that looks like one by its shape. What leaves the host as an
-/// answer is never this, only an id (`encoder_failed`, …).
+/// FFmpeg's error line for the log: every path in it replaced, known or path-shaped. The page is
+/// given only an id (`encoder_failed`, …).
 pub(crate) fn redact(line: &str, known: &[&str]) -> String {
     let mut text = line.to_string();
     for k in known.iter().filter(|k| k.len() > 1) {
@@ -730,18 +679,16 @@ pub(crate) enum Phase {
 struct Run {
     /// Bumped by every start: a run that ends reports only if it is still the current one.
     generation: u64,
-    /// The segment the current run began at, and the first one it will not make: the next one an
-    /// earlier run made, or the end of the film.
+    /// The segment the current run began at, and the first one it will not make: one an earlier run
+    /// made, or the end of the film.
     first: usize,
     limit: usize,
-    /// The first of the run's segments not made yet, as last seen: kept and moved on as segments
-    /// appear, rather than counted again from `first` on every poll of a waiting request.
+    /// The first of the run's segments not made yet, as last seen: not counted again on every poll.
     cursor: usize,
     /// The current run's ffmpeg, while it runs. Replaced only under this lock.
     child: Option<std::process::Child>,
-    /// Encoders replaced and not yet reaped. Whichever launch takes the hand-over next reaps every
-    /// one of them before it spawns, so a run decided later than another that took an encoder, but
-    /// launched before it, still never writes beside that encoder.
+    /// Encoders replaced and not yet reaped. Whichever launch takes the hand-over next reaps them all
+    /// before it spawns, whatever order the launches come in.
     retired: Vec<std::process::Child>,
     /// When the current run's output last moved, and whether it ever did.
     moved_at: Option<Instant>,
@@ -783,8 +730,8 @@ pub struct Conversion {
     /// The most the directory may hold: twice the estimate of the whole film.
     budget: u64,
     run: Mutex<Run>,
-    /// Held from ending the run a new one replaces to the new one's encoder being registered (or
-    /// ended): one encoder writes into the directory at a time, however fast seeks follow.
+    /// Held from ending the replaced run to registering the new one's encoder (or ending it): one
+    /// encoder writes into the directory at a time.
     handoff: Mutex<()>,
     pub(crate) info: ConvertInfo,
 }
@@ -806,17 +753,14 @@ impl Conversion {
         self.dir.join(segment_name(index)).is_file()
     }
 
-    /// Decide a run from `segment` (the DLNA stream: from its start), under the lock that every
-    /// other decision takes: the generation moves, and the run it replaces is handed back to be
-    /// ended before the new one begins.
+    /// Decide a run from `segment` (the DLNA stream: from its start), under the run's lock.
     fn begin(&self, run: &mut Run, segment: usize) -> Option<Launch> {
         if run.stopped {
             return None;
         }
         run.generation += 1;
         let (start, limit) = match self.plan.target {
-            // Up to the next segment an earlier run made: a seek back re-encodes the gap, not the
-            // rest of the film again.
+            // Up to the next segment an earlier run made: a seek back re-encodes only the gap.
             Target::Hls => (segment as f64 * SEGMENT, ((segment + 1)..self.segments).find(|&i| self.has_segment(i)).unwrap_or(self.segments)),
             Target::Ts => (self.info.start, self.segments),
         };
@@ -827,9 +771,8 @@ impl Conversion {
         run.moved_at = Some(Instant::now());
         run.encoded = false;
         run.killed_for = None;
-        // Never past the picture's end, even to the end of the film: the film's length is its
-        // picture's (`probe`), and a sound track that runs on would otherwise run on in the output
-        // — a DLNA stream longer than the length it was announced with.
+        // Never past the picture's end: a longer sound track would make a DLNA stream longer than the
+        // length it was announced with.
         let length = Some(if self.plan.target == Target::Hls && limit < self.segments {
             (limit - segment) as f64 * SEGMENT
         } else {
@@ -841,10 +784,8 @@ impl Conversion {
         Some(Launch { generation: run.generation, start, segment, length })
     }
 
-    /// Start a decided run: every run replaced so far is ended and reaped first, so one encoder
-    /// writes into the directory at a time. The hand-over is serialized, and the encoders to reap
-    /// are read under it rather than taken when the run was decided: two seeks in a row may reach
-    /// the hand-over in either order, and the first to get it reaps what both replaced.
+    /// Start a decided run. The encoders to reap are read under the hand-over, not taken when the run
+    /// was decided: two seeks in a row may reach it in either order.
     fn launch(self: &Arc<Self>, launch: Launch) {
         let me = self.clone();
         std::thread::spawn(move || {
@@ -854,11 +795,8 @@ impl Conversion {
         });
     }
 
-    /// The hand-over, on a launch's thread: `handoff` taken, every replaced encoder ended and
-    /// reaped, and then whether run `generation` may still spawn — not when the conversion stopped,
-    /// or a newer run was decided, while it waited. `stop` takes `handoff` too, so an encoder it took
-    /// is reaped before any launch gets here, and a launch that got here first has its own encoder
-    /// registered (or ended) before `stop` looks.
+    /// On a launch's thread: `handoff` taken, every replaced encoder ended and reaped, then whether run
+    /// `generation` may still spawn. `stop` takes `handoff` too, so no encoder escapes it.
     fn hand_over(&self, generation: u64) -> Option<std::sync::MutexGuard<'_, ()>> {
         let handoff = self.handoff.lock().unwrap_or_else(|p| p.into_inner());
         let retired = std::mem::take(&mut self.lock().retired);
@@ -916,8 +854,7 @@ impl Conversion {
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         {
-            // Spawned after the conversion stopped, or after a newer run was decided, or while the
-            // player quits: it ends at once, and nobody else's encoder is touched.
+            // The conversion stopped, a newer run was decided or the player quits: end this one at once.
             let mut run = self.lock();
             if run.stopped || run.generation != generation || service.closing.load(std::sync::atomic::Ordering::Relaxed) {
                 drop(run);
@@ -959,9 +896,8 @@ impl Conversion {
                     break;
                 }
                 if let Some(v) = line.strip_prefix("speed=") {
-                    // Only once this run has put something out (`out_time_us` comes first in each
-                    // block): before that ffmpeg reports `0x` (nothing over the time so far), which is
-                    // not a pace, and would replace the last run's real one with a zero.
+                    // Only once this run has put something out: before that ffmpeg reports `0x`, which would
+                    // replace the last run's real pace with a zero.
                     if let Ok(speed) = v.trim().trim_end_matches('x').parse::<f64>() {
                         if run.encoded {
                             run.speed = speed;
@@ -980,8 +916,8 @@ impl Conversion {
             }
         }
 
-        // Reaped while no other run is being started, so an encoder that is finishing on its own is
-        // not still writing when the next one begins.
+        // Reaped under the hand-over, so an encoder finishing on its own is not still writing when the
+        // next one begins.
         let handoff = self.handoff.lock().unwrap_or_else(|p| p.into_inner());
         let (child, killed_for) = {
             let mut run = self.lock();
@@ -1041,15 +977,13 @@ impl Conversion {
                 continue;
             }
             let why = if disk { "no_space" } else { "stalled" };
-            // The end is published before the lock is let go: a request in between must not start
-            // the conversion again over a disk that is full.
+            // Published before the lock is let go, or a request in between would start the conversion
+            // again over a full disk.
             run.killed_for = Some(why);
             run.stopped = true;
             run.outcome = Some(Err(why.into()));
-            // Ended inside the hand-over, as every replaced encoder is: moved to `retired` under
-            // this lock, so a `stop` that comes first finds it there and reaps it before it returns,
-            // and reaped here under `handoff` otherwise. Taken out and killed beside the hand-over,
-            // it could still be writing after `stop` had returned.
+            // Ended inside the hand-over: taken out and killed beside it, it could still be writing after
+            // a `stop` had returned.
             let Some(child) = run.child.take() else { return };
             run.retired.push(child);
             drop(run);
@@ -1079,15 +1013,12 @@ impl Conversion {
         self.lock().speed
     }
 
-    /// Ends the conversion: no run starts again, its own running encoder is killed (never another
-    /// conversion's, nor a prepare's), its files go.
+    /// Ends the conversion and deletes its files. Kills only its own encoder.
     pub(crate) fn stop(&self) {
-        // Published first: a launch that checks after this spawns nothing, and one that spawned
-        // already ends its own encoder when it sees it.
+        // Published first: a launch that checks after this spawns nothing.
         self.lock().stopped = true;
-        // Then the encoders are taken and ended inside the hand-over, never beside it: a launch
-        // between draining the replaced encoders and spawning its own would otherwise find nothing
-        // to reap while one taken here still writes.
+        // Taken inside the hand-over: a launch between reaping and spawning would otherwise find
+        // nothing to reap while one taken here still writes.
         let handoff = self.handoff.lock().unwrap_or_else(|p| p.into_inner());
         let children = {
             let mut run = self.lock();
@@ -1103,8 +1034,8 @@ impl Conversion {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 
-    /// Whether a request for `index` moves the encoder: it is behind where the run began, past
-    /// what the run will make, far ahead of it, or the run has ended without it.
+    /// Whether a request for `index` moves the encoder: behind where the run began, past what it will
+    /// make, far ahead of it, or the run has ended without it.
     fn should_move(&self, run: &mut Run, index: usize) -> bool {
         run.cursor = run.cursor.max(run.first);
         while run.cursor < run.limit && self.has_segment(run.cursor) {
@@ -1115,19 +1046,16 @@ impl Conversion {
     }
 
     /// Hold a request for segment `index` until it exists, moving the encoder to it when it is not
-    /// coming soon. `false`: it will not exist (the conversion is over, or out of the film).
+    /// coming soon. `false`: it will not exist.
     ///
-    /// **One decision per conversion.** The decision and the move are made under the run's lock, and
-    /// a request may move the encoder only if nobody has moved it since the request arrived: a
-    /// request left over from before a seek (a receiver's prefetch, a retry) does not drag the
-    /// encoder back from where the newer one put it.
+    /// A request may move the encoder only if nobody has moved it since the request arrived: one left
+    /// from before a seek (a prefetch, a retry) must not drag it back.
     pub(crate) async fn wait_segment(self: &Arc<Self>, index: usize) -> bool {
         self.hold_segment(index, true).await
     }
 
-    /// The same wait for a request that only asks about segment `index` (a `HEAD`): it never moves
-    /// the encoder, so a receiver probing far ahead does not take it from where playback needs it.
-    /// A segment the running encoder is not going to reach is `false` at once.
+    /// The same wait for a `HEAD`: it never moves the encoder, and a segment the running encoder is
+    /// not going to reach is `false` at once.
     pub(crate) async fn probe_segment(self: &Arc<Self>, index: usize) -> bool {
         self.hold_segment(index, false).await
     }
@@ -1218,9 +1146,8 @@ fn sweep(base: &Path, keep: &[PathBuf]) {
     }
 }
 
-/// What a previous run of the player left (it was ended without its quit path): a conversion is as
-/// large as the film, and nothing serves it any more. Run off the caller's thread, so a conversion
-/// of this run may already exist: it is spared like any other sweep spares it.
+/// What a previous run of the player left when it ended without its quit path. Runs off the
+/// caller's thread, so a conversion of this run may already exist: a sweep spares it.
 pub(crate) fn sweep_stale(service: &Arc<CastService>) {
     sweep_now(service);
 }
@@ -1232,8 +1159,8 @@ fn sweep_now(service: &Arc<CastService>) {
     sweep(&service.cache_dir().join(super::HLS_DIR), &in_use(service));
 }
 
-/// The directories a sweep of the cast cache must spare: the one the LAN server answers from (a
-/// conversion's stream is a file inside it) and the running conversion's.
+/// The directories a sweep of the cast cache must spare: the one the LAN server answers from and
+/// the running conversion's.
 pub(crate) fn in_use(service: &Arc<CastService>) -> Vec<PathBuf> {
     let mut keep = Vec::new();
     if let Some(served) = super::served_path(service) {
@@ -1248,14 +1175,12 @@ pub(crate) fn in_use(service: &Arc<CastService>) -> Vec<PathBuf> {
     keep
 }
 
-/// Start a conversion and answer once the television can be given it: the first segment at the
-/// start position exists (Cast), or the stream has its lead (DLNA). A second conversion ends the
-/// first, as a second prepare does. The refusals and failures are ids the page words: `too_large`,
-/// `hdr`, `no_duration`, `no_video`, `unreadable`, `no_encoder`, `no_space`, `encoder_failed`,
-/// `stalled`, `canceled`.
+/// Start a conversion and answer once the television can be given it: the first segment exists
+/// (Cast), or the stream has its lead (DLNA). A second conversion ends the first. The failures are
+/// ids the page words: `too_large`, `hdr`, `no_duration`, `no_video`, `unreadable`, `no_encoder`,
+/// `no_space`, `encoder_failed`, `stalled`, `canceled`.
 pub async fn start(service: &Arc<CastService>, a: ConvertArgs) -> Result<ConvertInfo, String> {
-    // This attempt owns the conversion from now: what ran ends, and a stop from here on (the
-    // session ending while the file is still being read) ends this attempt too.
+    // This attempt owns the conversion from now: a stop while the file is still being read ends it.
     let (epoch, old) = {
         let mut slot = slot(service);
         slot.epoch += 1;
@@ -1299,8 +1224,7 @@ pub async fn start(service: &Arc<CastService>, a: ConvertArgs) -> Result<Convert
 
     let base = service.cache_dir().join(super::HLS_DIR);
     std::fs::create_dir_all(&base).map_err(|_| "unreadable".to_string())?;
-    // One conversion's files at a time, under the rendition's transient dot-dir: whatever is there
-    // and not being served now is a leftover.
+    // Whatever is there and not being served now is a leftover.
     sweep_now(service);
 
     let mut skip: Vec<Encoder> = Vec::new();
@@ -1316,17 +1240,14 @@ pub async fn start(service: &Arc<CastService>, a: ConvertArgs) -> Result<Convert
             return Err(if skip.is_empty() { "no_encoder" } else { "encoder_failed" }.into());
         };
         let plan = Plan::new(a.target, encoder, &probed, audio_index);
-        // Room for what this conversion can come to hold, and to spare. HLS: the whole film — the
-        // playlist offers all of it, and a seek back fills the part before the start inside this same
-        // conversion, with no second check. DLNA: what is left from the start, since a seek there is
-        // a new conversion with a check of its own.
+        // HLS: the whole film, since a seek back fills the part before the start with no second check.
+        // DLNA: what is left from the start, since a seek there is a new conversion.
         let need = plan.estimate(if a.target == Target::Hls { duration } else { duration - start });
         if free_bytes(&base).is_some_and(|free| free < need + DISK_SPARE) {
             return Err("no_space".into());
         }
         let conversion = {
-            // From its directory to its install, no sweep runs: one would see the directory and not yet
-            // its owner.
+            // From its directory to its install: a sweep would see the directory and not yet its owner.
             let _dirs = service.dirs.lock().unwrap_or_else(|p| p.into_inner());
             let dir = base.join(format!("conv-{:016x}", rand::random::<u64>()));
             std::fs::create_dir_all(&dir).map_err(|_| "unreadable".to_string())?;
@@ -1374,8 +1295,7 @@ pub async fn start(service: &Arc<CastService>, a: ConvertArgs) -> Result<Convert
 
         // The first of it, or the reason there is none.
         let ready = match a.target {
-            // A run that failed right after its first segment made the conversion end: the receiver
-            // would be given a playlist whose next segments nothing will make.
+            // A run that failed right after its first segment: nothing will make the next ones.
             Target::Hls => conversion.wait_segment(first).await && !matches!(conversion.phase(), Phase::Failed),
             Target::Ts => {
                 let until = Instant::now() + HOLD;
@@ -1452,8 +1372,7 @@ pub fn available_encoder() -> Option<&'static str> {
 }
 
 /// A DLNA conversion with no encoder behind it, installed as the current one: a test writes its
-/// stream by hand and says when it is done (`done_by_hand`), so the server's growing-stream answers
-/// are checked at moments a real encoder would not hold still for.
+/// stream by hand and says when it is done (`done_by_hand`).
 #[cfg(test)]
 pub(crate) fn by_hand(service: &Arc<CastService>) -> Arc<Conversion> {
     by_hand_for(service, Target::Ts)
@@ -1504,9 +1423,8 @@ impl Conversion {
     }
 }
 
-/// `f`, run only while `conversion` is the current one and under the lock every start and stop
-/// takes: no newer conversion is installed until `f` is done, so what `f` registers or sends cannot
-/// land after a newer conversion's own.
+/// `f`, run only while `conversion` is the current one, under the lock every start and stop takes:
+/// what `f` registers or sends cannot land after a newer conversion's own.
 pub(crate) fn while_current<R>(service: &CastService, conversion: &Arc<Conversion>, f: impl FnOnce() -> R) -> Option<R> {
     let slot = slot(service);
     if slot.current.as_ref().is_some_and(|c| Arc::ptr_eq(c, conversion)) {
@@ -1521,8 +1439,7 @@ pub(crate) fn current(service: &Arc<CastService>) -> Option<Arc<Conversion>> {
     slot(service).current.clone()
 }
 
-/// Ends the conversion, and any attempt still starting one: the session that would have used it is
-/// over.
+/// Ends the conversion, and any attempt still starting one.
 pub fn stop(service: &Arc<CastService>) {
     let current = {
         let mut slot = slot(service);

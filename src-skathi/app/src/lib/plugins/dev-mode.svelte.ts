@@ -1,13 +1,10 @@
 /**
- * Developer mode (Settings → Plugins): while it is on, the player reads what `fp-plugin dev` registered
- * (`src/plugins/dev_links.rs`) every `POLL_MS`, asks once about a folder it does not run yet, and loads
- * each new build of one it does (`loadDevLink`: the record read again, the isolate ended and, when its
- * page is open, started again in the same place). Off, nothing is read. What is done is `dev-links.ts`;
- * whether the record still allows it is the host's to say as it writes (`Store::dev_link`).
+ * Developer mode (Settings → Plugins): while it is on, reads what `fp-plugin dev` registered every `POLL_MS`,
+ * asks once about a folder it does not run yet, and loads each new build of one it does. What is done is
+ * `dev-links.ts`; whether the record still allows it is the host's to say (`Store::dev_link`).
  *
- * Only in the window that runs plugins (`plugins.available`), and never over another question, a pick or
- * an installation under way: asked before every step, since each wait lets one start. The next look
- * comes in a moment. A look that outlived a switch of the mode (`turn`) does nothing more.
+ * Only in the window that runs plugins, and never over another question, a pick or an installation under way:
+ * asked before every step, since each wait lets one start.
  */
 import { t } from '$lib/i18n.svelte';
 
@@ -53,7 +50,6 @@ export function setPluginDevMode(on: boolean): void {
   } catch {
     // not kept past this run
   }
-  // Switched on again: every folder is looked at anew, a "no" included.
   seen.clear();
   declined.clear();
   failed.clear();
@@ -99,7 +95,7 @@ async function look(): Promise<void> {
     await loadDevLink(link.id, link.path, true);
     if (mine !== turn) return;
     const key = devKey(link);
-    // Seen once loaded; a failure (files half written, a refusal) is tried again a few times, then left for the next build.
+    // A failure (files half written, a refusal) is tried again a few times, then left for the next build.
     const tries = failed.get(key)?.build === link.build ? failed.get(key)!.tries + 1 : 1;
     if (plugins.error && tries < TRIES) failed.set(key, { build: link.build, tries });
     else {
@@ -118,7 +114,7 @@ async function look(): Promise<void> {
   if (!may()) return;
   seen.set(devKey(ask), ask.build);
   await loadDevLink(ask.id, ask.path, false);
-  // A load that outlived a switch of the mode records nothing: the new turn looks at everything anew.
+  // A load that outlived a switch of the mode records nothing.
   if (!plugins.error || mine !== turn) return;
   // Refused (the id is an installed plugin's, the folder holds another): not asked again at every save.
   declined.add(devKey(ask));

@@ -1,14 +1,10 @@
 /**
- * The player's process above other programs while something plays (Windows, Settings → Video).
+ * The player's process above other programs while something plays (Windows, Settings → Video), off by
+ * default. The threads that draw are in the system's multimedia scheduler whatever this says
+ * (`src/windows/priority.rs`); this is for the rest, above all software decoding.
  *
- * The threads that draw are in the system's multimedia scheduler whatever this says
- * (`src/windows/priority.rs`). This is for the rest, above all FFmpeg's decoding in software, which a
- * build or a render on every core holds up. Off by default: it is taken from what the viewer is
- * waiting for.
- *
- * Sound alone counts, and so does a minimized window: either can stutter. Not on pause, at the end of a
- * file, while a stream waits for data, on the start screen or for a film a television plays. Not at all
- * where the viewer's mpv.conf has a `priority` of its own: mpv has set that one.
+ * Sound alone and a minimized window count: either can stutter. A `priority` in the viewer's own
+ * mpv.conf wins.
  */
 import { canRaisePriority, raisePriority } from '$host/priority';
 
@@ -47,7 +43,6 @@ export function setPlayPriority(on: boolean): void {
   }
 }
 
-/// Started from the page's shell, as the other standing effects are.
 export function initPlayPriority() {
   if (!playPriorityOffered) return;
   const wanted = $derived(playPriority.raised && player.hasFile && !player.paused && !player.eofReached && !player.stalled && !cast.remote && !demo.on

@@ -1,6 +1,5 @@
-// glass-proto (Windows measurements): a developer driver beside those `shell/start.ts` runs.
-// `FPUI_GLASS_BAR` pins the bar: `shown` (as if the pointer rested on it), `hidden` (as a picture slider in
-// use hides it), `cycle:<ms>` (in and out every <ms>), unset: the player's own rules.
+// Windows measurements. `FPUI_GLASS_BAR` pins the bar: `shown` (as if the pointer rested on it), `hidden` (as
+// a picture slider in use hides it), `cycle:<ms>` (in and out every <ms>).
 import { mpv as nativeMpv } from '$host/native';
 import { chrome } from '$lib/chrome.svelte';
 

@@ -1,18 +1,14 @@
 /**
- * What "continue watching" is made of, as arithmetic: which entries are one
- * series, what stands where on the home screen, what a search finds, and what a
- * moved file says about its neighbors. No storage, no host; `history.svelte.ts`
- * does the reading and the writing.
+ * What "continue watching" is made of, as arithmetic. No storage, no host;
+ * `history.svelte.ts` does the reading and the writing.
  */
 
 import { baseName, displayName, normalizePath, parseEpisode, pathUnder, type EpisodeRef } from './format';
 import { isFsRoot, sourceKind } from './privacy';
 
 export type RecentItem = {
-  /// The source identity (`sourceId`). Carried beside `path` because the two
-  /// answer different questions and only agree for local files: a torrent's
-  /// `path` is a loopback URL whose port dies with the session, so opening the
-  /// card has to go through the id — see `openRecent` in open.svelte.ts.
+  /// The source identity (`sourceId`), equal to `path` only for a local file: a torrent's `path` is a
+  /// loopback URL whose port dies with the session, so a card is opened by the id (`openRecent`).
   id: string;
   path: string;
   name: string;
@@ -25,8 +21,7 @@ export type RecentItem = {
   pinned: boolean;
   /// The file was looked for and is not there.
   missing: boolean;
-  /// The next file of a queue whose file before it was watched to the end, offered from its
-  /// beginning (`rememberUpNext`).
+  /// The next file of a queue whose file before it was watched to the end (`rememberUpNext`).
   next?: boolean;
   /// When it was last watched, for "Recently watched"; absent when it is not in that list.
   seen?: number;
@@ -45,11 +40,10 @@ export interface RecentGroup {
   head: RecentItem;
   /// The series' name; null for anything that is not an episode of one.
   series: string | null;
-  /// The film the card is called by, where the catalog said which it is (`recentFilm`, set by the
-  /// start screen): a torrent opened from the catalog, its file names being its release's.
+  /// The film's name as the catalog said it (`recentFilm`, set by the start screen).
   film?: string | null;
-  /// The title the cover lookup accepted for it (`coverOfItem`, set by the start screen), which the
-  /// card is called by when the catalog names no film: the catalog's word is exact, a lookup's a guess.
+  /// The title the cover lookup accepted (`coverOfItem`, set by the start screen): a guess, so used
+  /// only where the catalog names no film.
   cover?: string | null;
   episode: EpisodeRef | null;
   pinned: boolean;
@@ -99,12 +93,10 @@ function decoded(s: string): string {
 }
 
 /**
- * Which series an entry belongs to, or null when it is not an episode.
- *
- * The scope is a folder, as it is for the remembered tracks: two shows of one
- * name in two folders are two shows. A folder named after the season alone is
- * not the scope, the one over it is, so a show kept a folder to a season is one
- * card. A torrent is its own folder. A link has none, so it is never grouped.
+ * Which series an entry belongs to, or null when it is not an episode. The scope
+ * is a folder (two shows of one name in two folders are two shows), or the one
+ * over it when it is named after the season alone. A torrent is its own folder; a
+ * link has none, so it is never grouped.
  */
 export function seriesOf(
   item: Pick<RecentItem, 'id' | 'path'>,
@@ -125,20 +117,15 @@ export function seriesOf(
   return { key: `${normalizePath(root)}\n${fold(title)}`, title, episode };
 }
 
-/** Which card an entry stands on: its series', or its own. */
 function cardKey(item: Pick<RecentItem, 'id' | 'path'>): string {
   return seriesOf(item)?.key ?? item.id;
 }
 
 /**
- * Whether an entry is shown on the start screen, by the folders chosen for it (Settings →
- * Appearance; none chosen: everything is). It hides and nothing else: what may be *kept* about a
- * file is `isPrivateUnder`'s, and neither asks the other. So where that one refuses what it cannot
- * place, this one shows it: only a file on disk is judged, by its own path. A torrent, a link and a
- * plugin's film were opened from a list of their own, are in no folder the viewer chose, and stay.
- *
- * A pin is an explicit wish, and it is the card's: every episode of a pinned series stays, or its
- * card would go on opening the last one pinned.
+ * Whether an entry is shown on the start screen, by the folders chosen for it (none chosen: everything
+ * is). It hides and nothing else: what may be *kept* is `isPrivateUnder`'s. So what cannot be placed is
+ * shown: only a file on disk is judged. A pin is the card's: every episode of a pinned series stays, or
+ * the card would go on opening the last one pinned.
  */
 export function shownFrom(
   folders: readonly string[],
@@ -154,9 +141,8 @@ export function shownFrom(
 }
 
 /**
- * The newest `limit` of the entries that are shown and the newest `limit` of the rest: what is
- * hidden takes no place from what is shown, and is there when the folders are taken off. The newest
- * `limit` of them all are always among these, so a choice of folders made and undone costs nothing.
+ * The newest `limit` of the entries that are shown and the newest `limit` of the rest, so that a choice
+ * of folders made and undone costs nothing.
  */
 export function newestOfEach<T extends { ts: number }>(
   map: Record<string, T>,
@@ -178,7 +164,6 @@ export function groupRecents(items: readonly RecentItem[]): RecentGroup[] {
     if (known) {
       known.items.push(item);
       known.pinned ||= item.pinned;
-      // The card opens the newest entry that is there.
       if (known.missing && !item.missing) {
         known.head = item;
         known.episode = series?.episode ?? null;
@@ -200,9 +185,8 @@ export function groupRecents(items: readonly RecentItem[]): RecentGroup[] {
 }
 
 /**
- * "Recently watched" as cards: one per file, newest first, never a series folded into one card.
- * The series and the episode are still read, for the card's name and its `S01E04`. The key is its
- * own, so that a file in both lists is two cards that do not share a menu.
+ * "Recently watched" as cards: one per file, never a series folded into one. The key is its own, so a
+ * file in both lists is two cards that do not share a menu.
  */
 export function seenCards(items: readonly RecentItem[], limit: number): RecentGroup[] {
   return items
@@ -224,10 +208,8 @@ export function seenCards(items: readonly RecentItem[], limit: number): RecentGr
 }
 
 /**
- * Whether the file after a finished one in the queue is worth a "continue watching" card. A queue
- * the player built from the folder of one opened file holds whatever else is there — a downloads
- * folder's unrelated films — so there only the next episode of the same series is; a queue the
- * viewer chose (several files, a torrent's, a playlist) is followed as it is. Music is never.
+ * Whether the file after a finished one is worth a "continue watching" card. In a queue built from a
+ * folder, which may hold unrelated films, only the next episode of the same series is.
  */
 export function nextWorthOffering(
   finished: Pick<RecentItem, 'id' | 'path'>,
@@ -246,8 +228,8 @@ export function pinnedFirst(groups: readonly RecentGroup[]): RecentGroup[] {
 }
 
 /**
- * The cards in the order they stand on the home screen: the pinned, the rest, and after them what is
- * not there (a drive taken out must not push everything else out of view).
+ * The pinned, the rest, and after them what is not there: a drive taken out must not push everything else out of
+ * view.
  */
 export function homeOrder(groups: readonly RecentGroup[]): RecentGroup[] {
   const order = (g: RecentGroup) => (g.pinned ? 0 : g.missing ? 2 : 1);
@@ -255,9 +237,8 @@ export function homeOrder(groups: readonly RecentGroup[]): RecentGroup[] {
 }
 
 /**
- * The entry whose frame a torrent's card shows: the newest one with a picture read, else the newest
- * that was watched — the next file of a queue (`next`), offered from its start, has no frame yet,
- * and the file before it has one. Null when the torrent has no entry.
+ * The entry whose frame a torrent's card shows: the newest with a picture, else the newest watched. The
+ * next file of a queue (`next`) has no frame yet.
  */
 export function torrentFrame(items: readonly RecentItem[], infoHash: string | null): RecentItem | null {
   if (!infoHash) return null;
@@ -321,8 +302,7 @@ export function searchGroups(groups: readonly RecentGroup[], query: string): Rec
 /** A text cut where the query's words are in it, for marking them. */
 export function marked(text: string, query: string): { text: string; hit: boolean }[] {
   const folded = fold(text);
-  // Folding may change a length (a ligature, a composed letter); the cuts are
-  // then in the wrong places, and an unmarked line is the better answer.
+  // Folding may change a length (a ligature), and the cuts would be in the wrong places.
   if (folded.length !== text.length) return [{ text, hit: false }];
   const on = new Array<boolean>(text.length).fill(false);
   for (const word of searchWords(query)) {
@@ -352,10 +332,9 @@ export interface EpisodeRow {
 }
 
 /**
- * The series' episodes, in order: what the history has of it and what lies in
- * the folder of the one the card opens. Nothing here says an episode was
- * watched: a finished one leaves the history, and one never started was never
- * in it.
+ * The series' episodes, in order: what the history has of it and what lies in the
+ * folder. Nothing here says an episode was watched: a finished one leaves the
+ * history.
  */
 export function episodeRows(group: RecentGroup, folder: readonly string[]): EpisodeRow[] {
   const rows = new Map<string, EpisodeRow>();
@@ -388,10 +367,8 @@ export function episodeRows(group: RecentGroup, folder: readonly string[]): Epis
 // ---- A file that was moved ------------------------------------------------
 
 /**
- * Where the neighbors of a moved file would be now: the ones that lay in its
- * folder, under their own names, in the folder it was found in. A season is
- * moved whole more often than one episode of it is. Whether they are there is
- * the caller's to ask.
+ * Where the neighbors of a moved file would be now: a season is moved whole more
+ * often than one episode. Whether they are there is the caller's to ask.
  */
 export function neighbors(ids: readonly string[], from: string, to: string): [string, string][] {
   const dir = folderOf(from);

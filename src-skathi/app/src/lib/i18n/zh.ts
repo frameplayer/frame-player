@@ -1,7 +1,6 @@
 /**
- * The Simplified Chinese interface strings, translated from the English
- * against docs/zh-glossary.md — read it before adding a key. Held to the
- * Russian key set by `satisfies`, as the English is.
+ * Translated from the English against docs/zh-glossary.md: read it before adding a key. Held to the Russian
+ * key set by `satisfies`.
  */
 import type { MessageKey } from './ru';
 
@@ -1929,7 +1928,6 @@ export const zh = {
   'covers.season_eps': '第 {season} 季共 {n} 集',
   'covers.not_aired': '尚未播出',
   'covers.not_aired_on': '{date} 播出',
-  // Plugins: the settings' list, the questions the viewer is asked, and a plugin's section.
   'set.tab_plugins': '插件',
   'sec.plugins': '安装',
   'sec.plugins_installed': '已安装',

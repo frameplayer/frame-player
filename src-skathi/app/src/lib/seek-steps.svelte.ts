@@ -1,35 +1,20 @@
 /**
- * How far the seek keys jump. There are two lengths the viewer can set, and
- * one that stays fixed.
+ * How far the seek keys and a wheel's notch go. `short` is the arrows and `long`
+ * is J/L, both the viewer's. The precise pair (Shift+arrows) is **not**
+ * configurable: it is the exact one-second step.
  *
- * `short` is the arrows and `long` is J/L. Both are the viewer's choice
- * because the right step depends on the material: 5 s suits a film, a lecture
- * wants 15 or 30, and someone checking a scene frame by frame wants 1 or 2.
- * The precise pair (Shift+arrows) is **not** configurable. It is the exact
- * one-second step, and it exists so the coarse keys can land on a keyframe.
- * If it followed `short`, setting the arrows to 1 s would leave two keys doing
- * the same thing.
+ * `wheel` says whether the vertical wheel is the volume, a seek (Shift+wheel is
+ * then the other one, `wheel.ts`) or the zoom. The volume is the default because
+ * on macOS a vertical two-finger swipe is the same event.
  *
- * The mouse wheel is here too, because a notch is the same question asked of
- * another control: `wheel` says whether the vertical wheel is the volume, a
- * seek (Shift+wheel is then the other one, see `wheel.ts`) or the zoom, and
- * `wheelStep` how far one notch seeks. Volume stays the default because on macOS a
- * vertical two-finger trackpad swipe is the same event as a wheel, and in seek
- * mode it seeks too.
- *
- * A leaf on purpose. `keys.svelte.ts` reads it to label the actions, and the
- * settings sheet and `input` read it too. Putting it in `seek.svelte.ts` would
- * give the key table a path to mpv, cast and the thumbnail service.
+ * A leaf on purpose: `keys.svelte.ts` reads it, and must not import mpv through it.
  */
 
 import { DEFAULT_WHEEL_PREFS, cleanSens, type SpeedWheelMod, type WheelMode, type WheelPrefs } from './wheel';
 
 const PREFS_KEY = 'frameplayer.seek';
 
-/// The choices the settings sheet offers as pills (see "two control shapes" in
-/// rules/ui-surfaces.md). Any other whole number of seconds in `STEP_MIN..
-/// STEP_MAX` can be typed beside them: the pills are the common answers, and a
-/// lecture at 45 s or a sports replay at 8 s is nobody's mistake.
+/// The choices offered as pills; any other whole number of seconds in `STEP_MIN..STEP_MAX` can be typed.
 export const SHORT_STEPS = [1, 2, 3, 5, 10] as const;
 export const LONG_STEPS = [10, 15, 20, 30, 60] as const;
 export const WHEEL_STEPS = [1, 5, 10, 30] as const;
@@ -40,8 +25,7 @@ export const STEP_MAX = 600;
 
 export type StepKind = 'short' | 'long' | 'wheel';
 
-/// A typed step as it will be kept: whole seconds, inside the range; null for
-/// something that is not a number at all.
+/// A typed step as it will be kept, or null for something that is not a number.
 export function cleanStep(value: number): number | null {
   if (!Number.isFinite(value)) return null;
   return Math.min(STEP_MAX, Math.max(STEP_MIN, Math.round(value)));
@@ -51,18 +35,12 @@ class SeekSteps {
   short = $state(5);
   long = $state(10);
   wheel = $state<WheelMode>('volume');
-  // 5 s is what a notch moved before this was a setting: 20 px a second
-  // against a 100 px notch.
   wheelStep = $state(5);
-  /// The modifier that makes the wheel the playback speed anywhere over the
-  /// video (the speed control on the bar answers to a plain wheel). Alt by
-  /// default: nothing else listens to it, on either platform.
+  /// The modifier that makes the wheel the playback speed anywhere over the video. Alt by default: nothing
+  /// else listens to it.
   speedMod = $state<SpeedWheelMod>('alt');
-  /// Per axis: turned around on top of what the system says, and the rate in
-  /// percent. The vertical wheel and the horizontal one are separate devices —
-  /// a notched wheel and a free-spinning thumb wheel or a swipe — and want
-  /// neither the same rate nor, with a mouse utility in the way, the same
-  /// direction. See `WheelFeel` in wheel.ts.
+  /// Per axis: turned around on top of what the system says, and the rate in percent. The two wheels are
+  /// separate devices, which want neither the same rate nor always the same direction (`WheelFeel`).
   wheelPrefs = $state<WheelPrefs>({ ...DEFAULT_WHEEL_PREFS });
 }
 

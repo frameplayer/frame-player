@@ -1,31 +1,11 @@
-//! The way out for what a plugin names and the player fetches: the pictures of its cards, and the film it
-//! hands to mpv.
+//! The way out for what a plugin names and the player fetches: the pictures of its cards
+//! (`/p/<ticket>/<address>`) and the film it hands to mpv (an HTTP proxy, mpv's `http-proxy` for that one
+//! file). An `<img>` and mpv would follow a redirect, a playlist or a changed name anywhere, so neither is
+//! given an address to fetch on its own: the plugin's record is asked at every hop
+//! ([`Access::player_may_load`]), a name is resolved here, and only the address checked is dialed. Why, and the
+//! certificates the viewer accepted (`pin.rs`): `docs/rules/v2-plugins.md`.
 //!
-//! An isolate's own `fetch` is held to the plugin's addresses by Skathi: every redirect, every resolved
-//! address. An `<img>` and mpv fetch by themselves, and a check of the address they are given says
-//! nothing about where a redirect leads, what a playlist names, or what a name resolves to on the
-//! viewer's network. So neither is given the address to fetch on its own. Both go through this
-//! server on the loopback, which asks the plugin's record at every hop ([`Access::player_may_load`]: what the
-//! script may fetch, and the manifest's `mediaHosts`) and dials only what it checked:
-//!
-//! - **Pictures**: `/p/<ticket>/<address>`. The host fetches it with the cookies of the plugin's own jar,
-//!   follows the redirects one by one, and answers with nothing but a picture of a size that can be drawn.
-//! - **A film**: an HTTP proxy, mpv's `http-proxy` for that one file. FFmpeg sends it every request of the
-//!   file, the segments and the keys of a playlist included: as a whole address for `http:`, as `CONNECT
-//!   host:port` for `https:`, where the encryption stays between FFmpeg and the server.
-//!
-//! **A name is resolved here and the address found is the one dialed**, so a name that changes its
-//! answer between a check and a connection changes nothing. A name may lead to a public address, and to an
-//! address of a private network only when the viewer granted that address in digits for the same scheme and
-//! port (they saw it when they allowed the name): the rule Skathi holds an isolate to (argon-chat/skathi#444,
-//! `public_address` in its `webapi/isolate/network.rs`), so a plugin gains nothing by asking the player.
-//!
-//! **A certificate the viewer accepted (`pin.rs`) is checked here**, for an `https` origin they granted whose
-//! certificate the system does not trust. mpv is never told to check nothing: the page hands it the film's
-//! address as `http:` and the gate, seeing a pin for the `https` origin of the same host and port, makes the
-//! connection itself and holds the server to the pin. The plain hop is the loopback alone.
-//!
-//! A ticket is a random word the page never shows. Another program of this computer that finds the port has
+//! A ticket is a random word the page never shows: another program of this computer that finds the port has
 //! nothing to say to it.
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -45,7 +25,7 @@ use super::Store;
 const MAX_HEAD: usize = 32 * 1024;
 const HEAD_TIME: Duration = Duration::from_secs(10);
 const DIAL_TIME: Duration = Duration::from_secs(10);
-/// One address of several: a dead one leaves time for the next.
+/// One address of several: a dead one leaves time for the next, within `DIAL_TIME`.
 const ONE_ADDRESS: Duration = Duration::from_secs(4);
 /// How long an address is alone before the next is tried beside it. Windows takes two seconds to say that
 /// nothing listens on a port, and a name often has an IPv6 address first where its server has none.
@@ -56,27 +36,26 @@ pub(super) const MAX_PICTURE: usize = 8 * 1024 * 1024;
 const PICTURE_TIME: Duration = Duration::from_secs(30);
 /// Pictures fetched at once, of all plugins.
 const PICTURES_AT_ONCE: usize = 12;
-/// What is drawn is a card: a picture of more than this is a way to fill memory, not to show a poster.
+/// What is drawn is a card: anything larger is a way to fill memory.
 const MAX_SIDE: u32 = 8192;
 const MAX_PIXELS: u64 = 1 << 25;
-/// The pictures kept, as they came. A card scrolled out of view and back is not asked of its server again.
-/// Their addresses and cookies count as well: a small picture may come by a long address.
+/// The pictures kept, as they came, their addresses and cookies counted: a small picture may come by a long
+/// address.
 const KEPT_BYTES: usize = 48 * 1024 * 1024;
 const KEPT_PICTURES: usize = 4096;
-/// A picture is used as it is this long after its server gave it or last confirmed it, wherever it is kept.
+/// How long a picture is used as it is after its server gave it or last confirmed it.
 const KEPT_FOR: Duration = Duration::from_secs(60 * 60);
-/// A picture kept on disk and past its hour is asked of its server again: its request waits this long for the answer.
+/// How long the request for a picture on disk past its hour waits for its server.
 const ASK_AGAIN_TIME: Duration = Duration::from_secs(2);
 /// While its server says nothing, a kept picture is shown up to this long after the server last confirmed it.
 const STALE_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-/// A picture whose request came to one its asker may not be given (the access changed meanwhile) is asked for again,
-/// this many times in all at most.
+/// How many times a picture is asked for when the access changed meanwhile.
 const TRIES: usize = 3;
 
 /// Openings of films whose tickets still work: the player's queue may play one again.
 const FILMS: usize = 64;
 const NOTES: usize = 20;
-/// One part of a film read outside mpv (`fetch_part`): the time for its answer, its bytes included.
+/// One part of a film read outside mpv (`fetch_part`), its bytes included.
 const PART_TIME: Duration = Duration::from_secs(30);
 
 // ---- Where one may go ----
@@ -114,8 +93,8 @@ struct Granted<'a> {
     scheme: &'a str,
 }
 
-/// Of what a name resolved to, what may be dialed. `localhost` is a developer's: `Access` lets no other
-/// plugin name it.
+/// Of what a name resolved to, what may be dialed. `localhost` is a developer's: `Access` lets no other plugin
+/// name it.
 fn dialable(name: &str, found: impl IntoIterator<Item = SocketAddr>, granted: Granted<'_>) -> Vec<SocketAddr> {
     let local = name.eq_ignore_ascii_case("localhost");
     let private = |a: &SocketAddr| granted.access.is_some_and(|access| access.private_allowed(granted.scheme, a.ip(), a.port()));
@@ -176,24 +155,22 @@ async fn dial(access: &Access, url: &Url) -> Result<TcpStream, String> {
 struct Tickets {
     /// The plugin's pictures, by ticket. The record is asked again at each.
     pictures: HashMap<String, String>,
-    /// A film, by ticket: whose it is, and where that plugin's record is asked at each connection
-    /// ([`Store::film_access`]). An address the viewer took back is refused from then on, the others are
-    /// not, and a film goes on when its plugin is switched off under it.
+    /// Films, by ticket. The record is asked at each connection ([`Store::film_access`]): an address the viewer
+    /// took back is refused from then on, and a film goes on when its plugin is switched off under it.
     films: VecDeque<Film>,
     /// What was refused, by plugin, for its author: hosts and reasons, no whole address.
     notes: HashMap<String, VecDeque<String>>,
 }
 
-/// One opening's ticket.
 struct Film {
     ticket: String,
     plugin: String,
     store: Store,
-    /// The `https` origins whose certificate the viewer had accepted when the film was opened: the page
-    /// wrote them as `http:` for the hop to the gate, and they are never fetched in plain text, pinned or not.
+    /// The `https` origins whose certificate the viewer had accepted when the film was opened: the page wrote
+    /// them as `http:` for the hop to the gate, and they are never fetched in plain text, pinned or not.
     pinned: Vec<String>,
-    /// What the player could load then. The cookies mpv holds were chosen by it (`Access::strays_to_media`), so a
-    /// media host that came with a later version of the plugin is for the next opening, not for this one.
+    /// What the player could load then. The cookies mpv holds were chosen by it (`Access::strays_to_media`), so
+    /// a media host of a later version is for the next opening.
     opened: Arc<Access>,
 }
 
@@ -269,12 +246,11 @@ pub fn forget(id: &str) {
     kept().drop_of(id);
 }
 
-/// FFmpeg leaves the proxy out for the hosts of `no_proxy`, in small letters only; everything else here
-/// that reads it (reqwest, yt-dlp) reads the large ones as well. Called before any thread is.
+/// FFmpeg leaves the proxy out for the hosts of `no_proxy`, in small letters only; everything else here that
+/// reads it (reqwest, yt-dlp) reads the large ones as well. Called before any thread is.
 ///
-/// Only where FFmpeg has no proxy of the environment to leave out (`http_proxy`, in small letters, the
-/// one it reads): with one, `no_proxy` is what keeps an ordinary stream to a host of the viewer's network
-/// off that proxy, so it stays, and a plugin's film is refused instead ([`film`] says why).
+/// Not where the environment names FFmpeg a proxy (`http_proxy`, in small letters): there `no_proxy` keeps an
+/// ordinary stream to the viewer's network off that proxy, so a plugin's film is refused instead ([`film`]).
 pub fn at_start() {
     #[cfg(unix)]
     if let Some(value) = std::env::var_os("no_proxy").filter(|_| std::env::var_os("http_proxy").is_none_or(|p| p.is_empty())) {
@@ -298,8 +274,8 @@ fn port() -> Result<u16, String> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).map_err(failed)?;
     listener.set_nonblocking(true).map_err(failed)?;
     let bound = listener.local_addr().map_err(failed)?.port();
-    // Registered here, not in the task: a listener the reactor refused (out of resources) is no port to
-    // hand out, and the next ticket tries again.
+    // Registered here, not in the task: a listener the reactor refused is no port to hand out, and the next
+    // ticket tries again.
     let listener = crate::net_runtime::within(|| TcpListener::from_std(listener)).map_err(failed)?;
     crate::net_runtime::spawn(async move {
         loop {
@@ -391,12 +367,13 @@ async fn serve_film(mut stream: TcpStream, head: &Head) {
             return say(&mut stream, "403 Forbidden", "").await;
         }
     };
-    // The page writes a pinned origin's film as `http:` (`pin.rs`): its `https` twin is what is asked for.
+    // The page writes a pinned origin's film as `http:` (`pin.rs`).
     let pins = if tunnel { None } else { pinned_twin(&access, &url) };
     if let Some((twin, _)) = &pins {
         url = twin.clone();
     } else if !tunnel && lost_pin(&was_pinned, &url) {
-        // Its `http:` was the hop to the gate only: the certificate taken back, it is not fetched in plain text instead.
+        // Its `http:` was the hop to the gate only: with the certificate taken back it is not fetched in plain
+        // text.
         note(&id, format!("a film was not opened: the certificate of {} was taken back", host_of(&url)));
         return say(&mut stream, "403 Forbidden", "").await;
     }
@@ -468,7 +445,7 @@ fn plain_twin(url: &Url) -> Url {
 }
 
 /// For a plain `http:` request, the `https` address of the same host and port when the viewer accepted a
-/// certificate for it, and that certificate's fingerprints.
+/// certificate for it, with its fingerprints.
 fn pinned_twin(access: &Access, url: &Url) -> Option<(Url, Vec<String>)> {
     let mut twin = url.clone();
     let port = url.port_or_known_default()?;
@@ -499,8 +476,8 @@ async fn pinned(tcp: TcpStream, url: &Url, fingerprints: &[String]) -> Result<to
         .map_err(|e| format!("{}: {e}", host_of(url)))
 }
 
-/// The server's answer to the player. With `plain` (the `https` origin and its `http:` twin), a redirect to
-/// the same server is told by the address the player asked by, so that it comes back through the pin.
+/// The server's answer to the player. With `plain` (the `https` origin and its `http:` twin), a redirect to the
+/// same server is told by the twin, so that it comes back through the pin.
 async fn relay_answer<R, W>(server: &mut R, player: &mut W, plain: Option<&(String, String)>) -> std::io::Result<()>
 where
     R: tokio::io::AsyncRead + Unpin + ?Sized,
@@ -575,17 +552,17 @@ fn forwarded(head: &Head, url: &Url) -> String {
 struct Picture {
     kind: &'static str,
     bytes: Arc<[u8]>,
-    /// Every address it was asked of, with a digest of the cookies that went there ([`kept_on_disk::cookies_digest`],
-    /// under `vault`) and the certificates it was held to. A picture read from disk has the one its header names.
+    /// Every address it was asked of, with a digest of the cookies that went there (under `vault`) and the
+    /// certificates it was held to.
     way: Arc<[Hop]>,
-    /// When its server gave it or last confirmed it. One read from disk keeps its own: it gets no fresh hour.
+    /// When its server gave it or last confirmed it; one read from disk keeps its own.
     fetched: SystemTime,
-    /// What its server is asked again by: the `ETag`, when it is an entity-tag ([`entity_tag`]) short enough to be a
-    /// version and not a message ([`kept_on_disk::ETAG_MAX`]), and the `Last-Modified`.
+    /// What its server is asked again by: the `ETag`, when it is an [`entity_tag`] no longer than
+    /// [`kept_on_disk::ETAG_MAX`], and the `Last-Modified`.
     etag: Option<String>,
     modified: Option<String>,
-    /// The installation it was asked for: the plugin's removals in this process ([`Kept::removals_of`]) and the vault the
-    /// state named (`Record::vault`, 0 for none), both read before anything was fetched.
+    /// The installation it was asked for: the plugin's removals in this process and the vault the state named
+    /// (0 for none), both read before anything was fetched.
     removals: u64,
     vault: u64,
 }
@@ -597,7 +574,6 @@ impl Picture {
         self.bytes.len() + self.way.iter().map(|(url, cookies, _)| url.as_str().len() + cookies.as_ref().map_or(0, String::len)).sum::<usize>()
     }
 
-    /// Within its hour: used as it is.
     fn fresh(&self) -> bool {
         self.within(KEPT_FOR)
     }
@@ -612,7 +588,8 @@ impl Picture {
 struct Kept {
     /// The oldest first.
     pictures: VecDeque<(String, String, Picture)>,
-    /// How many times each plugin was removed: a picture asked for before a removal is neither kept nor given out after it.
+    /// How many times each plugin was removed: a picture asked for before a removal is neither kept nor given
+    /// out.
     removals: HashMap<String, u64>,
 }
 
@@ -632,14 +609,14 @@ impl Kept {
         self.removals.get(id).copied().unwrap_or(0)
     }
 
-    /// Kept only while the plugin is the installation it was asked for by (`removals`, read before the fetch), and
-    /// only within its hour. Compared here, in the same lock as the put: [`given`] waits for the state and the jar, and
-    /// a removal may come in between.
+    /// Kept only while the plugin is the installation it was asked for by, and only within its hour. Compared
+    /// here, in the same lock as the put: a removal may come in while [`given`] waits for the state and the
+    /// jar.
     fn put(&mut self, id: &str, address: &str, picture: Picture) {
         if self.removals_of(id) != picture.removals || !picture.fresh() {
             return;
         }
-        // The one kept before, which its request found no longer the plugin's to see, or one past its hour.
+        // The one kept before, no longer the plugin's to see, or one past its hour.
         self.pictures.retain(|(of, a, kept)| !(of == id && a == address) && kept.fresh());
         self.pictures.push_back((id.to_string(), address.to_string(), picture));
         let mut size = self.size();
@@ -664,8 +641,8 @@ fn kept() -> MutexGuard<'static, Kept> {
     KEPT.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Resolves by [`resolve`]: reqwest dials what this gives and nothing else. Digits never come here; they are
-/// in the plugin's record or the check before the request refused them.
+/// Resolves by [`resolve`]: reqwest dials what this gives and nothing else. Digits never come here; the check
+/// before the request judged them.
 struct Names;
 
 impl reqwest::dns::Resolve for Names {
@@ -678,8 +655,8 @@ impl reqwest::dns::Resolve for Names {
 }
 
 /// The client for one hop. The shared one dials public addresses alone and trusts what the system trusts; a
-/// name the viewer allowed to lead into their network, or an origin whose certificate they accepted, has a
-/// client of its own: told the addresses checked here, and holding the server to the pin.
+/// name allowed into the viewer's network, or a pinned origin, has a client of its own, told the addresses
+/// checked here.
 async fn client_for(access: &Access, url: &Url) -> Result<reqwest::Client, String> {
     let host = host_of(url);
     let port = url.port_or_known_default().ok_or("an address without a port")?;
@@ -746,8 +723,8 @@ fn client() -> Result<&'static reqwest::Client, String> {
 
 pub(crate) type Jar = fn(&str, &str) -> Option<String>;
 
-/// Where a plugin may go, as its record says when it is asked: a picture waits for its turn and for every
-/// server on its way, and the viewer may have taken an address back meanwhile.
+/// Where a plugin may go, asked of its record each time: the viewer may take an address back while a picture
+/// waits.
 pub(crate) type Grants = Arc<dyn Fn() -> Result<Access, String> + Send + Sync>;
 
 async fn now(grants: &Grants) -> Result<Access, String> {
@@ -773,8 +750,8 @@ enum Failed {
     Gone(String),
     /// Anything else: an answer that is no picture, a way the plugin may not go.
     Refused(String),
-    /// Its server was not asked: the plugin is switched off, its state cannot be read, or the address itself is no
-    /// longer one it may load. That says nothing of the picture, so the file kept for the address stays.
+    /// Its server was not asked: the plugin is off, its state cannot be read, or the address is no longer one
+    /// it may load. That says nothing of the picture, so the file kept for the address stays.
     Unasked(String),
 }
 
@@ -794,9 +771,8 @@ impl Failed {
     }
 }
 
-/// An entity-tag as HTTP writes one (RFC 9110, 8.8.3): `"…"` or `W/"…"`, with nothing inside but visible characters
-/// other than `"`. Anything else is no validator: `If-None-Match: *` above all asks whether the address has any
-/// picture, not whether it still has this one, and a server says yes to it after replacing the picture.
+/// An entity-tag as HTTP writes one (RFC 9110, 8.8.3). Anything else is no validator: `If-None-Match: *` above
+/// all asks whether the address has any picture, not whether it still has this one.
 fn entity_tag(text: &str) -> bool {
     let tag = text.strip_prefix("W/").unwrap_or(text);
     let inside = tag.strip_prefix('"').and_then(|rest| rest.strip_suffix('"'));
@@ -804,11 +780,9 @@ fn entity_tag(text: &str) -> bool {
 }
 
 impl Asked {
-    /// The picture at the address, every hop of the way asked of the record before it, and with `kept` the address
-    /// asked whether it still gives that picture, by its validators: `None` is its `304`. The validators go to the
-    /// address the picture came from and to no other, never along a redirect. A picture with none (none given, none
-    /// that is an entity-tag, or none written down: [`kept_on_disk::names_the_address`]) is asked for whole, and a
-    /// `304` to that is refused, as it is to a first request.
+    /// The picture at the address, every hop asked of the record before it. With `kept` the address is asked by
+    /// its validators whether it still gives that picture: `None` is its `304`. The validators never go along a
+    /// redirect, and a `304` to a request without any is refused.
     async fn ask(&self, kept: Option<&Picture>) -> Result<Option<Picture>, Failed> {
         static AT_ONCE: Semaphore = Semaphore::const_new(PICTURES_AT_ONCE);
         let Asking { grants, id, address, jar, .. } = &self.asking;
@@ -818,8 +792,7 @@ impl Asked {
         let mut way = Vec::new();
         for hop in 0..MAX_HOPS {
             let access = now(grants).await.map_err(Failed::Unasked)?;
-            // The address itself refused is the plugin's doing, and its server was not asked; one it was led to is its
-            // server's answer, a picture given only by a redirect.
+            // The address itself refused is the plugin's doing; one it was led to is its server's answer.
             access.player_may_load(&url).map_err(if hop == 0 { Failed::Unasked } else { Failed::Refused })?;
             let mut request = client_for(&access, &url).await.map_err(Failed::Silent)?.get(url.clone()).header("accept", "image/*");
             let cookies = cookies_for(id, &url, *jar).await;
@@ -827,8 +800,8 @@ impl Asked {
                 request = request.header("cookie", cookies);
             }
             let here: Hop = (url.clone(), kept_on_disk::cookies_digest(self.vault, cookies.as_deref()), access.pins_of(&url).map(<[String]>::to_vec));
-            // The validators speak for the picture as it was fetched: asked with other cookies or another accepted
-            // certificate than it came by, the answer has to be the picture itself, which is then kept by what was asked.
+            // The validators speak for the picture as it was fetched: with other cookies or another accepted
+            // certificate, the answer has to be the picture itself.
             let validators = kept
                 .filter(|kept| hop == 0 && kept.way.first() == Some(&here))
                 .map(|kept| (kept.etag.as_deref().filter(|etag| entity_tag(etag)), kept.modified.as_deref()))
@@ -899,8 +872,7 @@ pub(crate) struct Part {
     pub total: Option<u64>,
     /// The server answered the range (206); otherwise `bytes` is the whole file from its start.
     pub ranged: bool,
-    /// The address the bytes came from after the redirects, every one of them checked: the next part is asked
-    /// of it, checked again.
+    /// The address the bytes came from after the redirects: the next part is asked of it, checked again.
     pub url: Url,
     /// What tells this content from another at the same address (`ETag`, else `Last-Modified`), or empty.
     pub stamp: String,
@@ -918,11 +890,10 @@ fn names_the_viewer(header: &str) -> bool {
     ["authorization", "cookie"].iter().any(|name| header.eq_ignore_ascii_case(name))
 }
 
-/// The bytes `from..from + len` of a plugin's film, every hop of the way asked of `grants` before it, with the
-/// plugin's headers (an `Authorization` or a `Cookie` among them stays off a media host that is not the film's
-/// own origin) and the cookies of its own jar (none from the jar where the plugin writes `Cookie` itself). A server that ignores the range answers the whole file, which is taken only up to `whole_limit`:
-/// a playlist, a segment, a key. What the plugin may not reach, a redirect out of it included, is refused
-/// before it is asked; the reason names a host, never the whole address.
+/// The bytes `from..from + len` of a plugin's film, every hop asked of `grants` before it, with the plugin's
+/// headers (an `Authorization` or a `Cookie` stays off a media host that is not the film's own origin) and the
+/// cookies of its own jar (none where the plugin writes `Cookie` itself). A server that ignores the range
+/// answers the whole file, taken only up to `whole_limit`. The reason names a host, never the whole address.
 pub(crate) async fn fetch_part(
     grants: &Grants,
     id: &str,
@@ -958,8 +929,8 @@ pub(crate) async fn fetch_part(
         if answer.status().is_redirection() {
             let next = answer.headers().get("location").and_then(|v| v.to_str().ok()).and_then(|v| url.join(v).ok());
             let next = next.ok_or_else(|| format!("{} leads nowhere", host(&url)))?;
-            // The plugin's headers and its cookies go with every hop, so a hop off an encrypted connection would
-            // send them in the clear: refused, whatever the plugin may reach.
+            // The plugin's headers and cookies go with every hop, so one off an encrypted connection would send
+            // them in the clear: refused, whatever the plugin may reach.
             if url.scheme() == "https" && next.scheme() != "https" {
                 return Err(format!("{} leads off an encrypted connection", host(&url)));
             }
@@ -998,9 +969,8 @@ pub(crate) async fn fetch_part(
     Err(format!("{} leads on and on", host(&url)))
 }
 
-/// Where a plugin may go now, for reading its film outside mpv: asked of its record at every part, so a
-/// plugin switched off, or an address the viewer took back, ends the reading at its next request. Unlike a
-/// film mpv plays, nothing here goes on for a plugin that is off: it is the player's errand, not the viewer's.
+/// Where a plugin may go now, for reading its film outside mpv, asked at every part. Unlike a film mpv plays,
+/// this ends with the plugin switched off: it is the player's errand, not the viewer's.
 pub(crate) fn film_grants(store: &Store, id: &str) -> Grants {
     let (store, id) = (store.clone(), id.to_string());
     Arc::new(move || store.load_access(&id))
@@ -1047,9 +1017,8 @@ fn measure(b: &[u8]) -> Option<(&'static str, u32, u32)> {
         return Some(("image/webp", w, h));
     }
     if b.get(4..8)? == b"ftyp" && matches!(b.get(8..12)?, b"avif" | b"avis" | b"mif1") {
-        // Every size the file names ("ispe": a box of a version and two numbers), each judged as one
-        // image: one that is over a limit is the size given, else the largest by area. The widest side of
-        // one and the tallest of another are no picture's.
+        // Every size the file names ("ispe": a box of a version and two numbers), each judged as one image: the
+        // widest side of one and the tallest of another are no picture's.
         let over = |w: u32, h: u32| w > MAX_SIDE || h > MAX_SIDE || u64::from(w) * u64::from(h) > MAX_PIXELS;
         let sizes = b.windows(4).enumerate().filter(|(_, w)| *w == b"ispe").filter_map(|(at, _)| Some((be(at + 8)?, be(at + 12)?)));
         let (w, h) = sizes.max_by_key(|&(w, h)| (over(w, h), u64::from(w) * u64::from(h)))?;
@@ -1073,20 +1042,17 @@ async fn serve_picture(mut stream: TcpStream, head: &Head) {
             return say(&mut stream, "502 Bad Gateway", "").await;
         }
     };
-    // Kept here and nowhere else: the page's own cache is on disk, under the address.
+    // Not to be cached: the page's own cache is on disk, under the address.
     let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", bytes.len());
     if stream.write_all(head.as_bytes()).await.is_ok() && stream.write_all(&bytes).await.is_ok() {
         let _ = stream.shutdown().await;
     }
 }
 
-/// One kept, or fetched and kept, and given out only by [`given`]. Memory first; then the request for the picture
-/// under way, or a new one ([`request`]), which looks at the disk and then the server. Whoever waited for a request
-/// checks its outcome again by their own way. One it fails (an address taken back, another account, another
-/// installation meanwhile), and an answer the request itself found no longer the plugin's ([`Outcome::Overtaken`]),
-/// is asked for again once that request is over, by a request of its own, [`TRIES`] times at most: joined again while
-/// it publishes, the same request would only give the same picture. A failure is said at once: the server's refusal,
-/// its silence, no picture, or a plugin that may not ask.
+/// One kept, or fetched and kept, and given out only by [`given`]. Memory first, then the request under way or
+/// a new one ([`request`]). An outcome that fails the check, or that the request itself found overtaken, is
+/// asked for again once that request is over: joined again while it publishes, it would only give the same
+/// picture. A failure is said at once.
 async fn picture(grants: &Grants, id: &str, address: &str, jar: Jar, disk: &Disk) -> Result<Picture, String> {
     let asking = Asking { grants: grants.clone(), id: id.to_string(), address: address.to_string(), jar, disk: disk.clone() };
     for _ in 0..TRIES {
@@ -1102,17 +1068,16 @@ async fn picture(grants: &Grants, id: &str, address: &str, jar: Jar, disk: &Disk
             Outcome::Picture(..) | Outcome::Overtaken => {}
             Outcome::Failed(why) => return Err(why),
         }
-        // Nothing more is told: this waits for the request's end.
+        // Waits for the request's end.
         let _ = told.changed().await;
     }
     Err("the plugin's access changed while its picture was asked for".into())
 }
 
-/// The one check before a picture is given out, wherever it comes from: memory, the disk, its server, a `304`, or the
-/// disk while its server says nothing. The installation it was asked for is the one the state names, and the plugin was
-/// not removed here since; every address of its way is still the plugin's, with the same cookies (by their digest) and
-/// the same accepted certificate; and it is no older than `may_be`. The removals and the age are judged last, after
-/// the waits for the record, the state and the jar, during which the plugin may be removed and the thirty days run out.
+/// The one check before a picture is given out, wherever it comes from: the installation it was asked for is
+/// still the plugin's, every address of its way is still allowed, with the same cookies and the same accepted
+/// certificate, and it is no older than `may_be`. The removals and the age are judged last, after the waits for
+/// the state and the jar.
 async fn given(asking: &Asking, picture: &Picture, may_be: Duration) -> bool {
     let (grants, vault) = (asking.grants.clone(), asking.disk.vault.clone());
     let Ok((Ok(access), installed)) = crate::net_runtime::spawn_blocking(move || (grants(), vault())).await else { return false };
@@ -1120,7 +1085,6 @@ async fn given(asking: &Asking, picture: &Picture, may_be: Duration) -> bool {
         return false;
     }
     for (url, cookies, pins) in picture.way.iter() {
-        // A certificate accepted in place of another is a server the picture did not come from.
         if access.player_may_load(url).is_err() || access.pins_of(url).map(<[String]>::to_vec) != *pins {
             return false;
         }
@@ -1137,13 +1101,12 @@ async fn given(asking: &Asking, picture: &Picture, may_be: Duration) -> bool {
 #[derive(Clone)]
 struct Disk {
     place: &'static Place,
-    /// The installation the state names for the plugin now (`Record::vault`), 0 for none: read when a picture is
-    /// asked for, when one is given out, and just before one is kept.
+    /// The installation the state names for the plugin now (`Record::vault`), 0 for none.
     vault: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
 impl Disk {
-    /// The player's, for the plugin `id`. The first one of a run starts the run's clean-up.
+    /// The player's, for the plugin `id`. The first one of a run starts the clean-up.
     fn of_app(id: &str) -> Disk {
         kept_on_disk::start_once(|| Store::of_app().state().ok().map(|state| state.plugins.values().map(|record| record.vault).collect()));
         let id = id.to_string();
@@ -1152,8 +1115,7 @@ impl Disk {
     }
 }
 
-/// Whom a picture is asked for, and how: the plugin and the address, its record and its jar as they are whenever they
-/// are asked, and where its pictures are kept.
+/// Whom a picture is asked for, and how: the record and the jar as they are whenever they are asked.
 #[derive(Clone)]
 struct Asking {
     grants: Grants,
@@ -1167,9 +1129,9 @@ struct Asking {
 #[derive(Clone)]
 struct Asked {
     asking: Asking,
-    /// The plugin's removals in this process ([`Kept::removals_of`]), the installation the state names (0 for none) and
-    /// the purge count, each taken before anything was fetched: a removal or a clear of the history from then on is
-    /// not undone by what comes of it.
+    /// The plugin's removals in this process, the installation the state names (0 for none) and the purge
+    /// count, each taken before anything was fetched: a later removal or a clear of the history is not undone
+    /// by the answer.
     removals: u64,
     vault: u64,
     epoch: u64,
@@ -1178,39 +1140,32 @@ struct Asked {
 /// What a request for a picture came to, for everyone who asked for it while it lasted.
 #[derive(Clone)]
 enum Outcome {
-    /// The picture, and how old it may be when it is given out: its hour, or the thirty days of one shown while its
-    /// server says nothing.
+    /// The picture, and how old it may be when it is given out.
     Picture(Picture, Duration),
-    /// What its server answered was no longer the plugin's to show when it came: the viewer signed out or the cookies
-    /// changed, an address was taken back, another certificate accepted, the plugin removed or installed again. Nothing
-    /// of it is published, and whoever waited asks again, by a request of its own: the answer is no failure of the
-    /// picture's, and the next request asks by the plugin's way as it is now.
+    /// The answer was no longer the plugin's to show when it came (signed out, an address taken back, removed
+    /// or installed again): nothing is published, and whoever waited asks again.
     Overtaken,
-    /// Why there is none: its server took it back or said nothing, what came is no picture, or the plugin may not ask.
     Failed(String),
 }
 
 /// What a request's answer does to the file kept for its address.
 #[derive(Clone, Copy)]
 enum OnDisk {
-    /// Nothing: none was read, its server was not asked, or what came is no longer the plugin's and its server did not
-    /// take it back.
+    /// None was read, its server was not asked, or what came is no longer the plugin's.
     Nothing,
-    /// Read and given out: used now, for the clean-up's order.
+    /// Read and given out: its place in the clean-up's order.
     Used,
     /// Its server gave a picture from the address itself: kept over whatever is there.
     Write,
-    /// Its server confirmed it (a `304`): its header gets the new time ([`Place::confirm`]).
+    /// A `304`: its header gets the new time ([`Place::confirm`]).
     Confirm,
     /// Its server took it back, answers with something that is no picture, or gives one only by a redirect.
     Delete,
 }
 
-/// The requests for pictures under way: one for a plugin's address at a time, a picture asked of its server again
-/// included, from the disk and the server to the publication of what came of it ([`Asked::publish`]). Whoever asks for
-/// the picture meanwhile waits for that one's outcome and does not ask the server: two answers about one picture,
-/// coming back in either order, would each decide what is kept, and the later would undo the other. An address of a
-/// plugin's is one installation's at a time, so the file a vault and an address name has one request at a time too.
+/// The requests for pictures under way, one for a plugin's address at a time, from the disk and the server to
+/// the publication of what came of it ([`Asked::publish`]). Whoever asks meanwhile waits for its outcome: two
+/// answers about one picture, coming back in either order, would each decide what is kept.
 type UnderWay = HashMap<(String, String), watch::Receiver<Option<Outcome>>>;
 
 fn under_way() -> MutexGuard<'static, UnderWay> {
@@ -1218,10 +1173,9 @@ fn under_way() -> MutexGuard<'static, UnderWay> {
     UNDER_WAY.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// A request's entry in [`under_way`], with the sender of its outcome. It goes with the request's task however that
-/// ends, a panic included: the entry first, then the sender, so whoever waits for the request's end finds it no longer
-/// under way, and the list keeps no request that ended without an answer. Only its own entry is taken off, never one
-/// of a request begun after it.
+/// A request's entry in [`under_way`], with the sender of its outcome. It goes with the request's task however
+/// that ends, a panic included, and before the sender does, so whoever waits for the end finds it no longer
+/// under way. Only its own entry is taken off.
 struct Entry {
     key: (String, String),
     own: watch::Receiver<Option<Outcome>>,
@@ -1237,10 +1191,9 @@ impl Drop for Entry {
     }
 }
 
-/// The outcome of the request for the picture under way, or of a new one, and where it is told, whose sender goes with
-/// the request's end. A request runs on a task of its own to its end, whoever stops waiting for it; its outcome is told
-/// as soon as it is known, and the next request for the picture begins only once what came of it is published, on
-/// disk as well.
+/// The outcome of the request for the picture under way, or of a new one, and where it is told, whose sender
+/// goes with the request's end. A request runs on a task of its own to its end, whoever stops waiting; the next
+/// one for the picture begins only once what came of it is published, on disk as well.
 async fn request(asking: &Asking) -> (Outcome, watch::Receiver<Option<Outcome>>) {
     let key = (asking.id.clone(), asking.address.clone());
     let (mut outcome, begun) = {
@@ -1254,14 +1207,14 @@ async fn request(asking: &Asking) -> (Outcome, watch::Receiver<Option<Outcome>>)
             }
         }
     };
-    // Spawned once the list is let go of: an entry that ends takes it again, and a task that cannot start ends at once.
+    // Once the list is let go of: an entry that ends takes it again, and a task that cannot start ends at once.
     if let Some(entry) = begun {
         let asking = asking.clone();
         drop(crate::net_runtime::spawn(async move {
             let asked = Asked::begin(asking).await;
             let (outcome, on_disk) = asked.answer().await;
             asked.publish(outcome, on_disk, &entry.tell).await;
-            // Here at the latest, and by unwinding if anything above panics.
+            // By unwinding if anything above panics.
             drop(entry);
         }));
     }
@@ -1278,17 +1231,14 @@ impl Asked {
         Asked { asking, removals, vault, epoch }
     }
 
-    /// What the disk and the server say of the picture, judged by [`given`] before anything of it is published (an
-    /// answer it fails is [`Outcome::Overtaken`]), and what that does to the file kept for the address.
-    ///
-    /// A picture on disk that is still the plugin's by its installation and its way is used as it is within its hour.
-    /// Past it, its server is asked again by its validators. While the kept picture could still be shown in its place
-    /// (within [`STALE_FOR`]), the server is waited for [`ASK_AGAIN_TIME`] at most and then let go of, with its permit:
-    /// a confirmation that would come later is lost, and the next request asks again. While the server says nothing,
-    /// the kept picture is shown, judged once the wait is over. Without one, the server is asked as for any picture.
+    /// What the disk and the server say of the picture, judged by [`given`] before anything of it is published,
+    /// and what that does to the file kept for the address. Within its hour the file is used as it is; past it,
+    /// its server is asked again by its validators. While the kept picture could still be shown (within
+    /// [`STALE_FOR`]), the server is waited for [`ASK_AGAIN_TIME`] at most and let go of with its permit: a
+    /// later confirmation is lost.
     async fn answer(&self) -> (Outcome, OnDisk) {
         let kept = match self.read_kept().await {
-            // Its installation and its way, whatever its age.
+            // Whatever its age.
             Some(kept) if given(&self.asking, &kept, Duration::MAX).await => Some(kept),
             _ => None,
         };
@@ -1303,17 +1253,17 @@ impl Asked {
             kept => self.ask(kept.as_ref()).await,
         };
         let (picture, on_disk) = match (answer, kept) {
-            // From the address itself it is kept over whatever is there. By a redirect it is kept in memory alone, where
-            // each address of its way is checked again, and the file asked about goes: the address no longer gives it.
+            // By a redirect it is kept in memory alone, where each address of its way is checked again, and the
+            // file goes: the address no longer gives it.
             (Ok(Some(new)), kept) => {
                 let on_disk = if new.way.len() == 1 { OnDisk::Write } else if kept.is_some() { OnDisk::Delete } else { OnDisk::Nothing };
                 (new, on_disk)
             }
             (Ok(None), Some(kept)) => (Picture { fetched: SystemTime::now(), ..kept }, OnDisk::Confirm),
             (Ok(None), None) => return (Outcome::Failed("a picture was confirmed that nobody asked about".into()), OnDisk::Nothing),
-            // No answer: the kept picture stands in while it passes the check. When it does not, that is a failure
-            // and not an answer overtaken: the server said nothing to this request, and would have as little to say
-            // to the next.
+            // The kept picture stands in while it passes the check. When it does not, that is a failure and not
+            // an answer overtaken: the server said nothing, and would have as little to say to the next
+            // request.
             (Err(Failed::Silent(why)), Some(kept)) => {
                 return if given(&self.asking, &kept, STALE_FOR).await { (Outcome::Picture(kept, STALE_FOR), OnDisk::Used) } else { (Outcome::Failed(why), OnDisk::Nothing) };
             }
@@ -1322,10 +1272,8 @@ impl Asked {
             (Err(failed), Some(_)) => return (Outcome::Failed(failed.why()), OnDisk::Delete),
             (Err(failed), None) => return (Outcome::Failed(failed.why()), OnDisk::Nothing),
         };
-        // An answer speaks for the way it was asked by, and may come after the viewer signed out, took an address back,
-        // accepted another certificate or removed the plugin: then it is neither published nor shown, and the file is
-        // not deleted either, since its server did not take it back. Nor is it a failure: the picture is asked for
-        // again, by the plugin's way as it is by then.
+        // The answer may come after the viewer signed out, took an address back or removed the plugin: neither
+        // published nor shown, and the file stays, since its server did not take it back.
         if given(&self.asking, &picture, KEPT_FOR).await {
             (Outcome::Picture(picture, KEPT_FOR), on_disk)
         } else {
@@ -1333,8 +1281,7 @@ impl Asked {
         }
     }
 
-    /// The picture kept on disk for the address, read whole ([`Place::read`]), with the way its header names: the
-    /// address, the digest of its cookies, its certificates. Judged by the caller.
+    /// The picture kept on disk for the address, with the way its header names. Judged by the caller.
     async fn read_kept(&self) -> Option<Picture> {
         if self.vault == 0 {
             return None;
@@ -1346,10 +1293,9 @@ impl Asked {
         Some(Picture { kind: stored.kind, bytes: stored.bytes.into(), way: [(url, cookies, pins)].into(), fetched: stored.fetched, etag, modified, removals: self.removals, vault })
     }
 
-    /// The one place what a request came to is published: the picture in memory (within its hour, and while the plugin
-    /// is the installation it was asked for: [`Kept::put`]), then the outcome told to whoever waits for it, then the
-    /// file kept for the address as its server's answer says. The last is waited for to its end, the request with it,
-    /// so the next request for the picture reads what this one left; the waiters are not.
+    /// The one place what a request came to is published: memory, then the outcome told, then the file. The
+    /// file is waited for, the request with it, so the next request for the picture reads what this one left;
+    /// the waiters are not.
     async fn publish(&self, outcome: Outcome, on_disk: OnDisk, tell: &watch::Sender<Option<Outcome>>) {
         let picture = match &outcome {
             Outcome::Picture(picture, _) => Some(picture.clone()),
@@ -1464,7 +1410,7 @@ mod tests {
     /// The history on, nothing purged.
     const OPEN: Rules = Rules { keeps: |_| true, epoch: || 0, commit: |_, _, commit| commit() };
 
-    /// Pictures kept in memory alone, as for an installation from before vaults.
+    /// Pictures kept in memory alone.
     fn memory() -> Disk {
         Disk { place: kept_on_disk::player(), vault: Arc::new(|| 0) }
     }
@@ -1474,7 +1420,7 @@ mod tests {
         Asked::begin(Asking { grants: grants.clone(), id: id.into(), address: address.into(), jar, disk: memory() }).await
     }
 
-    /// The picture at `address` from its server, every hop of the way asked of `grants` before it.
+    /// The picture at `address` from its server.
     async fn fetch_picture(grants: &Grants, id: &str, address: &str, jar: Jar) -> Result<Picture, String> {
         match asked(grants, id, address, jar).await.ask(None).await {
             Ok(Some(picture)) => Ok(picture),
@@ -1507,15 +1453,14 @@ mod tests {
         Shelf { disk: Disk { place, vault: Arc::new(move || of.load(Ordering::SeqCst)) }, place, vault }
     }
 
-    /// What the next run finds: nothing of the plugin's in memory, its removals as they were, and on disk what its
-    /// requests left. A run ends once they have published ([`settled`]): memory emptied while one still writes its
-    /// file, the next picture asked for would join that request and be given its outcome, not what the disk holds.
+    /// What the next run finds: nothing of the plugin's in memory, and on disk what its requests left. Waits
+    /// for them to publish: the next picture asked for would join one still writing and not read the disk.
     async fn new_run(id: &str) {
         assert!(until(|| !under_way().keys().any(|(of, _)| of == id)).await, "a request of {id} is still under way");
         kept().pictures.retain(|(of, ..)| of != id);
     }
 
-    /// The request for a picture over, what came of it published on disk as well.
+    /// The request for a picture over, its file included.
     async fn settled(id: &str, address: &str) {
         let key = (id.to_string(), address.to_string());
         assert!(until(|| !under_way().contains_key(&key)).await);
@@ -1768,8 +1713,8 @@ mod tests {
         assert_eq!(asked.load(Ordering::SeqCst), 6);
     }
 
-    /// A server that takes every connection and says nothing on it: how many it was asked, and how many of them were
-    /// let go of by the player.
+    /// A server that takes every connection and says nothing on it: how many it was asked, and how many the
+    /// player let go of.
     async fn silent_server() -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let own = format!("http://{}", listener.local_addr().unwrap());
@@ -1798,8 +1743,7 @@ mod tests {
         let started = Instant::now();
         assert_eq!(picture(&grants, id, &address, NO_JAR, &shelf.disk).await.unwrap().bytes[..], *PNG);
         assert!(started.elapsed() < ASK_AGAIN_TIME + Duration::from_secs(1));
-        // Its request ends with the wait, its permit and its connection with it: a page that has the old picture does
-        // not leave a request behind it for the rest of the thirty seconds.
+        // Its request ends with the wait, its permit and its connection with it.
         assert_eq!(asked.load(Ordering::SeqCst), 1);
         assert!(until(|| let_go.load(Ordering::SeqCst) == 1).await, "the request goes on after the wait");
         new_run(id).await;
@@ -1857,8 +1801,8 @@ mod tests {
     #[tokio::test]
     async fn an_answer_that_comes_after_a_sign_out_or_a_removal_is_neither_kept_nor_shown() {
         static ACCOUNT: AtomicUsize = AtomicUsize::new(1);
-        // What happens while the server answers: 1 the viewer signs out, 2 the plugin is removed by another player,
-        // 3 by this one.
+        // What happens while the server answers: 1 the viewer signs out, 2 another player removes the plugin, 3
+        // this one.
         static MEANWHILE: AtomicUsize = AtomicUsize::new(0);
         // Whether the server gives a new picture rather than confirm the one kept.
         static NEW: AtomicUsize = AtomicUsize::new(0);
@@ -1969,8 +1913,8 @@ mod tests {
         assert!(shelf.place.read(8, &address, drawable).is_some() && shelf.place.read(7, &address, drawable).is_none());
     }
 
-    /// A server whose first answer comes after a while and whose later answers come at once: how many requests it
-    /// had, and the most it had at once.
+    /// A server whose first answer comes after a while and whose later ones come at once: how many requests it
+    /// had, and the most at once.
     async fn one_answer_then_another(first: Vec<u8>, then: Vec<u8>) -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let own = format!("http://{}", listener.local_addr().unwrap());
@@ -2030,8 +1974,8 @@ mod tests {
                 "403 then 304" => {
                     assert!(one.unwrap_err().contains("403"));
                     assert_eq!((in_memory(), on_disk()), (None, None), "{order}: gone");
-                    // Nothing is kept to ask about, so nothing to confirm: a 304 to a request for the whole picture is
-                    // no picture, and the one taken back does not come back.
+                    // Nothing is kept to ask about, so a 304 is no picture, and the one taken back does not
+                    // come back.
                     assert!(get().await.unwrap_err().contains("304"));
                     assert_eq!((in_memory(), on_disk()), (None, None), "{order}: not brought back");
                 }
@@ -2232,7 +2176,7 @@ mod tests {
         .await;
         let id = "org.example.cleared";
         assert!(picture(&granted(&[&own]), id, &format!("{own}/cleared.png"), NO_JAR, &shelf.disk).await.is_ok(), "shown all the same");
-        // A removal takes the plugin out of the state, its grants with it: the answer that comes after it is asked for
+        // A removal takes the plugin's grants out of the state: the answer that comes after it is asked for
         // again, and that request finds no plugin to ask for.
         let installed = |origin: &str| -> Grants {
             let (vault, access) = (shelf.vault.clone(), Access { origins: vec![origin.to_string()], ..Access::default() });
@@ -2272,8 +2216,8 @@ mod tests {
         let shelf = shelf("unasked", OPEN);
         let (id, address) = ("org.example.unasked", format!("{own}/poster.png"));
         let access = Access { origins: vec![own.clone()], ..Access::default() };
-        // The plugin as its record is read for the check of the kept picture, and as it is read a moment later, when
-        // its server would be asked.
+        // The record read for the check of the kept picture, and a moment later, when its server would be
+        // asked.
         for (what, then) in [("switched off", Err("the plugin is off".to_string())), ("its state unread", Err("the state cannot be read".to_string())), ("the address taken back", Ok(Access::default()))] {
             new_run(id).await;
             kept_past_its_hour(&shelf, &address, PNG, None);
@@ -2450,8 +2394,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// What proves who the viewer is goes to the film's own server and to the author's `hosts`, as ever, and to
-    /// no other media host: the API's key is not the CDN's to read.
+    /// What proves who the viewer is goes to the film's own server and to the author's `hosts`, and to no other
+    /// media host: the API's key is not the CDN's to read.
     #[tokio::test]
     async fn a_key_for_the_api_does_not_go_to_a_media_host() {
         let (cdn, _) = server(|head| answer("200 OK", "", head.as_bytes())).await;
@@ -2477,7 +2421,7 @@ mod tests {
         let script = declared(&[&cdn], &[&home]);
         assert!(get(script, film.clone(), film.clone(), headers, NO_JAR).await.contains("authorization: bearer k"), "a host of `hosts` is asked as before");
 
-        // The jar answers by host: the session of the one is not sent to the other, and one the plugin wrote itself goes nowhere else.
+        // The jar answers by host; a cookie the plugin wrote itself goes nowhere else.
         static HOME: Mutex<String> = Mutex::new(String::new());
         *HOME.lock().unwrap() = home.clone();
         let jar: Jar = |_, address| address.starts_with(HOME.lock().unwrap().as_str()).then(|| "session=1".to_string());
@@ -2517,7 +2461,7 @@ mod tests {
         assert_eq!(measure(&jpeg), Some(("image/jpeg", 20, 30)));
     }
 
-    /// Each `ispe` of an AVIF is one image: two within the limits pass, and one over them is the size given.
+    /// Two sizes within the limits pass, and one over them is the size given.
     #[test]
     fn an_avif_is_judged_by_each_of_its_sizes() {
         let avif = |sizes: &[(u32, u32)]| {

@@ -2,7 +2,7 @@
 import { Ahead } from './ahead';
 
 /**
- * Each is fetched by an image that stands in no page, kept here until it has loaded or failed or is given up: a plugin's page that
+ * Each is fetched by an image that stands in no page, kept here until it ends or is given up: a page that
  * closes takes nothing under way with it, and no decoded picture is held once it is done.
  */
 const images = new Set<HTMLImageElement>();
@@ -25,8 +25,8 @@ export const ahead = new Ahead(
 );
 
 /**
- * `{@attach loading(src)}` on a picture of the page: while it loads, nothing is fetched ahead (`busy`). Again for
- * each `src` the element is given; one already in (the gate's memory answered at once) holds nothing back.
+ * `{@attach loading(src)}` on a picture of the page: while it loads, nothing is fetched ahead (`busy`). One
+ * already in holds nothing back.
  */
 export function loading(src: string | null | undefined) {
   return (img: HTMLImageElement) => {

@@ -1,8 +1,7 @@
 /**
- * The host's answers (`native:plugins`, typed in `$host/plugins`) as the page's own records.
- *
- * Structural: it names the fields it reads and imports nothing of the host, so its test needs none.
- * What comes out is read once more by `runtime.svelte.ts` before anything is granted on it.
+ * The host's answers (`native:plugins`, typed in `$host/plugins`) as the page's own records. Structural: it
+ * imports nothing of the host, so its test needs none. `runtime.svelte.ts` reads what comes out once more
+ * before anything is granted on it.
  */
 import type { PluginCode, Locales, Permission, PluginRecord } from './types';
 
@@ -55,12 +54,11 @@ function localesOf(labels: Record<string, HostLabels>): Locales {
   return out;
 }
 
-/** What "Installed from" says: a file's name, a developer's folder, the address a link or the catalog downloaded it from. */
 const fromOf = (source: NonNullable<HostInfo['source']>): string =>
   source.kind === 'file' ? source.name : source.kind === 'dev' ? source.path : source.url;
 
 export function recordOf(info: HostInfo): PluginRecord {
-  // Nothing is said to be granted for files nobody approved yet: the consent sheet asks about those.
+  // Nothing is granted yet for files nobody approved: the consent sheet asks about those.
   const refused = info.permissions.filter((p) => p.optional && !p.granted).map((p) => p.name);
   return {
     manifest: {

@@ -1,16 +1,11 @@
 /**
- * An entry of the queue that mpv cannot open: a torrent's file, by which torrent and which file.
+ * An entry of the queue that mpv cannot open: a torrent's file, whose address is a server of this
+ * session's. The queue holds `queued://torrent/<key>/<file>` in its place, and the player opens it when
+ * its turn comes (`queue-mix.svelte.ts`). `<key>`: the info hash, or a session name for a `.torrent` not
+ * read yet; `<file>`: the index, or `all` while the files are not known.
  *
- * What a torrent's file is played from is an address on a server of this session, and the torrent may not be
- * in the session at all, so the queue holds `queued://torrent/<key>/<file>` in its place and the player opens it
- * when its turn comes (`queue-mix.svelte.ts`), as it does a plugin's episode (`plugins/sources.ts`). `<key>` is
- * the info hash, or a name of this session's own for a `.torrent` file nobody has read yet; `<file>` is the
- * file's index, or `all` for a torrent whose files are not known: one entry until it is opened.
- *
- * **A reference never carries the magnet.** mpv writes every address it is given into its log, and a magnet
- * may name a tracker with the viewer's own key in it. Where the torrent comes from is kept here, in memory.
- *
- * A leaf: `source.ts` and the queue both ask it.
+ * **A reference never carries the magnet**: mpv writes every address into its log, and a magnet may name
+ * a tracker with the viewer's own key in it. A leaf: `source.ts` and the queue both ask it.
  */
 import { isBareMagnet } from './magnet';
 
@@ -72,8 +67,8 @@ export function keyOfTorrent(source: string): string {
 }
 
 /**
- * Where the torrent `key` is opened from. The first one said stays, unless it names no tracker and this one does.
- * One or the other as it was given, never the trackers of both: a tracker's address may carry a viewer's own key.
+ * The first source said stays, unless it names no tracker and this one does. Never the trackers of both:
+ * a tracker's address may carry a viewer's own key.
  */
 export function noteTorrentSource(key: string, source: string): void {
   const had = sources.get(key.toLowerCase());

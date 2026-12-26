@@ -44,7 +44,6 @@ import { osd } from '$lib/osd.svelte';
 
 const fields = () => [...document.querySelectorAll<HTMLInputElement>('.plugin-surface input')];
 
-/** The box the section's page scrolls in. */
 function scrollerOfPage(): HTMLElement | null {
   let page = document.querySelector<HTMLElement>('.plugin-surface');
   while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
@@ -53,7 +52,7 @@ function scrollerOfPage(): HTMLElement | null {
 
 const worst = { timer: 0, frame: 0, frames: 0, watching: false };
 
-/** A timer and the frames, each asked how late it came: the timer is right on a desktop nobody looks at as well. */
+/** The timer is right on a desktop nobody looks at as well. */
 function watchGaps(): void {
   worst.watching = true;
   let timer = performance.now();
@@ -76,7 +75,7 @@ function watchGaps(): void {
 /** A `frames` step is under way: a second one would time the first one's wrappers, and put them back for good. */
 let timing = false;
 
-/** Times every read of a box, by what was read and where from. */
+/** By what was read and where from. */
 function watchReads(reads: Map<string, { n: number; ms: number; max: number }>): () => void {
   const undo: (() => void)[] = [];
   const timed = <T>(name: string, run: () => T): T => {
@@ -131,7 +130,8 @@ export async function pluginStep(step: string, at: string): Promise<void> {
       case 'close': closePluginSection(); break;
       case 'find': setQuery(value); break;
       case 'press': {
-        // A dialog's controls too (the consent and link sheets: their buttons are in the footer, outside the surface).
+        // A dialog's controls too: the consent and link sheets have their buttons in the footer, outside the
+        // surface.
         const all = [...document.querySelectorAll<HTMLElement>('.plugin-surface button, .plugin-surface [role="button"], .plugin-surface [role="switch"], .plugin-surface [role="radio"], .plugin-surface [role="tab"], .slot-say button, [role="dialog"] button')];
         const found = all.find((b) => b.textContent?.trim() === value) ?? all.find((b) => b.textContent?.includes(value)) ?? all.find((b) => b.getAttribute('aria-label') === value);
         found?.click();
@@ -150,8 +150,8 @@ export async function pluginStep(step: string, at: string): Promise<void> {
         const opener = document.querySelector<HTMLElement>(`.plugin-surface .choose-open[aria-label^="${label}"]`);
         opener?.click();
         await new Promise((r) => setTimeout(r, 300));
-        // That select's options only: another one may have an option of the same words. An unfolded list stands at
-        // the document's root (`.choose-pop`), one at a time; a long one is filtered by the words first.
+        // That select's options only: another one may have an option of the same words. An unfolded list
+        // stands at the document's root (`.choose-pop`), one at a time.
         const pop = document.querySelector<HTMLElement>('.choose-pop');
         const filter = pop?.querySelector<HTMLInputElement>('.choose-filter');
         if (filter) {

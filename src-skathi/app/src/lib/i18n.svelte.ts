@@ -1,19 +1,10 @@
 /**
- * UI localization. Russian, English and Simplified Chinese, chosen once and
- * stored in localStorage.
+ * UI localization: Russian, English and Simplified Chinese, stored in localStorage. `t()` reads
+ * reactive state, so every call site follows a change of language.
  *
- * `t()` reads reactive state, so every call site re-renders when the language
- * changes — including plain markup, without any per-component subscription.
- * Keys are flat and namespaced by dot. The dictionaries are one module per
- * language under `i18n/` — plain TypeScript rather than JSON, because `ru.ts`
- * is the source of truth for the key set and the other two are held to it by
- * `satisfies`, so a missing English or Chinese string is a type error rather
- * than a silent gap. The Chinese is translated from the English, against the
- * glossary in docs/zh-glossary.md — read it before adding a key.
- *
- * Platform-dependent wording (Explorer vs Finder, Windows HDR vs macOS EDR)
- * gets separate keys instead of branching inside a string: the two sentences
- * differ by more than one word in at least one language.
+ * `ru.ts` defines the key set and the other two are held to it by `satisfies`, so a missing string
+ * is a type error. The Chinese follows docs/zh-glossary.md. Platform-dependent wording (Explorer
+ * and Finder) gets separate keys, not a branch inside a string.
  */
 
 import { en } from './i18n/en';
@@ -24,7 +15,7 @@ export type { MessageKey };
 
 export type Locale = 'ru' | 'en' | 'zh';
 
-/** Exported for the tests, which check the three against each other. */
+/** Exported for the tests. */
 export const DICTS: Record<Locale, Record<MessageKey, string>> = { ru, en, zh };
 
 /// What `<html lang>` says. `zh` alone leaves the engine to guess the script,
@@ -38,12 +29,11 @@ function detectLocale(): Locale {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'ru' || saved === 'en' || saved === 'zh') return saved;
   } catch {
-    // localStorage unavailable — fall through to the system language
+    // localStorage unavailable: the system language
   }
   const system = navigator.language ?? '';
   if (/^ru\b/i.test(system)) return 'ru';
-  // Simplified only: a Traditional-script system (Taiwan, Hong Kong, Macau)
-  // gets English, which it chose a language over, rather than the other script.
+  // Simplified only: a Traditional-script system (Taiwan, Hong Kong, Macau) gets English.
   if (/^zh\b/i.test(system) && !/-(tw|hk|mo|hant)\b/i.test(system)) return 'zh';
   return 'en';
 }
@@ -58,15 +48,14 @@ export function locale(): Locale {
   return state.current;
 }
 
-/// The document is told twice: `lang` is what it is, and `data-lang` is what the stylesheet reads, because
-/// Skathi drops `:lang()`.
+/// `data-lang` is what the stylesheet reads: Skathi drops `:lang()`.
 function tell(next: Locale) {
   document.documentElement.lang = HTML_LANG[next];
   document.documentElement.setAttribute('data-lang', next);
 }
 
 const changed = new Set<(next: Locale) => void>();
-/// Called after every change of language (the host's own menu titles, which are not `t()`).
+/// For what is not `t()`: the host's own menu titles.
 export function onLocale(f: (next: Locale) => void): () => void {
   changed.add(f);
   return () => changed.delete(f);
@@ -78,7 +67,7 @@ export function setLocale(next: Locale) {
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch {
-    // not critical: the choice simply will not survive a restart
+    // not kept past this run
   }
   tell(next);
   for (const f of changed) f(next);
@@ -94,9 +83,8 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
 }
 
 /**
- * A list as this language writes one: `a, b, c`, or `a、b、c` in Chinese.
- * For lists built at runtime (genres, dubs, changed settings); a fixed list
- * belongs inside the string.
+ * A list as this language writes one: `a, b, c`, or `a、b、c` in Chinese. For lists built at runtime;
+ * a fixed one belongs inside the string.
  */
 export function joinList(items: readonly string[]): string {
   return items.join(t('list.sep'));

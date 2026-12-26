@@ -1,7 +1,6 @@
 /**
  * The consent sheet's one sentence for what costs nothing: "It can also keep its own settings on this
- * computer, show short notices". The words are the player's, one phrase for each quiet line, joined as
- * the viewer's language joins a list.
+ * computer, show short notices".
  */
 import { joinList, t, type MessageKey } from '$lib/i18n.svelte';
 import type { ConsentLine, LineId } from './permissions';

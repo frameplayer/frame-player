@@ -1,10 +1,7 @@
 /**
- * What the plugin system stands on and does not own: the host's side (`$host/plugins`,
- * `$host/isolator`) and the drawing of a plugin's interface (`ui/`).
- *
- * Each is an interface here and is handed over once, at start (`connect.ts`). A build without one
- * says so ("this build cannot run plugins") and everything else of the player works; the tests hand
- * over their own.
+ * What the plugin system stands on and does not own: the host's side (`$host/plugins`, `$host/isolator`) and
+ * the drawing of a plugin's interface (`ui/`), handed over once, at start (`connect.ts`). A build without one
+ * says "this build cannot run plugins"; the tests hand over their own.
  */
 import type { Choice } from './grants';
 import type { PageSeen } from './ui/surface.svelte';
@@ -22,10 +19,13 @@ export interface FilmCookies {
 export interface PluginHost {
   list(): Promise<unknown[]>;
   inspect(path: string): Promise<unknown>;
-  /** `choice`: the consent sheet's switches of optional permissions, saved with the approval; `incumbent`:
-   *  the inspection's value for what it replaces, which the host holds the installation to; `on`: a new plugin is installed switched on, in the same change. */
+  /**
+   * `choice`: the consent sheet's switches of optional permissions, saved with the approval; `incumbent`: the
+   * inspection's value for what it replaces, which the host holds the installation to; `on`: a new plugin is
+   * switched on in the same change.
+   */
   install(path: string, hash: string, choice: Choice, incumbent: string, on: boolean): Promise<unknown>;
-  /** On approves the files `hash` names with the sheet's switches (`choice`) in the same change; off ignores them. */
+  /** On approves the files `hash` names with the sheet's switches (`choice`) in the same change; off ignores both. */
   setEnabled(id: string, on: boolean, hash: string, choice: Choice): Promise<unknown>;
   remove(id: string): Promise<void>;
   /** The code of a plugin that is on, of the files the viewer agreed to. */
@@ -61,8 +61,8 @@ export interface PluginHost {
   fetchLink(url: string, hash: string): Promise<FetchedPackage>;
   /** The same for the plugin in the latest release of a GitHub repository, `<owner>/<repository>`. */
   fetchGithub(repository: string): Promise<FetchedPackage>;
-  /** An entry of the signed catalog index, downloaded and checked against the index; refused before any
-   *  download (`catalogChanged`) when the index lists another release than the one `shown`. */
+  /** An entry of the signed catalog index, checked against it; refused before any download (`catalogChanged`)
+   *  when the index lists another release than the one `shown`. */
   fetchCatalog(id: string, shown: { package: string; hash: string }): Promise<FetchedPackage>;
   /** What the signed index says of a plugin, before anything is downloaded (`card.ts` reads it). */
   catalogCard(id: string): Promise<unknown>;
@@ -91,7 +91,7 @@ export interface IsolateExit {
   storageError?: string;
 }
 
-/** What the host tells of an isolate's connections and nothing tells the isolate: a trusted event of Skathi's. */
+/** What the host tells of an isolate's connections and nothing tells the isolate. */
 export type NetworkEvent =
   | { kind: 'address-refused'; host: string; address: string; port: number }
   | { kind: 'certificate-refused'; origin: string; fingerprint: string }
@@ -106,7 +106,6 @@ export interface IsolateLike {
   readonly exited: Promise<IsolateExit>;
   onmessage: ((event: MessageEvent) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
-  /** Absent from a host before argon-chat/skathi#459. */
   onnetwork?: ((event: Event & NetworkEvent) => void) | null;
   define(specifier: string, source: string | { source: string; url?: string }): void;
   import(specifier: string): Promise<ModuleLike>;
@@ -134,7 +133,7 @@ export interface IsolatorLike {
 
 // ---- ui/ ----
 
-/** One event of the viewer's on a plugin's surface, as it is posted to the isolate. */
+/** One event of the viewer's on a plugin's surface, as posted to the isolate. */
 export interface SurfaceEvent {
   t: 'ev';
   s: number;
@@ -150,9 +149,10 @@ export interface SurfaceView {
   apply(buffer: unknown): void;
   /** Its element stands in another box than it did. */
   moved(): void;
-  /** Escape, or the head's button (`pressed`): sends the way back of the page on screen; false when it has none, or did not react to the last Escape. */
+  /** Escape, or the head's button (`pressed`): sends the way back of the page on screen; false when it has
+   *  none, or did not react to the last Escape. */
   back(pressed?: boolean): boolean;
-  /** Kept on screen while the next isolate draws: nothing of it stands outside its box or takes the keyboard (a card's menu). */
+  /** Kept on screen while the next isolate draws: nothing of it stands outside its box or takes the keyboard. */
   hold?(): void;
   destroy(): void;
   /** What the plugin sent that this player does not draw, counted by name. */
@@ -164,7 +164,7 @@ export interface SurfaceOptions {
   post(event: SurfaceEvent): void;
   /** Whether a picture at this address may be drawn for this plugin. */
   allowedImage(url: string): boolean;
-  /** Where the page loads that picture from: never the address itself, which would be fetched with the page's own network. */
+  /** Where the page loads that picture from: never the address itself, which the page's own network would fetch. */
   pictureAt(url: string): string | null;
   /** Its stream was broken or over a limit: nothing more is drawn or sent. */
   onstop?(fault: string, detail: string): void;

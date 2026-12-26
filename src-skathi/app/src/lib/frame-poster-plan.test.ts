@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { FIRST_AFTER_S, FIRST_TRIES, MIN_POS_S, PAUSE_SETTLE_S, PosterClock, REFRESH_S } from './frame-poster-plan';
 
-/// Plays `seconds` from `from`, one tick a second; returns the positions a
-/// frame was asked for at.
+/// One tick a second; returns the positions a frame was asked for at.
 function play(c: PosterClock, from: number, seconds: number): number[] {
   const asked: number[] = [];
   for (let i = 1; i <= seconds; i++) if (c.tick(false, from + i)) asked.push(from + i);
   return asked;
 }
 
-/// Stands paused at `pos` for `seconds`; returns how many frames were asked for.
+/// Returns how many frames were asked for.
 function pause(c: PosterClock, pos: number, seconds: number): number {
   let n = 0;
   for (let i = 0; i < seconds; i++) if (c.tick(true, pos)) n++;
@@ -88,8 +87,8 @@ describe('PosterClock', () => {
   it('waits out a seek that has not landed, and takes the place it lands on', () => {
     const c = new PosterClock();
     play(c, 0, 600);
-    // Paused, then sought to a place not yet buffered: mpv reports the new
-    // position while the old frame is still on screen.
+    // Sought to a place not yet buffered: mpv reports the new position while the old frame is still
+    // on screen.
     for (let i = 0; i < 10; i++) expect(c.tick(true, 900, false)).toBe(false);
     expect(c.tick(true, 900)).toBe(false);
     expect(c.tick(true, 900)).toBe(true);

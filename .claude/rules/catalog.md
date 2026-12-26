@@ -1,13 +1,15 @@
 ---
 paths:
   - "src-tauri/src/catalog.rs"
-  - "src/lib/catalog.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/catalog.svelte.ts"
   - "src/lib/components/CatalogDialog.svelte"
   - "services/tmdb/**"
   - "src-skathi/src/catalog*.rs"
-  - "src-skathi/app/src/lib/catalog.svelte.ts"
   - "src-skathi/app/src/host/catalog.ts"
   - "services/cloudflare/tmdb/**"
+  - "src-skathi/app/src/lib/components/CatalogDialog.svelte"
+  - "src-skathi/app/src/lib/covers/**"
+  - "src-skathi/src/covers.rs"
 ---
 
 # catalog — the short form

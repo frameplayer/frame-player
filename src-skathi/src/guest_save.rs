@@ -1,35 +1,14 @@
-//! What a guest window changed, kept: its settings and its watch history (guest.rs).
+//! What a guest window changed, kept: the first player's page writes it into its own storage
+//! (`guest_ask::save`); only when no player has that file in memory does this module write it.
 //!
-//! A guest's storage is a copy that goes with its window. What the viewer changes there is not
-//! lost with it: the guest's page tells apart what changed since the copy (`lib/guest-save.ts`)
-//! and hands the changes to the first player, whose page writes them into its own storage, the
-//! one file one process writes (`guest_ask::save`). Only when no player has that file in memory
-//! does the guest write them into it itself, which is what this module does.
+//! **Who has the file is a lock**, `storage.owner`: every player that is not a guest holds it
+//! shared for life (`own_for_life`); a guest takes it alone for its write, or is refused. The
+//! history's rules are applied here from the file, since the guest's copy may be older; cached
+//! frames go at the first player's next start (`PURGE_KEY`).
 //!
-//! **Who has the file in memory is a lock, not a guess.** A player that is not a guest holds
-//! `storage.owner` in its data folder locked for as long as it lives (`own_for_life`); the lock
-//! goes with the process, however it ends. It is a shared lock: two copies of the player on one
-//! folder each hold it, and it stands until the last of them has ended. A guest that finds
-//! nobody listening on the socket takes the lock alone for the length of its write, or is refused: a player that runs and does not
-//! listen (it could not bind its socket) would write its older copy of the file over the guest's
-//! changes, and saying "kept" then would be false. A player that starts during the write waits
-//! for the lock, and reads the file the guest wrote.
-//!
-//! **The first player's history rules are applied here too**, from the file: the guest's copy of
-//! them may be older (a folder excluded since, a whitelist chosen), and what its own page refuses
-//! while it runs must not get in once it is closed. They are judged by the same decision the page
-//! and the thumbnail cache ask (`thumbs::decide`), with the torrents' folder the first player last
-//! wrote down. What the rules a guest hands over make private goes from the stores and the lists
-//! here; the frames cached for it go at the first player's next start, which this marks
-//! (`PURGE_KEY`), because only that player's page knows how to ask its host for them.
-//!
-//! A batch is `{ "stores": [key], "changes": [change] }`. `stores` are the keys of the stores
-//! about videos, whose entries are named by the video (`IDENTIFIED_STORES` of the page). A change
-//! is one of: `{ "k": key, "v": string | null }`, a value in place of the old one (`null` removes
-//! the key); `{ "k": key, "e": { id: value }, "r": [id] }`, entries of a value that is a JSON
-//! object, the others staying as they are (with `"o": true` the entries go last, in their order);
-//! `{ "k": key, "p": { "add": [dir], "del": [dir],
-//! "set": {…} } }`, the history's rules, where two windows may each have excluded a folder.
+//! A change is `{ k, v }` (null removes the key), `{ k, e: { id: value }, r: [id] }` for entries of
+//! a JSON object (`"o": true`: they go last, in order), or `{ k, p: { add, del, set } }` for the
+//! history's rules.
 use serde_json::{Map, Value};
 use std::path::Path;
 
@@ -46,11 +25,9 @@ const TORRENTS_KEY: &str = "frameplayer.torrents";
 /// The start screen's covers (`COVERS_KEY` of the page): a series' entry is `<folder>\n<title>`.
 const COVERS_KEY: &str = "frameplayer.covers";
 
-/// The identity a store's entry is judged by: its key, except the remembered torrents', whose bare
-/// hash is the torrent `torrent:<hash>/`, and the covers', whose series entry is judged by its
-/// folder (the part before the title) — as the page's `IDENTIFIED_STORES` names them. Judged as a
-/// bare hash a torrent is a source no folder holds, which a whitelist refuses; judged whole, a
-/// series rooted at an excluded folder would not be under it.
+/// The identity a store's entry is judged by: its key, except the remembered torrents' (a bare
+/// hash) and a series' cover (its folder, the part before the title), as the page's
+/// `IDENTIFIED_STORES` names them.
 fn identity<'a>(store: &str, id: &'a str) -> std::borrow::Cow<'a, str> {
     if store == TORRENTS_KEY {
         std::borrow::Cow::Owned(format!("torrent:{}/", id.to_ascii_lowercase()))
@@ -76,24 +53,19 @@ fn own(dir: &Path, alone: bool) -> std::io::Result<Option<std::fs::File>> {
 }
 
 /// A player that is not a guest says the storage file is its own, until it ends. Before the engine
-/// reads the file: a guest in the middle of a write holds the lock for milliseconds, and is waited
-/// for. A second copy of the player on the same folder holds it as well, so the file stays some
-/// player's until the last of them has ended.
+/// reads the file; a guest's write, milliseconds long, is waited for.
 pub fn own_for_life(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
-    // However long the guest's write takes: a player that started without the lock would read the
-    // file as it was and write that over what the guest was told is kept. The write is a read, a
-    // merge and a rename, and the lock goes with a guest that ends in the middle of it.
+    // However long that takes: a player started without the lock would write its older copy over
+    // what the guest was told is kept.
     let mut failed = 0;
     loop {
         match own(dir, false) {
             // Never closed: the lock is this process's for as long as it runs.
             Ok(Some(file)) => return std::mem::forget(file),
             Ok(None) => {}
-            // Asked again for five seconds: an error may be of the moment (no descriptor free),
-            // and says nothing of whether a guest writes. One that stays is a place with no locks
-            // at all, or a folder that cannot be written: a guest cannot write there either, and
-            // a player that did not start for it would be the greater loss.
+            // Asked again for five seconds: an error may be of the moment. One that stays is a
+            // place with no locks or no writing, where a guest cannot write either.
             Err(e) => {
                 failed += 1;
                 if failed == 100 {
@@ -275,12 +247,10 @@ fn edit_list(rules: &Map<String, Value>, field: &str, add: Option<&Value>, del: 
     (list, n, removed)
 }
 
-/// A change to the history's rules: folders excluded and no longer excluded, allowed folders added
-/// and taken off, and the fields set — all applied before anything is judged, so a batch that
-/// takes off two allowed folders is judged by where it ends, not by the step between. What the
-/// stores and the lists hold about what the rules made private goes, as it does in the player
-/// itself: a folder newly excluded, a first allowed folder, one taken off while others stay, links
-/// switched off.
+/// A change to the history's rules, all of it applied before anything is judged, so a batch is
+/// judged by where it ends. What the stores and the lists hold about what became private goes, as
+/// in the player itself: a folder newly excluded, a first allowed folder, one taken off while
+/// others stay, links switched off.
 fn rule(entries: &mut Vec<Value>, key: &str, change: &Map<String, Value>, stores: &[&str], lists: &[&str]) {
     let before = Rules::of(entries, key);
     let mut rules = object_of(entries, key).unwrap_or_default();
@@ -304,12 +274,10 @@ fn rule(entries: &mut Vec<Value>, key: &str, change: &Map<String, Value>, stores
     if !narrowed {
         return;
     }
-    // Judged with the history switch left out: switching it off deletes nothing.
-    // Torrents are not judged here at all: they wait for the page (`doomed_now` with no folder),
-    // which the mark below sends to purge at its start, after asking the host where torrents go.
-    // The folder written down in this storage may be stale — the host commits a change of it
-    // before the page writes it down, and the first player may have closed in between — and a
-    // stale folder must not decide what is deleted.
+    // Judged with the history switch left out: switching it off deletes nothing. Torrents wait for
+    // the page (`doomed_now` with no folder), which the mark below sends to purge at its start: the
+    // torrents' folder written down in this storage may be stale, and a stale one must not decide
+    // what is deleted.
     let judge = crate::thumbs::PrivacyState { all: false, torrent_root: String::new(), ..after.privacy };
     let inside = |id: &str| crate::thumbs::doomed_now(id, &judge);
     put(entries, PURGE_KEY, Some("1".into()));

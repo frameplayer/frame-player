@@ -1,42 +1,12 @@
-//! Finding an episode's closing credits without chapters, by their song and by
-//! the picture.
+//! Finding an episode's closing credits without chapters.
 //!
-//! **By the song first.** A series whose credits run under the same song each
-//! episode shares it with its neighbor, as it shares its opening, and
-//! `intro::ending_find` finds it the same way. That is the only way to find
-//! credits drawn over a picture, which the search below cannot see; and the
-//! song can end before the file does, when a scene follows the credits.
+//! **By the song first** (`intro::ending_find`), shared with a neighbor: the only way to find
+//! credits drawn over a picture. **By the picture otherwise**: the last long run of almost black
+//! keyframes, past the last subtitle line spoken inside it. `combine` joins the two.
 //!
-//! **By the picture otherwise.** Closing credits often run under a different
-//! song each episode, so there the sound shares nothing. What they do share is
-//! how they look: text on black. So the last minutes are
-//! sampled one keyframe every few seconds, and the credits are the last long
-//! run of frames that are almost entirely black. A subtitle line inside that
-//! run means somebody is still talking — a dark scene, not the credits — so the
-//! start moves past the last line of dialogue, except a lone line at the very
-//! end, which is the translator's own credit.
-//!
-//! **Walked backward from the end**, and stopped as soon as the episode is
-//! reached: only the credits and a few seconds before them are decoded, not the
-//! whole tail. Only keyframes, which decode on their own, one decoder thread,
-//! the thumbnail service's lower QoS, and a hard deadline. Measured on two
-//! episodes, a 750 MB AVI and a 10 GB 2160p HEVC MKV: the whole last ten
-//! minutes cost 0.14 s and 9.9 s of one core; walked backward, the 4K file
-//! decodes ~25 keyframes rather than 205.
-//!
-//! **Only whole files.** A file with holes reads zeros there, and the demuxer
-//! hunting for a cluster across gigabytes of zeros was measured spinning a core
-//! for ten minutes — which is what the deadline is also for.
-//!
-//! **The two together** (`combine`): a run of black that starts right after the
-//! song (a distributor's list of the dub's cast after the series' own credits)
-//! is one stretch with it, to the end of the file.
-//!
-//! What the picture cannot do: credits over a picture, credits that are not at the end
-//! (a scene after them longer than `END_TAIL_SECONDS`), a scene on a flat black
-//! background (a text epilogue) that runs into the credits with no subtitles
-//! to tell the two apart. A dark scene is told from them by its background
-//! not being one tone (`FLAT_FRACTION`).
+//! Walked backward from the end (~25 keyframes of a 4K file rather than 205), and **only whole
+//! files**: the demuxer hunting through a hole's zeros spins a core for minutes. Not told apart: a
+//! text epilogue on flat black without subtitles.
 
 use std::time::{Duration, Instant};
 
@@ -51,50 +21,36 @@ const MAX_TAIL_SECONDS: f64 = 12.0 * 60.0;
 /// Shorter files are not searched: a short has no credits worth a button.
 const MIN_FILE_SECONDS: f64 = 15.0 * 60.0;
 
-/// Between samples, in seconds of the file. The sample is the keyframe at or
-/// before each point, so a file with sparse keyframes samples more sparsely.
+/// Between samples, in seconds of the file. The sample is the keyframe at or before each point.
 const STEP_SECONDS: f64 = 3.0;
 
 /// Darker than this, on the 8-bit scale of a downscaled frame, is background.
 const DARK_LEVEL: u8 = 40;
 
-/// A frame this much background is "black": the credits' text on it is a few
-/// percent of the frame. Measured: credit frames 0.94–1.00, the darkest scenes
-/// of the series measured inside the episode mostly 0.50–0.90.
+/// A frame this much background is "black". Measured: credit frames 0.94–1.00, the darkest scenes
+/// mostly 0.50–0.90.
 const DARK_FRACTION: f64 = 0.93;
 
-/// The background of a credits frame is one tone: this much of the frame lies
-/// within `FLAT_SPREAD` levels of its median. A dark scene is dark all over and
-/// flat nowhere, and its start was taken for the credits', sixteen seconds
-/// early, in a file with no subtitles to say somebody was still talking.
-/// Measured on that episode and its neighbors: credit frames 0.93–1.00, the
-/// dark scene before them 0.32–0.75 (and 0.84–0.92 of it under `DARK_LEVEL`).
-/// Against the median rather than against zero, so a transfer whose black is
-/// lifted is still flat.
+/// The background of a credits frame is one tone: this much of it lies within `FLAT_SPREAD` levels
+/// of its median. A dark scene is dark all over and flat nowhere (measured: 0.32–0.75, credit
+/// frames 0.93–1.00). Against the median, not zero: a transfer's black may be lifted.
 const FLAT_FRACTION: f64 = 0.85;
 const FLAT_SPREAD: usize = 8;
 
-/// What may follow the credits at the very end without counting against them:
-/// a studio or distributor's logo.
+/// What may follow the credits at the very end: a studio or distributor's logo.
 const END_TAIL_SECONDS: f64 = 45.0;
 
-/// Non-black this long inside the run ends it. Allows a card or a logo between
-/// two stretches of credits; an episode's dark frames are further apart.
+/// Non-black this long inside the run ends it: more than a card between two stretches.
 const GAP_SECONDS: f64 = 8.0;
 
-/// The shortest run called credits. It was 25 s, and of one season of
-/// twenty-three episodes seven had no button: their credits run 25–30 s, and
-/// a run is measured between keyframes, which in those files stand up to 12 s
-/// apart. What kept it long was the dark scene taken for credits, which
-/// `FLAT_FRACTION` now tells apart.
+/// The shortest run called credits. Credits of 25–30 s measure shorter: a run is counted between
+/// keyframes, up to 12 s apart.
 const MIN_CREDITS_SECONDS: f64 = 15.0;
 
-/// A subtitle line this far from the one before it, at the end, is the
-/// translator's credit rather than dialogue.
+/// A last subtitle line this far from the one before it is the translator's credit, not dialogue.
 const LONE_LINE_GAP_SECONDS: f64 = 20.0;
 
-/// Lines of different tracks starting this close together are one line: the
-/// translator's credit sits at the same moment in every language's track.
+/// Lines of different tracks starting this close together are one line.
 const SAME_LINE_SECONDS: f64 = 1.0;
 
 /// Black that starts this soon after the song ends continues the same credits.
@@ -123,27 +79,21 @@ struct Cue {
     end: f64,
 }
 
-/// The closing credits of `path`: their song shared with one of `neighbors`
-/// (other episodes of the season, tried in order), a run of black frames at
-/// the end, or both together. They reach the end of the file unless a scene
-/// follows the song; `None` when neither search found them. `subtitles` are
-/// external subtitle files of the same video, read for their timing only.
+/// The closing credits of `path`: their song shared with one of `neighbors` (other episodes of the
+/// season, tried in order), a run of black at the end, or both. `subtitles` are external files of
+/// the same video, read for their timing only.
 pub fn credits_find(path: String, subtitles: Vec<String>, neighbors: Vec<String>) -> Result<Option<Span>, String> {
     crate::thumbs::init();
     let _qos = crate::thumbs::background_qos_scoped();
-    // One epoch for every neighbor: a clear of the caches during the search
-    // revokes all its writes. A neighbor that cannot be read is skipped: the
-    // next one, or the picture, may still answer.
+    // One epoch for every neighbor: a clear of the caches during the search revokes all its writes.
     let epoch = crate::thumbs::cache_epoch();
     let song = neighbors.iter().find_map(|n| crate::intro::ending_find(&path, n, epoch).ok().flatten());
     let (duration, black) = by_picture(&path, &subtitles)?;
     Ok(combine(song, black, duration))
 }
 
-/// The closing credits of a plugin's film, by their song shared with one of `neighbors` (other episodes of the
-/// same plugin, tried in order). Only the song: the picture's search reads the last minutes' frames, which over
-/// the network is the whole picture of them, so a plugin's film whose credits change their music each episode
-/// has none found. Both are read through the plugins' gate, the last minutes of each.
+/// The closing credits of a plugin's film, by their song alone, shared with one of `neighbors`: the picture's search
+/// would fetch all of the last minutes' video. Both are read through the plugins' gate.
 pub(crate) fn credits_find_films(film: &crate::plugins::remote::Film, neighbors: &[crate::plugins::remote::Film]) -> Result<Option<Span>, String> {
     let film = crate::intro::Source::Film(film);
     let neighbors: Vec<_> = neighbors.iter().map(crate::intro::Source::Film).collect();
@@ -162,43 +112,36 @@ pub(crate) fn credits_by_song(source: &crate::intro::Source<'_>, neighbors: &[cr
 /// The credits from what each search found, in a file of `duration` seconds.
 fn combine(song: Option<Span>, black: Option<Span>, duration: f64) -> Option<Span> {
     let Some(song) = song else { return black };
-    // Black right after the song, or the song close enough to the end that
-    // only a logo can follow it: the credits run to the end of the file.
+    // Black right after the song, or only room for a logo: the credits run to the end of the file.
     let joined = black.is_some_and(|b| b.start - song.end <= JOIN_SECONDS && b.end > song.end);
     if joined || duration - song.end <= END_TAIL_SECONDS {
         return Some(Span { start: song.start, end: duration });
     }
-    // A scene after the song: the credits are the song alone, and black at
-    // the very end after that scene is left to the end screen.
+    // A scene after the song: the song alone, the black after that scene left to the end screen.
     Some(song)
 }
 
-/// The file's duration, and the credits the picture shows: the last long run
-/// of black, from its start to the end of the file.
+/// The file's duration, and the last long run of black, from its start to the end of the file.
 fn by_picture(path: &str, subtitles: &[String]) -> Result<(f64, Option<Span>), String> {
     let deadline = Instant::now() + DEADLINE;
-    // FFmpeg asks the callback while it opens, probes and reads, so the
-    // deadline holds wherever the time runs out — a file with holes included.
+    // FFmpeg asks the callback while it opens, probes and reads.
     let mut ictx = ffmpeg::format::input_with_interrupt(path, move || Instant::now() >= deadline)
         .map_err(|e| format!("open: {e}"))?;
     let duration = ictx.duration() as f64 / 1_000_000.0;
     if duration < MIN_FILE_SECONDS {
         return Ok((duration, None));
     }
-    // Every time here is counted from the start of the file, which is where the
-    // player counts from: a transport stream's timestamps begin at 900 s, and
-    // seeks and packets are shifted by its start (`intro.rs` does the same).
+    // Times are counted from the start of the file, as the player counts: a transport stream's
+    // timestamps may begin at 900 s.
     // SAFETY: a plain field of the open context, read while `ictx` is alive.
     let file_start = unsafe { (*ictx.as_ptr()).start_time };
     let origin = if file_start == ffmpeg::ffi::AV_NOPTS_VALUE { 0.0 } else { file_start as f64 / f64::from(ffmpeg::ffi::AV_TIME_BASE) };
     let samples = sample_backward(&mut ictx, duration, origin, deadline)?;
     let Some((start, last_dark)) = run_from_samples(&samples, duration) else { return Ok((duration, None)) };
-    // A subtitle file that could not be read is dialogue nobody checked, so the
-    // run is not offered on its silence either.
+    // A subtitle file that could not be read is dialogue nobody checked: no run is offered.
     let Some(external) = subtitles.iter().map(|p| external_cues(p)).collect::<Option<Vec<_>>>() else { return Ok((duration, None)) };
     let mut cues: Vec<Cue> = external.into_iter().flatten().collect();
-    // Subtitles that could not be read to the end say nothing about whether
-    // somebody is still talking, so the run is not offered on their silence.
+    // Nor on subtitles that could not be read to the end.
     let Some(embedded) = embedded_cues(&mut ictx, start, duration, origin, deadline) else { return Ok((duration, None)) };
     cues.extend(embedded);
     let Some(start) = after_dialogue(start, last_dark, &cues, &samples) else { return Ok((duration, None)) };
@@ -241,8 +184,7 @@ fn sample_backward(ictx: &mut ffmpeg::format::context::Input, duration: f64, ori
             break;
         }
         let Some((t, packet)) = keyframe else { break };
-        // The keyframe at or before `at` can be one already sampled, when
-        // keyframes are further apart than the step: go to the one before it.
+        // Keyframes further apart than the step give one already sampled: go to the one before it.
         if samples.last().is_some_and(|s| t >= s.t - 0.01) {
             at = samples.last().map_or(at, |s| s.t) - STEP_SECONDS;
             continue;
@@ -279,9 +221,8 @@ fn sample_backward(ictx: &mut ffmpeg::format::context::Input, duration: f64, ori
     Ok(samples)
 }
 
-/// How much of a frame is black background: the share of it darker than
-/// `DARK_LEVEL`, or, when that background is not one flat tone, the smaller
-/// share that is (`FLAT_FRACTION`).
+/// The share of a frame darker than `DARK_LEVEL`, or, when that background is not one flat tone,
+/// the smaller share that is (`FLAT_FRACTION`).
 fn dark_fraction(data: &[u8], stride: usize) -> f64 {
     let (w, h) = (SAMPLE_W as usize, SAMPLE_H as usize);
     let mut levels = [0usize; 256];
@@ -311,19 +252,16 @@ fn dark_of_levels(levels: &[usize; 256]) -> f64 {
     if flat >= FLAT_FRACTION { dark } else { dark.min(flat) }
 }
 
-/// Where the walk backward stands: settled, with the run or without one, or
-/// still open, with the run as far as it has been seen.
+/// Where the walk backward stands: settled, or still open with the run as far as it was seen.
 #[derive(Debug, PartialEq)]
 enum Scan {
     Over(Option<(f64, f64)>),
     Open(Option<(f64, f64)>),
 }
 
-/// The run of black at the end, from samples newest first: its start and its
-/// last black sample. Non-black at the very end (a logo) and short gaps inside
-/// it are allowed. So is a short stretch of black inside the end's allowance —
-/// a fade to black after a logo that itself follows the credits — which is set
-/// aside rather than taken for a run too short to be credits.
+/// The run of black at the end, from samples newest first: its start and its last black sample.
+/// Allowed: non-black at the very end (a logo), short gaps, and a short fade to black after that
+/// logo, which is set aside.
 fn scan(samples: &[Sample], duration: f64) -> Scan {
     let mut start: Option<f64> = None;
     let mut last_dark: Option<f64> = None;
@@ -352,8 +290,7 @@ fn scan(samples: &[Sample], duration: f64) -> Scan {
     Scan::Open(start.zip(last_dark).and_then(|(begin, last)| long_enough(begin, last)))
 }
 
-/// Has the walk backward gone past the start of the run, or past where one
-/// could still begin?
+/// Whether the walk is past the run's start, or past where one could still begin.
 fn run_is_over(samples: &[Sample], duration: f64) -> bool {
     matches!(scan(samples, duration), Scan::Over(_))
 }
@@ -364,17 +301,15 @@ fn run_from_samples(samples: &[Sample], duration: f64) -> Option<(f64, f64)> {
     }
 }
 
-/// The credits' start once dialogue is taken into account: past the last line
-/// spoken inside the run, a lone final line excepted; then the first black
-/// sample after it. `None` when too little of the run is left.
+/// The credits' start past the last line spoken inside the run (a lone final line excepted), at the
+/// first black sample after it. `None` when too little of the run is left.
 fn after_dialogue(start: f64, last_dark: f64, cues: &[Cue], samples: &[Sample]) -> Option<f64> {
     let mut inside: Vec<Cue> = cues.iter().copied().filter(|c| c.end > start && c.start < last_dark).collect();
     inside.sort_by(|a, b| a.start.total_cmp(&b.start));
     if let Some(last) = inside.last().copied() {
         let at = inside.partition_point(|c| c.start < last.start - SAME_LINE_SECONDS);
         let before = inside[..at].iter().map(|c| c.end).reduce(f64::max);
-        // The translator's credit stands apart from the dialogue *and* well into
-        // the run; a single line at the run's very start is somebody talking.
+        // The translator's credit stands apart from the dialogue *and* well into the run.
         let apart = before.is_none_or(|end| last.start - end >= LONE_LINE_GAP_SECONDS);
         if apart && last.start - start >= LONE_LINE_GAP_SECONDS {
             inside.truncate(at);
@@ -392,10 +327,8 @@ fn after_dialogue(start: f64, last_dark: f64, cues: &[Cue], samples: &[Sample]) 
     (last_dark - moved >= MIN_CREDITS_SECONDS).then_some(moved)
 }
 
-/// Text subtitle streams inside the file, from `from` to the end: read, not
-/// decoded — a packet's time is the line's time.
-/// `None` when they could not be read to the end: the deadline ran out or the
-/// file would not seek.
+/// The lines of the file's text subtitle streams from `from` on: a packet's time is the line's.
+/// `None` when they could not be read to the end.
 fn embedded_cues(ictx: &mut ffmpeg::format::context::Input, from: f64, to: f64, origin: f64, deadline: Instant) -> Option<Vec<Cue>> {
     let text: Vec<(usize, f64, bool)> = ictx
         .streams()
@@ -416,8 +349,7 @@ fn embedded_cues(ictx: &mut ffmpeg::format::context::Input, from: f64, to: f64, 
     ictx.seek(ts, ..=ts).ok()?;
     let mut cues = Vec::new();
     for item in ictx.packets() {
-        // The end of the file ends the iterator; an error is a read that failed
-        // or that the deadline cut short.
+        // An error is a read that failed or that the deadline cut short.
         let Ok((s, packet)) = item else { return None };
         if Instant::now() >= deadline {
             return None;
@@ -443,13 +375,10 @@ fn embedded_cues(ictx: &mut ffmpeg::format::context::Input, from: f64, to: f64, 
     Some(cues)
 }
 
-/// Not somebody speaking: a sound or music described for the hard of hearing
-/// (`[music playing]`, `(door slams)`, `♪ … ♪`), or nothing at all. Override
-/// tags (`{\an8}`, `<i>`) are not text.
+/// Not somebody speaking: a sound or music described for the hard of hearing (`[music playing]`, `♪
+/// … ♪`), or nothing. Override tags (`{\an8}`, `<i>`) are not text.
 fn is_description(text: &str) -> bool {
-    // Formatting tags and bracketed sound descriptions are dropped alike: a cue
-    // is a description when nothing is left but them. `[door slams] Do not
-    // leave me. [footsteps]` keeps its line.
+    // A cue is a description when nothing is left but tags and brackets.
     let mut plain = String::with_capacity(text.len());
     let mut depth = 0i32;
     for c in text.replace("\\N", " ").replace("\\n", " ").chars() {
@@ -460,16 +389,12 @@ fn is_description(text: &str) -> bool {
             _ => {}
         }
     }
-    // What is left of a description is punctuation, a speaker's dash and the
-    // marks that lead a right-to-left line; a lyric is marked by its note.
+    // A description leaves punctuation, a dash and right-to-left marks; a lyric has its note.
     plain.contains(['♪', '♫']) || !plain.chars().any(char::is_alphanumeric)
 }
 
-/// The timing of an external SRT, WebVTT, ASS or SSA file. Anything else, or a
-/// file too large to be subtitles, gives nothing.
-/// `None` when the file is there but could not be read whole. A track mpv
-/// streams from somewhere else (`memory://`, a link) has no file to read and
-/// tells nothing either way.
+/// The timing of an external SRT, WebVTT, ASS or SSA file. `None` when it is there but could not be
+/// read whole; a track mpv streams from elsewhere (`memory://`, a link) tells nothing either way.
 fn external_cues(path: &str) -> Option<Vec<Cue>> {
     const MAX_BYTES: u64 = 16 << 20;
     if path.contains("://") {
@@ -481,10 +406,8 @@ fn external_cues(path: &str) -> Option<Vec<Cue>> {
     Some(parse_cues(&subtitle_text(&std::fs::read(path).ok()?)?))
 }
 
-/// Subtitle files come in UTF-8 and, from older tools, in UTF-16 with a byte
-/// order mark; read as UTF-8, the latter has a NUL between every character
-/// and no timing line would match. `None` for UTF-16 that is not whole: a
-/// file damaged there cannot be trusted to have said everything.
+/// UTF-8, or UTF-16 with a byte order mark, from older tools. `None` for UTF-16 that is not whole:
+/// a damaged file cannot be trusted to have said everything.
 fn subtitle_text(bytes: &[u8]) -> Option<String> {
     let utf16 = |rest: &[u8], from: fn([u8; 2]) -> u16| {
         let (pairs, odd) = rest.as_chunks::<2>();
@@ -501,8 +424,7 @@ fn subtitle_text(bytes: &[u8]) -> Option<String> {
     }
 }
 
-/// One pass over the lines: a cue's text is the lines after its timing, up to
-/// a blank line or the next timing.
+/// A cue's text is the lines after its timing, up to a blank line or the next timing.
 fn parse_cues(text: &str) -> Vec<Cue> {
     let mut cues = Vec::new();
     let mut open: Option<(Cue, String)> = None;
@@ -612,8 +534,7 @@ mod tests {
         assert!(dark_of_levels(&levels(&[(0, 0.96), (150, 0.04)])) >= DARK_FRACTION);
         // A transfer whose black is lifted, with its grain.
         assert!(dark_of_levels(&levels(&[(20, 0.3), (23, 0.4), (26, 0.26), (180, 0.04)])) >= DARK_FRACTION);
-        // A night scene, measured: 0.92 of it under the dark level, spread
-        // from black to the faces' shadows, so no tone holds most of it.
+        // A night scene, measured: 0.92 of it under the dark level, but no one tone.
         let night = levels(&[(0, 0.2), (4, 0.15), (9, 0.15), (15, 0.12), (22, 0.12), (30, 0.1), (37, 0.08), (70, 0.08)]);
         assert!(dark_of_levels(&night) < DARK_FRACTION);
         assert_eq!(dark_of_levels(&[0; 256]), 0.0);
@@ -635,8 +556,6 @@ mod tests {
         assert!(run_is_over(&s[..3], 3109.0));
     }
 
-    /// Credits, then a bright logo, then a few seconds of black: the black at
-    /// the very end is set aside and the walk goes on to the credits.
     #[test]
     fn a_black_ending_after_a_logo_is_set_aside() {
         let s = samples(&[
@@ -657,7 +576,6 @@ mod tests {
         assert!(run_is_over(&s, 1800.0));
     }
 
-    /// One line spoken at the run's very start is dialogue, not a credit.
     #[test]
     fn a_single_early_line_moves_the_start() {
         let cues = [Cue { start: 3048.0, end: 3052.0 }];
@@ -670,8 +588,7 @@ mod tests {
         assert_eq!(run_from_samples(&s, 3109.0), None);
     }
 
-    /// The episode's subtitles: the last dialogue ends 50:41.04, before the
-    /// run, and a translator's line sits alone inside it at 51:40.
+    /// The last dialogue ends before the run; a translator's line sits alone inside it.
     #[test]
     fn the_translators_line_does_not_move_the_start() {
         let cues = [Cue { start: 3037.0, end: 3041.04 }, Cue { start: 3100.35, end: 3102.35 }];
@@ -694,8 +611,7 @@ mod tests {
         assert_eq!(after_dialogue(3047.75, 3102.81, &cues, &episode()), None);
     }
 
-    /// The 2160p episode's six tracks: a sound description where the credits
-    /// begin (the English SDH) and the translator's line in three languages.
+    /// A sound description where the credits begin, and the translator's line in three languages.
     #[test]
     fn simultaneous_lines_and_descriptions() {
         let srt = "1\n00:50:38,997 --> 00:50:41,041\n{\\an8}СОЖГИ ЭТО\n\n\
@@ -724,19 +640,15 @@ mod tests {
         assert_eq!(parse_cues(ass), vec![Cue { start: 3038.99, end: 3041.04 }]);
     }
 
-    /// A season whose credits run over a picture, measured (seconds): the song
-    /// matched in every pair of neighbors, and the picture found black only
-    /// where a distributor's cast list followed it.
+    /// A season whose credits run over a picture, measured (seconds).
     #[test]
     fn the_song_and_the_black_after_it_are_one() {
         let song = |start, end| Some(Span { start, end });
         // The cast list right after the song: to the end.
         assert_eq!(combine(song(1327.0, 1416.3), song(1420.0, 1505.6), 1505.6), song(1327.0, 1505.6));
-        // A short black tail the picture does not call credits: the song is
-        // close enough to the end.
+        // No credits by the picture: the song is close enough to the end.
         assert_eq!(combine(song(1315.4, 1401.8), None, 1427.0), song(1315.4, 1427.0));
-        // A scene after the song: the song alone, the black after the scene
-        // left to the end screen.
+        // A scene after the song: the song alone.
         assert_eq!(combine(song(1225.4, 1311.7), None, 1427.3), song(1225.4, 1311.7));
         assert_eq!(combine(song(1225.4, 1311.7), song(1395.0, 1427.3), 1427.3), song(1225.4, 1311.7));
         // No song: the picture's answer, as before.

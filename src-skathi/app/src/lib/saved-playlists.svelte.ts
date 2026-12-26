@@ -1,14 +1,13 @@
 /**
  * The saved playlists, in `frameplayer.playlists` (`queue-items.ts` has the format).
  *
- * A list is kept because the viewer saved it, so it is written with the history off and for films under an excluded
- * folder alike. The place it was left at is a record the player makes by itself, in a store of its own
- * (`frameplayer.playlistPlaces`) that is one of the history's (`IDENTIFIED_STORES`): none for a private film or with
- * the history off, and what the history forgets goes from it too (docs/rules/sources-and-privacy.md). Apart, too, so
- * that playing a list in one window never writes the list itself over what was done to it in another.
+ * A list is the viewer's own, written with the history off and for films under an excluded folder alike.
+ * The place it was left at is the player's record, in a store that is one of the history's
+ * (`IDENTIFIED_STORES`): none for a private film or with the history off
+ * (docs/rules/sources-and-privacy.md).
  *
- * The storage is read at every question and never held: a window another player opened hands its own changes to this
- * one's storage (`guest-save.ts`), and a copy kept here would write over them.
+ * The storage is read at every question and never held: another window hands its changes to it
+ * (`guest-save.ts`), and a copy kept here would write over them.
  */
 import { history, isPrivatePath, onRecentCleared } from './history.svelte';
 import { PLACES_KEY, PLAYLISTS_KEY, type PlaylistPlace, type QueueItem, type SavedPlaylist, cleanName, freeName, readPlaces, readPlaylists, withPlace, withPlaylist, withoutPlaylist } from './queue-items';
@@ -44,7 +43,6 @@ function write(key: string, next: string): boolean {
 /** The torrent's file `film` names (`torrentId`). */
 const torrentFile = (film: string) => /^torrent:([0-9a-f]{40})\/(\d+)$/i.exec(film);
 
-/** Whether `film` played from this item. */
 function playedFrom(item: QueueItem, film: string): boolean {
   if (itemId(item) === film) return true;
   const file = torrentFile(film);
@@ -84,7 +82,7 @@ export function refreshPlaylists() {
   store.changes++;
 }
 
-/** The list `id` is left at its item `at`, playing `playing`; a film nothing may be written down about leaves no place. False: it was not written. */
+/** A film nothing may be written down about leaves no place. False: it was not written. */
 function leave(id: string, at: number, playing: string | null): boolean {
   const may = !!playing && history.prefs.enabled && !isPrivatePath(playing);
   return write(PLACES_KEY, withPlace(localStorage.getItem(PLACES_KEY), id, may ? { film: sourceId(playing), at, ts: Date.now() } : null, raw()));
@@ -137,7 +135,6 @@ export function notePlace(id: string, at: number, playing: string) {
   leave(id, at, playing);
 }
 
-/** What the history calls the film of an item. */
 function itemId(item: QueueItem): string {
   return item.hash && item.file !== undefined ? torrentId(item.hash, item.file) : sourceId(item.src);
 }

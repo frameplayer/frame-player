@@ -1,11 +1,9 @@
 <script lang="ts">
-  /// The home screen's three layouts as small pictures of themselves. Applied as it is picked: the
-  /// screen is right behind the sheet when nothing is playing.
+  /// The home screen's three layouts as small pictures of themselves, applied as they are picked.
   ///
-  /// Under the pointer (350 ms), or with the keyboard's focus, a card shows the home it gives, larger
-  /// and drawn by the page (`HomePreview`): in the settings as a card under the one pointed at, in
-  /// onboarding as a card beside the panel (the owner's choices of «Детали 2», 7). The rules of when
-  /// are `PreviewHover`'s (`layout-preview.ts`); Escape takes it away before anything else.
+  /// Under the pointer (350 ms), or with the keyboard's focus, a card shows the home it gives, larger (`HomePreview`):
+  /// under the card in the settings, beside the panel in onboarding. The rules of when are `PreviewHover`'s
+  /// (`layout-preview.ts`); Escape takes it away before anything else.
   import { onMount, tick } from 'svelte';
   import { HOME_LAYOUTS, type HomeLayout } from '$lib/home-layout';
   import { home, setHomeLayout } from '$lib/home.svelte';
@@ -20,10 +18,8 @@
   const width = $derived(low ? (innerWidth < 1000 ? 300 : 380) : 360);
   const GAP = 12;
 
-  /// The pictures' lengths, CSS pixels at 1x: in the settings and, at about two thirds, in onboarding.
-  /// Each is drawn as whole device pixels (`snap`): at 125 % or 175 % a 1px line or a 5px bar falls
-  /// between pixels, and on Windows the hairlines of these pictures came and went with the pixel they
-  /// landed on.
+  /// The pictures' lengths, CSS pixels at 1x: in the settings and, at about two thirds, in onboarding. Each is drawn as
+  /// whole device pixels (`snap`): at 125 % or 175 % a 1px line falls between pixels and comes and goes.
   const NORMAL = {
     'pic-h': 76, 'pad-top': 12, 'classic-top': 7, 'classic-gap': 8, 'name-gap': 5, 'col-pad-y': 10, 'col-pad-x': 8,
     'word-w': 34, 'word-h': 5, r: 2, 'ways-gap': 4, 'way-w': 14, 'way-h': 5, 'col-way-h': 6, 'lists-gap': 6,
@@ -41,7 +37,7 @@
   /// The display's scale, again when the window moves to another display (a resize is reported then).
   let dpr = $state(window.devicePixelRatio || 1);
   const snap = (n: number) => Math.max(1, Math.round(n * dpr)) / dpr;
-  /// The row of cards' width: the column picture's divider stands at a third of a card, on a whole pixel.
+  /// For the column picture's divider, at a third of a card.
   let rowW = $state(0);
   const vars = $derived(
     [
@@ -66,7 +62,7 @@
         shown = v;
         void tick().then(() => {
           placeIt();
-          // What drawing it costs, for the record (the verbose log, and a test run's console).
+          // What drawing it costs, for the verbose log.
           requestAnimationFrame(() => console.debug(`[preview] ${v} ${low ? 'onboarding' : 'settings'} ${(performance.now() - t0).toFixed(1)} ms to the first frame`));
         });
       } else if (shown) {
@@ -81,11 +77,10 @@
     { set: (f, ms) => setTimeout(f, ms) as unknown as number, clear: (id) => clearTimeout(id) },
   );
 
-  /// A place on a whole device pixel, so the picture inside the plate starts on one.
   const onPixel = (v: number) => Math.round(v * dpr) / dpr;
 
-  /// Beside onboarding's panel (to its left, at the card's height), or under the card pointed at in the
-  /// settings (over it where there is no room below), inside the window by 8px.
+  /// To the left of onboarding's panel, or under the card pointed at in the settings (over it where there is no room
+  /// below), inside the window by 8px.
   function placeIt() {
     const card = shown ? cardEls[shown] : null;
     if (!card || !popEl) return;
@@ -102,8 +97,8 @@
     place = { left: onPixel(left), top: onPixel(below ? r.bottom + GAP : r.top - GAP - h), arrow: r.left + r.width / 2 - onPixel(left), side: below ? 'below' : 'above' };
   }
 
-  /// The picture stands at the document's root: inside the sheet or onboarding's panel, both of which
-  /// blur what is behind them, a `position: fixed` box is placed against them and cut by them.
+  /// Inside the sheet or onboarding's panel, which blur what is behind them, a `position: fixed` box is placed against
+  /// them and cut by them.
   function atRoot(node: HTMLElement) {
     document.body.appendChild(node);
     return { destroy: () => node.remove() };
@@ -187,9 +182,7 @@
 {/if}
 
 <style>
-  /* The preview: a plate of the menus' material, over everything of the sheet or the panel, with a
-     pointer to the card it is the picture of. In 140 ms from 0.97, out in 100 ms (no scale under reduced
-     motion). */
+  /* Over everything of the sheet or the panel. No scale under reduced motion. */
   .hl-pop {
     position: fixed;
     z-index: 95;
@@ -429,7 +422,6 @@
     text-align: center;
   }
 
-  /* Low: the same pictures at about two thirds (the LOW lengths), and the label as onboarding's other cards have it. */
   .hl-cards.low .hl-label {
     padding: 4px 2px 5px;
     color: var(--fg2);

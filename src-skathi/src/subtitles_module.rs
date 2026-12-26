@@ -1,16 +1,10 @@
-//! `native:subtitles`: subtitle search on OpenSubtitles, on both platforms, as version 1 has it
-//! (`opensubtitles.rs`): the account, the search, a download, and deleting a file it downloaded.
+//! `native:subtitles`: subtitle search on OpenSubtitles (`opensubtitles.rs`): the account, the
+//! search, a download, and deleting a file it downloaded.
 //!
-//! **Every call that talks to OpenSubtitles is started and answered by an event**, the way
-//! `native:catalog` answers: the function takes a number and returns at once, the request runs on the
-//! network runtime (`net_runtime.rs`), and the answer comes back as the `done` event,
-//! `{id, ok, value | error}`. A failure carries the API's own words in `error`, and beside them
-//! `kind` (`quota` for a spent daily allowance, `other` otherwise) and `reset` (when it renews), which
-//! is what the download's handler in the page branches on. Deleting a file is a `#[task]`: a moment of
-//! the disk, on one of Skathi's workers.
-//!
-//! The answers are version 1's commands' results, field for field (snake_case, as version 1's page
-//! reads them), so `lib/subs.svelte.ts` reads them unchanged.
+//! **Every call that talks to OpenSubtitles is started and answered by an event**, as in
+//! `native:catalog`: `done`, `{id, ok, value | error}`. A failure carries the API's own words in
+//! `error`, `kind` (`quota` for a spent daily allowance, `other` otherwise) and `reset` (when it
+//! renews). Results are snake_case, as `lib/subs.svelte.ts` reads them.
 use std::future::Future;
 use std::sync::OnceLock;
 

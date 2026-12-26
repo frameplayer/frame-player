@@ -1,28 +1,20 @@
 /**
- * Where a file's closing credits begin, from what is known of it: a chapter
- * named as credits, or credits found by their song or the picture
- * (`skip-detect.svelte.ts`).
- *
- * The history's question, not the end screen's: a viewer who stops in the
- * credits — leaves for the start screen, closes the window — has watched the
- * film, and a "continue watching" card that opens on the cast list is the
- * 97 % entry this list exists to avoid, only earlier.
+ * Where a file's closing credits begin: a chapter named as credits, or credits found by their song
+ * or the picture (`skip-detect.svelte.ts`). The history's question: a viewer who stops in the
+ * credits has watched the film, and gets no "continue watching" card.
  */
 
-/// A chapter, reduced to what this asks of it.
 export interface CreditsChapter {
   time: number;
   credits: boolean;
 }
 
-/// The share of the file before which a credits chapter is an opening's, not
-/// the closing one: "Opening credits" is matched by the opening's pattern, but
-/// an "Ending" or "Credits" chapter near the start is somebody's cold open.
+/// The share of the file before which a credits chapter is an opening's: an "Ending" or "Credits"
+/// chapter near the start is somebody's cold open.
 const CLOSING_FROM = 0.5;
 
-/// The earliest start of closing credits, or null when none are known. A
-/// chapter of credits in the first half does not count; found credits do —
-/// the search looks only at the end of the file.
+/// The earliest start of closing credits, or null when none are known. Found credits count
+/// anywhere: that search looks only at the end of the file.
 export function closingCreditsStart(
   chapters: readonly CreditsChapter[],
   duration: number,

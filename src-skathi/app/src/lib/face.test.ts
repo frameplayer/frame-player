@@ -10,7 +10,7 @@ it('reads what was stored, and the defaults for anything else', () => {
   expect(parseFace(null)).toBe('onest');
   expect(parseFace('comic')).toBe('onest');
   expect(parseDigits('inter')).toBe('inter');
-  // Before the text face could be chosen, Onest's digits were stored as nothing: "auto" now, the same digits.
+  // Nothing stored: the text face's own digits.
   expect(parseDigits(null)).toBe('auto');
   expect(parseDigits('auto')).toBe('auto');
   expect(parseDigits('comic')).toBe('auto');
@@ -58,10 +58,9 @@ it('every stack of the page begins with the choice’s two families', () => {
 });
 
 /**
- * The family a WOFF2 file names itself (`name` table, nameID 1, Windows platform), read without a
- * font library: the header, the table directory, the Brotli stream, and `name` untransformed in it.
- * A face whose file says another family than its `@font-face` is matched by neither, in Skathi (the
- * suspect when the choice of face drew Onest in beta.73); `make-faces.py` writes both.
+ * The family a WOFF2 file names itself (`name` table, nameID 1, Windows platform): the header, the
+ * table directory, the Brotli stream, and `name` untransformed in it. In Skathi a face whose file
+ * says another family than its `@font-face` is matched by neither; `make-faces.py` writes both.
  */
 function woff2Family(file: URL): string {
   const buf = readFileSync(file);

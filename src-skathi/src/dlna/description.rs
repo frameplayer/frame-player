@@ -1,61 +1,45 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/dlna/description.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
-//!
-//! The device description: which device in it is the renderer, what it is
-//! called, and its control URLs resolved against the right base.
+//! The device description: which device in it is the renderer, what it is called, and its control
+//! URLs resolved against the right base.
 
 use std::time::Duration;
 
 use super::xml::{chunks, elements, tag, unescape, until_close};
 
 #[derive(Debug, Default)]
-// `location` and `device_type` are read by version 1's headless probe, which is not here.
+// `location` is written and not read.
 #[allow(dead_code)]
 pub struct Renderer {
-    /// The device's own UUID. Not the Cast id of the same television —
-    /// measured on the LG, the two are different UUIDs, so the transports of
-    /// one physical device cannot be joined by identifier and are merged by
-    /// address instead (see the frontend's device list).
+    /// The device's own UUID, a different one from the Cast id of the same television: the page joins
+    /// the transports of one physical device by address.
     pub udn: String,
     pub location: String,
     pub friendly_name: String,
     pub manufacturer: String,
     pub model: String,
     pub device_type: String,
-    /// Absolute control URL of the AVTransport service — the one that takes
-    /// `SetAVTransportURI` + `Play`. Absent means "announces itself but cannot
-    /// be pushed to", which is the case worth knowing about early.
+    /// Absolute control URL of the service that takes `SetAVTransportURI` + `Play`. Absent: the device
+    /// announces itself and cannot be pushed to.
     pub avtransport: Option<String>,
     pub connection_manager: Option<String>,
     pub rendering_control: Option<String>,
-    /// The AVTransport service description, which is where a renderer states
-    /// which seek modes it will honor — `Seek` answering OK is not the same
-    /// as `Seek` being supported.
+    /// The AVTransport service description, where a renderer lists its actions.
     pub avtransport_scpd: Option<String>,
-    /// Every `serviceType` the renderer's part of the description lists, in
-    /// order: what the device check reports when there is no AVTransport among
-    /// them, so the line says what the device *is* instead of nothing.
+    /// Every `serviceType` the renderer's part of the description lists, in order: what the device
+    /// check reports when there is no AVTransport among them.
     pub service_types: Vec<String>,
 }
 
 impl Renderer {
-    /// Why this description gives nothing to push to: the device type and the
-    /// services it does list (`(none)` for an empty list).
+    /// Why there is nothing to push to: the device type and the services it does list.
     pub fn without_avtransport(&self) -> String {
         let services = if self.service_types.is_empty() { "(none)".to_string() } else { self.service_types.join(", ") };
         format!("{} · services: {services}", self.device_type)
     }
 }
 
-/// Resolve a description's relative `controlURL` against its base — the
-/// device's `URLBase` when it declares one, its LOCATION otherwise.
-///
-/// **A path-relative URL resolves against the base's directory, not its
-/// origin.** This used to force every relative URL to the root, which for a
-/// description served from `/dmr/description.xml` turns `upnp/control` into
-/// `/upnp/control` — a 404 on any device that writes its control URLs that way.
-/// Absolute-path URLs (`/upnp/control/...`) are what most vendors emit and are
-/// unaffected; the test below pins both forms.
+/// Resolve a description's relative `controlURL` against its base: the device's `URLBase` when it
+/// declares one, its LOCATION otherwise. A path-relative URL resolves against the base's directory,
+/// not its origin.
 pub(crate) fn absolute(base: &str, url: &str) -> String {
     if url.starts_with("http://") || url.starts_with("https://") {
         return url.to_string();
@@ -73,8 +57,7 @@ pub(crate) fn absolute(base: &str, url: &str) -> String {
     if url.starts_with('/') {
         return format!("{origin}{url}");
     }
-    // Everything after the origin, up to and including the last separator of the path: a query
-    // or a fragment of the base is not part of it, and may hold a `/` of its own.
+    // Up to the last separator of the path: a query or a fragment may hold a `/` of its own.
     let path_end = base[host_end..].find(['?', '#']).map_or(base.len(), |i| host_end + i);
     let dir_end = base[host_end..path_end]
         .rfind('/')
@@ -84,10 +67,6 @@ pub(crate) fn absolute(base: &str, url: &str) -> String {
 }
 
 /// The host out of a `http://host:port/path` LOCATION, IPv6 literals included.
-///
-/// Splitting on `:` and taking the first field reads `http://[fe80::1]:8080/x`
-/// as the host `[fe80`, which then fails to parse as an address and reports the
-/// device as unreachable rather than as one we do not serve.
 pub(crate) fn host_of(location: &str) -> String {
     let Some(after) = location.split("://").nth(1) else {
         return String::new();
@@ -101,24 +80,12 @@ pub(crate) fn host_of(location: &str) -> String {
 
 /// The part of a description that belongs to the MediaRenderer.
 ///
-/// **A description may hold more than one device.** The spec lets a root device
-/// embed others in a `<deviceList>`, and combined server+renderer boxes do
-/// exactly that — so walking every `<service>` in the document and keeping the
-/// last match per type binds our control URLs to whichever device happens to
-/// come last. A MediaServer has a ConnectionManager too, and its
-/// `GetProtocolInfo` answers with the formats it can *serve*, which is a
-/// different question from what the screen can decode.
+/// A root device may embed others in a `<deviceList>` (combined server+renderer boxes do), and a
+/// MediaServer has a ConnectionManager too, which answers with what it can serve. A device's own
+/// `serviceList` precedes its `deviceList`, so the chunk is cut at the nested list, or at its close.
 ///
-/// A device's own `serviceList` precedes its `deviceList` in a well-formed
-/// description, so cutting the chunk at the nested list — or at its own close,
-/// for a device with none that a sibling follows — leaves exactly this device's
-/// services and identity.
-///
-/// Narrowing only happens on a positive identification: with no MediaRenderer
-/// anywhere the whole document is returned, which is what this always did.
-/// Note that the opposite rule holds in upnp.rs — an InternetGatewayDevice
-/// keeps its WAN services two levels down, so there the whole-document walk is
-/// the correct reading and must stay.
+/// With no MediaRenderer anywhere the whole document is returned. In upnp.rs the whole-document walk
+/// is the correct reading and must stay: a gateway keeps its WAN services two levels down.
 fn renderer_device(xml: &str) -> &str {
     for chunk in chunks(xml, "device") {
         let own = match chunk.find("<deviceList") {
@@ -133,13 +100,10 @@ fn renderer_device(xml: &str) -> &str {
     xml
 }
 
-/// Read a device description. Kept separate from the fetch so every vendor
-/// shape this has to survive can be pinned by a test.
+/// Read a device description.
 fn parse_description(location: &str, xml: &str) -> Renderer {
-    // **`URLBase` outranks the LOCATION for relative URLs.** UPnP 1.1 deprecates
-    // it and plenty of shipping devices still send it, sometimes pointing at a
-    // different port than the one the description came from — resolve against
-    // the location there and every control URL is silently wrong.
+    // `URLBase` outranks the LOCATION for relative URLs: UPnP 1.1 deprecates it, and shipping devices
+    // still send it, sometimes with another port than the description came from.
     let base = tag(xml, "URLBase")
         .map(unescape)
         .filter(|b| !b.is_empty())
@@ -157,8 +121,7 @@ fn parse_description(location: &str, xml: &str) -> Renderer {
         ..Default::default()
     };
     let services = tag(scope, "serviceList").unwrap_or(scope);
-    // Each service read inside its own element: one that lacks a `controlURL` or an `SCPDURL`
-    // must not take the next service's.
+    // Each service inside its own element: one that lacks a URL must not take the next one's.
     for chunk in elements(services, "service") {
         let Some(service_type) = tag(chunk, "serviceType") else {
             continue;
@@ -168,9 +131,7 @@ fn parse_description(location: &str, xml: &str) -> Renderer {
             continue;
         };
         let url = absolute(&base, &unescape(control));
-        // `contains` rather than an equality test on purpose: AVTransport:1,
-        // :2 and :3 are all live, and a renderer that answers on a later
-        // version is not one we should refuse to talk to.
+        // Not an equality test: AVTransport:1, :2 and :3 are all live.
         if service_type.contains("AVTransport") {
             r.avtransport = Some(url);
             r.avtransport_scpd = tag(chunk, "SCPDURL").map(|u| absolute(&base, &unescape(u)));
@@ -183,18 +144,13 @@ fn parse_description(location: &str, xml: &str) -> Renderer {
     r
 }
 
-/// Fetch and read a device description; the error says what went wrong in
-/// words a report can carry (the HTTP status, or the transport's own error).
-///
-/// **A status that is not 2xx is a failure, not a description.** An error page
-/// parsed as one gives a renderer named `?` with no services — which the device
-/// check used to report as a renderer found, at a URL that had never been the
-/// device's description.
+/// Fetch and read a device description; the error is for a report (the HTTP status, or the
+/// transport's own error). A status that is not 2xx is a failure: an error page would read as a
+/// renderer named `?` with no services.
 ///
 /// **The LOCATION and every URL the description resolves are held to the local network**
 /// ([`super::trust`]): a refused LOCATION is not fetched, a redirect leaves only for the same host,
-/// and a control URL that points elsewhere is dropped as if the service were not listed — so a
-/// description that names nothing reachable gives no renderer.
+/// and a control URL that points elsewhere is dropped as if the service were not listed.
 pub(super) async fn describe(client: &reqwest::Client, location: &str) -> Result<Renderer, String> {
     super::trust::check_url(location)?;
     let response = client
@@ -207,15 +163,14 @@ pub(super) async fn describe(client: &reqwest::Client, location: &str) -> Result
     if !status.is_success() {
         return Err(format!("HTTP {status}"));
     }
-    // Relative control URLs resolve against the document actually read, which a redirect may have
-    // moved; the row keeps the LOCATION it was asked at.
+    // Relative URLs resolve against the document read, which a redirect may have moved; the row
+    // keeps the LOCATION it was asked at.
     let read_from = response.url().to_string();
     let xml = response.text().await.map_err(|e| without_url(&e))?;
     let mut renderer = parse_description(&read_from, &xml);
     renderer.location = location.to_string();
     keep_reachable(&mut renderer);
-    // The name its owner gave it, whichever path read the description — the
-    // picker, the device check, the recon probe. A report replaces it.
+    // The name its owner gave it: an issue report replaces it.
     crate::logs::remember("device", &renderer.friendly_name);
     Ok(renderer)
 }
@@ -238,8 +193,7 @@ fn keep_reachable(renderer: &mut Renderer) {
     }
 }
 
-/// reqwest's error with the URL taken out: the caller writes the location
-/// beside it already, and twice is noise.
+/// reqwest's error with the URL taken out: the caller writes the location beside it.
 fn without_url(e: &reqwest::Error) -> String {
     let kind = if e.is_timeout() {
         "timed out"
@@ -270,11 +224,7 @@ mod tests {
     fn control_urls_resolve_against_the_location() {
         let loc = "http://192.0.2.48:9197/dmr/description.xml";
         assert_eq!(absolute(loc, "/upnp/control/AVTransport1"), "http://192.0.2.48:9197/upnp/control/AVTransport1");
-        // Path-relative resolves against the description's *directory*. This
-        // case used to assert `/upnp/control`, which is what the code did and
-        // not what RFC 3986 says — a device writing its control URLs this way
-        // was being sent to a path that does not exist. The test documented the
-        // bug rather than the contract.
+        // Path-relative resolves against the description's *directory* (RFC 3986).
         assert_eq!(absolute(loc, "upnp/control"), "http://192.0.2.48:9197/dmr/upnp/control");
         assert_eq!(absolute("http://192.0.2.48:9197/", "ctl"), "http://192.0.2.48:9197/ctl");
         assert_eq!(absolute("http://192.0.2.48:9197", "ctl"), "http://192.0.2.48:9197/ctl");
@@ -314,8 +264,7 @@ mod tests {
         assert_eq!(r.friendly_name, "?");
     }
 
-    /// A combined MediaServer + MediaRenderer, which is what the whole-document
-    /// walk got wrong: the server's ConnectionManager came last and won.
+    /// A combined MediaRenderer + MediaServer, the server's ConnectionManager last.
     const COMBINED: &str = r#"<?xml version="1.0"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0">
   <URLBase>http://192.0.2.9:2870/</URLBase>
@@ -376,17 +325,9 @@ mod tests {
         assert_eq!(r.avtransport.as_deref(), Some("http://192.0.2.5:7676/AVTransport/control"));
     }
 
-    /// The shape the narrowing actually exists for: the **root** device is the
-    /// MediaServer and the renderer is embedded under it. Reading the document
-    /// as a whole takes the server's identity and the server's `serviceList`,
-    /// which has no AVTransport in it — so `collect_renderers` drops the
-    /// television entirely and it never reaches the picker.
-    ///
-    /// Worth knowing why the `COMBINED` fixture above does not catch this on its
-    /// own: there the renderer comes first, so the first `<serviceList>` in the
-    /// document is already the right one and the bug hides. Order is the whole
-    /// difference, which is exactly the kind of thing one device vendor gets
-    /// right and the next does not.
+    /// The root device is the MediaServer and the renderer is embedded under it, so the first
+    /// `<serviceList>` of the document has no AVTransport. `COMBINED` does not cover this: there the
+    /// renderer comes first.
     #[test]
     fn a_renderer_embedded_under_a_server_is_still_found() {
         let xml = r#"<root><device>
@@ -411,9 +352,8 @@ mod tests {
         assert!(r.device_type.contains("MediaRenderer"), "{}", r.device_type);
     }
 
-    /// No device declares itself a MediaRenderer: the whole document stays in
-    /// scope, which is what this did before the narrowing existed. Being wrong
-    /// in the other direction would silently drop such a device from the picker.
+    /// No device declares itself a MediaRenderer: the whole document stays in scope, rather than the
+    /// device being dropped from the picker.
     #[test]
     fn an_unrecognized_device_keeps_the_old_whole_document_scope() {
         let xml = r#"<root><device>

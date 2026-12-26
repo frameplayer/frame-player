@@ -1,10 +1,6 @@
 /**
- * The FFmpeg-sidecar frame stepper.
- *
- * **Disabled** — `USE_STEP_ENGINE` is false, and every entry point here hands
- * over to `frame-step.svelte.ts`, which steps through mpv itself (software
- * decoding for the session, backward decoding on slow files). The sidecar is
- * kept working and smoke-tested; see architecture.md for why it lost.
+ * The FFmpeg-sidecar frame stepper. **Disabled**: `USE_STEP_ENGINE` is false, and
+ * every entry point hands over to `frame-step.svelte.ts` (docs/architecture.md).
  *
  * While it is on, frames come from the sidecar and mpv sits paused behind the
  * canvas overlay, walked to the displayed frame by a background pre-seek so
@@ -18,9 +14,7 @@ import { frameStepBeforePlay, frameStepBy } from './frame-step.svelte';
 import { player, togglePause as mpvTogglePause, waitPlaybackSettled } from './player.svelte';
 import { seek } from './seek.svelte';
 
-/// Sidecar stepping is off: mpv's own steps give the correct picture (proper
-/// HDR tone mapping), and frame-step.svelte.ts makes them fast where they were
-/// not. The code stays, kept working.
+/// Off: mpv's own steps give the correct picture (HDR tone mapping).
 export const USE_STEP_ENGINE: boolean = false;
 
 class Step {
@@ -86,7 +80,6 @@ export async function stepBy(delta: number): Promise<boolean> {
     drawStepFrame(buf);
     schedulePreSeek();
   } catch {
-    // the sidecar could not cope (exotic format etc.) — fall back to mpv
     cancelStep();
     void command(delta < 0 ? 'frame-back-step' : 'frame-step', []);
   } finally {
@@ -126,22 +119,14 @@ export async function exitStep(unpause: boolean) {
   if (unpause) await setProperty('pause', false).catch(() => {});
 }
 
-/**
- * Play/pause with the frame-step overlay taken into account.
- *
- * While the overlay is up mpv is parked behind it, so the first press means
- * "come back to playing" rather than "pause". It lives here because that is the
- * only fact it encodes; every caller — the key, the click on the video, the OSC
- * button — wants the same answer.
- */
+/** Play/pause; while the overlay is up mpv is parked behind it, and the first press means "play". */
 export async function togglePlayback() {
   if (!player.hasFile) return;
   if (step.on) {
     await exitStep(true);
     return;
   }
-  // mpv may be decoding backward for the frame stepper; turned forward first,
-  // or the first moments would play in reverse. Refused, it does not play.
+  // mpv may be decoding backward for the frame stepper. If it refuses to turn forward, it does not play.
   if (player.paused) {
     try {
       await frameStepBeforePlay();

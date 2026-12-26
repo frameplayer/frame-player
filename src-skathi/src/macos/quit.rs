@@ -1,15 +1,11 @@
 //! Quitting stops the picture and the sound at once, then tears down (quit.m).
 //!
-//! mpv was destroyed only in `run_on_main_thread`'s exit callback (app.rs), which runs after
-//! Skathi's whole quit: the page's `pagehide`, the JS runtime's end, storage and IndexedDB flushes.
-//! The window went first and mpv kept playing until then. Now the first sign of a quit pauses mpv
-//! and hides its layer, on the main thread, before any of that runs.
+//! mpv is destroyed only in `run_on_main_thread`'s exit callback (app.rs), after Skathi's whole quit,
+//! so the first sign of a quit pauses mpv and hides its layer.
 //!
-//! A quit the viewer asks for (Cmd+Q, the menu, the Dock, AppleScript) asks no window to close, so the
-//! page heard of it only in `pagehide`, where nothing can be waited for: a plugin never learned where
-//! its film was left. It is held now while the page says what it has to (`before-quit.ts`; the page
-//! bounds that itself), and goes on at its answer or after [`ANSWER`]. A quit of the system's own
-//! (logging out, restarting, shutting down) is not held.
+//! A quit the viewer asks for (Cmd+Q, the menu, the Dock, AppleScript) asks no window to close. It is
+//! held while the page says what it has to (`before-quit.ts`), and goes on at its answer or after
+//! [`ANSWER`]. A quit of the system's own (logging out, restarting, shutting down) is not held.
 
 use std::ffi::c_int;
 use std::sync::atomic::{AtomicBool, Ordering};

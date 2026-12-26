@@ -12,13 +12,13 @@ The UI is **localized (ru/en/zh)** — every user-facing string goes through `t(
 | Drawn by | the system web view, mpv in a native window behind it | [Skathi](https://github.com/argon-chat/skathi), mpv through its render API into the page |
 | Released | from `main`, by `release.yml` | betas, from `main`, by `release-v2.yml` (`src-skathi/README.md`) |
 | Gates | `bun run gates` at the root | `bun run gates` in `src-skathi/app`, and the host's clippy and tests |
-| Short form | every chapter of `.claude/rules/` | `.claude/rules/v2-host.md`, and a chapter's page rules where it says "Two generations" |
+| Short form | every chapter of `.claude/rules/` | `v2-*.md`, `ui-*.md`, and a chapter's page rules where it says "Two generations" |
 
 - **They share no page source.** Version 2's page began as a copy of version 1's and is its own: nothing under `src-skathi/` imports from `src/`, and `$lib` means a different folder in each project.
 - **A change in one is not automatically wanted in the other.** A fix that applies to both is made twice, deliberately, each time against the code as it is there; a feature lands where it was asked for. Before changing a file, know which generation it belongs to — the same file name exists in both trees.
 - **Neither generation's folder is read by the other's build.** No Rust file, script, icon or resource crosses between `src/`, `src-tauri/` and `src-skathi/`: what version 2 took from version 1 (its Rust modules for color, crop, power and casting, the mpv scripts, the upscaler shaders, the icons, the disk-image background) it now has as its own copies, each maintained where it is. `bun run check-separation` in `src-skathi/app` (one of its gates) fails on a line of version 2's code, scripts or configuration that names version 1's folders.
 - **What is common is at the repository root, and this is the whole list**: `static/` (`tmdb.svg`, which both pages serve; the Rubik subsets and `favicon.png` are version 1's alone), `shared/path-under.txt`, `shared/sync-protocol.txt` and `shared/announce/` (contracts, held by tests on every side that implements them; the last is the announcement feed's schema, key and signed vectors), `LICENSE`, `licenses/` (the texts, and the manifests of both: `v2.json` takes entries from `manifest.json`), `.prototools`, and the tooling under `scripts/` that serves both — `gen-notices.mjs`, `check-runes.mjs`, `check-imports.mjs`, `css-orphans.mjs`, `build-macos-libs.sh` with `build-macos-libs-v2.sh`, `check-macos-licenses.sh`, `dmg-settings.py`. Changing one of those changes both players. The root `.cargo/config.toml` is version 1's; `src-skathi/.cargo/config.toml` stands in front of it.
-- **Version 2's page reaches its host through `app/src/host/` and nothing else.** No Tauri package, no command name in a string: a typed function per call, and one table (`host/unavailable.ts`) of what the host does not do yet, which is the only place a missing feature is answered. The rules are in `v2-host.md`; `bun run check-host` holds the imports to them.
+- **Version 2's page reaches its host through `app/src/host/` and nothing else.** No Tauri package, no command name in a string: a typed function per call, and one table (`host/unavailable.ts`) of what the host does not do yet, which is the only place a missing feature is answered. The rules are in `v2-page-host.md`; `bun run check-host` holds the imports to them.
 
 ## Where the documentation is
 
@@ -61,9 +61,9 @@ docs/agent-context.md has the numbers. -->
 | `v2-plugins.md` | Version 2's plugins: what somebody else's code is given, when it runs, what the player keeps of its films |
 | `build-and-release.md` | What ships inside the app, the LGPL/GPL obligations, signing on both platforms, the release workflow |
 
-Each chapter's short form has the same name under `.claude/rules/`; `site.md`
-and `v2-host.md` there are the two without a chapter — the second is version 2's
-host, whose whole is `src-skathi/README.md` and `src-skathi/KNOWN-ISSUES.md`.
+Each chapter's short form has the same name under `.claude/rules/`; that of
+`ui-surfaces.md` is split by surface (`ui-*.md`). `site.md` and `v2-*.md` have
+no chapter (but `v2-plugins.md`): see `src-skathi/README.md` and KNOWN-ISSUES there.
 
 | `docs/…` | What it holds |
 |---|---|
@@ -128,8 +128,8 @@ cd src-tauri && FFMPEG_DIR=$PWD/ffmpeg-macos LIBCLANG_PATH=/Library/Developer/Co
 `-q` drops the few hundred `Checking` lines and keeps every warning and error.
 
 Version 2 (`src-skathi/`) is its own bun project and its own crate, and the root's
-gates do not reach it — its build, run and check commands are under "Commands" in
-`.claude/rules/v2-host.md`. The three page checks are one script each for both
+gates do not reach it: run and check commands are in
+`.claude/rules/v2-host.md`, the build's in `v2-build.md`. The three page checks are one script each for both
 pages: `node scripts/check-runes.mjs [dir]` (and `check-imports`, `css-orphans`)
 takes the tree to check, `src` by default.
 
@@ -158,7 +158,7 @@ are under "Commands" in its `.claude/rules/` file.
 | Path | What lives there | Short form |
 |---|---|---|
 | `src/routes/+page.svelte` | The shell: the `<main>` root and its event handlers, the order the standing effects start in (`initX()` calls), and the components it composes | frontend, window, mpv-playback |
-| `src/lib/components/`, `src/lib/settings/` | The UI, one file per surface — the settings sheet one per tab, under `components/settings/`, with its mpv.conf state in `src/lib/settings/`; a rule and the markup it styles live in the same file | ui-surfaces, css |
+| `src/lib/components/`, `src/lib/settings/` | The UI, one file per surface — the settings sheet one per tab, under `components/settings/`, with its mpv.conf state in `src/lib/settings/`; a rule and the markup it styles live in the same file | ui-surfaces, `ui-*`, css |
 | `src/lib/{player,playback,seek,frame-step,crop,picture-adjust,upscale,now-playing,audio-output}…`, `src/lib/player/`, `src/lib/{bridge,seekbar}.svelte.ts` | mpv's mirrors and commands (`player.svelte.ts` the public face, the code under `player/`), playback whichever machine decodes, everything that moves the playhead, the picture, and the bridge from mpv's events to the interface | mpv-playback |
 | `src/lib/thumbs.svelte.ts`, `src-tauri/src/{thumb_service,color,step_engine}.rs` | Hover thumbnails, the FFmpeg sidecar, color | thumbnails |
 | `src/lib/{tracks,resume,subs}.svelte.ts`, `languages.ts`, `src-tauri/src/{opensubtitles,external_dirs,subtitle_fonts}.rs` | Tracks, the remembered choice, subtitle search, imported fonts | tracks-and-subtitles |
@@ -173,8 +173,8 @@ are under "Commands" in its `.claude/rules/` file.
 | `src/app.css` + `src/routes/+layout.svelte` | Document-level styles | css |
 | `scripts/`, `.github/workflows/`, `licenses/`, `patches/`, `.changeset/`, `changelog/`, `src-tauri/src/{update,portable,webview2,libmpv_load}.rs` | Build, signing, release, the notices, the Windows update, portable copies | build-and-release |
 | `site/` | The landing page, its own bun project | site |
-| `src-skathi/app/src/{lib,routes}/`, `src-skathi/app/src/app.css` | **Version 2's page**: the same file names as `src/`, a separate copy | the chapter of the same file in `src/`, where it says "Two generations"; v2-host |
-| `src-skathi/src/`, `src-skathi/app/src/{host,shell,dev}/`, `src-skathi/{scripts,patches,lua,shaders,icons,dmg}/` | **Version 2's host**, the layer the page reaches it through, what stands around the page, the developer drivers, its build | v2-host |
+| `src-skathi/app/src/{lib,routes}/`, `src-skathi/app/src/app.css` | **Version 2's page**: the same file names as `src/`, a separate copy | that of the same file in `src/`; v2-host (lists all), v2-style |
+| `src-skathi/src/`, `src-skathi/app/src/{host,shell,dev}/`, `src-skathi/{scripts,patches,lua,shaders,icons,dmg}/` | **Version 2's host**, the layer the page reaches it through, what stands around the page, the developer drivers, its build | v2-host, `v2-*` |
 | `src-skathi/src/plugins/`, `src-skathi/app/src/lib/plugins/`, `src-skathi/plugin-kit/` | **Version 2's plugins**: packages of somebody else's code, their isolates, their drawing, the authoring kit (the kit is MIT: a plugin may have any license; the player itself is GPL-3.0-or-later) | v2-plugins |
 
 ## Critical gotchas (violating these causes crashes or subtle breakage)

@@ -1,10 +1,7 @@
 <script lang="ts">
-  /// Onboarding's second step, the habits: the three choices people differ on (a click and a double
-  /// click on the picture, as two rows of named actions shared with Settings, ClickChoices.svelte; the
-  /// wheel and the home screen, as pictures), then three switches (the next file by itself, the time
-  /// left, the history with one line on where it is kept). Every one is the setting itself, applied as
-  /// it is picked, with the same default as in the settings. The picture behind the panel obeys the
-  /// click and the wheel while this step is up (Onboarding.svelte), so a choice can be tried at once.
+  /// Onboarding's second step, the habits people differ on. Every control is the setting itself, applied as it is picked,
+  /// with the same default as in the settings, and the picture behind the panel obeys the click and the wheel while this
+  /// step is up (Onboarding.svelte), so a choice can be tried at once.
   ///
   /// Only the chosen picture moves, and none does under reduced motion.
   import ClickChoices from '$lib/components/ClickChoices.svelte';
@@ -16,8 +13,8 @@
   import { WHEEL_MODES, seekSteps, setWheelMode } from '$lib/seek-steps.svelte';
   import { timeReadout, toggleRemaining } from '$lib/seekbar.svelte';
 
-  /// The chosen picture's motion, 2.4 s there and back with ease-in-out each way. Web Animations
-  /// canceled with the card, not CSS: the step is removed while it moves (`$lib/loop`).
+  /// The chosen picture's motion, there and back. Web Animations canceled with the card, not CSS: the step is removed
+  /// while it moves (`$lib/loop`).
   const swing = (from: string, to: string) =>
     loop(
       [
@@ -247,8 +244,7 @@
     transform: scaleX(0.45);
   }
 
-  /* The knob's own track's width, so that it moves by a share of the track (a translation in % is of
-     the box it is on). */
+  /* As wide as the track, so that the knob moves by a share of it: a translation in % is of the box it is on. */
   .hb-rail {
     position: absolute;
     left: 0;

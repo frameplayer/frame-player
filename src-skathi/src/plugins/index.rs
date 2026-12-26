@@ -1,20 +1,13 @@
-//! The catalog's index: every listed plugin with the address, the size and the hash of the one version
-//! that was reviewed, signed, at the site's address ([`INDEX_URL`], beside it `index.json.sig`).
+//! The catalog's index: every listed plugin with the address, the size and the hash of the one version that was
+//! reviewed, signed (`index.json.sig` beside it). The site builds it from `plugins/<id>.json` and CI signs it
+//! (`scripts/plugin-index.mjs`) with a key of its own, never the update feed's: losing one must not touch the
+//! other.
 //!
-//! The entries are `plugins/<id>.json` in the player's repository; the site builds the index from them
-//! and CI signs it (`scripts/plugin-index.mjs`), with a key of its own, never the update feed's: losing or
-//! leaking one must not touch the other. The signature is the update feed's kind (ed25519 over a fixed
-//! prefix and the bytes exactly as served, 128 hex digits in `index.json.sig`) with a prefix of its own,
-//! [`DOMAIN`], so a feed's signature is never an index's, whichever key made it.
-//!
-//! **"From the catalog" is earned here and nowhere else**: a package is the catalog's when the index this
-//! copy verified names its id with these very files (its hash). A link, a page or a package that says so
-//! itself counts for nothing.
-//!
-//! An index is never older than the newest this copy has seen (`sequence`, kept in the data folder with
-//! the key that signed it), so an old index with an entry since withdrawn cannot be served again in its
-//! place. A floor set by a key this build no longer trusts does not bind ([`Floor::binding`]): a leaked
-//! key's huge sequence goes with the key.
+//! - **"From the catalog" is earned here and nowhere else**: the index this copy verified names the id with
+//!   these very files (their hash). A link, a page or a package that says so itself counts for nothing.
+//! - **An index is never older than the newest this copy has seen** (`sequence`), so an entry since withdrawn
+//!   cannot be served again. A floor set by a key this build no longer trusts does not bind
+//!   ([`Floor::binding`]).
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -32,35 +25,33 @@ use super::state::Source;
 use super::{Info, Store};
 use crate::update::parse_keys;
 
-/// Where the player reads the index. `FPUI_PLUGIN_INDEX_URL` replaces it (a test of a signed index of
-/// one's own, with `FPUI_PLUGIN_INDEX_KEY`).
+/// `FPUI_PLUGIN_INDEX_URL` replaces it (a test of a signed index of one's own, with `FPUI_PLUGIN_INDEX_KEY`).
 pub const INDEX_URL: &str = "https://frameplayer.app/plugins/index.json";
 
-/// What the signature covers before the index's own bytes: not the update feed's (`update::DOMAIN`).
+/// What the signature covers before the index's own bytes. Not the update feed's (`update::DOMAIN`): a feed's
+/// signature is never an index's, whichever key made it.
 pub const DOMAIN: &[u8] = b"FramePlayer2 plugin index v1\n";
 
-/// The public keys an index may be signed with: `../plugin-index-keys.txt`, the format of
-/// `update-keys.txt`. Until the owner puts the key there, it has none, and no index verifies.
+/// The public keys an index may be signed with, in the format of `update-keys.txt`.
 const KEYS: &str = include_str!("../../plugin-index-keys.txt");
 
-/// An index is a few hundred bytes a plugin. The site refuses to build or sign a longer one
-/// (`MAX_INDEX_BYTES`, plugins/tools/index-file.mjs, whose tests read this line).
+/// The site refuses to build or sign a longer one (`MAX_INDEX_BYTES`, plugins/tools/index-file.mjs, whose tests
+/// read this line).
 const MAX_INDEX: u64 = 1 << 20;
 const MAX_SIG: u64 = 1024;
-/// An author's picture: a small square, published by the site beside the index.
+/// An author's picture, published by the site beside the index.
 const MAX_AVATAR: u64 = 64 * 1024;
 /// How long a verified index is used before it is asked for again.
 const FRESH: Duration = Duration::from_secs(10 * 60);
-/// All of a catalog link's card, the picture included: as long as a download may take.
+/// All of a catalog link's card, the picture included.
 const CARD_TIME: Duration = Duration::from_secs(90);
 /// The longest wait for another player's lock on the catalog's sequence ([`floor_lock`]).
 const FLOOR_WAIT: Duration = Duration::from_secs(5);
 
-/// One listed plugin, as the player needs it. The index carries more (the repository, the license, the
-/// commit); a field this player does not know is ignored.
+/// One listed plugin, as the player needs it; a field this player does not know is ignored.
 ///
-/// What the first question of a `?catalog=` link shows comes from here and nothing else: the words are
-/// the package's own (the catalog's check holds the entry to them), the pictures the site's.
+/// What the first question of a `?catalog=` link shows comes from here and nothing else: the words are the
+/// package's own (the catalog's check holds the entry to them), the pictures the site's.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Entry {
     pub id: String,
@@ -104,8 +95,7 @@ pub struct Entry {
     pub accent: Option<String>,
 }
 
-/// A picture beside the index: its place relative to the index's address and the hash of
-/// its bytes, so the signature covers it too.
+/// A picture beside the index, by its hash, so that the signature covers it too.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Picture {
     pub path: String,
@@ -120,12 +110,11 @@ pub struct Index {
     pub plugins: Vec<Entry>,
 }
 
-/// What is signed: [`DOMAIN`], then the index exactly as served.
 pub fn signed_message(bytes: &[u8]) -> Vec<u8> {
     [DOMAIN, bytes].concat()
 }
 
-/// `text` as bytes, two hex digits each: None for anything else.
+/// None for anything but two hex digits a byte.
 fn unhex(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) {
         return None;
@@ -144,8 +133,7 @@ fn signer(bytes: &[u8], sig: &str, keys: &[[u8; 32]]) -> Option<[u8; 32]> {
     keys.iter().copied().find(|k| ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, k).verify(&message, &sig).is_ok())
 }
 
-/// The index in `bytes`, if one of `keys` signed it (`sig`) and it is not older than `seen`, with the key
-/// that signed it.
+/// The index in `bytes`, if one of `keys` signed it (`sig`) and it is not older than `seen`, with that key.
 pub fn read(bytes: &[u8], sig: &str, keys: &[[u8; 32]], seen: u64) -> Result<(Index, [u8; 32]), Failure> {
     let unverified = |detail: String| Failure::new(Kind::CatalogUnverified, detail);
     let Some(key) = signer(bytes, sig, keys) else {
@@ -176,9 +164,9 @@ fn keys() -> Result<Vec<[u8; 32]>, Failure> {
     .map_err(|e| Failure::new(Kind::CatalogUnverified, format!("the catalog's keys: {e}")))
 }
 
-/// What a failed download of the index (`sig`: of its signature) is to the viewer. Not there, not
-/// reached, not answering, too slow: the catalog is not available now. A signature missing beside an
-/// index that is there, or a file larger than an index is: there is an index, and it cannot be believed.
+/// What a failed download of the index (`sig`: of its signature) is to the viewer. Not there, not reached, too
+/// slow: the catalog is not available now. A signature missing beside an index that is there, or a file larger
+/// than an index is: there is one, and it cannot be believed.
 fn catalog_kind(failure: &Failure, sig: bool) -> Kind {
     match failure.kind {
         Kind::TooLarge { .. } => Kind::CatalogUnverified,
@@ -200,16 +188,15 @@ fn seen_file() -> PathBuf {
     crate::commands::data_dir().join("plugin-index.seq")
 }
 
-/// Where the index's signature is: `.sig` after its path, the query and the fragment kept as they are.
+/// `.sig` after the index's path, the query and the fragment kept as they are.
 fn signature_url(index: &Url) -> Url {
     let mut sig = index.clone();
     sig.set_path(&format!("{}.sig", index.path()));
     sig
 }
 
-/// The highest sequence this copy has taken and the key that signed its index, as `plugin-index.seq`
-/// keeps them: `"<sequence> <key, 64 hex digits>"`. A bare number (written before the key was kept) has
-/// no key, and binds as one still trusted.
+/// The highest sequence this copy has taken and the key that signed its index, as `plugin-index.seq` keeps
+/// them: `"<sequence> <key, 64 hex digits>"`. A bare number, from an earlier build, binds as one still trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Floor {
     sequence: u64,
@@ -217,11 +204,9 @@ struct Floor {
 }
 
 impl Floor {
-    /// The sequence an index must reach under a build that trusts `keys`: the floor's, unless the key
-    /// that set it is no longer one of them. A leaked key can sign a sequence far above the site's; once
-    /// a build without that key is installed, its floor stops binding and the next index taken writes
-    /// its own. The window that leaves: the first index taken after may be any the new key signed, an
-    /// older one too, until a later one is taken.
+    /// The sequence an index must reach under a build that trusts `keys`: the floor's, unless the key that set
+    /// it is no longer one of them, since a leaked key can sign a sequence far above the site's. The window
+    /// that leaves: the first index taken after may be an older one the new key signed.
     fn binding(&self, keys: &[[u8; 32]]) -> u64 {
         match self.key {
             Some(key) if !keys.contains(&key) => 0,
@@ -251,9 +236,9 @@ impl Floor {
     }
 }
 
-/// The floor in `file`: none (0) where nothing was ever written down, and an error where something was
-/// and cannot be read now or is neither a number nor a number and a key. Taken for 0, a file another
-/// program holds would let an index the player already left behind count again.
+/// The floor in `file`: 0 where nothing was ever written down, and an error where something was and cannot be
+/// read. Taken for 0, a file another program holds would let an index the player already left behind count
+/// again.
 fn seen_at(file: &Path) -> Result<Floor, Failure> {
     let unread = |e: String| Failure::new(Kind::CatalogUnavailable, format!("the plugin catalog's last sequence cannot be read: {e}"));
     match super::disk::read(file).map_err(|e| unread(e.to_string()))? {
@@ -262,7 +247,7 @@ fn seen_at(file: &Path) -> Result<Floor, Failure> {
     }
 }
 
-/// Writes `floor` down whole (beside the file, then moved over it), before any index of it is used.
+/// Before any index of `floor` is used.
 fn keep_seen(file: &Path, floor: Floor) -> Result<(), Failure> {
     super::disk::write(file, floor.text().as_bytes())
         .map_err(|e| Failure::new(Kind::CatalogUnavailable, format!("the plugin catalog's sequence cannot be written down: {e}")))
@@ -273,18 +258,14 @@ fn cached() -> MutexGuard<'static, Option<(Instant, Index)>> {
     CACHED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Whether the index held since `at` may still be used: read in the last minutes, and not below the
-/// floor in `file`. Another player on the same data folder may have taken a later index meanwhile (one
-/// with an entry withdrawn) and raised the floor; the copy held here would then go on offering, and
-/// calling the catalog's, what the profile has already seen withdrawn, until it went stale. A floor that
-/// cannot be read is no reason to trust the copy either: the index is fetched, and refused as `take`
-/// refuses it. The floor binds as `take` binds it, under the build's `keys`.
+/// Whether the index held since `at` may still be used: read in the last minutes, and not below the floor in
+/// `file`, which another player on the same data folder may have raised with an index that withdrew an entry. A
+/// floor that cannot be read is no reason to trust the copy either.
 fn still_current(at: Instant, index: &Index, file: &Path, keys: &[[u8; 32]]) -> bool {
     at.elapsed() < FRESH && seen_at(file).is_ok_and(|floor| floor.binding(keys) <= index.sequence)
 }
 
-/// The index, verified: the one read in the last minutes, unless another player took a later one since,
-/// or a new one.
+/// The index, verified: the one held, while [`still_current`], or a new one.
 pub async fn current() -> Result<Index, Failure> {
     let held = cached().as_ref().map(|(at, index)| (*at, index.clone()));
     if let Some((at, index)) = held {
@@ -309,13 +290,13 @@ pub async fn current() -> Result<Index, Failure> {
     };
     let bytes = super::fetch::get_within(&url, MAX_INDEX, on_the_site).await.map_err(unread(false))?;
     let sig = super::fetch::get_within(&sig_url, MAX_SIG, on_the_site).await.map_err(unread(true))?;
-    // One at a time from the floor's reading to the cache: two reads that overlap would otherwise each
-    // check against the same floor, and the older could write its sequence and its index over the newer's.
+    // One at a time from the floor's reading to the cache: of two that overlap, the older could write its
+    // sequence and its index over the newer's.
     static TAKING: Mutex<()> = Mutex::new(());
     let (sig, keys, file) = (String::from_utf8_lossy(&sig).into_owned(), keys()?, seen_file());
-    // Off the runtime: the wait for another player's lock is a blocking one, and a caller's deadline
-    // (`card`'s) must be able to give up on it rather than stand behind it. A wait given up on ends by
-    // itself within `FLOOR_WAIT`, and what it then writes is a verified index's.
+    // Off the runtime: the wait for another player's lock blocks, and a caller's deadline (`card`'s) must be
+    // able to give up on it. It ends by itself within `FLOOR_WAIT`, and what it then writes is a verified
+    // index's.
     tokio::task::spawn_blocking(move || {
         let _taking = TAKING.lock().unwrap_or_else(|e| e.into_inner());
         let index = take(&file, &bytes, &sig, &keys)?;
@@ -326,33 +307,25 @@ pub async fn current() -> Result<Index, Failure> {
     .map_err(|e| Failure::new(Kind::CatalogUnavailable, format!("the plugin catalog's sequence: {e}")))?
 }
 
-/// Reads the index against the floor kept in `file` and raises the floor to it, under a lock of the
-/// file's (`plugin-index.lock` beside it) that other processes respect too: two players on one data
-/// folder (a development build beside the installed one, a second copy the single instance did not
-/// catch: `SK_SINGLE_INSTANCE=0`, `open -n`) would otherwise both read the same floor, and the slower
-/// would write its lower sequence over the higher one the other had taken.
-///
-/// The floor is the one that binds under `keys` ([`Floor::binding`]); the record is rewritten whenever
-/// the index is above it or was signed by another key than the record names, so a retired key's floor
-/// is replaced by the first index taken after it, and a record without a key gains one.
+/// Reads the index against the floor kept in `file` and raises the floor to it, under a lock other processes
+/// respect: of two players on one data folder, the slower would write its lower sequence over the higher one.
+/// The record is rewritten also when another key than it names signed the index, so a retired key's floor is
+/// replaced.
 fn take(file: &Path, bytes: &[u8], sig: &str, keys: &[[u8; 32]]) -> Result<Index, Failure> {
     let _held = floor_lock(file)?;
     let floor = seen_at(file)?;
     let seen = floor.binding(keys);
     let (index, key) = read(bytes, sig, keys, seen)?;
-    // Written down before it is used: an index taken and not written down would let the one before it
-    // count again once the cache or the player is gone.
+    // Before it is used: an index taken and not written down would let the one before it count again.
     if index.sequence > seen || floor.key != Some(key) {
         keep_seen(file, Floor { sequence: index.sequence, key: Some(key) })?;
     }
     Ok(index)
 }
 
-/// The lock between processes over the floor in `file`, held while the file is open. One that cannot be
-/// had refuses the catalog, as a floor that cannot be read does: unguarded, the floor could go down.
-/// Another player holds it for a read and a write of a few bytes; one that has held it for
-/// [`FLOOR_WAIT`] is stopped, and the catalog is refused well inside the viewer's deadline
-/// ([`CARD_TIME`], the download's) instead of waiting for it to go on.
+/// The lock between processes over the floor in `file`, held while the file is open. One that cannot be had
+/// refuses the catalog: unguarded, the floor could go down. Another player holds it for a few bytes; one that
+/// has held it for [`FLOOR_WAIT`] is stopped.
 fn floor_lock(file: &Path) -> Result<std::fs::File, Failure> {
     let path = file.with_extension("lock");
     let unlocked = |e: String| Failure::new(Kind::CatalogUnavailable, format!("the plugin catalog's sequence cannot be locked: {e}"));
@@ -369,8 +342,8 @@ pub async fn entry(id: &str) -> Result<Option<Entry>, Failure> {
     Ok(current().await?.plugins.into_iter().find(|e| e.id == id))
 }
 
-/// A listed release later than the one installed, for the settings' list. Only the page's: the press, or the
-/// automatic update, goes on as a catalog download bound to `hash` and `package` (`fetch::Ask::Catalog`).
+/// A listed release later than the one installed, for the settings' list. The page's press, or the automatic
+/// update, goes on as a catalog download bound to `hash` and `package` (`fetch::Ask::Catalog`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Update {
     pub id: String,
@@ -381,8 +354,8 @@ pub struct Update {
     pub hash: String,
 }
 
-/// The installed plugins the index lists a later release of. The whole signed index is read, the same
-/// request from everybody, and compared here: the site is never told which plugins a viewer has.
+/// The installed plugins the index lists a later release of. The whole index is read, the same request from
+/// everybody: the site is never told which plugins a viewer has.
 pub async fn updates(store: &Store) -> Result<Vec<Update>, String> {
     let index = current().await?;
     let store = store.clone();
@@ -390,8 +363,7 @@ pub async fn updates(store: &Store) -> Result<Vec<Update>, String> {
 }
 
 /// Not a developer's folder, which no download replaces; not a folder that cannot run, whose version is not
-/// known; and not a release for a later player. A listed version no later than the installed one is nothing new,
-/// whatever its files.
+/// known; and not a release for a later player.
 fn later(listed: &[Entry], installed: &[Info]) -> Vec<Update> {
     let newer = |have: &Info, entry: &Entry| match (semver::Version::parse(&have.version), semver::Version::parse(&entry.version)) {
         (Ok(have), Ok(new)) => new.cmp_precedence(&have).is_gt(),
@@ -412,12 +384,11 @@ fn later(listed: &[Entry], installed: &[Info]) -> Vec<Update> {
         .collect()
 }
 
-/// The first question of a `?catalog=<id>` link: what the signed index says of the plugin, and its
-/// icon and its author's picture from beside the index when they have the index's hashes. Nothing is asked of the
-/// plugin's author or of anybody but the site before the viewer presses.
+/// The first question of a `?catalog=<id>` link. Nothing is asked of anybody but the catalog's site before the
+/// viewer presses.
 pub async fn card(id: &str) -> Result<Value, Failure> {
-    // One deadline for the card, the viewer waiting on a question that is not up yet: the index and its
-    // signature, then both pictures at once in whatever time is left, and without one that is late.
+    // One deadline, the viewer waiting on a question that is not up yet: the index, then both pictures at once
+    // in the time left, and without one that is late.
     let deadline = tokio::time::Instant::now() + CARD_TIME;
     let late = || Failure::new(Kind::CatalogUnavailable, "the plugin catalog took too long to answer");
     let Some(entry) = tokio::time::timeout_at(deadline, entry(id)).await.map_err(|_| late())?? else {
@@ -445,19 +416,16 @@ pub async fn card(id: &str) -> Result<Value, Failure> {
     }))
 }
 
-/// A picture of the card, if it has one and it came before the deadline: the card is shown without one.
 async fn in_time(deadline: tokio::time::Instant, picture: Option<impl Future<Output = Result<Value, String>>>) -> Option<Value> {
     tokio::time::timeout_at(deadline, picture?).await.ok()?.ok()
 }
 
-/// The author's picture, as `{mime, data}` (base64), if it has `hash` and is a PNG or
-/// a WebP of at most [`MAX_AVATAR`].
+/// The author's picture, as `{mime, data}` (base64): a PNG or a WebP.
 async fn avatar(a: &Picture) -> Result<Value, String> {
     avatar_of(&fetched(a, MAX_AVATAR).await?, &a.hash)
 }
 
-/// The package's icon, as `{mime, data}` (base64), if it has `hash` and is what a package may carry
-/// (`icon.rs`).
+/// The package's icon, as `{mime, data}` (base64): what a package may carry (`icon.rs`).
 async fn icon(a: &Picture) -> Result<Value, String> {
     icon_of(&fetched(a, super::icon::MAX_ICON as u64).await?, &a.hash)
 }
@@ -469,9 +437,8 @@ async fn fetched(a: &Picture, max: u64) -> Result<Vec<u8>, String> {
     super::fetch::get_within(&url, max, on_the_site).await.map_err(|f| f.detail)
 }
 
-/// What is asked before the viewer presses (the index, its signature, the plugin's icon and its author's
-/// picture, whose paths name the plugin and its owner) reaches the catalog's own site and nobody else: a redirect to any other
-/// origin is refused before it is followed.
+/// What is asked before the viewer presses reaches the catalog's own site and nobody else (the pictures' paths
+/// name the plugin and its owner): a redirect to any other origin is refused before it is followed.
 fn on_the_site(url: &Url) -> Result<(), Failure> {
     super::fetch::checked_address(url)?;
     let site = Url::parse(&index_url()).map_err(|e| Failure::new(Kind::BadAddress, e.to_string()))?;
@@ -536,7 +503,7 @@ mod tests {
     use super::*;
     use ring::signature::{Ed25519KeyPair, KeyPair};
 
-    /// A key for the tests alone, made from a fixed seed: never one an installed copy trusts.
+    /// Never a key an installed copy trusts.
     fn test_key() -> Ed25519KeyPair {
         Ed25519KeyPair::from_seed_unchecked(&[7u8; 32]).unwrap()
     }
@@ -580,7 +547,6 @@ mod tests {
         // Another key.
         let other = Ed25519KeyPair::from_seed_unchecked(&[8u8; 32]).unwrap();
         assert!(read(INDEX.as_bytes(), &sign(&other, INDEX.as_bytes()), &keys, 0).is_err());
-        // No key at all.
         assert!(read(INDEX.as_bytes(), &sign(&key, INDEX.as_bytes()), &[], 0).is_err());
     }
 
@@ -693,8 +659,7 @@ mod tests {
         let key = test_key();
         let sig = sign(&key, INDEX.as_bytes());
         let keys = [public(&key)];
-        // Another player on the same data folder is taking an index of sequence 9: it holds the lock, by
-        // a handle of its own, from its reading of the floor (0) to its writing of 9.
+        // Another player holds the lock from its reading of the floor (0) to its writing of 9.
         let other = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(file.with_extension("lock")).unwrap();
         other.lock().unwrap();
         let ours = {
@@ -759,7 +724,7 @@ mod tests {
         let (leaked, rotated) = (test_key(), Ed25519KeyPair::from_seed_unchecked(&[8u8; 32]).unwrap());
         // A leaked key signed the largest sequence there is, and this profile took it.
         keep_seen(&file, Floor { sequence: u64::MAX, key: Some(public(&leaked)) }).unwrap();
-        // The build that follows trusts only the new key: the leaked key's floor goes with it.
+        // The build that follows trusts only the new key.
         let (text, sig) = index_of(&rotated, 2_000_000_100);
         let taken = take(&file, text.as_bytes(), &sig, &[public(&rotated)]).unwrap();
         assert_eq!(taken.sequence, 2_000_000_100);
@@ -854,7 +819,7 @@ mod tests {
 
     #[test]
     fn the_built_in_keys_parse() {
-        // Empty until the owner adds the catalog's key; a line that is not a key fails here, not in a release.
+        // A line that is not a key fails here, not in a release.
         parse_keys(KEYS).unwrap();
     }
 

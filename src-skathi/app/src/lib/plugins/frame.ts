@@ -1,17 +1,13 @@
 /**
- * The sheet around a plugin's page, through the moments there is no page: a plugin that goes from one page to
- * another shows a spinner, or nothing, until its server answers, and a sheet that followed it would shrink,
- * take its first title back and open again for every film. So it keeps its width, its height and its title till
- * the next page stands in it.
- *
- * The height is kept as a minimum, and what is kept gives way to what the page does say: a plugin may stay busy
- * for as long as its list has more.
+ * The sheet around a plugin's page, through the moments there is no page. A plugin that goes from one page to
+ * another shows a spinner, or nothing, until its server answers; the sheet keeps its width, height and title
+ * till the next page stands in it. The height is kept as a minimum, since a plugin may stay busy for as long
+ * as its list has more.
  *
  * Pure: `PluginSection.svelte` feeds it what is on screen, `Dialog.svelte` measures the height.
  */
 import type { PageShape } from './ui/width';
 
-/** What is on screen now. */
 export interface Seen {
   shape: PageShape;
   /** Another one for another page (`PageSeen.key`). */
@@ -38,7 +34,6 @@ export interface Frame {
   readonly art: boolean;
   /** Not 0 while the height is kept, and another number each time it is to be taken anew. */
   readonly held: number;
-  /** Between two pages. */
   readonly waiting: boolean;
   /** How many pages came after such a wait. */
   readonly arrived: number;
@@ -47,10 +42,9 @@ export interface Frame {
 
 export const CLOSED: Frame = { begun: false, wide: false, title: '', back: '', art: false, held: 0, waiting: false, arrived: 0, key: '' };
 
-/** The frame after `f` with this on screen. The same twice over changes nothing. */
 export function frameOf(f: Frame, s: Seen): Frame {
   if (s.stopped) return { ...f, title: s.title, back: '', art: false, held: 0, waiting: false, key: '' };
-  // Words alone are a page, unless the plugin says it is on its way: "Loading the library".
+  // Words alone are a page, unless the plugin says it is still busy.
   if (s.shape === 'empty' || (s.busy && s.shape === 'words')) {
     if (!f.begun) return { ...f, wide: s.wide, title: s.title, waiting: true };
     return { ...f, title: s.title || f.title, held: f.waiting ? f.held : f.held + 1, waiting: true, key: '' };
@@ -58,7 +52,7 @@ export function frameOf(f: Frame, s: Seen): Frame {
   return {
     begun: true,
     wide: s.shape === 'wide',
-    // Busy over the page that stood: the next one is not there yet. Over another, its own word is the last.
+    // Busy over the same page keeps its title.
     title: s.title || (s.busy && s.key === f.key ? f.title : ''),
     back: s.back,
     art: s.art,

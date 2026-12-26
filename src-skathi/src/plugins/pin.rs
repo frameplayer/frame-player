@@ -1,10 +1,10 @@
 //! A server's own certificate, accepted by the viewer: TLS to an `https` origin whose leaf certificate is the
 //! one they approved (its SHA-256, `state::Record::pins`), whatever the system thinks of its issuer.
 //!
-//! The rule is Skathi's for an isolate's `net.pins` (argon-chat/skathi#459): a match stands in for the chain,
-//! the name and the dates, and anything else is refused, a certificate the system would trust included. The
-//! gate holds the plugin's films and pictures to the same pins, so that mpv is never told to check nothing:
-//! for a pinned origin the gate makes the connection itself and mpv reads it plainly over the loopback.
+//! The rule is Skathi's for an isolate's `net.pins`: a match stands in for the chain, the name and the dates,
+//! and anything else is refused, a certificate the system would trust included. The plugin's films and pictures
+//! are held to the same pins: for a pinned origin the gate makes the connection itself and mpv reads it plainly
+//! over the loopback, so mpv is never told to check nothing.
 use std::net::IpAddr;
 use std::sync::Arc;
 

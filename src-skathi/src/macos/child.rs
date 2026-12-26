@@ -1,18 +1,14 @@
-//! Section 27: the same layer, now placed by Skathi: `<sk-layer name="video">` and the
-//! `skathi::Layer` trait (attach: add our view below the page's view in its superview; place: the
-//! element's box from the paint that draws it). HDR headroom from `Builder::on_display_change`.
+//! mpv's picture in a CAMetalLayer of our own under Skathi's view, placed by `<sk-layer
+//! name="video">` through the `skathi::Layer` trait.
 //!
-//! Section 26 (`FPUI_ROUTE=child`): mpv's picture in a CAMetalLayer of our own under Skathi's
-//! view, not in `<sk-surface>`. The layer is a layer-hosting NSView positioned NSWindowBelow
-//! Skathi's GPUIView, autoresizing with the content view (the player's video element is the
-//! whole window). The render thread (mpv.rs `render_thread_child`) imports each drawable's
-//! IOSurface into Vulkan as mpv's target (`FPUI_CHILD_COPY=1`: one slot of our own, copied into
-//! the drawable instead), and a Metal command buffer waits for mpv's release value on the slot's
-//! MTLSharedEvent and presents the drawable. Skathi's window stays 8-bit SDR whatever plays.
+//! The layer is a layer-hosting NSView positioned NSWindowBelow Skathi's GPUIView. The render
+//! thread (mpv.rs `render_thread_child`) imports each drawable's IOSurface into Vulkan as mpv's
+//! target (`FPUI_CHILD_COPY=1`: a slot of our own, copied into it), and a Metal command buffer
+//! waits for mpv's release value on the slot's MTLSharedEvent and presents. Skathi's window stays
+//! 8-bit SDR.
 //!
-//! SDR files: BGRA8Unorm, sRGB, no EDR. HDR files (the control thread's `hdr`): BGR10A2Unorm tagged
-//! BT.2100 PQ with HDR10 EDR metadata, macOS mapping it to the headroom; with
-//! `FPUI_HDR=linear` RGBA16Float, extended linear sRGB (1.0 = SDR white = 203 nits), EDR on.
+//! The layer's formats are in `configure`; `FPUI_HDR=linear` is RGBA16Float, extended linear sRGB
+//! (1.0 = SDR white = 203 nits).
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -54,15 +50,10 @@ static HELD: AtomicU64 = AtomicU64::new(0);
 /// contents at rest too, not only through a transition.
 static FILLS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The layer's gravity at rest: `resize` for a film, whose drawable is the layer's size but for the frame
-/// it trails a resize by; `resizeAspectFill` while the picture is one laid out in the window. With a
-/// drawable of the layer's own size the two are the same picture, so nothing shows at the change. It is
-/// what makes a transition's first frame right: the demo's hold is a drawable of another shape, and it
-/// reaches the screen before the gravity `freeze` sets in the same turn does, stretched over the layer
-/// meanwhile (measured: 2.3 % narrower for the six display frames before the enter began to move; for
-/// one still when the drawable was asked for 60 ms later, or only after the transaction had been
-/// flushed, and that flush left the way out ending 4 to 16 px further from the window's frame). A gravity
-/// that is already there cannot arrive late. Any thread.
+/// The layer's gravity at rest: `resize` for a film; `resizeAspectFill` while the picture is one laid out
+/// in the window. With a drawable of the layer's own size the two are the same. It is there ahead of a
+/// transition because the demo's hold, a drawable of another shape, reaches the screen before the gravity
+/// `freeze` sets in the same turn does. Any thread.
 pub fn set_fills(on: bool) {
     FILLS.store(on, Ordering::Relaxed);
     if !on {
@@ -71,9 +62,8 @@ pub fn set_fills(on: bool) {
     crate::sys::on_main(std::time::Duration::ZERO, move || {
         let Some(c) = CHILD.get() else { return };
         // A drawable that goes with its frame's transaction is in flight until the window server shows that
-        // frame, 50 to 100 ms in onboarding; with one on screen that is the pool of two, and the render
-        // thread waited those ms for its next one (`next 29.5` and up in the frame log, the placement after
-        // it gone without its drawable 42 to 54 times of 88). A third while sizes are followed.
+        // frame (50 to 100 ms in onboarding); with one on screen that is the pool of two. A third while
+        // sizes are followed.
         if sync_on() {
             c.layer.setMaximumDrawableCount(if on { drawable_count().max(3) } else { drawable_count() });
         }
@@ -107,15 +97,14 @@ pub fn freeze(target: Option<(u32, u32)>, fill: bool) {
     LIVE.store(false, Ordering::Relaxed);
     HELD.store(WANT.load(Ordering::Relaxed), Ordering::Relaxed);
     FROZEN.store(true, Ordering::Relaxed);
-    // A show still waiting from the last transition must not uncover the page in the middle of this one: its wait
-    // ends here, and a time-out or a frame of it still on its way finds another generation (`end_show_wait`).
+    // A show still waiting from the last transition must not uncover the page in the middle of this one
+    // (`end_show_wait`).
     SHOW_GEN.fetch_add(1, Ordering::Relaxed);
     SHOW_AT_SIZE.store(0, Ordering::Relaxed);
     unfollow();
     REFIT.store(false, Ordering::Relaxed);
-    // `FPUI_FS_HOLD=final`: mpv draws at the size the transition ends at from its start, and Core
-    // Animation scales that down while the window is smaller. The demo's hold is a size of its own
-    // (live_resize.rs `similar_hold`).
+    // mpv draws at the size the transition ends at from its start, and Core Animation scales that
+    // (`FPUI_FS_HOLD=final`; the demo's hold is a size of its own, live_resize.rs `similar_hold`).
     if let Some((w, h)) = target {
         let want = (w as u64) << 32 | h as u64;
         if WANT.swap(want, Ordering::Relaxed) != want {
@@ -123,15 +112,13 @@ pub fn freeze(target: Option<(u32, u32)>, fill: bool) {
         }
     }
     unsafe {
-        // Fit on the way in; fill on the way out, as mpv (`layerContentsPlacement`): the held drawable is the
-        // fullscreen one, letterbox bars and all, and fitting it into the window kept those bars (a picture
-        // 572 pt tall in a 640 pt window, then a snap, measured); filling crops them.
+        // Fit on the way in; fill on the way out: the held drawable is the fullscreen one, letterbox bars and
+        // all, and filling crops them.
         let gravity = if fill { c"resizeAspectFill" } else { c"resizeAspect" };
         let g: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: gravity.as_ptr()];
         let _: () = msg_send![&*c.layer, setContentsGravity: g];
-        // Skathi places the layer again only after the transition, so AppKit's live half of its
-        // cross-fade showed the picture at its old box in a corner of the full screen (measured).
-        // The video element is the whole window: let AppKit size the view with it.
+        // Skathi places the layer again only after the transition: until then AppKit sizes the view
+        // with the window, which the video element fills.
         let v = c.view as *mut AnyObject;
         let sup: *mut AnyObject = msg_send![v, superview];
         if !sup.is_null() {
@@ -146,9 +133,9 @@ pub fn freeze(target: Option<(u32, u32)>, fill: bool) {
     eprintln!("[fpui fs] t={:.0}ms freeze at {:?}", ms(), wanted_size(&c.layer));
 }
 
-/// After `freeze`: the held picture is stretched over the layer instead. For the mini player's tab past the edge, where
-/// mpv draws the whole frame over a window of another shape: kept in its own shape on the way back, it had bars at
-/// both ends of the way. Until the first drawable of the new size, as any transition's gravity. Main thread.
+/// After `freeze`: the held picture is stretched over the layer instead, for the mini player's tab past the edge,
+/// where mpv draws the whole frame over a window of another shape. Until the first drawable of the new size. Main
+/// thread.
 pub fn stretch() {
     if let Some(c) = CHILD.get() {
         unsafe { set_gravity(c, c"resize") };
@@ -210,22 +197,14 @@ pub fn parse_hex(hex: &str) -> Option<[f64; 3]> {
     Some([c(0)?, c(2)?, c(4)?])
 }
 
-/// While a television plays, no frame of mpv's is shown here (`pictureCovered` of the page): sublayers of the
-/// video layer, over the picture and under the page, drawing the casting screen's ground: the accent's glow.
-/// The page draws the same ground over the picture itself, and this is what stays where the page cannot: a
-/// fullscreen transition hides the page's view (`freeze`) and shows this layer alone, which would otherwise be
-/// the stale frame moving to its new box. The plain ground is far larger than any window and not tied to the
-/// layer's bounds, so an edge of the picture cannot show outside it whatever the bounds do; the window clips
-/// it. The two gradients are the video layer's size and follow its bounds by autoresizing, with no implicit
-/// animation, so their middle is the window's middle at each step of a transition, as the page's is in the
-/// window it is drawn in. `glow` is the accent (`#rrggbb`) and `strength` its alpha at the middle (0.26, 0.12
-/// for the white accent): a change of either while the cover is up is drawn at once. The layer is mpv's to
-/// draw into as before: only what the compositor shows of it changes.
+/// While a television plays, no frame of mpv's is shown here (`pictureCovered` of the page): sublayers over
+/// the picture and under the page draw the casting screen's ground, for when a fullscreen transition hides the
+/// page's view (`freeze`). The plain ground is far larger than any window, so no edge of the picture shows
+/// outside it; the two gradients follow the video layer's bounds by autoresizing. `glow` is the accent
+/// (`#rrggbb`) and `strength` its alpha at the middle; a change of either is drawn at once.
 ///
 /// `ground` (`#rrggbb`), when given, is a plain cover of that color with no gradient: the start screen's base
-/// (app.css `--base`), so that the stale frame of the last film, still in the layer, does not move through a
-/// fullscreen change made from the start screen (the page's own ground, shell/Root.svelte, is hidden with the
-/// page then). Empty: the casting screen's ground. Main thread.
+/// (app.css `--base`), over the last film's stale frame. Main thread.
 pub fn set_covered(on: bool, glow: &str, strength: f64, ground: &str) {
     COVERED.store(on, Ordering::Relaxed);
     if let Some([r, g, b]) = parse_hex(glow) {
@@ -242,9 +221,8 @@ pub fn set_covered(on: bool, glow: &str, strength: f64, ground: &str) {
 }
 
 /// A picture for a plain cover, shown from the next `set_covered` with a `ground`: `width` pixels across, each
-/// `rrggbb` (sRGB), stretched over the video layer. The audio screen's ground is its cover blurred, 48 pixels
-/// wide, so one color in its place was a step at each end of a fullscreen change. Anything that is not whole
-/// rows of pixels, and an empty string, is no picture. Main thread.
+/// `rrggbb` (sRGB), stretched over the video layer (the audio screen's blurred cover). Anything that is not
+/// whole rows of pixels, and an empty string, is no picture. Main thread.
 pub fn set_wash(width: usize, pixels: &str) {
     let image = wash_image(width, pixels).map_or(0, |i| objc2_core_foundation::CFRetained::into_raw(i).as_ptr() as usize);
     let old = WASH.swap(image, Ordering::Relaxed);
@@ -385,13 +363,11 @@ pub fn set_may_follow(on: bool) {
     MAY_FOLLOW.store(on, Ordering::Relaxed);
 }
 
-/// A live resize by the pointer or by a pinch begins or ends (live_resize.rs, pinch.rs). With a film that
-/// fills the window, the video's view gets an autoresizing mask for the length of it, as `freeze` gives one
-/// to a fullscreen transition: AppKit sizes it in the window's own step, so the picture can never trail the
-/// window, nor leave a strip of it unpainted; the drawable is asked for from the same step once the view is
-/// 1 % off it (`live_frame_changed`). Skathi's placement, which comes a page frame later, only keeps the
-/// layer's other properties meanwhile. A laid-out picture (onboarding's) and the mini player keep the
-/// placement's path: the page decides where their picture stands. Main thread.
+/// A live resize by the pointer or by a pinch begins or ends (live_resize.rs, pinch.rs). A film that fills
+/// the window gets an autoresizing mask for the length of it: AppKit sizes the view in the window's own
+/// step, so the picture never trails it, and the drawable is asked for from the same step
+/// (`live_frame_changed`). Skathi's placement, a page frame later, only keeps the layer's other properties
+/// meanwhile. A laid-out picture and the mini player keep the placement's path. Main thread.
 pub fn live_follow(on: bool) {
     let Some(c) = CHILD.get() else { return };
     let v = c.view as *mut AnyObject;
@@ -410,7 +386,7 @@ pub fn live_follow(on: bool) {
         if FILLS.load(Ordering::Relaxed) || FROZEN.load(Ordering::Relaxed) || REFIT.load(Ordering::Relaxed) || !MAY_FOLLOW.load(Ordering::Relaxed) {
             return;
         }
-        // FPUI_LIVE_FOLLOW=0: the placement's path through a live resize too, as before, for measuring against.
+        // FPUI_LIVE_FOLLOW=0: the placement's path, for measuring against.
         if std::env::var("FPUI_LIVE_FOLLOW").is_ok_and(|v| v == "0") {
             return;
         }
@@ -435,12 +411,10 @@ pub fn live_follow(on: bool) {
     }
 }
 
-/// The view's frame changed while a live resize is followed: the drawable is asked for at its size in the
-/// window's step, once the view is more than [`slack`] off the drawable's size in either direction, and at
-/// exactly its size when the steps stop for [`SETTLE_MS`] (the drag held still) and at the end. A drawable of
-/// a new size is new IOSurfaces the window server registers (`CAImageQueueCommit`) while the step's own
-/// commit and the page's next drawable wait on the same server; asked for at every step, that made the first
-/// steps of a resize of a playing film late (KNOWN-ISSUES 97). Main thread.
+/// The view's frame changed while a live resize is followed: a drawable of its size is asked for once the
+/// view is more than [`slack`] off the drawable's in either direction, when the steps stop for [`SETTLE_MS`],
+/// and at the end. Not at every step: new IOSurfaces are registered with the window server while the step's
+/// own commit waits on it, which makes the first steps late (KNOWN-ISSUES 97). Main thread.
 fn live_frame_changed() {
     let Some(c) = CHILD.get() else { return };
     let (pw, ph) = view_px(c);
@@ -473,9 +447,8 @@ fn view_px(c: &Child) -> (u64, u64) {
     ((f.size.width * s).round().max(0.0) as u64, (f.size.height * s).round().max(0.0) as u64)
 }
 
-/// How far a followed view may be from its drawable before a step asks for a new one: 1 %, so the picture
-/// is scaled by at most that much (a step trailed by its drawable already was, KNOWN-ISSUES 75); 0.5 % kept
-/// the late steps. `FPUI_FOLLOW_QUANT=<percent>`; 0 asks at every step, as before.
+/// How far a followed view may be from its drawable before a step asks for a new one: 1 %, the most the
+/// picture is scaled by; 0.5 % keeps the late steps. `FPUI_FOLLOW_QUANT=<percent>`; 0 asks at every step.
 fn slack() -> f64 {
     static Q: OnceLock<f64> = OnceLock::new();
     *Q.get_or_init(|| std::env::var("FPUI_FOLLOW_QUANT").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).max(0.0) / 100.0)
@@ -529,11 +502,9 @@ unsafe fn watch_frame(v: *mut AnyObject) {
 
 /// The page's views (Skathi's `GPUI…` siblings of the video's view) hidden for a fullscreen transition, and
 /// the video layer's own background black meanwhile, for the bars. Hidden, not merely transparent: a
-/// transparent page still presents a frame per display frame, and the layer's animation stalled behind
-/// them (an enter held for 250 ms, measured s44). But AppKit takes the first responder from a view it hides
-/// and does not give it back: in beta.13 every key after the first transition (F, Esc) reached the window,
-/// not the page — no responder, a beep, the page's state out of step (measured). So the
-/// first responder is handed back to the page at once, and again when it is shown. Main thread.
+/// transparent page still presents every display frame, and stalls the layer's animation. AppKit takes the
+/// first responder from a view it hides and does not give it back, so it is handed back to the page here,
+/// or no key reaches it. Main thread.
 unsafe fn set_page_hidden(sup: *mut AnyObject, video: *mut AnyObject, hidden: bool) {
     let subs: *mut AnyObject = msg_send![sup, subviews];
     let n: usize = msg_send![subs, count];
@@ -571,8 +542,8 @@ unsafe fn set_page_hidden(sup: *mut AnyObject, video: *mut AnyObject, hidden: bo
     }
 }
 
-/// While held, the view to its superview's bounds now (the custom fullscreen animation's steps:
-/// autoresizing did not reach it in time). Main thread.
+/// While held, the view to its superview's bounds now: autoresizing does not reach it in time for
+/// the custom fullscreen animation's steps. Main thread.
 pub fn follow() {
     let Some(c) = CHILD.get() else { return };
     if !FROZEN.load(Ordering::Relaxed) {
@@ -584,8 +555,7 @@ pub fn follow() {
         if sup.is_null() {
             return;
         }
-        // The window's size, not the superview's: Skathi resizes that one a frame or more later, and
-        // the picture trailed the growing window by a black strip (measured).
+        // The window's size, not the superview's: Skathi resizes that one a frame or more later.
         let window: *mut AnyObject = msg_send![v, window];
         let content: *mut AnyObject = if window.is_null() { sup } else { msg_send![window, contentView] };
         let cb: CGRect = msg_send![content, bounds];
@@ -605,11 +575,8 @@ pub fn thaw() {
     }
     unsafe {
         // The layer keeps the transition's gravity, and its black, until a drawable of the new size is on
-        // screen (`refit`). Until then its contents are the held drawable, of the other shape: with `resize`
-        // set here, that one was stretched over the whole layer for the display frames before mpv's first
-        // frame at the new size arrived (the picture over the whole screen on the way in, squeezed with its
-        // bars on the way out; a frame or two in 2 of 6 entries paused and 2 of 12 exits, in a capture at
-        // the display's rate). Fitted or filled, it is what the transition's last frame showed.
+        // screen (`refit`): with `resize` set here, the held drawable, of the other shape, would be
+        // stretched over the layer for a frame or two.
         REFIT.store(true, Ordering::Relaxed);
         // Skathi's placement owns the frame again.
         let v = c.view as *mut AnyObject;
@@ -625,17 +592,14 @@ pub fn thaw() {
 }
 
 /// After a transition the page stays hidden until one of its frames has composited a picture drawn for the
-/// window's new content size (device px, w << 32 | h; 0: nothing waits). Both sides: a fit limited by the screen's
-/// width keeps the width and changes only the height. The glass reads a copy of mpv's picture, and the copy kept
-/// through the transition is a frame of the window before it: shown at once, the page's first frame drew the
-/// glass over that frame mapped onto the new box — a film opened in a window of another shape put its bars at
-/// the two ends of the control bar for a frame or two (KNOWN-ISSUES 107). Meanwhile the held picture shows
-/// alone, as it did through the transition.
+/// window's new content size (device px, w << 32 | h; 0: nothing waits). The glass reads a copy of mpv's picture,
+/// and the one kept through the transition is a frame of the window before it (KNOWN-ISSUES 107). Both sides
+/// count: a fit limited by the screen's width changes only the height.
 static SHOW_AT_SIZE: AtomicU64 = AtomicU64::new(0);
 /// Which wait the fallback belongs to: a later transition's is not ended by an earlier one's timer.
 static SHOW_GEN: AtomicU64 = AtomicU64::new(0);
-/// How long the page waits for that frame at most (ms). Measured: a page frame takes the new picture 20 to 30 ms
-/// after the thaw (mpv's first present at the new size, its copy, the next page frame).
+/// How long the page waits for that frame at most (ms); a page frame takes the new picture 20 to 30 ms after the
+/// thaw.
 const SHOW_WAIT_MS: u64 = 150;
 
 /// Two drawable sizes within a placement's rounding of each other (2 device px each way).
@@ -655,9 +619,8 @@ unsafe fn show_when_drawn(c: &Child) {
         let s: f64 = msg_send![window, backingScaleFactor];
         ((b.size.width * s).round().max(0.0) as u32, (b.size.height * s).round().max(0.0) as u32)
     };
-    // Nothing reads the picture (the bar is away), or the page already composites one of this size (the way out of
-    // the mini player draws at the end size from the start): nothing to wait for. The picture the page last took, not
-    // the one handed over last: that may be of the new size and not yet in any page frame.
+    // Nothing reads the picture, or the page already composites one of this size (the way out of the mini player).
+    // The picture the page last took, not the one handed over last, which may not be in any page frame yet.
     let kept = crate::backdrop::kept_size();
     let taken = crate::backdrop::taken_size();
     if size.0 == 0 || size.1 == 0 || std::env::var("FPUI_SHOW_WAIT").is_ok_and(|v| v == "0") || !crate::backdrop::read_now() || taken.is_some_and(|t| near(t, size)) {
@@ -690,9 +653,8 @@ fn page_frame_took(picture: Option<u64>) {
     }
 }
 
-/// Ends wait `generation` and shows the page, on the main thread, where `freeze` and `thaw` run too: the check that
-/// the wait is still that one, its end and the show are one step there, so a time-out or a frame of an earlier way
-/// cannot end the wait of a later one, nor show the page in the middle of a transition.
+/// Ends wait `generation` and shows the page, on the main thread, where `freeze` and `thaw` run too: a time-out or
+/// a frame of an earlier way cannot end the wait of a later one, nor show the page mid-transition.
 fn end_show_wait(generation: u64, why: &'static str) {
     let work = move || {
         if FROZEN.load(Ordering::Relaxed) || SHOW_GEN.load(Ordering::Relaxed) != generation || SHOW_AT_SIZE.swap(0, Ordering::Relaxed) == 0 {
@@ -763,19 +725,16 @@ extern "C" {
     fn fp_resize_ready(drawable: *mut c_void);
 }
 
-/// How long a placement waits for the new size's drawable (ms). mpv draws the demo's picture in 1 to 5 ms
-/// (measured, `[v] frame ... render`); one that takes longer is presented when the turn's transaction has
-/// been committed.
+/// How long a placement waits for the new size's drawable (ms). mpv draws the demo's picture in 1 to 5
+/// ms; one that takes longer is presented when the turn's transaction has been committed.
 const RESIZE_WAIT_MS: f64 = 12.0;
 /// backdrop.m is following sizes (`fp_resize_begin` was called and not reset).
 static FOLLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Whether a new size's first drawable is presented with the layer's new frame, by the placement, and not
-/// by the render thread as soon as it is drawn (backdrop.m `fp_resize_begin`): for a picture laid out in the
-/// window, where a drawable ahead of its layer is the picture at another scale than the window on screen
-/// calls for (measured in onboarding, a driven resize: 28 to 31 of 390 captured frames over 1 % off, up to
-/// 5.3 %, the sun back at its size only when the resize ended). A film is presented at once, as it was.
-/// `FPUI_RESIZE_SYNC=0`: nothing waits.
+/// Whether a new size's first drawable is presented with the layer's new frame, by the placement, and not by
+/// the render thread as soon as it is drawn (backdrop.m `fp_resize_begin`): for a picture laid out in the
+/// window, where a drawable ahead of its layer is at another scale than the window on screen calls for
+/// (KNOWN-ISSUES 45). A film is presented at once. `FPUI_RESIZE_SYNC=0`: nothing waits.
 fn sized_with_frame() -> bool {
     FILLS.load(Ordering::Relaxed) && !FROZEN.load(Ordering::Relaxed) && !REFIT.load(Ordering::Relaxed) && sync_on()
 }
@@ -868,9 +827,8 @@ pub fn hide() {
     unsafe {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
-        // The whole window goes first, in the same transaction: hiding the layer alone left the
-        // page (bars, the window's outline) over the desktop until Skathi's own teardown closed
-        // the window. Only a quit or the main window's close calls this, so nothing asks it back.
+        // The whole window goes first, in the same transaction, or the page stays over the desktop
+        // until Skathi's own teardown closes it. Only a quit or the main window's close calls this.
         let window: *mut AnyObject = msg_send![c.view as *mut AnyObject, window];
         if !window.is_null() {
             let _: () = msg_send![window, orderOut: std::ptr::null::<AnyObject>()];
@@ -890,8 +848,7 @@ pub fn geometry() -> String {
     }
 }
 
-/// Called after a placement changes the size: the render thread draws again at once.
-/// A redraw of the picture (glass.rs: a paused picture under a bar that moved).
+/// Called after a placement changes the size, and for a paused picture that must be drawn again.
 pub fn kick() {
     if let Ok(k) = KICK.read() {
         if let Some(k) = k.as_ref() {
@@ -916,10 +873,10 @@ pub fn drawing() -> bool {
 }
 
 /// mpv's render context is gone (mpv.rs `unload`): the layer lets go of the last film's picture and of its pool
-/// of window-sized drawables, and is the SDR layer it was before the first file. On the unload's thread.
+/// of window-sized drawables, and is SDR again. On the unload's thread.
 ///
 /// A drawable of one black pixel is presented in the picture's place. Never `contents` set to nil: that takes
-/// the layer off its drawables for good, and the next film is presented, counted and black (measured).
+/// the layer off its drawables for good, and the next film is presented and black.
 pub fn empty() {
     use objc2_metal::{MTLClearColor, MTLCommandEncoder, MTLLoadAction, MTLRenderPassDescriptor, MTLStoreAction};
     let Some(c) = CHILD.get() else { return };
@@ -985,16 +942,15 @@ fn log_on() -> bool {
     *ON.get_or_init(|| std::env::var("FPUI_LAYER_LOG").is_ok_and(|v| v == "1"))
 }
 
-/// `FPUI_VIDEO_LOG=1`: one `[v]` line per video frame at each step of its way to the screen (the
-/// render thread's wait for a drawable and mpv's render, mpv.rs; the present call or the hold, here;
-/// a held drawable's release, backdrop.m), to measure the video's own gaps, as against the page's.
+/// `FPUI_VIDEO_LOG=1`: one `[v]` line per video frame at each step of its way to the screen (mpv.rs,
+/// here, backdrop.m), to measure the video's own gaps, as against the page's.
 pub fn vlog() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("FPUI_VIDEO_LOG").is_ok_and(|v| v == "1"))
 }
 
-/// Section 27: `Builder::on_display_change` (UI thread). The layer decides HDR by `hdr` and
-/// `potential_headroom`, as skathi's docs say (`headroom` stays 1.0 until EDR is on screen).
+/// `Builder::on_display_change` (UI thread). The layer decides HDR by `hdr` and
+/// `potential_headroom`: `headroom` stays 1.0 until EDR is on screen.
 pub fn display_changed(window: u64, d: skathi::SurfaceDisplay) {
     let h = if d.hdr { (d.potential_headroom.max(d.headroom) as f64).max(1.0) } else { 1.0 };
     HEADROOM.store(h.to_bits(), Ordering::Relaxed);
@@ -1202,20 +1158,17 @@ unsafe fn make(window: *mut AnyObject) -> Result<Child, String> {
         let scale: f64 = msg_send![window, backingScaleFactor];
         layer.setContentsScale(scale);
     }
-    // Section 30 (b): 2, was 3. mpv renders its first frames back to back at playback start, and with 3 allowed Core
-    // Animation grew the pool to 3 (sometimes 4) screen-sized drawables, which it then kept for the layer's life
-    // (section 28 footnote 1: 26 MiB each at 3456x1994; more often under the cheaper P1 set). At 2: 2 in every
-    // measured run, 1080p and PQ, cadence unchanged. FPUI_CHILD_DRAWABLES=3 gives the old pool back.
+    // 2, not 3: mpv renders its first frames back to back, and with 3 allowed Core Animation grows the pool to 3 or
+    // 4 screen-sized drawables (26 MiB each at 3456x1994) and keeps them for the layer's life. Cadence is the same
+    // at 2. FPUI_CHILD_DRAWABLES=3 for measuring against.
     layer.setMaximumDrawableCount(drawable_count());
     layer.setAllowsNextDrawableTimeout(true);
     configure(&layer, false);
-    // Drawables MoltenVK can import, and the copy route can blit into: set before the first drawable
-    // exists (set later through the main queue, the first drawables were still framebuffer-only).
-    // A framebuffer-only drawable's IOSurface is '&BGA' / '&RhA' (lossless-compressed), which MoltenVK
-    // 1.4.2's VkImportMetalIOSurfaceInfoEXT refuses with VK_ERROR_INITIALIZATION_FAILED on every
-    // frame; without framebufferOnly it is 'BGRA' / 'RGhA' and imports (measured, both formats).
-    // Section 30 measured with FPUI_CHILD_FBO=0 set by every script, so this was off there and on by
-    // default everywhere else. FPUI_CHILD_FBO=1 keeps Core Animation's default, only to reproduce that.
+    // Set before the first drawable exists. A framebuffer-only drawable's IOSurface is
+    // lossless-compressed ('&BGA' / '&RhA'), which MoltenVK 1.4.2's VkImportMetalIOSurfaceInfoEXT
+    // refuses with VK_ERROR_INITIALIZATION_FAILED; without framebufferOnly it is 'BGRA' / 'RGhA' and
+    // imports, and the copy route can blit into it. FPUI_CHILD_FBO=1 keeps Core Animation's default,
+    // only to reproduce that.
     if !std::env::var("FPUI_CHILD_FBO").is_ok_and(|v| v == "1") {
         layer.setFramebufferOnly(false);
     }
@@ -1253,17 +1206,15 @@ pub fn apply_format() {
 pub fn configure(layer: &CAMetalLayer, hdr: bool) {
     unsafe {
         if hdr && crate::mpv::hdr_pq() {
-            // As bare mpv with `target-colorspace-hint` (MoltenVK's HDR10_ST2084): mpv writes PQ, the
-            // layer says so, and macOS maps it to the display's headroom as QuickTime does.
-            // 10-bit, as MoltenVK's HDR10_ST2084 swapchain: a half-float drawable tagged PQ came out with
-            // the shadows crushed (dark frame median 0.0029 against QuickTime's 0.0216; 10-bit 0.0216,
-            // measured, s39). FPUI_HDR_FMT=16 keeps half float.
+            // mpv writes PQ, the layer says so, and macOS maps it to the display's headroom as QuickTime
+            // does. 10-bit, because a half-float drawable tagged PQ has its shadows crushed (KNOWN-ISSUES
+            // 25). FPUI_HDR_FMT=16: half float.
             let ten = std::env::var("FPUI_HDR_FMT").map_or(true, |v| v != "16");
             layer.setPixelFormat(if ten { MTLPixelFormat::BGR10A2Unorm } else { MTLPixelFormat::RGBA16Float });
             let cs = CGColorSpace::with_name(Some(objc2_core_graphics::kCGColorSpaceITUR_2100_PQ));
             layer.setColorspace(cs.as_deref());
             layer.setWantsExtendedDynamicRangeContent(true);
-            // HDR10, 0-10000 nits, 100 nits = 1.0: what bare mpv's layer carries (measured, s39).
+            // HDR10, 0-10000 nits, 100 nits = 1.0: what bare mpv's layer carries.
             let md: *mut AnyObject = msg_send![class!(CAEDRMetadata), HDR10MetadataWithMinLuminance: 0.0f32,
                 maxLuminance: 10000.0f32, opticalOutputScale: 100.0f32];
             let _: () = msg_send![layer, setEDRMetadata: md];
@@ -1373,10 +1324,9 @@ unsafe fn present(cb: &ProtocolObject<dyn MTLCommandBuffer>, drawable: &Protocol
     if vlog() {
         eprintln!("[v] present t={:.2} d={:p} {}", ms(), drawable as *const _ as *const c_void, if hold.is_some() { "held" } else { "direct" });
     }
-    // A new size's first drawable goes with the layer's frame for it, whatever the page holds: kept for
-    // the placement to present, or presented at once when the placement no longer waits; one of a size
-    // the layer has left is not shown (`sized_with_frame`). The page's hold would keep it for a page
-    // frame, and the page frame of this size is already out.
+    // A new size's first drawable goes with the layer's frame for it, whatever the page holds
+    // (`sized_with_frame`); one of a size the layer has left is not shown. The page's hold would keep
+    // it for a page frame, and the page frame of this size is already out.
     let first = first_of_size(drawable as *const _ as *mut c_void, (tex.width(), tex.height()));
     match if first == Sized::No { hold } else { None } {
         // Present-with-page: presented right after the page frame that took its picture

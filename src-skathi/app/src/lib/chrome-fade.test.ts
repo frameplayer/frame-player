@@ -46,7 +46,7 @@ describe('chrome fade', () => {
 
   it('takes a faded surface off the page after its fade, at every speed', () => {
     for (const c of CHROME_FADE_CHOICES) expect(fadeOffMs(CHROME_FADE_MS[c])).toBeGreaterThan(CHROME_FADE_MS[c]);
-    // The surfaces went off 300 ms after the 0.25 s fade before the speed was a choice.
+    // 300 ms off for the 0.25 s fade.
     expect(fadeOffMs(CHROME_FADE_MS.normal)).toBe(300);
   });
 });

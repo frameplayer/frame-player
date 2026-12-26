@@ -8,11 +8,10 @@
 # inside, signed with the hardened runtime, notarized and stapled by vpk — so an app dragged out of
 # this image updates from the same feed as one the .pkg installed.
 #
-# The layout is version 1's: the repository's scripts/dmg-settings.py (dmgbuild writes the .DS_Store
-# itself, no Finder scripting), given this folder's own background (src-skathi/dmg/background.tiff)
-# and icon (src-skathi/icons/icon.icns) in place of its defaults. dmgbuild comes from PyPI
-# (`DMGBUILD` points at a virtualenv copy, as release.yml does for version 1). The image is signed
-# with the Developer ID Application identity, notarized and stapled; the app keeps its own ticket.
+# The layout is the repository's scripts/dmg-settings.py (dmgbuild writes the .DS_Store itself, no Finder
+# scripting) with this folder's background (src-skathi/dmg/background.tiff) and icon
+# (src-skathi/icons/icon.icns). dmgbuild comes from PyPI (`DMGBUILD` points at a virtualenv copy). The image is
+# signed with the Developer ID Application identity, notarized and stapled; the app keeps its own ticket.
 # NOTARY_KEYCHAIN names the keychain holding the notarytool profile, when it is not the default (CI).
 set -euo pipefail
 cd "$(dirname "$0")/../.."

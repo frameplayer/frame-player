@@ -1,22 +1,18 @@
-//! Frame Player version 2: version 1's interface (`../src`) on Skathi, with mpv drawing through its
-//! render API into the page (`<sk-surface>`) or into a native layer under it (`<sk-layer>`).
+//! Frame Player version 2 on Skathi, with mpv drawing through its render API into a native layer
+//! under the page (`<sk-layer>`).
 //!
 //!   frameplayer [file …]
 //!
-//! The files on the command line are what the interface's `take_pending_files` gets at start, as an
-//! "Open with" would hand them over. The environment switches are listed in `../README.md`.
-//!
-//! Modules shared by both platforms sit at the top; each platform has its own renderer and its own
-//! `app.rs` (the `native:mpv` module and the start). `color`, `crop`, `power`, `lan_sweep`, `net_route`,
-//! `upnp`, `feed`, `catalog`, `torrent_storage` and what is under `cast/`, `dlna/` and `torrent/` began as version
-//! 1's files and are this crate's own copies: a fix both versions need is made in both.
+//! The files on the command line are what the interface's `take_pending_files` gets at start. The
+//! environment switches are listed in `../README.md`. Modules shared by both platforms sit at the
+//! top; each platform has its own renderer and its own `app.rs` (the `native:mpv` module and the
+//! start).
 
 // No console window for a Windows release build (an installed copy flashed one, and its errors went
 // nowhere). A redirected stderr still works; without one an installed copy logs to a file (velo.rs).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-// ld on macOS reports some 350 atoms of the JavaScriptCore, WTF and bmalloc archives Skathi's engine
-// ships prebuilt as "alignment (1) … too small": a property of how those archives were compiled, not
-// of anything linked from here, and rustc turns each into a warning of this crate.
+// ld reports some 350 atoms of Skathi's prebuilt JavaScriptCore archives as "alignment (1) … too
+// small": nothing linked from here.
 #![cfg_attr(target_os = "macos", allow(linker_messages))]
 
 mod activity;

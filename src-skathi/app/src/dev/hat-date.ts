@@ -1,5 +1,5 @@
-// `FPUI_GLASS_HAT_DATE=YYYY-MM-DD`: the holiday hat (lib/holiday-hat.ts) goes by that date instead of today's, so
-// that it and its switch can be looked at outside the season.
+// `FPUI_GLASS_HAT_DATE=YYYY-MM-DD`: the holiday hat (lib/holiday-hat.ts) goes by that date instead of
+// today's.
 import { mpv as nativeMpv } from '$host/native';
 import { pinHatDate } from '$lib/holiday-hat.svelte';
 

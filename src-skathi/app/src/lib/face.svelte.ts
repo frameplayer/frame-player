@@ -1,9 +1,8 @@
 /**
- * The interface's type in force (`face.ts`), and the one way to change it: stored, written on the
- * root (`--face` and `--face-digits`, which every stack of app.css and of the windows of the page's own
- * begins with; `data-font` and `data-digits` say the choice), and the files it needs loaded at once,
- * as Onest's are (`shell/fonts.ts`: Skathi loads a face split by `unicode-range` only when it decides
- * the text needs it). Applied before the first paint from `shell/look.ts`, and live from the settings.
+ * The interface's type in force (`face.ts`), and the one way to change it: stored, and written on
+ * the root (`--face` and `--face-digits`, which every font stack begins with; `data-font` and
+ * `data-digits` say the choice). The files are loaded at once, as Onest's are (`shell/fonts.ts`):
+ * Skathi loads a face split by `unicode-range` only when it decides the text needs it.
  */
 import {
   DIGITS_KEY,
@@ -40,8 +39,8 @@ function store(key: string, value: string | null) {
   }
 }
 
-/// Every write is the same families in the other quote: a declaration Skathi sees change, so the text
-/// is laid out again even when the value it resolves to is the one it had (`writeVars` after a load).
+/// Every write is the same families in the other quote: a declaration Skathi sees change, so the
+/// text is laid out again even when its value is the one it had.
 let quote = "'";
 /// The newest `apply`; an older one's load that finishes late does not write over it.
 let run = 0;
@@ -56,12 +55,9 @@ function writeVars() {
   root.setAttribute('data-digits', digitsFace(typeface.face, typeface.digits));
 }
 
-/// The choice on the root once its files are in. Written while a file was still loading, the text was
-/// laid out with the next face of the stack (Onest) and, now and then, never again once the file came:
-/// measured in task 16, a readout kept Onest's digits for as long as the run went on after the digits
-/// were set to a face not yet loaded, and showed them at once when the four had been loaded before.
-/// So the variables are written when the files have loaded (or failed, or after `LOAD_WAIT_MS`), and
-/// at once when nothing is left to load (or nothing is declared yet: before the first paint).
+/// How long the choice waits for its files before it is written on the root, in ms. Written while a
+/// file is still loading, the text is laid out with the next face of the stack and may never be
+/// laid out again once the file comes.
 const LOAD_WAIT_MS = 1500;
 function apply() {
   const mine = ++run;
@@ -76,9 +72,9 @@ function apply() {
   });
 }
 
-/// The chosen faces' files, loaded now; a promise of them while any is not loaded yet, null when all
-/// are (or none is declared). At the first paint the page's stylesheets are not in yet and nothing is
-/// declared to load: `main.ts` asks again once they are (`loadChosenFaces`), as it does for Onest.
+/// A promise of the chosen faces' files while any is not loaded yet, null when all are, or none is
+/// declared: before the first paint the stylesheets are not in, and `main.ts` asks again once they
+/// are (`loadChosenFaces`).
 function loadFaces(): Promise<unknown> | null {
   const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
   if (!fonts) return null;
@@ -92,7 +88,6 @@ function loadFaces(): Promise<unknown> | null {
   return loads.length ? Promise.all(loads) : null;
 }
 
-/// After mount: the chosen faces loaded, and the choice written again once they are (see `apply`).
 export function loadChosenFaces() {
   apply();
 }

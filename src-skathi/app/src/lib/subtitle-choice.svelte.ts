@@ -2,8 +2,8 @@
  * What the viewer chooses for subtitles, from the menu and from the keys: a track of the file, another stream of a
  * plugin's film (`plugins/subtitle-menu.ts` has the rules of that list), or none.
  *
- * The keys go over the tracks of the stream that plays and load no other, with one exception: the on/off key turns
- * off subtitles in the picture as the menu's Off does, where there is a stream without them, and brings them back.
+ * The keys go over the tracks of the stream that plays and load no other, but for the on/off key, which turns off
+ * subtitles in the picture as the menu's Off does.
  */
 import { untrack } from 'svelte';
 
@@ -82,7 +82,6 @@ export function initSubtitleChoice(): void {
   });
 }
 
-/** A track of the subtitle menu, or Off. */
 export function pickSubtitle(track: Track | null): void {
   if (!track) return turnOff(subtitles());
   dropSubtitleSwitch();

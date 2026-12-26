@@ -1,11 +1,7 @@
 <script lang="ts">
-  /// The way to a finer drag while the seekbar is held (precise-seek.ts): at the top of the picture, in
-  /// the middle, on a slight shade, in the window and in the mini player alike (the owner, task 13 and
-  /// after it). The popup by the track keeps the time, the chapter and nothing else; there the line
-  /// stood beside them and pushed them up, in a mini player it had no room at all.
-  ///
-  /// Only where precise seeking is switched on (ROADMAP-v2 V2-15): the dim line until the pointer passes
-  /// the threshold, then, white, the scale the drag has reached ("×0.3") in place of the sentence.
+  /// The way to a finer drag while the seekbar is held (precise-seek.ts), at the top of the picture: the popup by the track
+  /// has no room for it in a mini player. Only where precise seeking is switched on: the dim line until the pointer passes
+  /// the threshold, then, white, the scale the drag has reached ("×0.3").
   import { hdrPicture } from '$lib/hdr-picture.svelte';
   import { locale, t } from '$lib/i18n.svelte';
   import { player } from '$lib/player.svelte';
@@ -64,13 +60,12 @@
     line-height: 15px;
   }
 
-  /* Past the threshold: the drag is the precise one, and the line is its scale. */
   .precise-hint > span.on {
     color: #fff;
   }
 
-  /* Over an HDR picture shown as HDR, 45 % lets a highlight through brighter than the line. 82 % left
-     the resting line at 3.0 to 1 over a highlight in an 8-bit window; 90 % is counted to give 4.6. */
+  /* Over an HDR picture shown as HDR, 45 % lets a highlight through brighter than the line; 90 % is counted to give 4.6
+     to 1 over a highlight in an 8-bit window. */
   @media (dynamic-range: high) {
     .precise-hint.hdr > span {
       background: rgba(0, 0, 0, 0.9);

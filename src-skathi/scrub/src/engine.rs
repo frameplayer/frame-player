@@ -1,9 +1,8 @@
 //! The thread that follows the playhead.
 //!
-//! One decoder, one place wanted at a time. A new place never waits for the old one: the thread looks at it
-//! before each packet it sends, and a few packets under way are all that is ever left of a way given up. Each picture that
-//! comes back is given out if it is nearer to the place wanted now than the last one given out, so on a
-//! long way the screen moves with the decoding, and a picture of an abandoned way is shown exactly when it still helps.
+//! One decoder, one place wanted at a time. A new place never waits for the old one: the thread looks at it before each
+//! packet it sends. Each picture that comes back is given out if it is nearer to the place wanted now than the last one
+//! given out, so a picture of an abandoned way is shown exactly when it still helps.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;

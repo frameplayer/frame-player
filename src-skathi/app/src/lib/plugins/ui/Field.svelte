@@ -1,6 +1,6 @@
 <script lang="ts">
-  /// `fp-input`. The text is the page's (`OwnedValue`): a key pressed is on the screen before the plugin
-  /// hears of it, and what the plugin sets is put in only once it has heard everything.
+  /// `fp-input`. The text is the page's (`OwnedValue`): a key pressed is on the screen before the plugin hears
+  /// of it, and what the plugin sets is put in only once it has heard everything.
   import { onMount } from 'svelte';
   import { Glyph } from './glyph';
   import type { TagProps } from './schema';
@@ -18,7 +18,7 @@
 
   const text = () => String(node.owned?.value ?? '');
 
-  // The field is written only when it says something else, and its caret stays where it can.
+  // Written only when it says something else, so the caret stays where it can.
   $effect(() => {
     const value = text();
     if (!el || composing || el.value === value) return;
@@ -28,8 +28,7 @@
   });
 
   onMount(() => {
-    // Only from nobody, or from this plugin: an answer that comes late must not take the keyboard from
-    // a field the viewer has gone on to.
+    // An answer that comes late must not take the keyboard from a field the viewer has gone on to.
     const now = document.activeElement;
     if (p.autofocus && (!now || now === document.body || now === document.documentElement || surface.host?.contains(now))) el?.focus({ preventScroll: true });
   });
@@ -78,7 +77,7 @@
     min-width: 0;
   }
 
-  /* Beside others it grows; in a column the same basis would be its height. */
+  /* In a column the basis would be its height. */
   :global(.prow) > .pfield {
     flex: 1 1 200px;
   }

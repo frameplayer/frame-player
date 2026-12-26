@@ -1,11 +1,8 @@
 <script lang="ts">
   import { WASH_H, WASH_W } from '$lib/wash';
 
-  /// A picture far out of focus, filling the box it is put in.
-  ///
-  /// Baked, not filtered: it is drawn 48 pixels wide, blurred there once and left
-  /// as a picture that size. A `filter: blur()` this wide would be drawn again
-  /// with every frame, and Skathi does not draw the darkening half of one at all.
+  /// A picture far out of focus, filling the box it is put in. Baked, not filtered: a `filter: blur()` this wide would be
+  /// drawn again with every frame, and Skathi does not draw the darkening half of one at all.
   const W = WASH_W;
   const H = WASH_H;
   const RADIUS = 4;

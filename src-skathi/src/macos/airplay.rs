@@ -1,9 +1,7 @@
 //! AirPlay's backend on a Mac (`airplay.rs` `Backend`): the calls into airplay.m, each a hop to the
-//! main thread, where the player, the picker and the detector live, and the browse that gives a
-//! receiver its name. It began as the `mac` half of version 1's `src-tauri/src/airplay.rs`.
-//!
-//! Never called from the page's thread: a call waits for the main thread, and `cast_module.rs`
-//! starts every AirPlay call on the casting runtime for that reason.
+//! main thread, and the browse that gives a receiver its name. Began as the `mac` half of version
+//! 1's `airplay.rs`. Never called from the page's thread: a call waits for the main thread, so
+//! `cast_module.rs` starts every AirPlay call on the casting runtime.
 use std::collections::HashMap;
 use std::ffi::{c_char, c_double, c_int, CStr, CString};
 use std::net::IpAddr;
@@ -45,24 +43,21 @@ extern "C" {
     fn fpui_airplay_probe_end();
 }
 
-/// How long a call waits for the main thread before it is given up: a main thread that is busy for
-/// this long is one the session cannot be driven on anyway.
+/// A main thread busy for this long is one the session cannot be driven on anyway.
 const MAIN: Duration = Duration::from_secs(5);
 
 fn main<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    // Already there (the quit path ends a live session from the main thread): waiting for the
-    // main thread from itself would wait out the whole timeout and do nothing.
+    // Already there (the quit path ends a live session from the main thread): waiting for the main
+    // thread from itself would wait out the whole timeout and do nothing.
     if unsafe { libc::pthread_main_np() } != 0 {
         return Some(work());
     }
     on_main(MAIN, work)
 }
 
-// ---- Names.
-//
-// macOS does not say which receiver the viewer chose; the receiver says it by fetching, and the
-// address it fetches from has a name in its own Bonjour announcement: the instance name of
-// `_airplay._tcp` is the name the set shows in the system's list.
+// Names: macOS does not say which receiver the viewer chose; the receiver says it by fetching, and
+// the address it fetches from has a name in its own Bonjour announcement (the instance name of
+// `_airplay._tcp`).
 
 const AIRPLAY_SERVICE: &str = "_airplay._tcp.local.";
 
@@ -71,8 +66,7 @@ static NAMES_DAEMON: Mutex<Option<mdns_sd::ServiceDaemon>> = Mutex::new(None);
 type Names = HashMap<IpAddr, (String, Option<String>)>;
 static NAMES: Mutex<Option<Names>> = Mutex::new(None);
 
-/// Browse while the menu is up and while a session lives; the answers are
-/// kept after it stops, so a later session on the same set is named at once.
+/// Browse while the menu is up and while a session lives; the answers are kept after it stops.
 fn names_start() {
     let mut d = NAMES_DAEMON.lock().unwrap_or_else(|p| p.into_inner());
     if d.is_some() {
@@ -219,11 +213,10 @@ impl Backend for Native {
     }
 }
 
-/// For a check that needs no receiver (`FPUI_GLASS_SEQ`, `airplay:probe`): the picker made and placed
-/// as a session places it, with no player, never pressed, then taken away. What it was: its box in
-/// the page's coordinates, hidden, alpha, the content view's size, whether a click at the anchor's
-/// middle would land on it as it rests (hidden) and as it is while the list is up, and whether a
-/// click beside the anchor would.
+/// For a check that needs no receiver (`FPUI_GLASS_SEQ`, `airplay:probe`): the picker placed as a
+/// session places it, with no player, never pressed, then taken away. Its box in the page's
+/// coordinates, its state, and whether a click at the anchor's middle (resting and shown) or beside
+/// it would land on it.
 pub fn probe(a: Anchor) -> Result<serde_json::Value, String> {
     main(move || unsafe {
         let mut out = [0.0f64; 10];

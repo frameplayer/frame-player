@@ -1,8 +1,8 @@
-// The two waits between files, put back as they were for measuring against (KNOWN-ISSUES 111):
-// `FPUI_GLASS_CURTAIN_WAIT=fade`: the curtain waits for its whole fade before mpv gets the next file, even where
-// the dark came at once; `FPUI_GLASS_SHAPE_SETTLE=<ms>`: how long the window waits after the picture's shape
-// changed before it looks at it (40: the old wait). The page's modules are imported only when a switch is set,
-// so a run without them evaluates nothing earlier than it always has.
+// The two waits between files, lengthened for measuring against (KNOWN-ISSUES 111).
+// `FPUI_GLASS_CURTAIN_WAIT=fade`: the curtain waits for its whole fade before mpv gets the next file, even
+// where the dark came at once. `FPUI_GLASS_SHAPE_SETTLE=<ms>`: how long the window waits after the picture's
+// shape changed before it looks at it. The page's modules are imported only when a switch is set, so a run
+// without them evaluates nothing earlier.
 import { mpv as nativeMpv } from '$host/native';
 
 export function installOpenTiming() {

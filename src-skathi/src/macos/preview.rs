@@ -1,19 +1,11 @@
-//! The preview core (ROADMAP-v2 V2-12): a second libmpv core in this process for the frame under a
-//! resting cursor. Always paused, no audio, no window, hardware decoding, its own demuxer and
-//! decoder, and a render context of its own on the Vulkan render API, drawing with playback's color
-//! options into a small IOSurface. The storyboard stays with `thumbs.rs`.
+//! The preview core: a second libmpv core in this process for the frame under a resting cursor.
+//! Always paused, no audio, no window, its own demuxer and decoder, and a render context of its own,
+//! drawing with playback's color options into a small IOSurface. A hover is one `seek <pos>
+//! absolute+exact`, what a click on the seekbar does in playback, so the frame shown is the frame a
+//! click lands on.
 //!
 //! Threads: a control thread (mpv's events, the seeks) and a render thread, which calls only
-//! `mpv_render_*` as render.h asks. A hover is one `seek <pos> absolute+exact`, what a click on the
-//! seekbar does in playback, so the frame shown is the frame a click lands on.
-//!
-//! Which render is the answer to a seek. mpv sends `playback-restart` and queues the frame to the
-//! video output on its next turn (playloop.c `handle_playback_restart`, then `write_video`), so the
-//! frame's update callback fires after the event was sent, though perhaps before this thread reads
-//! it. A seek also redraws the old frame at its start (vo_libmpv.c `VOCTRL_RESET`). So the answer is
-//! the first render of a frame mpv decoded (not a redraw, by render.h's frame info) that took in an
-//! update callback no older than `SETTLE` before the event was read; if none comes (the callback was
-//! taken in by an earlier render), one is forced after `FORCE_AFTER`.
+//! `mpv_render_*` as render.h asks. Which render answers a seek: see [`SETTLE`].
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -45,9 +37,14 @@ pub(super) const PARAM_NEXT_FRAME_INFO: c_int = 11;
 const INFO_PRESENT: u64 = 1;
 const INFO_REDRAW: u64 = 2;
 
-/// An update callback this much older than the read of `playback-restart` is still the new frame's.
+/// mpv sends `playback-restart` and queues the frame to the video output on its next turn, so the
+/// frame's update callback fires after the event was sent, though perhaps before this thread reads
+/// it; and a seek redraws the old frame at its start. So a seek's answer is the first render of a
+/// frame mpv decoded (not a redraw) that took in a callback no older than this before the event was
+/// read.
 const SETTLE: Duration = Duration::from_millis(3);
-/// No render after `playback-restart` for this long: draw what the video output holds.
+/// No such render for this long after `playback-restart` (an earlier render took the callback in):
+/// draw what the video output holds.
 const FORCE_AFTER: Duration = Duration::from_millis(40);
 /// A seek without its `playback-restart` (superseded seeks share one): ask the core whether it is done.
 const POLL_AFTER: Duration = Duration::from_millis(150);
@@ -75,13 +72,13 @@ pub struct Settings {
     pub tune: bool,
     /// A link's options, carried from playback (preview_link.rs); empty for a file.
     pub carried: Vec<Arc<Carried>>,
-    /// A link: a frame of another place (`preview_link::is_astray`) is answered, and shown to nobody.
+    /// A link: a frame of another place (`preview_link::is_astray`) is answered, and not shown.
     pub link: bool,
 }
 
 /// One of playback's options, read as a node and set on the core as it is: a link's headers, cookies,
-/// proxy (`preview_link::CARRIED`). A node rather than a string, so a list keeps its items whole (a
-/// header with a comma in it) without escaping of our own.
+/// proxy (`preview_link::CARRIED`). A string would need a list's items escaped (a header with a comma
+/// in it).
 pub struct Carried {
     name: CString,
     node: super::Node,
@@ -146,14 +143,14 @@ struct Rendered {
     start_ns: u64,
     done_ns: u64,
     slot: usize,
-    /// The slot's IOSurfaceRef, and the ring it is of ([`Shared::ring`]): an address alone can be a
-    /// surface of a ring made since.
+    /// The slot's IOSurfaceRef, and the ring it is of ([`Shared::ring`]): a later ring can have a
+    /// surface at the same address.
     surface: usize,
     ring: u64,
     size: (u32, u32),
     hdr: bool,
-    /// mpv drew the picture it already had (a seek's start redraws the old one, vo.c `do_redraw`),
-    /// not a frame it decoded since: never a seek's answer by itself.
+    /// mpv drew the picture it already had (a seek's start does), not a frame it decoded since:
+    /// never a seek's answer by itself.
     redraw: bool,
 }
 
@@ -192,7 +189,7 @@ struct Shared {
     /// come (software from the start, no hardware decoder for the file, or it gave up).
     tuned: AtomicU32,
     /// The timing's times on the hardware and on the software decoder, ms from the request to the
-    /// picture: set before `tuned` says which won, for the keeper's Auto (preview_verdict.rs).
+    /// picture: set before `tuned` says which won.
     timed: Mutex<(Vec<f64>, Vec<f64>)>,
 }
 
@@ -243,9 +240,8 @@ pub struct Preview {
     opened: Instant,
 }
 
-/// The render target for a file's kind, as playback's control thread sets it (mpv.rs `init`): an SDR
-/// file in 8-bit sRGB with the page's own `target-trc`; an HDR file as PQ in BT.2020, untouched, for a
-/// surface tagged BT.2100 PQ (`FPUI_HDR=linear`: linear light on the headroom instead).
+/// The render target for a file's kind, as playback's control thread sets it (mpv.rs `init`), for a
+/// surface tagged to match.
 fn target(hdr: bool) -> [(&'static str, String); 3] {
     if !hdr {
         let trc = super::PAGE_TRC.lock().unwrap().clone();
@@ -297,7 +293,7 @@ impl Preview {
     }
 
     /// [`open`](Self::open), given up as soon as `cancel` is set while it waits for the render context:
-    /// the keeper opens a core outside its lock, and playback's close sets it.
+    /// playback's close sets it.
     pub(super) fn open_or(api: Arc<Api>, path: &str, settings: Settings, cancel: &AtomicBool) -> Result<Self, String> {
         let opened = Instant::now();
         let handle = Raw(unsafe { (api.create)() });
@@ -444,8 +440,7 @@ impl Preview {
         self.wait_loaded_or(timeout, &AtomicBool::new(false))
     }
 
-    /// [`wait_loaded`](Self::wait_loaded), given up as soon as `cancel` is set: the keeper opens a core
-    /// outside its lock, and playback opening another file sets it.
+    /// [`wait_loaded`](Self::wait_loaded), given up as soon as `cancel` is set.
     pub fn wait_loaded_or(&self, timeout: Duration, cancel: &AtomicBool) -> Option<Duration> {
         let until = Instant::now() + timeout;
         loop {
@@ -466,9 +461,9 @@ impl Preview {
     }
 
     /// Stops the core before its owner lets it go: its threads stop decoding and drawing, and a hover
-    /// waiting in [`frame`](Self::frame) is answered at once. The keeper's close, so a hover that still
-    /// holds the core does not keep its decoder busy while playback opens another file; the handle and
-    /// the decoder session go with the last owner.
+    /// waiting in [`frame`](Self::frame) is answered at once, so one that still holds the core does not
+    /// keep its decoder busy while playback opens another file. The handle and the decoder session go
+    /// with the last owner.
     pub fn retire(&self) {
         self.shared.stop.store(true, Ordering::Release);
         self.shared.wake_render();
@@ -686,8 +681,8 @@ fn render_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, given: Option<Arc
             let i = next;
             next = (next + 1) % slots.len();
             let slot = &mut slots[i];
-            // Whether mpv draws a frame decoded since or the one it had (render.h's frame info): taken
-            // just before the render takes the frame in.
+            // Whether mpv draws a frame decoded since or the one it had: asked just before the render
+            // takes the frame in.
             let mut info = FrameInfo::default();
             let redraw = (api.render_get_info)(ctx, RenderParam { kind: PARAM_NEXT_FRAME_INFO, data: (&mut info as *mut FrameInfo).cast() }) >= 0
                 && !info.decoded();
@@ -711,9 +706,9 @@ fn render_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, given: Option<Arc
             }
             slot.used = true;
             slot.value = fbo.release_value;
-            // The preview's answer is a picture that is there: wait for the GPU. Playback's stand-in does not.
-            // A frame the GPU has not finished is not an answer (the hover waits, then is the page's to
-            // answer another way); the slot's next render waits for this one on the GPU (its timeline).
+            // The preview's answer is a picture that is there: wait for the GPU. A frame it has not finished
+            // is not an answer; the slot's next render waits for this one on the GPU (its timeline).
+            // Playback's stand-in does not wait.
             if !play && !env.wait(slot, slot.value, Duration::from_secs(2)) {
                 eprintln!("[fpui preview] the GPU did not finish a frame within 2 s");
                 continue;
@@ -738,18 +733,15 @@ static SEEKS: AtomicU64 = AtomicU64::new(0);
 /// A fence not lifted within this is lifted anyway (a seek mpv took in and never started).
 const FENCE_WITHIN: Duration = Duration::from_secs(2);
 
-/// Which `playback-restart` can be the newest seek's. Without this, one that was an earlier seek's or a
-/// decoder timing step's, read after the hover's seek was sent, looked like the hover's own: `time-pos`
-/// already answers the new target while no frame of it is shown (mpv's placeholder), so the "close to the
-/// request" test passed, and a hover that came during the decoder timing was answered with the timing's
-/// picture (measured on a 10 s GOP: two of eight hovers showed another position's frame, 18.933 for 54.078).
+/// Which `playback-restart` can be the newest seek's. An earlier seek's, read after the hover's seek was
+/// sent, looks like the hover's own: `time-pos` already answers the new target while no frame of it is
+/// shown.
 ///
-/// The seek is sent with `mpv_command_async`; its reply is queued as mpv takes the command in, so a restart
-/// read before it was queued before the seek existed. That is not enough: a seek under way can finish in the
-/// same turn of mpv's loop that takes the next one in, and its restart comes after the reply. So the fence
-/// stays up until the first `seek` event after the reply: mpv sends one as it starts carrying a seek out, a
-/// seek it took in and had not started is replaced rather than carried out, and a seek it started sent its
-/// event before the reply. Every restart before that event is an earlier one's.
+/// The seek is sent with `mpv_command_async`; a restart read before its reply is an earlier one's. That is
+/// not enough: a seek under way can finish in the same turn of mpv's loop that takes the next one in, and
+/// its restart comes after the reply. So the fence stays up until the first `seek` event after the reply,
+/// which mpv sends as it starts carrying a seek out (one taken in and not started is replaced, not carried
+/// out).
 #[derive(Default)]
 struct Fence {
     /// The newest seek's reply, until it is read.
@@ -801,14 +793,13 @@ struct Flight {
     step: Option<Step>,
 }
 
-/// Which decoder answers a hover sooner is the machine's and the file's to say (measured on Apple
-/// silicon: VideoToolbox three to four times ahead of software on 4K HEVC, behind it on 1080p H.264
-/// and far behind on 4K60 VP9). So once, after the first answered hover and with the cursor at rest,
-/// the same positions are sought with the hardware decoder and then with the software one, and the
-/// faster is kept, for this core and for the next of the file's kind. Several positions
-/// ([`TUNE_AT`]), because next to a keyframe either decoder has one or two frames to decode and the
-/// difference between them is not the one a hover deep in a group of pictures meets. A hover that
-/// comes meanwhile is answered by whichever decoder is set, and the timing starts over after it.
+/// Which decoder answers a hover sooner depends on the machine and the file (on Apple silicon
+/// hardware leads on 4K HEVC and trails on 1080p H.264 and 4K60 VP9). So once, after the first
+/// answered hover and with the cursor at rest, the same positions are sought with the hardware
+/// decoder and then with the software one, and the faster is kept, for this core and for the next of
+/// the file's kind. Several positions ([`TUNE_AT`]), because next to a keyframe either decoder has
+/// only a frame or two to decode. A hover that comes meanwhile is answered by whichever decoder is
+/// set, and the timing starts over after it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Step {
     /// Back on the hardware decoder after an interrupted timing (mpv seeks to its frame by itself).
@@ -869,7 +860,7 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
                 break;
             }
             // The viewer's HDR output choice, switched while this core is open: the frame shown is drawn
-            // again for the new target, as playback's is (at most one wait, 250 ms, after the switch).
+            // again for the new target, as playback's is (at most 250 ms after the switch).
             if loaded && (file_hdr && !crate::hdr_choice::sdr()) != hdr {
                 hdr = !hdr;
                 for (k, v) in target(hdr) {
@@ -908,8 +899,8 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
                     if !loaded {
                         loaded = true;
                         // The file's own word on HDR, unless the viewer chose SDR output (hdr_choice.rs):
-                        // then an HDR file is tone-mapped to SDR here as playback draws it (`HDR_NOW`), and
-                        // the exact frame matches the played one. And the file's shape.
+                        // then it is tone-mapped to SDR here as playback draws it (`HDR_NOW`). And the
+                        // file's shape.
                         let gamma = get_string(&api, mpv, c"video-params/gamma");
                         file_hdr = gamma == "pq" || gamma == "hlg";
                         let drawn_hdr = file_hdr && !crate::hdr_choice::sdr();
@@ -1009,9 +1000,8 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
                 } else if tuning && tries >= TUNE_TRIES {
                     tuning = false;
                     shared.tuned.store(3, Ordering::Release);
-                    // The last start was cut short in its software half: without a verdict the core stays on
-                    // the decoder it was set up with (measured on Windows: a 10 s GOP with hovers 3 s apart
-                    // was left on software for good, 680-1370 ms a hover instead of 150-260).
+                    // The last start was cut short in its software half: without a verdict the core goes
+                    // back to the decoder it was set up with, or it stays on software for good.
                     if softened {
                         softened = false;
                         set(&api, mpv, "hwdec", &settings.hwdec);
@@ -1022,12 +1012,11 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
             let Some(f) = &mut flight else { continue };
             match &mut f.restart {
                 None => {
-                    // Superseded seeks share one event, and its frame time may be far from this request's
-                    // (the end of the file): once the core says it is not seeking, what it shows is the answer.
+                    // Superseded seeks share one event, and its frame time may be far from this request's (the
+                    // end of the file): once the core says it is not seeking, what it shows is the answer.
                     // Unless `time-pos` is the request itself: mpv's placeholder while no frame of the seek is
-                    // shown, which is what it says while it makes a decoder anew (the decoder timing's switch),
-                    // `seeking` false meanwhile. A request on a frame's very start says the same, so after
-                    // `POLL_GIVE` it is taken as it is.
+                    // shown, with `seeking` false meanwhile, as when it makes a decoder anew. A request on a
+                    // frame's very start says the same, so after `POLL_GIVE` it is taken as it is.
                     if !fence.up() && f.sent.elapsed() > POLL_AFTER && f.outstanding > 1 && get_flag(&api, mpv, c"seeking") == Some(false) {
                         let pts = get_f64(&api, mpv, c"time-pos").unwrap_or(f64::NAN);
                         if (pts - f.pos).abs() > 1e-6 || f.sent.elapsed() > POLL_GIVE {
@@ -1058,14 +1047,12 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
                         match step {
                             None if shared.loaded_ns.load(Ordering::Relaxed) == 0 => shared.loaded_ns.store(r.done_ns.max(1), Ordering::Release),
                             None => {
-                                // The answer's picture to whoever shows it, before the answer itself. The
-                                // ring is held through the call (the render thread retires a ring only
-                                // under this lock, and the callback retains what it keeps), and the render
-                                // must be of this ring: one made since has other surfaces of another size,
-                                // and may have one at the same address. A render of a ring gone is no
-                                // answer: the hover waits for the next one, drawn into the new ring. So is
-                                // a render of the other output mode: the HDR output choice switched after it
-                                // was drawn and before the ring was replaced; the kick brings one of this mode.
+                                // The answer's picture to whoever shows it, before the answer itself. The ring
+                                // is held through the call: the render thread retires a ring only under this
+                                // lock, and the callback retains what it keeps. A render of a ring gone is no
+                                // answer (one made since may have a surface at the same address), nor one of
+                                // the other output mode (the HDR choice switched after it was drawn): the hover
+                                // waits for the next render.
                                 let surfaces = shared.surfaces.lock().unwrap();
                                 if shared.ring.load(Ordering::Acquire) != r.ring || !surfaces.contains(&r.surface) || r.hdr != hdr {
                                     drop(surfaces);
@@ -1232,8 +1219,8 @@ fn stats(ms: &mut [f64]) -> (f64, f64, f64) {
     (median, ms[ms.len() - 1], ms[0])
 }
 
-/// The hover positions of a run, as fractions of the duration: spread over the file, none on a
-/// keyframe by construction (the clips' keyframes are on whole seconds), in an order that jumps.
+/// The hover positions of a run, as fractions of the duration: spread over the file, off the clips'
+/// keyframes (whole seconds), in an order that jumps.
 const HOVERS: [f64; 12] = [0.1371, 0.5129, 0.8713, 0.0457, 0.6642, 0.3018, 0.9471, 0.4236, 0.7754, 0.2189, 0.5893, 0.0911];
 
 /// `frameplayer --preview-selftest OUT_DIR [switches] FILE…`: the preview core on real files, no window.
@@ -1431,7 +1418,7 @@ pub fn selftest(lib_dir: &str, args: &[String]) -> i32 {
             }
         }
 
-        // The read-back of a presented 4K frame (the poster of step 3).
+        // The read-back of a presented 4K frame.
         if let (true, Some(p)) = (readback, &stand_in) {
             let mut copies = Vec::new();
             let mut bytes = 0;
@@ -1455,7 +1442,7 @@ pub fn selftest(lib_dir: &str, args: &[String]) -> i32 {
         println!("   preview core closed in {:.1} ms; left behind: footprint {:+.0} MiB, Metal {:+.0} MiB, decoder services {:+.0} MiB", ms(closed), m4.0 - m1.0, m4.1 - m1.1, m4.2 - m1.2);
         drop(stand_in);
 
-        // The same hovers through today's path.
+        // The same hovers through thumbs.rs.
         if before && duration > 0.0 {
             crate::thumbs::forget_thumbs(path.clone());
             let t = Instant::now();

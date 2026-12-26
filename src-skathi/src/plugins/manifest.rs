@@ -1,9 +1,6 @@
-//! A plugin's manifest, `plugin.json`: who it is, which version of the plugin API it was written
-//! for, and what it asks for. Everything the player shows about a plugin before running a line of
-//! it comes from here, so every field is held to a shape and a length, and a manifest that breaks
-//! one is refused whole rather than shown in part.
-//!
-//! A field this version does not know is ignored: a manifest written for a later player still reads.
+//! A plugin's manifest, `plugin.json`. Everything the player shows about a plugin before running a line of it
+//! comes from here, so every field is held to a shape and a length, and a manifest that breaks one is refused
+//! whole. A field this version does not know is ignored: a manifest written for a later player still reads.
 use serde::{Deserialize, Serialize};
 
 /// The plugin API this player speaks. A manifest written for a later one is read and shown, and the
@@ -68,15 +65,13 @@ pub struct Manifest {
     pub author: String,
     #[serde(default)]
     pub description: String,
-    /// The plugin's own mark: the path data of a line glyph in a 24 by 24 box. The player draws it
-    /// as it draws its own glyphs, in its own stroke and the color of the text around it, so a mark
-    /// has no color, no fill and no way to name a file or an address.
+    /// The plugin's own mark: the path data of a line glyph in a 24 by 24 box, drawn in the player's stroke and
+    /// the color of the text around it. No color, no fill, no way to name a file or an address.
     #[serde(default)]
     pub glyph: String,
-    /// The plugin's colored icon, a small square PNG as a data URL (`icon.rs`); empty without one. Its
-    /// author names a file, and `fp-plugin` puts the picture here: a player that knows only the three
-    /// kinds of file of a package would count another hash for one with a fourth, and refuse it. One that is
-    /// not such a picture is none ([`shown`]).
+    /// The plugin's colored icon, a small square PNG as a data URL (`icon.rs`); empty without one, and for
+    /// anything else ([`shown`]). Not a file of the package: a player that knows three kinds of file would
+    /// count another hash for one with a fourth, and refuse it. `fp-plugin` puts the author's file here.
     #[serde(default, deserialize_with = "icon_or_none")]
     pub icon: String,
     /// The plugin's own color, `#rrggbb` in lower case; empty without one. It tints what the icon
@@ -193,9 +188,8 @@ fn device_name(name: &str) -> bool {
 /// The longest path data a glyph may be: several times what a 24 px line drawing needs.
 const MAX_GLYPH: usize = 2048;
 
-/// Path data and nothing else: the letters of a path's commands, digits, and what stands between
-/// numbers, beginning with a move. Whatever such a text draws, it is lines in a box of the player's
-/// own; it cannot carry markup, a style or an address.
+/// Path data and nothing else: a path's commands, digits, and what stands between numbers, beginning with a
+/// move. It cannot carry markup, a style or an address.
 pub fn valid_glyph(d: &str) -> bool {
     d.len() <= MAX_GLYPH
         && d.trim_start().starts_with(['M', 'm'])
@@ -207,9 +201,9 @@ pub fn valid_accent(color: &str) -> bool {
     color.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// How a plugin looks is no reason not to run it: a value of any other kind is read as none. An installed
-/// package from before these fields may say something else in them, and refused for it, it could only be
-/// removed, with everything it keeps. The kit and the catalog's check refuse a bad one.
+/// A look of any other kind is read as none, not refused: an installed package from before these fields may say
+/// something else in them, and refused, it could only be removed with everything it keeps. The kit and the
+/// catalog's check refuse a bad one.
 fn shown<'de, D: serde::Deserializer<'de>>(from: D, read: impl Fn(String) -> Option<String>) -> Result<String, D::Error> {
     Ok(match serde_json::Value::deserialize(from)? {
         serde_json::Value::String(text) => read(text).unwrap_or_default(),

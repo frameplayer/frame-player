@@ -1,49 +1,18 @@
 <script lang="ts" module>
-  /// The button a panel was opened from with the keyboard, across the panels it
-  /// is followed by, and whether one that closed is waiting for the next.
+  /// The button a panel was opened from with the keyboard, kept across the panels that follow it, and whether
+  /// one that closed is waiting for the next.
   const keyboard: { opener: HTMLElement | null; handed: boolean } = { opener: null, handed: false };
 </script>
 
 <script lang="ts">
   import { deferWhileResizing, forgetDeferred } from '$lib/chrome.svelte';
   import { menuEnds } from '$lib/menu-ends';
-  /// The part of an OSC panel that scrolls, and the statement that it does.
+  /// The part of a control bar's panel that scrolls, and the edges that say the list goes on past them. The panel
+  /// itself (`.menu`, app.css) keeps the shape, the fill and the border.
   ///
-  /// Every panel over the control bar — the queue, the chapters, the two track
-  /// menus, the cast picker and the overflow panel — wraps its rows in this.
-  /// The panel itself (`.menu`, in app.css) keeps the shape, the fill and the
-  /// border; what is in here is the list, its scrollbar, and the two edges that
-  /// say the list goes on past them.
-  ///
-  /// **A mask, where the dialogs paint.** `ScrollFade` lays the sheet's own
-  /// fill back over the text, which is right for a sheet: it stands on a dimmed
-  /// backdrop, and the 3% of picture the paint takes away there is at most
-  /// 4/255. A panel is 0.94 over the picture itself, undimmed, so the same
-  /// paint removes 6% of up to 255 — measured over white, the band came out at
-  /// 16 against the panel's 30, a dark rectangle with its own left and right
-  /// edges, stopping short of the scrollbar. That is the darker band `MenuBack`
-  /// records twice, and no tint fixes it: anything painted over a see-through
-  /// surface adds to its alpha. A mask is the one thing that takes the rows
-  /// away and leaves the surface under them as it was — and a mask covers
-  /// everything the masked element paints, its own background included, which
-  /// is why the list had to become a box of its own inside the panel rather
-  /// than the panel.
-  ///
-  /// **The scrollbar is counted in the panel's width from the first layout.**
-  /// A panel is as wide as its longest row. WebKit leaves an `overflow: auto`
-  /// bar out of that width on the layout that discovers the bar is needed, and
-  /// counts it on every layout after — so a panel opened 10px too narrow, its
-  /// longest names cut to an ellipsis by the bar that had just taken their
-  /// room, and grew to fit them at the first thing that dirtied its layout.
-  /// That was the pointer arriving: the row's hover styles are enough. Measured
-  /// in a WKWebView harness against the built stylesheet — 318px and four names
-  /// cut on a fresh layout, 328px and none after adding the hover declarations
-  /// to one row. Blink counts the bar from the start (327px in every state), so
-  /// this was only ever wrong on macOS. `overflow-y: scroll` is counted by both
-  /// on the first layout (measured: 328px fresh), so the list is given that for
-  /// as long as it has something to scroll, and `auto` back when it fits —
-  /// where a permanent `scroll` would hold 10px on one side of a panel whose
-  /// rows are inset 6px on both.
+  /// **A mask, where the dialogs paint** (`ScrollFade`): the panel is see-through over an undimmed picture, and
+  /// anything painted over it adds to its alpha, a darker band. A mask covers everything the masked element
+  /// paints, its background included, so the list is a box of its own inside the panel.
   import { onMount, type Snippet } from 'svelte';
 
   import { keepFocusInView } from '$lib/dom';
@@ -55,20 +24,16 @@
   let { children }: Props = $props();
 
   let el = $state<HTMLDivElement | undefined>();
-  /// Something is past the bottom edge. False whenever the list fits, which is
-  /// what keeps both edges off entirely.
+  /// Something is past the bottom edge.
   let more = $state(false);
-  /// Something is past the top one. The chapter list and the queue open
-  /// scrolled to the entry being played, so this is as often true on arrival
-  /// as `more` is.
+  /// Something is past the top one: often so on arrival, since a list opens at the entry being played.
   let above = $state(false);
-  /// Suppresses the transition for one update — see `jump` below.
+  /// Suppresses the transition for one update (`jump` below).
   let instant = $state(false);
 
-  /// A panel opened from the keyboard takes the keyboard: the chosen row, or the
-  /// first. One panel replaced by another (the overflow's) hands it over, and the
-  /// last one to close gives it back to the button it came from. Opened with the
-  /// pointer, nothing is focused and no ring is drawn.
+  /// A panel opened from the keyboard takes the keyboard: the chosen row, or the first. One panel replaced by
+  /// another hands it over, and the last to close gives it back to the button it came from. Opened with the
+  /// pointer, nothing is focused.
   onMount(() => {
     const at = document.activeElement as HTMLElement | null;
     if (at?.matches('.menu-toggle:focus-visible')) keyboard.opener = at;
@@ -89,33 +54,22 @@
     };
   });
 
-  /// A pixel or two of slack, for the reason `ScrollFade` carries the same:
-  /// `scrollHeight` and the sum of the fractional row heights do not always
-  /// agree to the last unit, and an edge that never goes away on a list
-  /// already scrolled to its end is worse than one that leaves a hair early.
+  /// `scrollHeight` and the sum of the fractional row heights do not always agree to the last unit, and an edge
+  /// must go away on a list scrolled to its end.
   const EDGE = 2;
 
-  /// How much of each end fades: a row and a third, or a quarter of a list too short for two of
-  /// those (a menu under a floating bar that stands near the window's foot). In a short window as well, where version 1 has no edges: the window cuts the list between two rows as often as through
-  /// one, and then nothing says that it goes on.
+  /// How much of each end fades: a row and a third, or a quarter of a list too short for two of those.
   const FADE = 42;
 
-  /// A chevron's click: just under a view, so the row at the edge stays in
-  /// sight and carries the eye across — the recents rail's arrows, turned on
-  /// their side. The scroll this starts arrives as the viewer's own, so the
-  /// edges fade as they do under a wheel.
+  /// A chevron's click: just under a view, so the row at the edge stays in sight.
   function page(dir: -1 | 1) {
     el?.scrollBy({ top: dir * el.clientHeight * 0.8, behavior: 'smooth' });
   }
 
-  /// The two ends' fade, as the list's mask, in pixels of its own box. Skathi drew none of the
-  /// stylesheet's mask (two layers, the stops `calc()`s of registered properties): the list ended
-  /// hard under its chevron (beta.67). One layer of plain percentages of the list's height, written
-  /// here at every measure, is what it draws: a stop `calc(100% - 42px)` drops the whole layer, and a
-  /// stop in px is read in device pixels, half the length at 2x (both measured). The height it is
-  /// written for is watched for the panel's first half second, frame by frame: the list grows as
-  /// the panel opens and its rows arrive, and painted for an early height it was cut there; the scrollbar fades with the rows at the ends now, and an end comes and goes at
-  /// once rather than over 140 ms.
+  /// The two ends' fade, as the list's mask: one layer of plain percentages of its height, written at every
+  /// measure. Skathi draws no other kind here: a stop `calc(100% - 42px)` drops the whole layer, and a stop in px
+  /// is read in device pixels, half the length at 2x. The height it is written for is watched for the panel's
+  /// first half second, while the list grows. The scrollbar fades with the rows.
   let paintedH = 0;
   function paintMask(box: HTMLElement, top: number, bottom: number) {
     const h = box.offsetHeight;
@@ -138,40 +92,31 @@
 
     let raf = 0;
     let clear = 0;
-    /// **Only a scroll earns the transition** — the rule `ScrollFade` records,
-    /// for the reason it records: an edge that grows in answers the viewer's
-    /// own gesture, and one that creeps in a beat after the panel opened or
-    /// its content changed reads as a flicker. Set before the measure rather
-    /// than inside it, so the flag and the two states reach the DOM in one
+    /// **Only a scroll earns the transition**: an edge that creeps in after the panel opened or its content
+    /// changed reads as a flicker. Set before the measure, so the flag and the two states reach the DOM in one
     /// flush.
     let jump = true;
     const measure = () => {
       raf = 0;
-      /// Decided on the local, never on `instant`: reading back a `$state`
-      /// this effect writes would subscribe the effect to itself (the
-      /// ScrollFade lesson, 95 class writes in 1.5s on an idle box).
+      /// Decided on the local, never on `instant`: reading back a `$state` this effect writes would
+      /// subscribe the effect to itself.
       const now = jump;
       jump = false;
-      /// First, because it decides the panel's width and therefore everything
-      /// read below. No slack here: the question is whether a bar exists, and
-      /// one pixel of content too many is enough to raise it.
+      /// First, because it decides the panel's width and so everything read below. `scroll` rather than `auto`
+      /// while there is something to scroll, so that the bar is counted in that width from the first layout. No
+      /// slack: one pixel too many raises a bar.
       box.style.overflowY = box.scrollHeight > box.clientHeight ? 'scroll' : '';
-      /// The bar's width is kept out of the mask and out of the chevrons'
-      /// centering, so both need to know it — read off the box rather than
-      /// copied from the scrollbar skin in app.css.
+      /// The bar's width, which the chevrons' centering leaves out.
       frame.style.setProperty('--menu-bar', `${box.offsetWidth - box.clientWidth}px`);
-      /// Written straight to the element rather than through a class: the
-      /// panel that owns this list scrolls to its entry in the same tick, and
-      /// `scroll-padding` has to be in force by then whatever order the two
-      /// effects' writes are flushed in.
+      /// Straight on the element rather than through a class: the panel that owns this list scrolls to its entry
+      /// in the same tick, and `scroll-padding` has to be in force by then.
       const fade = Math.min(FADE, box.offsetHeight / 4);
       frame.style.setProperty('--menu-fade', `${fade}px`);
       instant = now;
       more = box.scrollHeight - box.scrollTop - box.clientHeight > EDGE;
       above = box.scrollTop > EDGE;
       paintMask(box, above ? fade : 0, more ? fade : 0);
-      /// Given back on the next frame, by which time the value is committed —
-      /// restoring a transition never animates anything retroactively.
+      /// Given back on the next frame, by which time the value is committed.
       if (now) {
         cancelAnimationFrame(clear);
         clear = requestAnimationFrame(() => (instant = false));
@@ -181,11 +126,9 @@
       if (!animated) jump = true;
       if (!raf) raf = requestAnimationFrame(measure);
     };
-    /// A scroll is the viewer's own only once the panel has been on screen.
-    /// The chapter list and the queue scroll themselves to the entry being
-    /// played as they open, and that arrives here as a scroll like any other.
-    /// Two frames rather than one, because which side of the first frame's
-    /// callbacks a scroll event lands on is the engine's business.
+    /// A scroll is the viewer's own only once the panel has been on screen: the lists scroll themselves to the
+    /// entry being played as they open. Two frames, because which side of the first frame's callbacks a scroll
+    /// event lands on is the engine's business.
     let settled = false;
     let settle = requestAnimationFrame(() => {
       settle = requestAnimationFrame(() => (settled = true));
@@ -199,18 +142,15 @@
 
     measure();
     box.addEventListener('scroll', onScroll, { passive: true });
-    // Not while the window is resized by hand: a measure lays the page out
-    // again inside each of its steps. Once, at the release.
+    // Not while the window is resized by hand: a measure lays the page out again inside each of its
+    // steps. Once, at the release.
     const resized = () => {
       if (!deferWhileResizing(resized)) schedule(false);
     };
     const ro = new ResizeObserver(resized);
     ro.observe(box);
-    /// The box resizing is not enough on its own: the queue's names arrive
-    /// after the panel has opened and an entry can be removed from it, and
-    /// under a `max-height` neither changes the size of the box. Attributes
-    /// are not observed — the rows' own classes and styles change on every
-    /// hover and every drag.
+    /// Rows come and go under a `max-height` without changing the size of the box. Attributes are not observed:
+    /// the rows' classes and styles change on every hover and every drag.
     const mo = new MutationObserver(() => schedule(false));
     mo.observe(box, { childList: true, subtree: true, characterData: true });
 
@@ -231,12 +171,9 @@
   <div class="menu-body scrollable" use:menuEnds class:above class:more class:instant bind:this={el} onfocusin={keepFocusInView}>
     {@render children()}
   </div>
-  <!-- Outside the list, because everything inside it is under the mask — at
-       the two edges most of all. A chevron that looks like a button gets
-       clicked like one: it was a caption only, and a viewer reported the arrow
-       "doing nothing". So a click turns the page. Still hidden from a screen
-       reader and out of the tab order — the list scrolls by itself for both,
-       and "there is more" is something the scroll container already says. -->
+  <!-- Outside the list, whose mask would cover them. A click turns the page: a chevron that looks like a button
+       gets clicked. Hidden from a screen reader and out of the tab order, since the scroll container already says
+       there is more. -->
   <button
     class="menu-edge up"
     class:on={above}
@@ -278,9 +215,7 @@
 </div>
 
 <style>
-  /* The panel's one flex item: it takes what is left of the panel's
-     `max-height`, and the list inside it scrolls. Positioned, so the chevrons
-     have the list's own box to stand against. */
+  /* The panel's one flex item: it takes what is left of the panel's `max-height`. Positioned, for the chevrons. */
   .menu-frame {
     position: relative;
     display: flex;
@@ -289,38 +224,21 @@
   }
 
   .menu-body {
-    /* Without this the list is as tall as its rows and the panel's cap is
-       never passed down to it: a flex item does not shrink below its content
-       unless told to. */
+    /* Without this the list is as tall as its rows: a flex item does not shrink below its content. */
     min-height: 0;
     overflow-y: auto;
-    /* Same reason as .ctxmenu: sideways is never a direction this scrolls, and
-       leaving it `visible` next to a scrolling axis computes it to `auto`. */
+    /* Left `visible` beside a scrolling axis it computes to `auto`. */
     overflow-x: hidden;
-    /* The panel's own inset, moved in here with the rows it is around. A scroll
-       container's padding scrolls with its content, which is what it always
-       did — the first row still starts 6px under the panel's edge and the last
-       one still ends 6px over it. */
+    /* The panel's own inset; it scrolls with the content. */
     padding: 6px;
-    /* The list scrolls itself to the entry being played (`nearest`), and
-       without this the entry lands on the very edge — under the fade, which is
-       the one row that must not be. The fade's own length. */
+    /* The list scrolls itself to the entry being played (`nearest`), which must not land under the fade. */
     scroll-padding-block: var(--menu-fade, 42px);
 
     /* The ends' fade is the list's mask, written by `paintMask` in plain pixels. */
   }
 
-  /* `ScrollFade`'s chevron: the same glyph, the same 8px from the edge it
-     points past. Centered on the rows rather than on the panel, which differ by
-     half a scrollbar. Opacity, because this one appears and disappears — the
-     three-strength rule about small glyphs is for controls that stay.
-
-     The button is the hit area and the glyph sits in it: 48×27, its glyph 15px
-     and 6px from the button's own edge, so the button stands 2px in from the
-     list's edge and the glyph lands on the 8px it always did. Wider than tall
-     because the rows under it are wide and short — a target that is a square
-     the width of a row's height covers the middle of the faded row and no
-     more. */
+  /* Centered on the rows rather than on the panel, which differ by half a scrollbar. The button is the hit area:
+     48×27, wide and short as the rows under it are, its glyph 8px from the list's edge. */
   .menu-edge {
     position: absolute;
     left: calc((100% - var(--menu-bar, 0px)) / 2);
@@ -335,8 +253,7 @@
     transform: translateX(-50%);
     color: var(--fg2);
     cursor: pointer;
-    /* A target only while it is shown: a faded-out chevron is a click on the
-       row underneath, as it always was. */
+    /* A target only while it is shown: a faded-out chevron is a click on the row underneath. */
     pointer-events: none;
     opacity: 0;
     transition: opacity 140ms ease;
@@ -364,9 +281,7 @@
     opacity: 1;
   }
 
-  /* Color on hover, not a fill: a pill appearing over the faded rows would be
-     paint over the see-through panel, the dark band this file exists to
-     avoid. */
+  /* Color, not a fill: paint over the see-through panel is a dark band. */
   .menu-edge.on:hover {
     color: #fff;
   }

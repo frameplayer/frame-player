@@ -1,17 +1,9 @@
 /**
  * Subtitle search and download (OpenSubtitles).
  *
- * Two things shape this panel. A hash match and a title match are *not* the
- * same result — the first is the same release and drops in already in sync, the
- * second is a guess about which rip you have — so which one produced the list is
- * said out loud rather than left for the viewer to discover by watching lips.
- * And the hash is only sent for a file outside the private folders: it names
- * what is being watched as surely as a stored position does. There the panel
- * searches by typed title instead, which is the viewer's own words rather than
- * something we volunteered.
- *
- * The state lives here rather than in the panel because two other places reach
- * into it: the track menu removes a subtitle, and the page opens the panel.
+ * A hash match is the same release and already in sync, a title match a guess, so the panel says which one produced
+ * the list. The hash is only sent for a file outside the private folders: it names what is being watched as surely as
+ * a stored position does.
  */
 
 import {
@@ -37,24 +29,16 @@ import { attachSecondSub, attachTrack, player, removeSubTrack, type Track } from
 import { subSpeedFactor } from '$lib/sub-speed';
 import { rememberSecondTrack, setSubSpeedHere, viewerAttaches } from '$lib/tracks.svelte';
 
-/// Told of a search answered by a hash match: the cover lookup takes the title's id from it
-/// (covers.svelte.ts registers itself, so this module does not import it).
+/// Told of a search answered by a hash match: covers.svelte.ts registers itself, so this module does not import it.
 type ExactHook = (path: string, dur: number, hit: SubHit) => void;
 const exactHooks: ExactHook[] = [];
 export function onExactSubtitle(hook: ExactHook) {
   exactHooks.push(hook);
 }
 
-// The answers' shapes are the host's (`host/subtitle-search.ts`); re-exported for the panel.
 export type { SubHit, SubsAccount };
 
-/**
- * Registration. The locale prefix follows the pattern the API documentation
- * uses for the consumers page (`/en/consumers`); the path itself is Devise's
- * convention and could not be verified from here — the site sits behind
- * Cloudflare, which answers every programmatic request with 403, including for
- * pages known to exist.
- */
+/** Registration. Not verified: the site answers programmatic requests with 403, for pages known to exist too. */
 export const OPENSUBTITLES_SIGNUP = 'https://www.opensubtitles.com/en/users/sign_up';
 
 class Subs {
@@ -65,51 +49,32 @@ class Subs {
   error = $state<string | null>(null);
   hits = $state<SubHit[] | null>(null);
   matchKind = $state<'hash' | 'title'>('title');
-  /// The file's hash was looked up and matched nothing — the useful negative,
-  /// and the difference between "here is a guess" and "OpenSubtitles has
-  /// nothing for this release".
+  /// The file's hash was looked up and matched nothing.
   hashTried = $state(false);
   hashBlocked = $state(false);
   quota = $state<{ remaining: number | null; reset: string | null } | null>(null);
   busyId = $state<number | null>(null);
 
-  /// The subtitle languages this viewer has asked for, read from mpv when the
-  /// panel opens (see `openSubsDialog`).
+  /// The subtitle languages this viewer has asked for, read from mpv (`openSubsDialog`).
   langPrefs = $state<string[]>([]);
 
-  /// Which slot a download goes into: the main one, or straight into the
-  /// second subtitle — opened from that page of the track menu, where "find"
-  /// means "find the other language".
+  /// Which slot a download goes into.
   slot = $state<'main' | 'second'>('main');
 
-  /// The video's own frame rate, read once when the panel opens.
-  ///
-  /// OpenSubtitles carries **no duration** for a subtitle — measured, there is
-  /// no such field anywhere in a search result, in `files[]`, in
-  /// `feature_details` or in the feature record — so the question "will this one
-  /// fit" has to be answered by what there is. `fps` is it: a 25 fps subtitle on
-  /// a 23.976 fps file does not merely start late, it drifts further out the
-  /// longer you watch, which is the failure people actually hit and cannot
-  /// diagnose.
+  /// The video's own frame rate, read once when the panel opens. OpenSubtitles carries **no duration** for a
+  /// subtitle, so the rate is what says whether one will fit: a 25 fps subtitle on a 23.976 fps file drifts.
   videoFps = $state<number | null>(null);
 
-  /// Season and episode read off the file name, when it says so. Sent with a
-  /// title search and shown in the panel, because otherwise a list of episodes
-  /// appearing for a one-word query looks like magic.
+  /// Season and episode read off the file name. Sent with a title search, and so shown in the panel.
   episode = $state<EpisodeRef | null>(null);
 
-  /// A subtitle just downloaded for another frame rate, and the stretch that
-  /// would fit it. **Asked, never applied**: the fps on OpenSubtitles is what
-  /// the uploader typed, and a wrong one would turn a subtitle that was in sync
-  /// into one that drifts. The panel stays open on the question; closing it
-  /// any other way leaves the subtitle as it is.
+  /// A subtitle just downloaded for another frame rate, and the stretch that would fit it. **Asked, never applied**:
+  /// the fps on OpenSubtitles is what the uploader typed.
   fpsOffer = $state<{ subFps: number; videoFps: number; factor: number } | null>(null);
 
   // ---- The OpenSubtitles account ----------------------------------------
   //
-  // Signing in is an upgrade, not a gate: downloading works signed out (5 a day
-  // per IP), and an account raises that to 10–1000. So the form is folded away
-  // until asked for, and the panel never blocks on it.
+  // Signing in is an upgrade, not a gate: signed out it is 5 downloads a day per IP, with an account 10–1000.
 
   account = $state<SubsAccount | null>(null);
   authOpen = $state(false);
@@ -119,24 +84,12 @@ class Subs {
   authBusy = $state(false);
   authError = $state<string | null>(null);
 
-  /// DOM handles the panel binds with `bind:this`. Deliberately not `$state`:
-  /// nothing renders from them, they are only read inside the callbacks below.
+  /// DOM handles the panel binds with `bind:this`. Not `$state`: nothing renders from them.
   inputEl: HTMLInputElement | null = null;
   authEl: HTMLDivElement | null = null;
   authUserEl: HTMLInputElement | null = null;
 
-  /**
-   * The language filter, which is the viewer's preferences plus "any".
-   *
-   * It was a hardcoded Russian/English/any, which is the same leak ROADMAP 25
-   * is about: those are the two languages the *interface* is translated into,
-   * and they had become the only ones a search could filter by. Deriving it
-   * costs no second picker and no second preference — someone who has said
-   * "subtitles in Polish, else English" has already answered this question — and
-   * it degrades to the interface language, which is what the old list gave that
-   * person anyway. "Любые" stays last and always, or the panel would become
-   * unable to find a subtitle in a language nobody thought to configure.
-   */
+  /** The language filter: the viewer's preferences, else the interface language, and "any" always last. */
   languages = $derived([
     ...(this.langPrefs.length ? this.langPrefs : [locale()]).map((code) => ({
       value: code,
@@ -145,8 +98,7 @@ class Subs {
     { value: '', label: t('subs.lang_any') },
   ]);
 
-  /// A tenth of a frame is far tighter than any real pair (25 vs 23.976 is the
-  /// case that matters) and loose enough to survive mpv reporting 23.976024.
+  /// A tenth of a frame survives mpv reporting 23.976024, and is far tighter than any real pair.
   fpsOff(fps: number | null): boolean {
     return fps !== null && this.videoFps !== null && Math.abs(fps - this.videoFps) > 0.1;
   }
@@ -155,16 +107,8 @@ class Subs {
 export const subs = new Subs();
 
 /**
- * Bring the sign-in form fully into view, buttons included.
- *
- * Deliberately instant and deliberately done twice. Measured in a WKWebView
- * harness against this exact structure (a `max-height` box with `overflow-y:
- * auto`, the form inserted on click): every scroll API reaches the bottom —
- * `scrollIntoView`, `scrollTo`, `scrollTop`, smooth or not, with or without
- * waiting a frame — **except** when a `focus()` call is nearby, which trims a
- * *smooth* animation to 710 px of the 717 needed and does so even with
- * `preventScroll: true`. Instant lands exactly, so the animation is not worth
- * its one failure mode; and the second pass on the next frame covers the box
+ * Bring the sign-in form fully into view, buttons included. Instant: a `focus()` nearby trims a *smooth* scroll short
+ * of the bottom, `preventScroll` or not. Done twice by its caller, the second time on the next frame, for the box
  * still settling as the form unfolds.
  */
 export function revealSubsAuth() {
@@ -175,16 +119,13 @@ export async function openSubsAuth() {
   subs.authOpen = true;
   subs.authError = null;
   await tick();
-  // Still `preventScroll`: focusing an input scrolls it into view by itself,
-  // which lands the field near the top and leaves the buttons under the fold —
-  // the half that mattered.
+  // Focusing an input scrolls it into view by itself, which leaves the buttons under the fold.
   subs.authUserEl?.focus({ preventScroll: true });
   revealSubsAuth();
   requestAnimationFrame(revealSubsAuth);
 }
 
-/// Bumped when a sign-in or a sign-out starts: an account read begun before it answers for the
-/// session that was, and is dropped rather than shown over the new one.
+/// Bumped when a sign-in or a sign-out starts: an account read begun before it is dropped.
 let accountEpoch = 0;
 
 export async function loadSubsAccount(refresh: boolean) {
@@ -209,8 +150,7 @@ export async function subsSignIn() {
       rememberPassword: subs.remember,
     });
     subs.authOpen = false;
-    // Kept nowhere on this side: the password's only home is the keychain, and
-    // only when it was asked for.
+    // The password's only home is the keychain, and only when it was asked for.
     subs.pass = '';
   } catch (e) {
     subs.authError = t('subs.sign_in_failed', { reason: String(e) });
@@ -219,9 +159,7 @@ export async function subsSignIn() {
     accountEpoch++;
     subs.authBusy = false;
   }
-  // `/login` reports the account's allowance but not what is left of it today;
-  // `/infos/user` does. Asked for straight away, because the line that says
-  // "12 of 20 left" is also the proof that the token works.
+  // `/login` reports the account's allowance but not what is left of it today; `/infos/user` does.
   if (subs.account?.signed_in) void loadSubsAccount(true);
 }
 
@@ -244,20 +182,13 @@ export async function subsSignOut() {
 }
 
 /**
- * Take an external subtitle out of the session — and off the disk when it is one
- * we downloaded.
- *
- * The second half is not tidiness: a downloaded subtitle is named after the
- * video precisely so `sub-auto=fuzzy` finds it by itself next time, so detaching
- * without deleting means it is back at the next launch and the removal looks
- * broken. A file we did not create is only detached, because a subtitle the
- * viewer made or corrected is not ours to delete.
+ * Take an external subtitle out of the session, and off the disk when it is one we downloaded: it is named after the
+ * video, so `sub-auto=fuzzy` would bring it back at the next launch. A file we did not create is only detached.
  */
 export async function removeSubtitle(track: Track) {
   const path = track.path;
   if (!(await removeSubTrack(track))) return;
-  // Without the download's identity (a record from before it was kept) the file is only detached:
-  // nothing says it is still the file this player wrote.
+  // Without the download's identity nothing says it is still the file this player wrote.
   const identity = path ? downloadedSubIdentity(path) : null;
   if (path && identity) {
     try {
@@ -266,9 +197,7 @@ export async function removeSubtitle(track: Track) {
       showOsd(t('osd.sub_deleted'));
       return;
     } catch (e) {
-      // The track is already gone from the session, so this is not a failure of
-      // the action the viewer asked for — only of the cleanup. A file that changed
-      // since is the viewer's now: no longer recorded as ours.
+      // Only the cleanup failed. A file that changed since is the viewer's now: no longer recorded as ours.
       if (e === SUB_CHANGED) forgetDownloadedSub(path);
       console.warn('deleting the subtitle file failed:', e);
     }
@@ -276,8 +205,8 @@ export async function removeSubtitle(track: Track) {
   showOsd(t('osd.sub_removed'));
 }
 
-/// Bumped by every opening of the dialog: a search or a download begun for the dialog before
-/// answers for it — its file, its slot — and is not shown in, or attached through, this one.
+/// Bumped by every opening of the dialog: a search or a download begun for the one before is not shown in, or
+/// attached through, this one.
 let dialogEpoch = 0;
 
 /// Whether a search or download begun in dialog `epoch` for `path` no longer belongs on screen.
@@ -285,10 +214,8 @@ const staleFor = (epoch: number, path: string | null) => epoch !== dialogEpoch |
 
 export async function openSubsDialog(slot: 'main' | 'second' = 'main') {
   const epoch = ++dialogEpoch;
-  // The file this dialog is for, and its title, read together before any wait: the prefilled
-  // query, the privacy check and the automatic search all answer for this one file. mpv's
-  // `media-title` only when it was reported for this path — until then it can still be the last
-  // file's — and the file's own name otherwise.
+  // Read before any wait: the query, the privacy check and the automatic search all answer for this one file. mpv's
+  // `media-title` only when it was reported for this path: until then it can still be the last file's.
   const path = player.filePath ?? null;
   const own = player.mediaTitleOf === path ? player.ownTitle : null;
   const title = path ? (own ?? displayName(path, !/^[a-z][a-z0-9+.-]*:\/\//i.test(path.trim()))) : '';
@@ -299,22 +226,11 @@ export async function openSubsDialog(slot: 'main' | 'second' = 'main') {
   subs.error = null;
   subs.hits = null;
   subs.busyId = null;
-  // **Asked of mpv, not of `settingsValues`** — that map is filled when the
-  // settings dialog opens and is empty until then, so reading it here would make
-  // the filter depend on whether the viewer had been into settings this session.
-  // mpv always knows: it has merged mpv.conf over `initialOptions`, and every
-  // change in that dialog is applied to it live.
+  // **Asked of mpv, not of `settingsValues`**, which is empty until the settings dialog has been opened.
   subs.langPrefs = parseLangList(await getProperty('slang', 'string').catch(() => null));
-  // The first preferred subtitle language, which is where a search should start;
-  // with none set, the language the UI is in. "Any" stays one click away either
-  // way.
   subs.lang = subs.langPrefs[0] ?? locale();
-  // Prefilled with the title the player is showing, which for a file mpv named
-  // is already the right query — and is what the viewer would type. A release
-  // name carries the show and the episode in one string, and both halves are
-  // wanted: the numbers reach the right work (a title alone finds the 1973 film
-  // rather than the 2024 series), and the title without them is a far better
-  // query than the whole file name.
+  // Prefilled with the title the player is showing. A release name carries the show and the episode in one string:
+  // the title without the numbers is a far better query, and the numbers reach the right work.
   subs.episode = path ? parseEpisode(path) : null;
   subs.query = subs.episode?.title || title;
   subs.videoFps = player.hasFile
@@ -323,18 +239,14 @@ export async function openSubsDialog(slot: 'main' | 'second' = 'main') {
   subs.open = true;
   subs.authOpen = false;
   subs.authError = null;
-  // The live quota, which is worth knowing before spending one to find out. Not while a sign-in
-  // or a sign-out is under way: its own answer is the account then.
+  // The live quota. Not while a sign-in or a sign-out is under way: its own answer is the account then.
   if (!subs.authBusy) void loadSubsAccount(true);
   await tick();
   subs.inputEl?.focus();
   subs.inputEl?.select();
-  // A local file can be searched by hash with nothing typed, so the panel opens
-  // with an answer instead of an empty box.
-  // Not for a file under an excluded folder: the host withholds its hash there, so all an automatic
-  // search would send is the prefilled title — the viewer's own search, a press away, still can.
-  // Nor once another file (or another opening of the dialog) has taken over during the waits above:
-  // the query is this file's, and the search would go out under the next one's name.
+  // A local file can be searched by hash with nothing typed. Not under an excluded folder: the host withholds the
+  // hash there, and an automatic search would send the title. Nor once another file, or another opening of the
+  // dialog, has taken over during the waits above.
   if (!path || path.includes('://') || isPrivatePath(path) || staleFor(epoch, path)) return;
   void runSubsSearch();
 }
@@ -355,7 +267,7 @@ export async function runSubsSearch() {
     });
     if (staleFor(epoch, path)) return;
     subs.hits = result.items;
-    // A hash match names what the file is: the cover lookup takes its TMDB id (`onExactSubtitle`).
+    // A hash match names what the file is (`onExactSubtitle`).
     const exact = result.items.find((h) => h.hash_match && (h.tmdb_id || h.parent_tmdb_id));
     if (exact && path) for (const hook of exactHooks) hook(path, player.duration, exact);
     subs.matchKind = result.match_kind;
@@ -383,17 +295,12 @@ export async function downloadSub(hit: SubHit) {
       videoPath: path,
       language: hit.language || 'sub',
     });
-    // Recorded as ours before it is attached: this is the only thing that later
-    // tells it apart from a subtitle the viewer made, and it is what lets
-    // removing it delete the file instead of leaving one `sub-auto` brings
-    // straight back.
+    // Recorded as ours before it is attached: only this later tells it from a subtitle the viewer made.
     rememberDownloadedSub(result.path, result.sha256);
-    // Fetched for a file, or a dialog, that is no longer the one open: it stays where it was
-    // saved (beside its own video, where `sub-auto` finds it), but is not attached to this one.
+    // For a file, or a dialog, that is no longer the one open: it stays where it was saved, not attached to this one.
     if (staleFor(epoch, path)) return;
     subs.quota = { remaining: result.remaining, reset: result.reset };
-    // Straight through the same path a dropped .srt takes, so it is selected and
-    // the track list refreshes without a second mechanism.
+    // The same path a dropped .srt takes, which selects it and refreshes the track list.
     if (subs.slot === 'second') {
       if (await attachSecondSub(result.path)) {
         const added = [...player.subTracks].reverse().find((track) => track.path === result.path);
@@ -403,18 +310,13 @@ export async function downloadSub(hit: SubHit) {
       viewerAttaches('sub');
       await attachTrack('sub', result.path);
     }
-    // Not offered for the second slot: `sub-speed` is one option for both
-    // subtitles, and fitting the second would stretch the first out of sync.
+    // Not offered for the second slot: `sub-speed` is one option for both subtitles.
     subs.fpsOffer = subs.slot === 'second' ? null : fpsOfferFor(hit.fps);
     if (!subs.fpsOffer) subs.open = false;
   } catch (e) {
     console.warn('subtitle download failed:', e);
     if (staleFor(epoch, path)) return;
-    // A spent quota is a state with a way out, not a breakage: measured, the API
-    // answers HTTP 406 with the time it renews. Anonymous callers get 5 a day
-    // per IP, so this is the wall a regular viewer hits — and signing in is what
-    // moves it, which is why the form is opened right here rather than left to
-    // be discovered.
+    // A spent quota (HTTP 406, with the time it renews) has a way out, signing in, so the form is opened here.
     const failure = e as { kind?: string; message?: string; reset?: string | null };
     if (failure?.kind === 'quota') {
       subs.error = failure.reset
@@ -431,9 +333,7 @@ export async function downloadSub(hit: SubHit) {
   }
 }
 
-/// The question worth asking about a subtitle just downloaded, or null. Nothing
-/// is asked when the stretch it wants is already in force — a second subtitle
-/// for the same PAL release, say.
+/// The question worth asking about a subtitle just downloaded, or null: nothing when the stretch is already in force.
 function fpsOfferFor(subFps: number | null): typeof subs.fpsOffer {
   if (subFps === null || subs.videoFps === null || !subs.fpsOff(subFps)) return null;
   const factor = subSpeedFactor(subFps, subs.videoFps);

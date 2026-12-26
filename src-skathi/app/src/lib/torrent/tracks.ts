@@ -1,7 +1,7 @@
 /**
  * The catalog's "Tracks": what a release's main file carries, as the host read it from the file's
- * head (`torrent/tracks.rs`), and the facts a row shows for each stream. Pure — no state, no host —
- * so the words are tested here and `probe.svelte.ts` only fetches.
+ * head (`torrent/tracks.rs`), and the facts a row shows for each stream. Pure: `probe.svelte.ts`
+ * fetches.
  */
 
 import { LANG_ALIASES, languageName } from '../languages';
@@ -37,9 +37,8 @@ export interface TrackProbe {
 }
 
 /**
- * The file a release *is*: its largest video. A film's sample, a trailer or an extra is always the
- * smaller file, and a season's episodes are alike, so any of them speaks for the release's dub —
- * the largest is simply the one least likely to be something else.
+ * The file a release *is*: its largest video. A sample, a trailer or an extra is smaller, and a
+ * season's episodes are alike, so any of them speaks for the release's dub.
  */
 export function mainVideo<T extends { size: number }>(videos: readonly T[]): T | null {
   let best: T | null = null;
@@ -95,7 +94,7 @@ export function channelsLabel(n: number): string {
 
 /**
  * A stream's language by its own name, from the tag a container writes (three letters in Matroska
- * and MP4, two in some). "Undetermined" and its kin are no language at all.
+ * and MP4, two in some).
  */
 export function languageOf(code: string | null): string | null {
   const c = code?.trim().toLowerCase() ?? '';
@@ -105,8 +104,8 @@ export function languageOf(code: string | null): string | null {
 
 /**
  * The facts of one stream, in the order a viewer scans for them: whose language, whose voice (the
- * title, which is where "MVO LostFilm" or "Дубляж" is written), then the codec and channels. A title
- * that only repeats the language is said once.
+ * title, where a release names its dub), then the codec and channels. A title that only repeats the
+ * language is said once.
  */
 export function trackParts(track: ProbedTrack): Part[] {
   const lang = languageOf(track.language);

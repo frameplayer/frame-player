@@ -1,18 +1,13 @@
-//! `native:neural`: the networks for animation (docs/ROADMAP.md, 42), which are not part of the player.
-//! What the page asks: whether this player can run them, the download, what the engine is doing.
+//! `native:neural`: the networks for animation (docs/ROADMAP.md, 42), which are not part of the player: whether this
+//! player can run them, the download, what the engine (`neural/`, called by libmpv's `fphost` filter) is doing. Their
+//! license forbids commercial use: they come from the author's repository when the viewer asks, never through a server
+//! of the player's, and are checked against the crate's sums before anything reads them.
 //!
-//! The engine is a crate of its own (`neural/`); libmpv's `fphost` filter calls it, and the page puts the
-//! filter in (`lib/upscale.svelte.ts`). The files are the author's, whose license forbids commercial use:
-//! they come from his repository to the viewer's machine when the viewer asks, never through a server of
-//! the player's, and are checked against the sums the crate holds before anything reads them.
+//! Also the network that makes frames between the film's own (`frameplayer_neural::motion`, libmpv's `fpmotion`), which
+//! is part of the player. It is told the speed and the pause by the page, the display's rate and the battery by the
+//! host.
 //!
-//! A download is started with a number and answered by the `done` event, its whole percent coming as
-//! `progress` between; `state` says that the engine's state is another one.
-//!
-//! Beside them, the network that makes frames between the film's own (`frameplayer_neural::motion`, libmpv's
-//! `fpmotion`): it is part of the player, so there is nothing to download, only the filter to put in. What it
-//! has to know besides the film is told here: the speed and the pause by the page, the display's rate and the
-//! battery by the host.
+//! A download is answered by the `done` event, its percent by `progress`; `state` says the engine's state changed.
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

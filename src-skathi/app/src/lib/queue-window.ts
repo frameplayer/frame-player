@@ -1,8 +1,5 @@
 /**
- * The arithmetic of a queue longer than mpv's playlist is given: the stretch of it mpv holds, and the rows of a
- * long list that are drawn (`QueueMenu.svelte`).
- *
- * Pure.
+ * The stretch of a long queue that mpv holds, and the rows of a long list that are drawn (`QueueMenu.svelte`). Pure.
  */
 
 /** The stretch `[from, to)` of `count` entries to hold around the one at `at`: `limit` at most, as many before it as after where there are. */
@@ -12,8 +9,8 @@ export function windowAround(count: number, at: number, limit: number): [number,
 }
 
 /**
- * The part of that stretch mpv may be given: up to the nearest entry on either side that it cannot open by itself
- * (`apart`). It goes on by itself when a file fails, and would run through those entries without a word.
+ * The part of that stretch mpv may be given: up to the nearest entry on either side that it cannot open
+ * (`apart`). mpv goes on by itself when a file fails, and would run through those without a word.
  */
 export function heldAround(count: number, at: number, limit: number, apart: (i: number) => boolean): [number, number] {
   let [from, to] = windowAround(count, at, limit);

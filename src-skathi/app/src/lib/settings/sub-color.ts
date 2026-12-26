@@ -1,14 +1,9 @@
 /**
- * Subtitle opacity, as the alpha of an mpv color.
+ * Subtitle opacity, as the alpha of an mpv color. mpv has no opacity option for subtitles: the text is `sub-color` and
+ * the box (or, in the outline style, the shadow) is `sub-back-color`. The sliders change the alpha and leave the color
+ * alone, so a viewer's own yellow stays yellow.
  *
- * mpv has no opacity option for subtitles: the text is `sub-color` and the box
- * (or, in the outline style, the shadow) is `sub-back-color`, and the alpha
- * channel of each is the opacity. So the sliders read and write the alpha and
- * leave the color alone — a viewer who set yellow subtitles in their own
- * mpv.conf keeps yellow ones, only more or less see-through.
- *
- * mpv takes `#RRGGBB`, `#AARRGGBB` (alpha first) and `r/g/b[/a]` in 0..1. What
- * we write is always `#AARRGGBB`.
+ * mpv takes `#RRGGBB`, `#AARRGGBB` (alpha first) and `r/g/b[/a]` in 0..1; written is always `#AARRGGBB`.
  */
 
 export interface Rgba {

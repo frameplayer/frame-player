@@ -1,5 +1,4 @@
 <script lang="ts">
-  /// Settings → History: what is remembered of what was watched, and erasing it.
   import { t } from '$lib/i18n.svelte';
   import {
     addAllowedFolder,
@@ -30,9 +29,8 @@
     onclick={toggleHistory}
   />
 
-  <!-- The whitelist before the blacklist: it decides first (privacy.ts), and an excluded folder
-       then applies inside an allowed one. Dimmed together with disabled history, as the
-       exclusions are: when nothing is written, neither list affects anything. -->
+  <!-- The whitelist before the blacklist: it decides first (privacy.ts), and an excluded folder then applies inside an
+       allowed one. -->
   <SettingRow id="set.allowed" hint={t('set.allowed_hint')} muted={!history.prefs.enabled}>
     {#snippet below()}
       <FolderList
@@ -47,9 +45,8 @@
     {/snippet}
   </SettingRow>
 
-  <!-- Meaningful only with a whitelist (without one a link is remembered like anything else), so
-       dimmed without one rather than hidden: the settings search finds every row it lists, and a
-       row that is not there would be a result that leads nowhere. -->
+  <!-- Meaningful only with a whitelist. Dimmed without one rather than hidden: the settings search finds every row it
+       lists, and a row that is not there would be a result that leads nowhere. -->
   <SwitchRow
     id="set.allow_links"
     hint={t('set.allow_links_hint')}
@@ -73,8 +70,7 @@
     {/snippet}
   </SettingRow>
 
-  <!-- Muted with the history, like the exclusions above: with nothing
-       written there is no card to put a frame on. -->
+  <!-- Muted with the history: with nothing written there is no card to put a frame on. -->
   <SwitchRow
     id="set.link_posters"
     hint={t('set.link_posters_hint')}

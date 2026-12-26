@@ -22,10 +22,7 @@ const show = (id: number, title: string, year: number | null, episodes: { number
 
 const season = (count: number, runtime: number) => Array.from({ length: count }, (_, i) => ({ number: i + 1, runtime }));
 
-/**
- * The whole road for one file, as the lookup takes it: the filters, the parse, then the verdict over
- * the candidates the search would have answered. `private` stands for the privacy decision.
- */
+/** The whole road for one file, as the lookup takes it. */
 function resolve(path: string, durMin: number, candidates: Candidate[], opts: { private?: boolean } = {}): Verdict | 'filtered' {
   const folders = foldersOf(path);
   const parsed = parseName(path, folders);

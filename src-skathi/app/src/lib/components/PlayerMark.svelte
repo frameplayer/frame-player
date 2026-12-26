@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// This player's own icon, version 1's or version 2's, drawn here from the same mark the app icons
-  /// are rendered from (`icons/icon-macos.svg`; version 1's `src-tauri/icons/icon-master-macos.svg`):
-  /// the cards of onboarding's `from` step show it where another player shows its installed icon.
+  /// This player's own icon, version 1's or version 2's, from the same mark the app icons are rendered from
+  /// (`icons/icon-macos.svg`): the cards of onboarding's `from` step.
   let { version, size = 22 }: { version: 1 | 2; size?: number } = $props();
   const id = $props.id();
 </script>

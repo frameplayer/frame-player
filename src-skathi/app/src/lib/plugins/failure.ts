@@ -1,10 +1,7 @@
 /**
- * What the host says when the catalog or a download fails (`src/plugins/failure.rs`): a kind, and the
- * host or the id it concerns, after `plugin-failure:`. Said here in the viewer's language; the host's
- * own sentence, with its address and its cause, is in the log.
- *
- * A download from a link keeps naming the host it failed at: which server refused is the viewer's cue.
- * Anything else the host says (a package that cannot be read, a disk) passes as it came.
+ * What the host says when the catalog or a download fails (`src/plugins/failure.rs`): a kind, and the host or
+ * the id it concerns, after `plugin-failure:`. Said here in the viewer's language; the address and the cause
+ * are in the log. Anything else the host says passes as it came.
  */
 import { APP_NAME } from '$lib/app-name';
 import { t } from '$lib/i18n.svelte';
@@ -26,7 +23,6 @@ export type PluginFailure =
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-/** The failure a host's message carries; null for a message that is not one. */
 export function failureOf(message: string): PluginFailure | null {
   if (!message.startsWith(FAILURE_PREFIX)) return null;
   let raw: unknown;
@@ -76,7 +72,6 @@ export function failureOf(message: string): PluginFailure | null {
   }
 }
 
-/** One failure in the viewer's words. */
 export function sayFailure(f: PluginFailure): string {
   const app = APP_NAME;
   switch (f.kind) {

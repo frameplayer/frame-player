@@ -1,27 +1,10 @@
 /**
- * What this file needs in order to play the way the viewer wants: which audio
- * and subtitle track, and how far either has to be nudged in time.
+ * What this file needs in order to play the way the viewer wants: its tracks, and how far each is nudged in time
+ * (docs/rules/tracks-and-subtitles.md).
  *
- * Those two are one concern rather than two, which is also why they share a
- * store: both answer "how does this source have to be played", both outlive
- * finishing it, and both are things mpv keeps across a file change and would
- * otherwise leak into the next episode.
- *
- * **A remembered track is a description, not an id.** Track ids are positions
- * inside one file — the Russian dub that is #2 in episode 1 is routinely #3 in
- * episode 2 — so a choice is stored as a descriptor and resolved by scoring
- * against whatever the next file turns out to have (`matchTrack`). Below the
- * matcher's floor nothing is applied at all and mpv's own `alang`/`slang`
- * stands, which is the right answer for an episode that simply has no Russian
- * dub.
- *
- * **And it cannot be applied once, on `file-loaded`.** External subtitles found
- * by `sub-auto` turn up a beat later, and setting `sid` to an id that does not
- * exist yet silently selects nothing. So the restore is a standing effect that
- * re-runs as tracks appear, holding the score it already acted on so a better
- * candidate can still displace it — with a deadline, so a track that never
- * arrives (the file was re-encoded, the external subtitle is gone) cannot
- * hijack a choice the viewer made by hand in the meantime.
+ * **A remembered track is a description, not an id**: ids are positions inside one file, so a choice is matched
+ * against what the next file has (`matchTrack`). **And it cannot be applied once, on `file-loaded`**: external
+ * subtitles turn up a beat later, so the restore is a standing effect with a deadline.
  */
 
 import { command, getProperty, setProperty } from '$host/mpv';
@@ -67,33 +50,29 @@ import type { TrackKind } from './sync/protocol';
 /// How long a pending restore may wait for its track to appear.
 const RESTORE_WINDOW_MS = 5000;
 
-/// A delay is dialed in by repeated presses; only where it settles is worth
-/// writing down.
+/// A delay is dialed in by repeated presses; only where it settles is written down.
 const DELAY_WRITE_MS = 400;
 
-/// Re-read the lists this long after acting: the `selected` flags are what the
-/// track menu ticks and they are stale until mpv has processed the change.
+/// Re-read the lists this long after acting: `selected` is stale until mpv has processed the change.
 const RELIST_MS = 200;
 
 type PendingTracks = {
   path: string;
   audio?: TrackWish;
   sub?: TrackWish;
-  /// The second subtitle. Never shared with a room and never legacy-shaped.
+  /// The second subtitle.
   sub2?: TrackWish;
-  /// What to look for where nothing matches `audio` or `sub`: the plugin's words for its film, when a stream
-  /// took over from another and the viewer's own track (`audio`, `sub`) is not in it.
+  /// What to look for where nothing matches `audio` or `sub`: the plugin's words for its film, when a stream took
+  /// over from another.
   orAudio?: TrackWish;
   orSub?: TrackWish;
-  /// The kinds `orAudio` and `orSub` stand in for now: the viewer's own track, once it is there, is taken over
-  /// them whatever either scored.
+  /// The kinds `orAudio` and `orSub` stand in for now: the viewer's own track, once there, is taken over them
+  /// whatever it scored.
   fell?: { audio: boolean; sub: boolean };
   /// Legacy ids, exact in the file they were stored for.
   aid?: string;
   sid?: string;
-  /// How good the match already acted on was, per kind. A better one can still
-  /// turn up: external subtitles arrive a beat after `file-loaded`, and an .srt
-  /// named like the episode should win over a generic embedded track.
+  /// How good the match already acted on was, per kind: an .srt that arrives later may be a better one.
   applied: { audio: number; sub: number; sub2: number };
   until: number;
 };
@@ -109,9 +88,9 @@ export function wishOfPlugin(choice: TrackChoice): TrackWish | null {
 }
 
 /**
- * The tracks as the viewer has them now, for the stream that takes over from this one (`plugins/handover.ts`).
- * By description, as a remembered choice: the numbers are this stream's. Nothing is said of a kind whose list is
- * not read yet, nor of a mix of several, which is this file's alone. Nothing is written down.
+ * The tracks as the viewer has them now, for the stream that takes over from this one (`plugins/handover.ts`): by
+ * description, the ids being this stream's. Nothing is said of a kind whose list is not read yet, nor of a mix.
+ * Nothing is written down.
  */
 export function tracksToCarry(): CarriedTracks {
   // What this stream was itself handed and has not got yet goes on to the next.
@@ -144,8 +123,7 @@ let owed: (CarriedTracks & { path: string }) | null = null;
 /// How long one of a plugin's subtitle files is waited for before the next is added (one that failed adds no track).
 const SUB_ADD_MS = 15_000;
 
-/// The subtitle tracks mpv has now, the ones from a file with its address. Asked of mpv: the mirror's own read may
-/// be overtaken by a newer one, and what is waited for here is one file and not a number of tracks.
+/// The subtitle tracks mpv has now. Asked of mpv: the mirror's own read may be overtaken by a newer one.
 async function subsInMpv(): Promise<{ id: number; url: string | null }[]> {
   return readList('track-list', async (base) => {
     if ((await getProperty(`${base}/type`, 'string').catch(() => null)) !== 'sub') return null;
@@ -156,20 +134,19 @@ async function subsInMpv(): Promise<{ id: number; url: string | null }[]> {
 
 const timesIn = async (url: string): Promise<number> => (await subsInMpv()).filter((track) => track.url === url).length;
 
-/// A plugin's subtitle files (`Film.subtitles`), after the film's own tracks and in its order. `sub-add` opens
-/// them under the film's per-file options: through the gate, with its headers. A per-file option list keeps one
-/// value of a name, so two `sub-files-append` there would leave the last alone (measured): hence `sub-add`, once
-/// the film is loaded. A choice by number past the film's own tracks names one of these, so it is made again
-/// once they are there; by words it is the restore's (`applyPending`), which sees them arrive.
+/// A plugin's subtitle files (`Film.subtitles`), after the film's own tracks and in its order. By `sub-add`, once
+/// the film is loaded: a per-file option list keeps one value of a name, so of two `sub-files-append` only the last
+/// would stay. A choice by number past the film's own tracks names one of these, so it is made again once they are
+/// there.
 async function addPluginSubtitles(path: string, files: readonly { url: string; title: string; lang: string }[], choice: TrackChoice | null, carried?: TrackWish) {
-  // While they arrive a choice by words stays armed past its usual window (`applyPending`).
+  // Keeps a choice by words armed past its usual window (`applyPending`).
   const job: NonNullable<typeof arriving> = { path, choice, carried, stands: true };
   arriving = job;
   try {
     for (const file of files) {
       if (player.filePath !== path) return;
-      // `async`: mpv_command waits for a `sub-add` until its file is read, a slow server's included, and the page's
-      // thread with it. Each is waited for here instead, by the track it adds, so that they keep their order.
+      // `async`: mpv_command would hold the page's thread until the file is read. Each is waited for here instead,
+      // by the track it adds, so that they keep their order.
       const before = await timesIn(file.url);
       const added = command('async', ['sub-add', file.url, 'auto', file.title, file.lang]).then(
         () => true,
@@ -183,17 +160,17 @@ async function addPluginSubtitles(path: string, files: readonly { url: string; t
   } finally {
     if (arriving === job) arriving = null;
   }
-  // The list was read as the files arrived, before the choice: read again, so the menu ticks the track that plays.
+  // Read again after the choice, so the menu ticks the track that plays.
   setTimeout(() => void loadTracks(), 200);
 }
 
 async function pickNumbered(job: NonNullable<typeof arriving>, files: readonly { url: string }[]) {
   const { path } = job;
-  // The last file is in: a choice by words gets one more window from here, as it would from a file's start.
+  // The last file is in: a choice by words gets one more window from here.
   if (pending?.path === path) pending.until = Math.max(pending.until, Date.now() + RESTORE_WINDOW_MS);
-  // A subtitle the viewer picked meanwhile is theirs: the plugin's choice is not put back over it.
+  // A subtitle the viewer picked meanwhile is theirs.
   const mine = () => player.filePath === path && job.stands;
-  // The viewer's own subtitle of the stream before goes first, where this one has it; none is a choice too.
+  // The viewer's own subtitle of the stream before goes first; none is a choice too.
   if (typeof job.choice === 'number' && job.carried && mine()) {
     await loadTracks();
     if (job.carried === 'no' || (job.carried && matchTrack(player.subTracks, job.carried))) return;
@@ -205,15 +182,14 @@ async function pickNumbered(job: NonNullable<typeof arriving>, files: readonly {
   const id = job.choice <= inside ? job.choice : there.find((track) => track.url === files[(job.choice as number) - inside - 1]?.url)?.id;
   if (id === undefined) return;
   if (mine() && (await getProperty('sid', 'string').catch(() => null)) !== String(id) && mine()) {
-    // The film's per-file option already says this number, which named no track when the film opened, and mpv
-    // took another: setting the same value again changes nothing (measured), so the choice is let go of first.
+    // The film's per-file option already says this number, and setting the same value again changes nothing.
     await command('set', ['sid', 'no']).catch(() => {});
     if (mine()) await command('set', ['sid', String(id)]).catch(() => {});
   }
 }
 
-/// The plugin's subtitle files still being added to a file, and what is to be on once they are there: its plugin's
-/// choice, for as long as the viewer has not picked another (`stands`).
+/// The plugin's subtitle files still being added to a file, and its choice, while the viewer has not picked another
+/// (`stands`).
 let arriving: { path: string; choice: TrackChoice | null; carried?: TrackWish; stands: boolean } | null = null;
 
 /// The viewer picked a track, or attached one: what was to be put on over it is not theirs any more.
@@ -224,7 +200,7 @@ function pickedOver(kind: 'audio' | 'sub') {
 
 /**
  * The variant that plays was chosen again while its subtitle files are on their way: what its plugin named goes on
- * once it is there, over whatever was picked since. False when nothing is on its way.
+ * once it is there. False when nothing is on its way.
  */
 export function namedAgain(): boolean {
   if (!arriving || arriving.path !== player.filePath) return false;
@@ -237,8 +213,8 @@ export function namedAgain(): boolean {
   return true;
 }
 
-/// One of the viewer's own files, to the stream that took over. Owed to the film until it is in the list: one that
-/// could not be added here is tried again with the next.
+/// One of the viewer's own files, to the stream that took over. Owed until it is in the list: one that could not be
+/// added is tried again with the next stream.
 async function attachCarried(path: string, file: CarriedTracks['files'][number]) {
   const added = await command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).then(() => true, () => false);
   if (!added) return;
@@ -249,16 +225,14 @@ async function attachCarried(path: string, file: CarriedTracks['files'][number])
 /// Arm the restore for the file that has just loaded.
 export function restoreTrackChoice() {
   pending = null;
-  // The graph went with the previous file (it is a file-local option); the
-  // menu's mode goes with it, so every file opens on one track.
+  // The graph went with the previous file (it is a file-local option), and the menu's mode goes with it.
   audioMix.multi = false;
   audioMix.ticked = [];
   graphIds = [];
   if (!player.filePath) return;
   const legacy = trackChoiceFor(player.filePath);
-  // A plugin that named a track for its film is followed, over what was picked here before: it may
-  // be what the viewer chose on its own page a second ago. Named by its number it is already mpv's
-  // option for the file (`plugins/film.ts`), and there is nothing to look for.
+  // A plugin that named a track is followed over what was picked here before: it may be what the viewer chose on
+  // its page. Named by its number it is already mpv's option for the file (`plugins/film.ts`).
   const film = pluginSourceOf(player.filePath);
   // Another stream of the film that was playing: the viewer's own tracks go before both.
   const carried = withPicked(film?.carried, film?.picked);
@@ -278,15 +252,10 @@ export function restoreTrackChoice() {
   const audio = carried?.audio ?? audioHere;
   const sub = carried?.sub ?? subHere;
   const sub2 = carried ? carried.sub2 : trackWishFor(player.filePath, 'sub2');
-  // `secondary-sid` survives a `loadfile` as an id (measured on 0.41), and an id
-  // means nothing in the next file — its #3 is whatever that file has as #3. So
-  // every file starts with the second slot empty, and only a remembered choice
-  // fills it again, by description, like the first.
+  // `secondary-sid` survives a `loadfile` as an id, which means nothing in the next file.
   if (!sub2) void command('set', ['secondary-sid', 'no']).catch(() => {});
-  // mpv's subtitle renderer never draws the second line — sublines.lua
-  // does, on mpv's OSD (see second-line.ts). Per file rather than once, because an `initialOptions`
-  // value is the one a viewer's mpv.conf overrides, and two copies of the line
-  // would be the result.
+  // sublines.lua draws the second line, not mpv. Per file, because a viewer's mpv.conf overrides `initialOptions`,
+  // and two copies of the line would be the result.
   void command('set', ['secondary-sub-visibility', 'no']).catch(() => {});
   if (!legacy && !audio && !sub && !sub2) return;
   pending = {
@@ -296,47 +265,30 @@ export function restoreTrackChoice() {
     sub2: sub2 ?? undefined,
     orAudio: (carried?.audio && audioHere) || undefined,
     orSub: (carried?.sub && subHere) || undefined,
-    // A kind the plugin chose for is its own: an id the player kept for the address from before is not put over it.
+    // An id kept for the address from before is not put over the plugin's choice.
     aid: film?.audio != null ? undefined : legacy?.aid,
     sid: film?.subtitle != null ? undefined : legacy?.sid,
     applied: { audio: 0, sub: 0, sub2: 0 },
     until: Date.now() + RESTORE_WINDOW_MS,
   };
-  // Immediately, as well as reactively, and for two reasons. The race: `pending`
-  // is a plain `let`, so arming it triggers nothing — the effect below next runs
-  // when a track list *changes*, and if this file's list finished loading before
-  // `file-loaded` reached us, no further change is coming and the restore would
-  // silently never apply. And the delay: mpv has already picked a track by its
-  // own `alang` and is decoding it, so every millisecond before the switch is a
-  // moment of the wrong dub. There is nothing to wait for when the list is
-  // already here.
+  // Immediately, as well as reactively: `pending` is a plain `let`, and if this file's list loaded before
+  // `file-loaded` no further change is coming.
   applyPending(player.audioTracks, player.subTracks);
 }
 
 /**
- * Act on the pending restore against the lists as they stand right now.
- *
- * The lists are **arguments rather than reads**, so the effect below cannot
- * fail to depend on them: a bare `void player.audioTracks` to "register the
- * dependency" is the shape that has caught this project before, since an
- * expression statement is exactly what a compiler or a minifier is entitled to
- * drop. An argument is evaluated.
- *
- * Returns without doing anything while there is nothing to act on — the caller
- * keeps waiting, because the list is still filling up.
+ * Act on the pending restore against the lists as they stand right now. The lists are **arguments rather than
+ * reads**, so the effect below cannot fail to depend on them: a bare `void player.audioTracks` may be dropped.
  */
 function applyPending(audioList: Track[], subList: Track[]) {
   const want = pending;
   if (!want) return;
-  // Not run out while the film's own subtitle files are still coming: the one it asked for may be the last.
+  // Not run out while the film's own subtitle files are still coming.
   if (player.filePath !== want.path || (Date.now() > want.until && arriving?.path !== want.path)) {
     pending = null;
     return;
   }
-  // The lists still describe the previous file until this one's are read, and
-  // a match against them acts on that file's flags: its second subtitle reads
-  // as "already in the slot", so the restore stood down and the next file
-  // opened without it. Only this file's own list is worth acting on.
+  // Until this file's lists are read they describe the previous one, and a match would act on its flags.
   if (player.tracksOf !== want.path) return;
   const audioWish = wishIn(audioList, want.audio, want.orAudio);
   const subWish = wishIn(subList, want.sub, want.orSub);
@@ -346,10 +298,8 @@ function applyPending(audioList: Track[], subList: Track[]) {
   want.fell = fell;
   const audioScore = applySavedTrack('aid', audioWish, want.aid, audioList, want.applied.audio);
   const subScore = applySavedTrack('sid', subWish, want.sid, subList, want.applied.sub);
-  // The second slot may not take the track the first one is getting: mpv would
-  // accept the id and show one subtitle where two were remembered. Which track
-  // that is comes from the same match the first slot just acted on, not from
-  // `selected`, which is stale until the list is read again.
+  // The second slot may not take the track the first one is getting: mpv would show one subtitle. Which that is
+  // comes from the same match and not from `selected`, which is stale until the list is read again.
   const firstWish = subWish && subWish !== 'no' ? matchTrack(subList, subWish)?.track : undefined;
   const first = firstWish ?? subList.find((track) => track.selected);
   const sub2Score = applySavedTrack(
@@ -371,8 +321,7 @@ function applyPending(audioList: Track[], subList: Track[]) {
     sub: subScore ?? want.applied.sub,
     sub2: sub2Score ?? want.applied.sub2,
   };
-  // The pending entry stays until its deadline: a better match can still arrive,
-  // and a manual pick clears it in `selectTrack`.
+  // The pending entry stays until its deadline: a better match can still arrive.
   setTimeout(() => void loadTracks(), RELIST_MS);
 }
 
@@ -382,12 +331,8 @@ function wishIn(list: Track[], first: TrackWish | undefined, or: TrackWish | und
 }
 
 /**
- * Resolve one remembered choice against the list this file actually has.
- *
- * Returns the score it acted on, or null while there is nothing to act on yet —
- * the caller keeps waiting, because the list is still filling up. A missing
- * track is not a failure: no candidate clears the matcher's floor, and mpv's own
- * choice stands.
+ * Resolve one remembered choice against the list this file has. Returns the score it acted on, or null while there
+ * is nothing to act on yet. With no candidate over the matcher's floor mpv's own choice stands.
  */
 function applySavedTrack(
   prop: 'aid' | 'sid' | 'secondary-sid',
@@ -407,9 +352,7 @@ function applySavedTrack(
     const second = prop === 'secondary-sid';
     if (second ? !found.track.secondary : !found.track.selected) {
       void (async () => {
-        // The main slot cannot take the second slot's track (mpv answers
-        // success and changes nothing), so a remembered main choice that the
-        // second slot is holding — a stale id from the previous file — frees it.
+        // The main slot cannot take the second slot's track: mpv answers success and changes nothing.
         if (prop === 'sid' && found.track.secondary) {
           await command('set', ['secondary-sid', 'no']).catch(() => {});
         }
@@ -425,35 +368,24 @@ function applySavedTrack(
   return Number.MAX_SAFE_INTEGER;
 }
 
-/**
- * Start the standing restore. Must be called from a component's initialization
- * — see the note on `initChrome` for what a top-level `$effect` costs.
- */
+/** Start the standing restore. Must be called from a component's initialization, as `initChrome`. */
 export function initTracks() {
   $effect(() => {
-    // Reading both lists is what re-runs this as tracks appear — an external
-    // subtitle found by `sub-auto` shows up a beat after `file-loaded`, and an
-    // .srt named like the episode should displace a generic embedded track.
     applyPending(player.audioTracks, player.subTracks);
   });
 }
 
 /**
- * A deliberate choice. Worth remembering — and it cancels a restore still
- * waiting for its track to show up, which is the whole reason these two live in
- * one module.
- *
- * Closing the menu is the caller's: this is also reached from the hotkeys, where
- * there is no menu to close.
+ * A deliberate choice: remembered, and it cancels a restore still waiting for its track. Closing the menu is the
+ * caller's.
  */
 export function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { osd?: boolean } = {}) {
   pending = null;
   pickedOver(kind);
-  // The local switch still happens (the handback and the folder go by it), but when the television
-  // refuses the track the refusal is what stays on screen, not the label mpv's switch would show.
+  // The local switch still happens (the handback goes by it), but when the television refuses the track the refusal
+  // is what stays on screen.
   const quiet = opts.osd === false || (kind === 'audio' && track !== null && castRefusesAudio(track));
-  // A pick of one audio track ends a mix: mpv ignores `aid` for as long as a
-  // graph is set (measured — the write succeeds and nothing changes).
+  // mpv ignores `aid` for as long as a graph is set, and answers success.
   if (kind === 'audio' && mixing()) {
     audioMix.multi = false;
     audioMix.ticked = [];
@@ -473,7 +405,7 @@ export function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { 
   if (player.filePath && wish) rememberTrack(player.filePath, kind, wish);
   // A stream that takes over before this one has all that was carried to it is handed the newer choice.
   if (owed && wish && owed.path === player.filePath) owed[kind] = wish;
-  // A plugin's film: its service is told, to remember the choice where the viewer watches it next.
+  // A plugin's film: its service is told.
   if (player.filePath && pluginSourceOf(player.filePath)) {
     pluginTrackPicked(
       {
@@ -486,38 +418,23 @@ export function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { 
       wish ?? 'no',
     );
   }
-  // Moved from the second slot to the first: the second is empty now, and the
-  // next episode should not bring the track back into both.
+  // Moved from the second slot to the first: the next episode should not bring the track back into both.
   if (kind === 'sub' && track?.secondary && player.filePath) rememberTrack(player.filePath, 'sub2', 'no');
-  // Told to the room only for the kinds the *room* shares — a rule the host
-  // sets beside "only the host controls playback", not a preference each viewer
-  // keeps. `wire.shares` answers in both directions, which is what stops two
-  // members disagreeing about what their own room does.
-  //
-  // A *description* goes over the wire, never the id: see `SharedTracks`.
+  // Only the kinds the *room* shares, which its host sets. A *description* goes over the wire, never the id
+  // (`SharedTracks`).
   if (wish && wire.shares(kind)) publishTrack(kind, wish);
-  // While the TV owns playback, an audio choice must reach it too: the prepared
-  // file carries exactly one track, so the switch is a re-prepare (cached per
-  // track — switching back is instant) plus a reload at the TV's position. The
-  // local switch above still runs, so the handback and the menu's check mark
-  // stay in agreement with what the TV plays.
+  // The prepared file carries exactly one audio track, so the television's switch is a re-prepare plus a reload at
+  // its position.
   if (cast.remote && kind === 'audio' && track) void castSwitchAudio(track);
-  // Over AirPlay a subtitle reaches the set inside its HLS rendition
-  // (cast/airplay.ts, `airplaySwitch`); over Cast and DLNA the choice stays local.
+  // Over AirPlay a subtitle reaches the set (cast/airplay.ts, `airplaySwitch`); over Cast and DLNA the choice stays
+  // local.
   if (cast.remote && kind === 'sub') void castSwitchSub(track);
 }
 
-/// The subtitle track last shown, so the toggle has something to come back
-/// to. An id, which is only good inside the file it came from — hence the
-/// path beside it.
+/// The subtitle track last shown, for the toggle. The id is only good inside its file, hence the path.
 let lastSub: { path: string; id: number } | null = null;
 
-/**
- * Subtitles on or off, from a key: off remembers what was showing, and on
- * brings that back — or the first track, in a file where nothing was on yet.
- * Through `selectTrack`, so it is remembered for the folder and told to a room
- * exactly as a pick from the menu is. The keys come through `subtitle-choice.svelte.ts`.
- */
+/** Subtitles on or off, from a key: on brings back what was showing, or the first track. */
 export function toggleSubs() {
   const list = player.subTracks;
   const on = list.find((tr) => tr.selected);
@@ -532,8 +449,7 @@ export function toggleSubs() {
   else showOsd(t('osd.no_subs'));
 }
 
-/// The next or previous subtitle track, with "off" as one step of the ring —
-/// the way VLC's key goes round. `off` is what that step does.
+/// The next or previous subtitle track, with "off" as one step of the ring; `off` is what that step does.
 export function cycleSubs(dir: 1 | -1, off: () => void = () => selectTrack('sub', null)) {
   const list = player.subTracks;
   if (!list.length) {
@@ -549,27 +465,17 @@ export function cycleSubs(dir: 1 | -1, off: () => void = () => selectTrack('sub'
 
 // ---- The second subtitle --------------------------------------------------
 //
-// A second track on screen at once — for somebody learning a language, the one
-// they know and the one they are learning. mpv selects and times it
-// (`secondary-sid`) and sublines.lua draws it at the top of the frame as plain
-// text; what is ours is the choice, remembered like the first one, its delay
-// and where the line sits. It is this window's alone: a television is sent
-// one subtitle, and a room shares the first one at most.
+// mpv selects and times it (`secondary-sid`) and sublines.lua draws it. It is this window's alone: a television is
+// sent one subtitle, and a room shares the first one at most.
 
 class SecondSub {
-  /// The line is on screen. Ours, not mpv's `secondary-sub-visibility`: mpv's
-  /// own drawing of the line is off for good (sublines.lua draws it, see
-  /// second-line.ts), and the hotkey hides it without forgetting the track.
+  /// The line is on screen. Not mpv's `secondary-sub-visibility`, which is off for good.
   shown = $state(true);
-  /// sublines.lua is loaded into mpv, so a message to it lands. Until then
-  /// (and for good if the build cannot load it) nothing draws the line.
+  /// sublines.lua is loaded into mpv, so a message to it lands.
   drawer = $state(false);
-  /// This file's `secondary-sub-delay`. Ours rather than a mirror: nothing but
-  /// this module writes it, and every file gets an explicit value.
+  /// This file's `secondary-sub-delay`. Not a mirror: only this module writes it.
   delay = $state(0);
-  /// Where the viewer dragged the line, or null for the default place (the top,
-  /// at mpv's subtitle margin). One for every file: where a second subtitle
-  /// reads well is about the viewer and the screen, not the film.
+  /// Where the viewer dragged the line, or null for the default place. One for every file.
   place = $state<LinePlace | null>(loadPlace());
 }
 
@@ -586,7 +492,6 @@ function loadPlace(): LinePlace | null {
 
 export const secondSub = new SecondSub();
 
-/// Keep the line where the viewer put it, or (null) send it back to the top.
 export function setSecondPlace(place: LinePlace | null) {
   secondSub.place = place;
   try {
@@ -597,16 +502,11 @@ export function setSecondPlace(place: LinePlace | null) {
   }
 }
 
-/// The track in the second slot, if any.
 export function secondTrack(): Track | undefined {
   return player.subTracks.find((track) => track.secondary);
 }
 
-/**
- * A deliberate choice of the second subtitle, or of none. Remembered for the
- * folder like the first, and cancels a restore still waiting — the same reason
- * `selectTrack` does.
- */
+/** A deliberate choice of the second subtitle, or of none, as `selectTrack`. */
 export function selectSecondTrack(track: Track | null) {
   pending = null;
   if (owed) delete owed.sub2;
@@ -617,17 +517,15 @@ export function selectSecondTrack(track: Track | null) {
   }
 }
 
-/// Remember a second subtitle that arrived by a route other than the menu's
-/// list — a file added or downloaded straight into the slot.
+/// Remember a second subtitle that arrived by a route other than the menu's list.
 export function rememberSecondTrack(track: Track) {
   pending = null;
   if (player.filePath) rememberTrack(player.filePath, 'sub2', describeTrack(track, player.subTracks));
 }
 
 /**
- * Show or hide the second line, from a key — the track stays chosen. A plain
- * flip rather than mpv's `cycle`: the flag is ours, no event of mpv's writes
- * it, so there is no stale mirror to guard against.
+ * Show or hide the second line, from a key; the track stays chosen. A plain flip: the flag is ours, so no mirror
+ * can be stale.
  */
 export function toggleSecondSubs() {
   if (!secondTrack()) {
@@ -638,8 +536,7 @@ export function toggleSecondSubs() {
   showOsd(secondSub.shown ? t('osd.sub2_shown') : t('osd.sub2_hidden'));
 }
 
-/// One step of the subtitle size, for this session: the settings sheet's
-/// slider is where a size is kept. The same range as that slider.
+/// One step of the subtitle size, for this session, in the range of the settings sheet's slider.
 export function nudgeSubScale(delta: number) {
   void (async () => {
     const now = (await getProperty('sub-scale', 'double').catch(() => null)) ?? 1;
@@ -650,18 +547,8 @@ export function nudgeSubScale(delta: number) {
 }
 
 /**
- * Take a track a shared room has chosen.
- *
- * Deliberately routed through the same pending-restore machinery as the
- * remembered per-folder choice rather than straight to `aid`/`sid`, and for the
- * same reasons that machinery exists: the descriptor has to be *matched*
- * against this copy's own track list (two people rarely have the same rip), and
- * the list is still filling up for a few hundred milliseconds after a file
- * loads.
- *
- * Only the kind being followed is displaced. A viewer who shares audio but not
- * subtitles keeps their own subtitle memory while taking the room's dub, and a
- * restore still in flight for the other kind carries on.
+ * Take a track a shared room has chosen, through the pending restore: the descriptor has to be *matched* against
+ * this copy's own list, which may still be filling up. Only the kind being followed is displaced.
  */
 export function followRoomTrack(kind: TrackKind, wish: TrackWish) {
   if (!player.filePath) return;
@@ -683,23 +570,18 @@ export function followRoomTrack(kind: TrackKind, wish: TrackWish) {
   applyPending(player.audioTracks, player.subTracks);
 }
 
-/// Attach a subtitle file straight into the second slot, and remember it there.
 export async function addSecondSubFile() {
   const track = await withFileDialog(() => pickSecondSub());
   if (track) rememberSecondTrack(track);
 }
 
-/// Attach an external subtitle or audio file. The window dimming belongs to the
-/// shell (`withFileDialog`); what is ours is that the result becomes a track of
-/// this file.
 export async function addTrackFile(kind: 'sub' | 'audio') {
   await withFileDialog(() => pickAndAttachTrack(kind, () => viewerAttaches(kind)));
 }
 
 /**
- * A track the viewer attached themselves (a file, a drop, a download) is selected by mpv as it comes: a choice
- * of theirs, which ends a restore still waiting, a plugin's subtitles included, as a pick from the menu does.
- * A subtitle also ends the wait for a stream with others.
+ * A track the viewer attached themselves is selected by mpv as it comes: a choice of theirs, which ends a restore
+ * still waiting. A subtitle also ends the wait for a stream with others.
  */
 export function viewerAttaches(kind: 'sub' | 'audio') {
   pending = null;
@@ -709,41 +591,32 @@ export function viewerAttaches(kind: 'sub' | 'audio') {
 
 // ---- Delays ---------------------------------------------------------------
 //
-// mpv's `audio-delay` carries two things: this file's own delay, remembered
-// per file, and the output device's offset (`audio-output.svelte.ts`), kept
-// per speaker. This is the one writer of it, so the split is kept here:
-// `deviceInForce` is the part of mpv's value that is the device's, and
-// everything that reads the value back for the *file* takes that part out.
+// mpv's `audio-delay` carries two things: this file's own delay and the output device's offset
+// (`audio-output.svelte.ts`). This is the one writer of it, and whatever reads the value back for the *file* takes
+// `deviceInForce` out.
 
 /// The device offset inside mpv's `audio-delay` right now.
 let deviceInForce = 0;
 
 onDeviceOffset((_, to) => {
-  // `add`, not a write of the sum: the file's half may hold a nudge that has
-  // not been read back yet, and this leaves it alone.
+  // `add`, not a write of the sum: the file's half may hold a nudge that has not been read back yet.
   if (player.hasFile && to !== deviceInForce) {
     void command('add', ['audio-delay', to - deviceInForce]).catch(() => {});
   }
   deviceInForce = to;
 });
 
-/// The file's own half of the audio delay, kept rather than derived. Taking
-/// the device's part out of the mirror cannot be timed right: `output.offset`
-/// moves the moment the offset is dialed, the mirror a frame or two later when
-/// mpv reports the `add`, and in between the file's readout showed the
-/// device's step as its own and jumped back.
+/// The file's own half of the audio delay. Kept rather than derived: `output.offset` moves a frame or two before
+/// the mirror does, and in between the readout would show the device's step as the file's.
 const fileAudio = $state({ value: 0 });
 
-/// The file's own half of what mpv holds — what the menu shows and the file
-/// remembers.
+/// The file's own half of what mpv holds.
 export function fileDelay(kind: 'sub' | 'audio'): number {
   return kind === 'sub' ? player.subDelay : fileAudio.value;
 }
 
 /**
- * The value is read back rather than computed: `nudgeDelay` uses mpv's `add`
- * (for the same reason toggles use `cycle`), so what it lands on is mpv's
- * business and the mirror may be a beat behind.
+ * The value is read back rather than computed: `nudgeDelay` uses mpv's `add`, and the mirror may be a beat behind.
  */
 function rememberDelaySoon(kind: 'sub' | 'audio') {
   clearTimeout(delayWriteTimer);
@@ -752,13 +625,10 @@ function rememberDelaySoon(kind: 'sub' | 'audio') {
     const value = await getProperty(kind === 'sub' ? 'sub-delay' : 'audio-delay', 'double').catch(
       () => null,
     );
-    // Rounded before it is written: mpv hands back the raw float, and
-    // `rememberDelay` only deletes the record on an exact zero (see
-    // `DELAY_EPSILON`). The device's part is not the file's to keep.
+    // Rounded before it is written: `rememberDelay` only deletes the record on an exact zero (`DELAY_EPSILON`).
     if (typeof value === 'number') {
       const own = roundDelay(kind === 'audio' ? value - deviceInForce : value);
       rememberDelay(player.filePath, kind, own);
-      // What mpv landed on is the truth; the optimistic sum only bridges to it.
       if (kind === 'audio') fileAudio.value = own;
     }
   }, DELAY_WRITE_MS);
@@ -771,9 +641,7 @@ export function nudgeDelayHere(kind: 'sub' | 'audio', delta: number) {
   rememberDelaySoon(kind);
 }
 
-/// The second subtitle's delay. Written as a value rather than through `add`:
-/// it is ours alone (see `SecondSub.delay`), so there is no stale mirror to
-/// add to.
+/// Written as a value rather than through `add`: it is ours alone (`SecondSub.delay`).
 export function nudgeSecondDelay(delta: number) {
   if (!player.hasFile) return;
   setSecondDelay(roundDelay(secondSub.delay + delta));
@@ -792,10 +660,8 @@ export function resetDelayHere(kind: 'sub' | 'audio') {
   if (player.filePath) rememberDelay(player.filePath, kind, 0);
 }
 
-/// mpv keeps `sub-delay`, `audio-delay`, `sub-speed` and `secondary-sub-delay`
-/// across a file change (all four measured), so a correction dialed in for one
-/// episode silently applies to the next. Every file therefore gets an explicit value for each —
-/// its own, or the default — and the audio one has the device's offset added.
+/// mpv keeps `sub-delay`, `audio-delay`, `sub-speed` and `secondary-sub-delay` across a file change, so every file
+/// gets an explicit value for each.
 export function applyTiming() {
   if (!player.filePath) return;
   const saved = delaysFor(player.filePath);
@@ -811,12 +677,8 @@ export function applyTiming() {
 // ---- Subtitle frame rate --------------------------------------------------
 
 /**
- * Stretch the subtitles by `factor` (subtitle fps / video fps; see sub-speed.ts)
- * and remember it for this file.
- *
- * Written straight, not debounced like a delay: this is picked once from a
- * list, not dialed in. mpv applies it at render time, so a line already on
- * screen moves with it — measured, no seek or reload is needed.
+ * Stretch the subtitles by `factor` (subtitle fps / video fps; see sub-speed.ts) and remember it for this file. mpv
+ * applies it at render time: no seek or reload is needed.
  */
 export function setSubSpeedHere(factor: number) {
   if (!player.hasFile) return;
@@ -826,8 +688,7 @@ export function setSubSpeedHere(factor: number) {
   showOsd(t('osc.sub_speed'), { sub: subSpeedLabel(value) });
 }
 
-/// A frame rate as a person writes it: 23.976 rather than 23.976023976…, with
-/// the interface's own decimal separator.
+/// A frame rate as a person writes it: 23.976 rather than 23.976023976….
 export function formatFps(fps: number): string {
   return fps.toLocaleString(locale(), { maximumFractionDigits: 3 });
 }
@@ -836,9 +697,7 @@ export function presetLabel(preset: SubSpeedPreset): string {
   return t('osc.sub_speed_pair', { from: formatFps(preset.from), to: formatFps(preset.to) });
 }
 
-/// What a factor mpv holds means, in the words the menu uses for it. A factor
-/// that is none of the presets — fitted from a search result with an unusual
-/// pair, or set in mpv.conf — is shown as the bare ratio.
+/// What a factor mpv holds means, in the menu's words; one that is none of the presets is shown as the bare ratio.
 export function subSpeedLabel(factor: number): string {
   if (isUnitSpeed(factor)) return t('osc.sub_speed_off');
   const preset = SUB_SPEED_PRESETS.find((p) => isPreset(factor, p));
@@ -851,58 +710,33 @@ export function subSpeedLabel(factor: number): string {
 
 // ---- Several audio tracks at once ----------------------------------------
 //
-// A recording made for editing keeps the game, the microphone and the call in
-// separate tracks, and a player that plays one of them at a time cannot be used
-// to look through it. mpv can mix them: `lavfi-complex` takes the tracks by id
-// and hands one stream to the output — measured on three test tones, each one
-// arrives at its own level.
+// mpv mixes tracks with `lavfi-complex`, for a recording that keeps the game, the microphone and the call apart.
+// What was measured:
 //
-// What was measured, and what the code below does about each:
+//   - **Every change of the graph is an exact seek to where playback is**, and one that switches on a stream the
+//     demuxer was not reading makes the picture jump. So the graph takes **every** audio track from the start, and
+//     a tick only changes `amix`'s weights.
+//   - Every track then reads `selected` and `aid` reads `no`, so which are *heard* is ours to keep (`ticked`).
+//   - While a graph is set, `set aid` succeeds and does nothing; clearing it leaves *no* audio (`clearMixGraph`).
+//   - A graph left over from the previous file stops one lacking its tracks from opening, so it is a **file-local**
+//     option.
 //
-//   - **Every change of the graph is an exact seek to where playback is**
-//     (`update_lavfi_complex` → `issue_refresh_seek`), and one that switches on
-//     a stream the demuxer was not reading makes the picture jump forward;
-//     one that does not, does not. So the graph takes **every** audio track of
-//     the file from the moment the mode is switched on, and a tick only changes
-//     `amix`'s weights — never which streams are read. What remains is one
-//     jump, on the switch, rather than one per tick.
-//   - With every track in the graph, every one reads `selected` and `aid`
-//     reads `no`, so which tracks are *heard* is ours to keep (`ticked`).
-//   - While a graph is set, `set aid` succeeds and does nothing. A single pick
-//     has to clear the graph first (`selectTrack`).
-//   - Clearing the graph leaves *no* audio at all — `aid` reads `no` — so going
-//     back to one track always names it. And the option underneath still holds
-//     the track picked before the mix, so naming that one again changes
-//     nothing unless `aid` is set to `no` first (`clearMixGraph`).
-//   - A graph left over from the previous file stops a file lacking one of its
-//     tracks from opening at all. So it is written as a **file-local** option:
-//     mpv drops it when the file changes, whichever way the next file arrives,
-//     and there is no load path to remember.
-//
-// The mix is not remembered: it is a way of looking through one file, and the
-// next file opens on its single track like any other.
+// The mix is not remembered.
 
 class AudioMix {
-  /// The menu is in "several tracks" mode: the graph is up, and a click on a
-  /// track adds it to what is heard or takes it out.
+  /// The menu is in "several tracks" mode: the graph is up, and a click on a track ticks it.
   multi = $state(false);
-  /// The tracks heard, by id, in the order they were ticked. Never empty while
-  /// `multi` is on.
+  /// The tracks heard, by id, in the order they were ticked. Never empty while `multi` is on.
   ticked = $state<number[]>([]);
 }
 
 export const audioMix = new AudioMix();
 
-/// The tracks the graph was built over. A track that turns up later (an
-/// external file added while mixing) is not among them, and ticking it rebuilds
-/// the graph — the one tick that costs a jump.
+/// The tracks the graph was built over. Ticking one that turned up later rebuilds the graph, at the price of a jump.
 let graphIds: number[] = [];
 
-/// `normalize=0` keeps every track at its own level — what was recorded is what
-/// is heard — and the limiter is what makes that safe: three loud tracks summed
-/// clip. `level=0` turns off the limiter's own make-up gain, which would
-/// otherwise raise the whole mix. A weight of 0 is a track decoded and not
-/// heard, which is the price of never changing the set of streams.
+/// `normalize=0` keeps every track at its own level, and the limiter keeps their sum from clipping; `level=0` turns
+/// off its make-up gain, which would raise the whole mix.
 function mixGraph(ids: number[], heard: number[]): string {
   const weights = ids.map((id) => (heard.includes(id) ? 1 : 0)).join(' ');
   return `${ids.map((id) => `[aid${id}]`).join('')}amix=inputs=${ids.length}:normalize=0:weights=${weights},alimiter=limit=1:level=0[ao]`;
@@ -914,20 +748,13 @@ export function mixing(): boolean {
 
 async function clearMixGraph() {
   await command('set', ['file-local-options/lavfi-complex', '']);
-  // `aid` still holds the track picked before the mix: the graph takes the
-  // tracks over without writing the option, and a write of the value it
-  // already holds is no change to mpv — `set aid 4` answers success and selects
-  // nothing, so a viewer going back to the dub they had was left with no
-  // track and no sound, every click on it included. Measured on mpv 0.41: a
-  // track picked by hand, mixed, the graph cleared, the same id set → nothing;
-  // any other id → selected. Through `no` first, the write that follows is
-  // always a change.
+  // `aid` still holds the track picked before the mix, and a write of the value it already holds selects nothing.
+  // Through `no` first, the write that follows is always a change.
   await command('set', ['aid', 'no']);
 }
 
 async function writeMix(heard: number[]) {
-  // A restore still waiting for its track would otherwise land on top of this
-  // as an `aid` write — ignored while the graph stands.
+  // A restore still waiting would land on top of this as an `aid` write, ignored while the graph stands.
   pending = null;
   const all = player.audioTracks.map((track) => track.id);
   if (!heard.every((id) => graphIds.includes(id))) graphIds = all;
@@ -935,8 +762,8 @@ async function writeMix(heard: number[]) {
   audioMix.ticked = heard;
 }
 
-/// Turn the menu's "several tracks" mode on or off. On keeps what is heard —
-/// only the track that was playing is ticked. Off keeps the first track ticked.
+/// Turn the menu's "several tracks" mode on, with the track that was playing ticked, or off, keeping the first
+/// ticked.
 export async function setAudioMulti(on: boolean) {
   if (!on) {
     if (!audioMix.multi) return;
@@ -973,8 +800,7 @@ export async function setAudioMulti(on: boolean) {
   }
 }
 
-/// Add a track to what is heard, or take it out. The last one stays: a mix of
-/// nothing is silence, which nobody asked for with a tick box.
+/// Add a track to what is heard, or take it out. The last one stays.
 export async function toggleMixTrack(track: Track) {
   if (!audioMix.multi) return;
   const ticked = audioMix.ticked;

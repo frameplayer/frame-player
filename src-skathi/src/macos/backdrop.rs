@@ -1,27 +1,13 @@
-//! mpv's picture as the backdrop of the page's glass: Skathi's layer picture (`Layer::picture`,
-//! argon-chat/skathi#129, upstream since `f6a7062d`).
+//! mpv's picture as the backdrop of the page's glass: Skathi's layer picture (`Layer::picture`).
 //!
-//! `FPUI_GLASS=slang` (the default): the control bar is drawn by the `liquid-plus` effect
-//! (`[SkBackdrop]`, `app/shaders/liquid-plus.slang`) with no native view. The video layer
-//! (`<sk-layer name="video">`, child.rs) names [`picture`] as its picture; while the bar's effect
-//! reads it (`info().visible`), the render thread hands each drawable to that surface in the command
-//! buffer that presents it (backdrop.m). Skathi copies it after a GPU wait on our event and
-//! composites it under the page in the snapshot the effect samples.
+//! `FPUI_GLASS=slang` (the default): while the control bar's effect reads the picture, the render
+//! thread hands each drawable to that surface in the command buffer that presents it (backdrop.m).
+//! Skathi copies it after a GPU wait on our event and composites it under the page.
 //!
-//! Present-with-page (on by default, `FPUI_GLASS_SYNC`, see `sync_mode`): while the page takes the
-//! pictures, the drawable is held and presented with the page frame that took it
-//! ([`page_submitted`], from `Layer::frame_submitted`), so glass and video change on the same
-//! refresh; 50 ms fallback.
-//!
-//! The strip (`FPUI_GLASS_STRIP`, CSS px, default 320; 0 = the whole picture): only the bottom of
-//! the drawable is handed over, as on Windows, where the whole 4K picture cost about 140 MB private
-//! and 55 MB GPU memory in fullscreen. The `<sk-layer>` fits the strip with `object-fit: contain;
-//! object-position: 50% 100%` (Root.svelte): it is as wide as the box, so it lands on the bottom
-//! `strip` rows of the video at scale 1. The video's own letterboxing is inside the drawable, so it
-//! is copied as it is. ASSUMPTION: the control bar is the only backdrop reader and lies, with its
-//! effect's reach, within the strip; a reader higher up sees no video (FPUI_GLASS_STRIP=0 for the
-//! measurement presets that place readers elsewhere). A floating bar dragged up the window takes the
-//! strip up with it: the page asks for the height (`glass_strip`, [`set_strip_want`]).
+//! The strip (`FPUI_GLASS_STRIP`, CSS px, default 320; 0 = the whole picture): only the bottom rows
+//! of the drawable are handed over, to save memory; Root.svelte places them with `object-position:
+//! 50% 100%`. ASSUMPTION: every backdrop reader lies, with its effect's reach, within the strip; one
+//! higher up sees no video. A floating bar dragged up takes the strip with it ([`set_strip_want`]).
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -56,45 +42,20 @@ thread_local! {
     static HOLD: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
-/// Present-with-page. Measured on 0.9 (M3 Max, 120 Hz, bar shown): the page reaches the screen
-/// about 40 ms after its submit (Skathi's display link), so a drawable presented with the page's
-/// submit (`FPUI_GLASS_SYNC=1`) leaves the glass behind (0/60 captures in sync at 2160p60, 40/60
-/// at 1080p24) and made playback uneven, while one presented for the page frame's display target
-/// (`at`, Skathi d438b7d5's `LayerFrame.target_present_at`) matches (51/60 at 1080p24 and while
-/// scrubbing) but puts the video 60-77 ms behind the audio while playing and starves the
-/// drawable pool at 60 fps.
+/// Present-with-page: a drawable is held and presented with the page frame that took its picture, so
+/// glass and video change on the same refresh; 50 ms fallback.
 ///
-/// So with the display link (`FPUI_FRAME_SOURCE=link` or `auto`) the target is right only while
-/// paused (seeks, scrubbing, frame steps, paused redraws), where no audio plays and frames are
-/// sparse: `FPUI_GLASS_SYNC=paused`, the default until 2.0.0-beta.35.
+/// `FPUI_GLASS_SYNC`: `at` at the page frame's target always, `paused` so while paused only, `1` at
+/// the submit always, `0` never. Unset, `at`; with a display link asked for by `FPUI_FRAME_SOURCE`,
+/// `paused`.
 ///
-/// The default since beta.36 is `at`, always, together with the window's
-/// `MetalFrameSource::NextDrawable` (app.rs): there a page frame has no target and the held drawable
-/// goes at the submit of the page frame that took its picture, which costs the video a few
-/// milliseconds instead of 60-77 (below).
-/// `FPUI_GLASS_SYNC`: `at` at the target always, `paused` at the target while paused only, `1` at
-/// the submit always, `0` never; unset, `at` with NextDrawable and `paused` with a display link
-/// asked for by `FPUI_FRAME_SOURCE`.
+/// With `MetalFrameSource::NextDrawable` (app.rs, the default) a page frame has no target and `at`
+/// presents at the submit, 5-8 ms later than unheld. A display link's target would put a playing
+/// video 60-100 ms behind the audio and starve the drawable pool at 60 fps, hence `paused` there.
 ///
-/// skathi#140's comparison: with `FPUI_FRAME_SOURCE=next` (app.rs, `MetalFrameSource::NextDrawable`)
-/// a page frame has no target, so `at` presents the held drawable at the submit of the page frame
-/// that took its picture. Measured there (M3 Max, 120 Hz, bar shown, playing): 300 frames per 5 s
-/// at 2160p60 with 2 and with 3 drawables and no mpv drops, where the display link's target gave
-/// 113-115 and 255-263; the video 5-8 ms later than unheld, against 75-100 ms; the video still
-/// one refresh ahead of the glass in most frames (from presented times, no captures yet); and a
-/// 0.6 s stall of page and video on entering fullscreen in 4 runs of 11 with that frame source,
-/// held or not. That stall was gpui's (argon-chat/skathi-gpui#4): paced frames presented outside the
-/// Core Animation transaction after a synchronous one presented inside it. Fixed in Skathi since
-/// 0.10; this crate carried the same change as a patch of its gpui from beta.36 until then.
-///
-/// What the hold costs a 60 fps video in fullscreen (measured with FPUI_VIDEO_LOG, HEVC 2160p60 at
-/// 3456x2168): the page takes a median 13.5 ms there, the held drawable is out of the layer's pool
-/// of two for that long, `nextDrawable` waits on most frames and mpv drops 1-2 frames in 2.3 s
-/// (58.0-59.1 frames a second in 5 spans of 6; unheld 60.0 and none). A third drawable
-/// (FPUI_CHILD_DRAWABLES=3) ends the drops (60.1-60.4, none) but 10-25 % of the frames then go
-/// unheld and the frames reach the screen less evenly (a capture of a 2160p60 clip, 8 s: 47 and
-/// 77 late intervals against 24 and 15 with two), so two stay; a shorter fallback is no cure
-/// either (17 ms changed nothing, at 12 ms half the frames went without their page).
+/// The hold costs HEVC 2160p60 in fullscreen 1-2 dropped frames in 2.3 s (M3 Max): the drawable is
+/// out of a pool of two for some 13.5 ms. A third drawable (FPUI_CHILD_DRAWABLES=3) ends the drops
+/// but paces the frames less evenly, and a shorter fallback does not help.
 #[derive(Clone, Copy, PartialEq)]
 enum Sync {
     Off,
@@ -113,8 +74,7 @@ fn sync_mode() -> Sync {
         Ok("1") => Sync::Submit,
         Ok("paused") => Sync::TargetPaused,
         Ok("at") => Sync::Target,
-        // Unset: what suits the window's frame source (app.rs), so FPUI_FRAME_SOURCE=auto alone
-        // is beta.35's behavior.
+        // Unset: what suits the window's frame source (app.rs).
         _ => match std::env::var("FPUI_FRAME_SOURCE").as_deref() {
             Ok("auto") | Ok("link") => Sync::TargetPaused,
             _ => Sync::Target,
@@ -208,9 +168,8 @@ pub fn picture() -> Option<&'static skathi::SurfaceHandle> {
     enabled().then(|| {
         PICTURE.get_or_init(|| {
             let surface = skathi::surface("fpui-video-picture");
-            // A frame drawn without a backdrop reading the picture (the bar faded out, the effect is
-            // off): a held drawable would only wait for the 50 ms fallback, a visible stall at
-            // every hide. Present it now. UI thread.
+            // A frame drawn without a backdrop reading the picture: a held drawable would only wait
+            // for the 50 ms fallback, a visible stall at every hide. Present it now. UI thread.
             let watch = surface.on_change(|_, event| {
                 if let skathi::SurfaceEvent::Changed(info) = event {
                     if !info.visible {
@@ -254,9 +213,8 @@ fn strip_css() -> f64 {
     base.max(STRIP_WANT.load(Ordering::Relaxed) as f64)
 }
 
-/// The strip in the drawable's rows: CSS px times the layer's scale (the drawable is the box in
-/// device px), 0 for the whole picture. A strip as tall as the drawable (the mini player) is the
-/// whole picture (backdrop.m).
+/// The strip in the drawable's rows (device px), 0 for the whole picture. A strip as tall as the
+/// drawable (the mini player) is the whole picture (backdrop.m).
 fn strip_rows() -> u32 {
     let css = strip_css();
     if css <= 0.0 {
@@ -292,10 +250,10 @@ fn released_cached() -> u64 {
 }
 
 /// UI thread (`Layer::frame_submitted`): a page frame was handed to Core Animation, and it
-/// composited picture frame `taken` (Skathi's `LayerFrame.picture`; `None`: it read no picture).
-/// A held drawable goes when that page frame took its picture or a newer one: at once
-/// (`FPUI_GLASS_SYNC=1`) or for the page frame's display target (`at`, when Skathi has one); a page
-/// frame that took no picture lets it go at once (the bar faded out, 690280c's case).
+/// composited picture frame `taken` (`None`: it read no picture). A held drawable goes when that
+/// page frame took its picture or a newer one: at once (`FPUI_GLASS_SYNC=1`) or for the page
+/// frame's display target (`at`, when Skathi has one). A page frame that took no picture lets it go
+/// at once.
 pub fn page_submitted(page: u64, taken: Option<u64>, target_ns: Option<u64>) {
     if picture().is_none() {
         return;
@@ -397,18 +355,15 @@ pub fn bench_pages() {
     std::mem::forget(watch);
 }
 
-/// The picture keeps its last frame through hidden time (`on_present`). It is empty only before the
-/// first copy, and older than the screen only when playback went on unread and then stopped
-/// (paused behind a hidden bar). In either case, while the picture is read and nothing was
-/// presented for 40 ms, ask mpv for one redraw of its current frame (`child::kick`), at most every
-/// 150 ms.
+/// The picture is empty only before the first copy, and older than the screen only when playback
+/// went on unread and then stopped. In either case, while it is read and nothing was presented for
+/// 40 ms, ask mpv for one redraw of its current frame (`child::kick`), at most every 150 ms.
 fn watch_reads(picture: skathi::SurfaceHandle) {
     std::thread::Builder::new()
         .name("fpui-backdrop-watch".into())
         .spawn(move || loop {
-            // Before mpv's render thread exists (mpv is created on the first open, so the start screen
-            // has none) there is no frame to keep and no redraw to ask for: a slow look, not 66 wakeups
-            // a second for nothing. Up within a quarter of a second of mpv.
+            // Before mpv's render thread exists (the start screen) there is nothing to keep or redraw:
+            // a slow look.
             if !crate::child::drawing() {
                 std::thread::sleep(std::time::Duration::from_millis(250));
                 continue;
@@ -490,23 +445,21 @@ pub fn on_present(cb: *mut c_void, texture: *mut c_void) {
     if !picture.info().visible {
         flush_held(now, "unread");
         HANDED.store(0, Ordering::Relaxed);
-        // Nobody reads it: stop handing frames over, but Skathi keeps the last one as the picture,
-        // so glass shown again over a paused video has it from its first frame. Our ring goes 2 s
-        // after the last hand-over (`watch_reads`).
+        // Nobody reads it: stop handing frames over, but Skathi keeps the last one, so glass shown
+        // again over a paused video has it from its first frame.
         if COPYING.swap(false, Ordering::Relaxed) && log_on() {
             eprintln!("[fpui backdrop] t={now:.1} unread: copying stopped, last frame kept");
         }
-        // The kept frame must stay the picture that is on screen, at its size: Skathi maps it onto
-        // the layer's placement now. A present at another size (a fullscreen change or a resize,
-        // which a paused mpv redraws for) or one that follows no other for 100 ms (a redraw of a
-        // paused picture: a seek, the OSD, the end of a transition) is handed over even unread;
-        // playing frames are not, and mark the kept one as older than the screen (`watch_reads`
-        // redraws when the glass is read again).
+        // The kept frame must stay the picture on screen, at its size: Skathi maps it onto the
+        // layer's placement now. So a present at another size (a resize, a fullscreen change) or
+        // one that follows no other for 100 ms (a redraw of a paused picture) is handed over even
+        // unread; playing frames are not, and mark the kept one as older than the screen
+        // (`watch_reads`).
         let (mut w, mut h) = (0u32, 0u32);
         unsafe { fp_backdrop_tex_size(texture, &mut w, &mut h) };
         let size = (u64::from(w) << 32) | u64::from(h);
         let resized = KEPT_SIZE.load(Ordering::Relaxed) != size;
-        // ...and the first present after the window came back into sight (`fp_backdrop_window_seen`).
+        // The first present after the window came back into sight (`fp_backdrop_window_seen`).
         let returned = REFRESH.swap(false, Ordering::Relaxed);
         if resized || gap > 100.0 || returned {
             let handed = hand_over(picture, cb, texture);
@@ -524,11 +477,9 @@ pub fn on_present(cb: *mut c_void, texture: *mut c_void) {
     }
     CONTENT_STALE.store(false, Ordering::Relaxed);
     REFRESH.store(false, Ordering::Relaxed);
-    // Present-with-page only while the page takes the frames: a page that still reads the picture
-    // but has not taken the frame handed over last (no new picture shown since) is not composing
-    // them, and a drawable held for it would wait for the next one or the 50 ms fallback — the
-    // picture stalled and stepped back right after the bars hid (690280c's case).
-    // The page took the frame handed over last (or a newer one): `LayerFrame.picture`.
+    // Present-with-page only while the page takes the frames (`LayerFrame.picture` reached the one
+    // handed over last): a drawable held for a page that is not composing them would stall until
+    // the 50 ms fallback and step the picture back.
     let last = HANDED.load(Ordering::Relaxed);
     let taking = last == 0 || TAKEN.load(Ordering::Relaxed) >= last;
     let seq = SEQ.fetch_add(1, Ordering::Relaxed) + 1;
@@ -537,9 +488,8 @@ pub fn on_present(cb: *mut c_void, texture: *mut c_void) {
     // would otherwise keep the old frame, or the old strip, until something else redraws it
     CONTENT_STALE.store(handed.is_none(), Ordering::Relaxed);
     HANDED.store(handed.map_or(0, |h| h.0), Ordering::Relaxed);
-    // Playing (or the switch off): never held, and one still held from paused time goes now — a
-    // drawable presented earlier for a target still ahead is respected by `not_before`, so the
-    // first playing frame neither overtakes it nor waits for a page.
+    // One still held from paused time goes now; `not_before` keeps the first playing frame from
+    // overtaking a drawable presented for a target still ahead.
     let mode = hold_mode();
     let hold = handed.is_some() && mode != Sync::Off && taking;
     if let (true, Some((frame, _, _, _))) = (hold, handed) {
@@ -560,9 +510,8 @@ pub fn on_present(cb: *mut c_void, texture: *mut c_void) {
     }
 }
 
-/// Presents a held drawable at once, ahead of the present on its way (which must not overtake it).
 /// Render thread: a drawable of a new size is about to be shown with its layer's frame (child.rs
-/// `first_of_size`); one still held for the page goes first.
+/// `first_of_size`); one still held for the page goes first, and must not be overtaken.
 pub fn flush_for_resize() {
     if unsafe { fp_backdrop_held_seq() } != 0 {
         flush_held(crate::child::ms(), "a new size");
@@ -585,8 +534,7 @@ pub fn watch_window(window: *mut c_void) {
     unsafe { fp_backdrop_watch_window(window) };
 }
 
-/// mpv's render context is gone (mpv.rs `unload`): the glass's picture is the last film's, and goes with it, so
-/// that the next film's glass starts as the first one's did.
+/// mpv's render context is gone (mpv.rs `unload`): the glass's picture is the last film's, and goes with it.
 pub fn forget() {
     HAS_FRAME.store(false, Ordering::Release);
     CONTENT_STALE.store(false, Ordering::Relaxed);
@@ -598,8 +546,7 @@ pub fn forget() {
     }
 }
 
-/// `FPUI_GLASS_RETURN=0`: the picture is not handed over anew when the window comes back into sight, as
-/// before KNOWN-ISSUES 63.
+/// `FPUI_GLASS_RETURN=0`: the picture is not handed over anew when the window comes back into sight.
 fn return_on() -> bool {
     static R: OnceLock<bool> = OnceLock::new();
     *R.get_or_init(|| std::env::var("FPUI_GLASS_RETURN").map_or(true, |v| v != "0"))
@@ -618,13 +565,10 @@ fn return_refresh(was_seen: bool, seen: bool, has_frame: bool) -> bool {
     seen && !was_seen && has_frame
 }
 
-/// UI thread (backdrop.m, the window's occlusion state): the window can or cannot be seen. Unseen, the page
-/// draws nothing and reads no picture, so playing frames are not handed over (`on_present`) and the kept one
-/// grows old; back in sight, the page's first frame would composite that kept frame, and go on showing it
-/// until the next video frame was handed over, copied and taken (measured: 20 to 61 ms of glass from the
-/// moment the window left, over a video of now). So the frame on screen is drawn once more now and handed
-/// over unread, to be there for the page's first frame; and should that frame come first, the picture's first
-/// read asks for one present more, which wakes the page.
+/// UI thread (backdrop.m, the window's occlusion state): the window can or cannot be seen (KNOWN-ISSUES 63).
+/// Unseen, the page reads no picture and the kept one grows old; back in sight, the page's first frame would
+/// composite it. So the frame on screen is drawn once more now and handed over unread; should the page's
+/// frame come first, the picture's first read asks for one present more, which wakes the page.
 #[unsafe(no_mangle)]
 pub extern "C" fn fp_backdrop_window_seen(seen: i32) {
     let seen = seen != 0;

@@ -1,10 +1,6 @@
-// Holds the app's JavaScript half to the Skathi crate it is built against. The host refuses a payload
-// whose `sk` differs from its own version ("this app was built by Skathi X and this library is Y"),
-// and only at start, so a mismatch would otherwise reach an installer unseen.
-//
-// It happened once (beta.29), while the packages were packed from a git pin as `file:` tarballs and
-// bun reused another checkout's unpacked copy of them. From npm they are keyed by version, so what
-// is left to catch is package.json and Cargo.toml naming two versions.
+// Holds the app's JavaScript half to the Skathi crate it is built against. The host refuses a payload whose
+// `sk` differs from its own version, and only at start, so a mismatch (package.json and Cargo.toml naming two
+// versions) would otherwise reach an installer unseen.
 //
 //   node src-skathi/scripts/skathi-version.mjs installed   # exit 1 unless both installed packages match
 //   node src-skathi/scripts/skathi-version.mjs payload [file.skpk]   # exit 1 unless the payload's sk matches

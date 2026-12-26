@@ -1,20 +1,10 @@
-//! `native:catalog`: the catalog, on both platforms, as version 1 has it (`catalog.rs`): the metadata
-//! proxy (trending, search, a title's details), the remote configuration, the release search and the
-//! `.torrent` a release may come as.
+//! `native:catalog`: the catalog (`catalog.rs`) and the other requests to a server: a web video's
+//! title (`oembed.rs`), the announcement feed (`announce.rs`), covers, the skip databases, reports.
 //!
-//! **Every call is started and answered by an event**, the way `native:torrents` answers: the function
-//! takes a number and returns at once, the request runs on the network runtime (`net_runtime.rs`), and
-//! the answer comes back as the `done` event, `{id, ok, value | error}`. `host/catalog.ts` turns the
-//! pair into a promise. Everything here is a request to somebody else's server (the release search
-//! waits up to 45 s on an aggregator), so there is nothing to answer without waiting.
-//!
-//! The title of a web video is here too (`oembed.rs`), asked of the video's own site.
-//!
-//! The announcement feed is here too (`announce.rs`): a signed file on the update host, read and
-//! verified by the host, and the media its entries name — requests to a server like the rest.
-//!
-//! The answers are version 1's commands' results, field for field, and an error is the same short
-//! string (`indexer_key`, `indexer_unreachable`, …) the page's code tells apart.
+//! **Every call is started and answered by an event**: the function takes a number and returns at
+//! once, the request runs on the network runtime, and the answer is the `done` event, `{id, ok,
+//! value | error}`, a promise in `host/catalog.ts`. An error is a short string the page tells
+//! apart.
 use std::future::Future;
 use std::sync::OnceLock;
 
@@ -30,8 +20,7 @@ pub fn attach(ui: skathi::Handle) {
     let _ = UI.set(ui);
 }
 
-/// Run `work` on the network runtime and answer the page's call `id` with the `done` event. An answer
-/// is dropped while no page listens (a reload): the page that asked is gone with its promise.
+/// Run `work` on the network runtime and answer the page's call `id` with the `done` event.
 fn job<T, F>(id: f64, work: F)
 where
     T: Serialize + Send + 'static,
@@ -72,8 +61,7 @@ fn parse<T: serde::de::DeserializeOwned>(what: &str, value: Value) -> Result<T, 
     serde_json::from_value(value).map_err(|e| format!("{what}: {e}"))
 }
 
-/// What the release search is asked: the indexer's address and key, and the title as the metadata
-/// service names it. A field the page does not know arrives as null.
+/// What the release search is asked. A field the page does not know arrives as null.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ReleaseQuery {
@@ -102,8 +90,7 @@ struct Known {
     quality: Option<i64>,
 }
 
-/// What `cover_search` is asked: the proxy, the file or torrent the query was parsed from, the kind
-/// (`movie`, `tv`) and the query.
+/// What `cover_search` is asked; `source` is the file or torrent the query was parsed from.
 #[derive(serde::Deserialize)]
 struct CoverSearch {
     proxy: String,
@@ -197,9 +184,8 @@ impl CatalogModule {
         crate::covers::allow(on);
     }
 
-    /// Films or series named like `query`, which the page parsed from `source` (a file or a torrent):
-    /// `{proxy, source, kind, query, locale}` (`CoverSearch`). Refused with `cover_off`,
-    /// `cover_source` or `cover_private` before anything is sent.
+    /// Films or series named like `query`: `{proxy, source, kind, query, locale}` (`CoverSearch`).
+    /// Refused with `cover_off`, `cover_source` or `cover_private` before anything is sent.
     pub fn cover_search(&self, id: f64, args: Value) {
         job(id, async move {
             let a: CoverSearch = parse("args", args)?;
@@ -218,7 +204,6 @@ impl CatalogModule {
     }
 
     /// The TMDB id a `.nfo` beside a local file names (`covers::read_nfo`): `{kind, id}` or null.
-    /// Answered by `done` as the rest: it reads the disk.
     pub fn cover_nfo(&self, id: f64, path: String) {
         job(id, async move { Ok(tokio::task::spawn_blocking(move || crate::covers::read_nfo(&path)).await.ok().flatten()) });
     }
@@ -229,14 +214,12 @@ impl CatalogModule {
         job(id, crate::skip_times::refresh());
     }
 
-    /// The opening, recap and credits of an episode or a film out of the copies on this machine:
-    /// `{kind, tmdb, imdb, season, episode, duration}` (`skip_times::Asked`). Sends nothing.
+    /// An episode's or a film's marks out of the copies here (`skip_times::Asked`). Sends nothing.
     pub fn skip_times_find(&self, id: f64, asked: Value) {
         job(id, async move { crate::skip_times::find(parse("asked", asked)?).await });
     }
 
-    /// The title of a web video from its site's own oEmbed endpoint (`oembed.rs`), for the watch
-    /// history: a string, or null for a site not listed or no answer.
+    /// The title of a web video from its site's oEmbed endpoint: a string, or null.
     pub fn oembed_title(&self, id: f64, url: String) {
         job(id, crate::oembed::title(url));
     }
@@ -247,27 +230,23 @@ impl CatalogModule {
         job(id, crate::announce::cached(version));
     }
 
-    /// The announcement feed read from the host, verified and kept; the same answer. The page calls
-    /// it only while "News and invitations" is on.
+    /// The same read from the host. Called only while "News and invitations" is on.
     pub fn announce_fetch(&self, id: f64, version: String) {
         job(id, crate::announce::fetch_now(version));
     }
 
-    /// An image, a poster or a subtitle file an entry names, from the allowed hosts only and checked
-    /// against `sha256` when given: base64 of its bytes.
+    /// A file an entry names, checked against `sha256`: base64 of its bytes.
     pub fn announce_media(&self, id: f64, url: String, sha256: String) {
         job(id, crate::announce::media(url, sha256));
     }
 
-    /// The player is in use today: the daily activity report, if today was not reported (`activity.rs`).
-    /// The page calls it only while the report is on. Answers the last
-    /// report as it was sent, or null.
+    /// The daily activity report, if today was not reported (`activity.rs`). Called only while the
+    /// report is on. Answers the last report as it was sent, or null.
     pub fn activity_seen(&self, id: f64, version: String) {
         job(id, crate::activity::seen(version));
     }
 
-    /// Whether the daily report may be made, at the start and at every change; `fresh`: first started by
-    /// a version that counts. Answers nothing.
+    /// Whether the daily report may be made; `fresh`: first started by a version that counts.
     pub fn activity_allow(&self, on: bool, fresh: bool) {
         crate::activity::allow(on, fresh);
     }
@@ -288,13 +267,8 @@ impl CatalogModule {
     }
 
     /// A problem report or a feature request, sent to the player's own intake (`feedback.rs`):
-    /// `body` is the JSON the page built from what the viewer read and pressed Send on. Here for
-    /// the same reason as the rest: a request to a server, answered by `done` with `{id}`.
-    ///
-    /// Not on the network runtime the rest of this module shares with casting and the torrent
-    /// session: a thread and a runtime of its own, so that nothing busy there can hold a report — or
-    /// the timeout that bounds it — and the viewer's Send is answered whatever else is running. A
-    /// panic is answered too; the page bounds the wait as well (`host/catalog.ts`).
+    /// `body` is the JSON the page built. On a thread and a runtime of its own, not the network
+    /// runtime: nothing busy there can hold a report or its timeout. A panic is answered too.
     pub fn feedback_send(&self, id: f64, body: String) {
         let spawned = std::thread::Builder::new().name("fp-feedback".into()).spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

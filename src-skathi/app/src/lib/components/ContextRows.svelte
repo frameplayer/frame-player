@@ -4,9 +4,7 @@
   /// The menu's groups: each is a submenu.
   export type CtxSub = 'file' | 'frame' | 'playback' | 'geometry' | 'picture' | 'window';
 
-  /// Everything the menu cannot do by itself. One object rather than a dozen
-  /// props: these are all "reach into the player", and naming them
-  /// individually would put the same list in three places.
+  /// What reaches into the player. One object rather than a dozen props.
   export interface MenuActions {
     openFile: () => void;
     openLink: () => void;
@@ -26,12 +24,9 @@
 </script>
 
 <script lang="ts">
-  /// The right-click menu's rows: the top level, and the body of each of its
-  /// six groups. One list for the two menus that show it, the one inside the
-  /// player's window (`ContextMenu`) and the one in windows of its own
-  /// (`PopupContextMenu`): they differ in how a level is placed, opened and
-  /// closed, never in what it offers. A group's head is the caller's to draw
-  /// (`head`): opening a submenu is exactly what the two do differently.
+  /// The right-click menu's rows: the top level, and the body of each of its groups. One list for the two menus that
+  /// show it, in the player's window (`ContextMenu`) and in windows of its own (`PopupContextMenu`), which differ
+  /// in how a level is placed, opened and closed: so a group's head is the caller's to draw (`head`).
   import { untrack, type Snippet } from 'svelte';
   import Glyph, { type GlyphName } from '$lib/components/start/Glyph.svelte';
   import { isGuestWindow, newWindow } from '$lib/new-window.svelte';
@@ -104,15 +99,13 @@
     actions: MenuActions;
     /// A group's head on the top level, drawn by the menu that shows it.
     head?: Snippet<[CtxSub, GlyphName, string, boolean]>;
-    /// The picture slider being dragged, and the press that begins a drag: the
-    /// menu around these rows goes see-through for it.
+    /// The picture slider being dragged, and the press that begins a drag: the menu goes see-through for it.
     peeking: AdjustParam | null;
     onpeek: (k: AdjustParam, e: PointerEvent) => void;
     /// Closes the open submenu at once (a row that moves the window).
     closeSubmenu: () => void;
-    /// A menu in windows of its own is walked with the arrows by the engine,
-    /// which knows a row by its role: every row is a `menuitem` there, and a
-    /// row that cannot be used says so to it. Off, no attribute is written.
+    /// In windows of its own the menu is walked with the arrows by the engine, which knows a row by its role:
+    /// every row is a `menuitem` there, and one that cannot be used says so (`aria-disabled`).
     roles?: boolean;
   }
 
@@ -163,29 +156,23 @@
     return record ? pluginName(record, locale()) : upscale.plugin;
   });
 
-  /// The SDR-to-HDR row speaks about the display as it is now: Windows HDR may
-  /// have been switched since the file loaded.
+  /// Windows HDR may have been switched since the file loaded.
   $effect(() => {
     if (part !== 'picture') return;
     void refreshUpscaleDisplay();
     void refreshUpscaleApplied();
   });
 
-  /// The mode in force. "Auto" is ticked whether or not this file turned out
-  /// to have bars — the mode is on, and the next file will be measured too. A
-  /// named shape is ticked only while mpv agrees: a rectangle that does not fit
-  /// the frame is refused and cleared by mpv, and the menu must not go on
-  /// claiming it.
+  /// "Auto" is ticked whether or not this file has bars: the mode is on for the next one too. A named shape is
+  /// ticked only while mpv agrees, which clears a rectangle that does not fit the frame.
   function cropSelected(m: CropMode): boolean {
     if (m === 'auto') return crop.mode === 'auto';
     if (m === 'none') return crop.mode === 'none' || (crop.mode !== 'auto' && !player.videoCrop);
     return crop.mode === m && !!player.videoCrop;
   }
 
-  /// The aspect overrides the menu offers. mpv reports an override as a decimal
-  /// (`4:3` reads back as 1.333333), so the menu compares numerically rather
-  /// than against the string it sent; anything negative is auto, and mpv's own
-  /// default is -2.
+  /// mpv reports an override as a decimal (`4:3` reads back as 1.333333), so the menu compares numerically.
+  /// Anything negative is auto; mpv's own default is -2.
   const ASPECTS = [
     { label: '16:9', ratio: 16 / 9 },
     { label: '4:3', ratio: 4 / 3 },
@@ -194,11 +181,6 @@
 </script>
 
 {#if part === 'top'}
-  <!-- Grouped rather than listed: anything with more than two related
-       entries becomes a submenu, which takes the menu from ~19 rows to 12
-       and makes it fit windows it used to have to scroll in. What stays at
-       the top level is what has no group and is reached often — the two
-       size modes, the settings. -->
   {@render head?.('file', 'file', t('ctx.file'), false)}
   {@render head?.('frame', 'frame', t('ctx.frame'), !hasFile)}
   {@render head?.('playback', 'play', t('ctx.playback'), !hasFile)}
@@ -212,35 +194,29 @@
     <Glyph name="mini" /><span class="label">{t('ctx.mini')}</span> <span class="hint">{hint('mini')}</span>
   </button>
   {@render head?.('window', 'window', t('ctx.window'), false)}
-  <!-- Only while a floating bar stands away from home: the double click on its background does the
-       same, and nobody guesses that (bar-place.svelte.ts). -->
+  <!-- The double click on a floating bar's background does the same, and nobody guesses that
+       (bar-place.svelte.ts). -->
   {#if barPlace.away}
     <button role={role} class="menu-item marked" onclick={() => { close(); resetBarPlace(); }}>
       <Glyph name="refresh" /><span class="label">{t('ctx.bar_home')}</span>
     </button>
   {/if}
   <div class="menu-sep"></div>
-  <!-- Top level rather than under a submenu: it has no group (there is one
-       thing you do with it) and, once a room is on, it is the only way back to
-       the panel that says who is in it. `active` for the same reason the loop
-       and mini rows carry it — a menu that shows state is how you find out you
-       are still in a room. -->
+  <!-- Once a room is on this is the only way back to the panel that says who is in it, so it is at the top
+       level, and lit. -->
   <button role={role} class="menu-item marked" class:active={wire.on} onclick={() => { close(); actions.openRoom(); }}>
     <Glyph name="people" /><span class="label">{t('sync.menu')}</span>
   </button>
   <button role={role} class="menu-item marked" onclick={() => { close(); actions.openSettings(); }}>
     <Glyph name="gear" /><span class="label">{t('ctx.settings')}</span> <span class="hint">{hint('open_settings')}</span>
   </button>
-  <!-- The version and the links live at the bottom of Settings → General,
-       where nobody looks for them; Windows has no menu bar to hold an About,
-       so this is where it goes. -->
+  <!-- Windows has no menu bar to hold an About. -->
   <button role={role} class="menu-item marked" onclick={() => { close(); actions.openAbout(); }}>
     <Glyph name="info" /><span class="label">{t('ctx.about')}</span>
   </button>
-  <!-- Windows: no program may set a default there, so this opens Settings on
-       the player's own page of Default apps. macOS: the player takes its video
-       types itself (audio is the settings' choice), and the item is gone once
-       they are all its own. Neither in a window another player opened. -->
+  <!-- Windows lets no program set a default, so this opens Settings on the player's own page. macOS: the player
+       takes its video types itself, and the item is gone once they are all its own. Neither in a window another
+       player opened. -->
   {#if !IS_MAC && !isGuestWindow}
     <button role={role}
       class="menu-item marked"
@@ -287,12 +263,8 @@
   <button role={role} class="menu-item" disabled={!hasFile} aria-disabled={roles && (!hasFile) ? 'true' : undefined} onclick={() => { close(); actions.toggleInfo(); }}>
     {t('ctx.info')} <span class="hint">{hint('info')}</span>
   </button>
-  <!-- Named for where it goes rather than what it does to mpv: "stop" is the
-       mechanism, and the reason anyone reaches for it is to get back to the
-       list of what they were watching. Everything else follows from unloading
-       the file — the `filename === null` branch of the property hook already
-       commits the position, drops the posters, leaves the mini player and
-       releases the torrent. -->
+  <!-- Named for where it goes, not for the mechanism (a stop). The `filename === null` branch of the property
+       hook does the rest: the position, the mini player, the torrent. -->
   <button role={role} class="menu-item" disabled={!hasFile} aria-disabled={roles && (!hasFile) ? 'true' : undefined} onclick={() => { close(); actions.backToStart(); }}>
     {t('ctx.back_to_start')}
   </button>
@@ -300,8 +272,7 @@
   <button role={role} class="menu-item" disabled={!hasFile} aria-disabled={roles && (!hasFile) ? 'true' : undefined} onclick={() => { close(); void saveScreenshot(false); }}>
     {t('ctx.shot')} <span class="hint">{hint('screenshot')}</span>
   </button>
-  <!-- Only worth offering while subtitles are actually on: otherwise the
-       two variants would save byte-identical files. -->
+  <!-- With no subtitles on, the two would save the same picture. -->
   {#if player.subTracks.some((track) => track.selected)}
     <button role={role} class="menu-item" disabled={!hasFile} aria-disabled={roles && (!hasFile) ? 'true' : undefined} onclick={() => { close(); void saveScreenshot(true); }}>
       {t('ctx.shot_subs')} <span class="hint">{hint('screenshot_subs')}</span>
@@ -314,9 +285,7 @@
   <button role={role} class="menu-item" class:active={player.loopMode !== 'off'} disabled={!hasFile} aria-disabled={roles && (!hasFile) ? 'true' : undefined} onclick={() => { close(); actions.cycleLoop(); }}>
     {t(LOOP_LABEL[player.loopMode])} <span class="hint">{hint('loop')}</span>
   </button>
-  <!-- Only for files that have chapters, which is a minority — but on
-       Windows there is no menu bar, so this is the only place the shortcut
-       is ever spelled out. -->
+  <!-- Windows has no menu bar, so this is the only place the shortcut is spelled out. -->
   {#if player.hasChapters}
     <button role={role} class="menu-item" onclick={() => { close(); actions.jumpChapter(-1); }}>
       {t('ctx.chapter_prev')} <span class="hint">{hint('chapter_prev')}</span>
@@ -325,16 +294,12 @@
       {t('ctx.chapter_next')} <span class="hint">{hint('chapter_next')}</span>
     </button>
   {/if}
-  <!-- Stays open: A and B are set one after the other, and closing after the
-       first mark would mean opening the menu again for the second. -->
+  <!-- Stays open: A and B are set one after the other. -->
   <button role={role} class="menu-item" class:active={player.loopA !== null} disabled={!hasFile} aria-disabled={roles && (!hasFile) ? 'true' : undefined} onclick={() => actions.cycleAbLoop()}>
     {t(player.loopA === null ? 'ctx.ab_set_a' : player.loopB === null ? 'ctx.ab_set_b' : 'ctx.ab_clear')}
     <span class="hint">{hint('ab_loop')}</span>
   </button>
-  <!-- A preference rather than something about this file, but it is a part of
-       how the film plays and this is where somebody looks for it at night.
-       Lit by the stored choice, like the loop row; under bitstreaming it stays
-       clickable so the OSD can say why nothing changes. -->
+  <!-- Lit by the stored choice; under bitstreaming it stays clickable, so the OSD can say why nothing changes. -->
   <button role={role}
     class="menu-item"
     class:active={player.normalize && !leveling.bitstream}
@@ -356,12 +321,7 @@
     {/each}
   </div>
 {:else if part === 'geometry'}
-  <!-- Split from the picture panel: the shape of the frame is set once per
-       file from rows of pills, while the color sliders are worked at, and
-       together they made a panel that scrolled in the mini player. Every
-       option in both stays open: these are tried against the picture and
-       compared, not chosen once from a list — the same reasoning as the
-       delay stepper in the track menus. -->
+  <!-- Every option here and in the picture panel stays open: these are tried against the picture and compared. -->
   <div class="menu-title">{t('ctx.rotate')}</div>
   <div class="speedrow">
     {#each [0, 90, 180, 270] as deg (deg)}
@@ -376,8 +336,6 @@
   </div>
   <div class="menu-title">{t('ctx.aspect')}</div>
   <div class="speedrow">
-    <!-- Compared numerically: mpv answers "4:3" with 1.333333, so the
-         string that was sent is not what comes back. -->
     <button role={role}
       class="speedopt"
       class:sel={player.aspectOverride < 0}
@@ -395,12 +353,9 @@
       </button>
     {/each}
   </div>
-  <!-- The window's own aspect beside the picture's (V2-20): the same setting
-       as the Window submenu's three-way row, as a switch — "size" holds the
-       shape too and shows as on. While it is on, an aspect chosen above
-       reshapes the window: the override changes the decoder's display size,
-       which is the shape the window follows (`decodedShape`). Closes like the
-       Window submenu's row: turning it on moves the window. -->
+  <!-- The window's own aspect beside the picture's: the Window submenu's three-way setting as a switch, on for
+       "size" too, which holds the shape as well. An aspect chosen above reshapes the window while it is on
+       (`decodedShape`). Closes, because turning it on moves the window. -->
   <button role={role}
     class="menu-item"
     class:active={windowFit() !== 'free'}
@@ -436,11 +391,9 @@
   </button>
 {:else if part === 'picture'}
   <div class="menu-title">{t('upscale.title')}</div>
-  <!-- A row for each thing that can enlarge the picture, with what it is for: the shaders anywhere, the
-       driver's own upscaler only where the host found it. A shader list set in mpv.conf is the viewer's,
-       so the shader rows are out of reach beside it, and a system upscaler (a filter, not a shader) still
-       works. The networks for animation are rows of their own; which one is the player's choice, the
-       mode this file's. -->
+  <!-- A row for each thing that can enlarge the picture. A shader list set in mpv.conf is the viewer's, so the shader
+       rows are out of reach beside it; a system upscaler (a filter, not a shader) still works. Which network for
+       animation is the player's choice, the mode is this file's. -->
   {@const shadersTaken = upscale.userShaders}
   {#if !shadersTaken || upscale.offered.some(isSystemMode)}
     {#each upscaleRows as row (row.id)}
@@ -469,7 +422,7 @@
             {/if}
           </span>
         </button>
-        <!-- The download, before the row is chosen: seen by whoever only looks. -->
+        <!-- Before the row is chosen: seen by whoever only looks. -->
         {#if get}
           <button role={role} class="up-get own-fill" aria-label={t('upscale.neural_download', { mb: neuralMb() })} onclick={() => { chooseUpscale(row); void installNeural(); }}>
             <Glyph name="download" size={14} />
@@ -481,10 +434,8 @@
         <NeuralPack {role} />
       {/if}
       </div>
-      <!-- Whether the shader runs is its own per-frame decision from the size
-           on screen, so a mode that is on can still be doing nothing — and says
-           so, or the switch would look broken exactly where it is not needed. Not while the network is
-           still to be downloaded: the card above says what works meanwhile. -->
+      <!-- A shader decides per frame, from the size on screen, whether it runs: a mode that is on and does nothing says
+           so. Not while the network is still to be downloaded, when the card above speaks. -->
       {#if on && row.mode !== 'off' && !wanting}
         {@const note = upscaleNote()}
         <div class="crop-note up-says">
@@ -495,9 +446,8 @@
         {/if}
       {/if}
     {/each}
-    <!-- A driver upscaler sharpens grain with everything else; this follows
-         it. The player's choice, like the model, and only under those modes; below
-         the mode's own note, which would otherwise read as this row's. -->
+    <!-- The player's choice, like the model, and only under a driver's upscaler, which sharpens grain with everything
+         else. Below the mode's own note, which would otherwise read as this row's. -->
     {#if upscale.denoiseOffered}
       <button role={role}
         class="menu-item"
@@ -523,8 +473,7 @@
           </button>
         {/each}
       </div>
-      <!-- A plugin's film: the third scope, on a line of its own, since a
-           plugin's name does not fit a third of the row. -->
+      <!-- On a line of its own: a plugin's name does not fit a third of the row. -->
       {#if filmPlugin}
         <button role={role}
           class="speedopt scope-plugin"
@@ -553,12 +502,10 @@
     </button>
     <div class="crop-note">{motionStatus(upscale.hdr && !!upscale.applied.rtxHdr)}</div>
   {/if}
-  <!-- Not an upscaler, and it runs with any of them or with none: a switch of
-       its own, for every file, on a machine whose driver and display have it. -->
+  <!-- Not an upscaler: it runs with any of them or with none. -->
   {#if upscale.caps.rtxHdr && upscale.display.hdrCapable}
     {@const why = rtxHdrStatus()}
-    <!-- Apart from the upscaler and its scopes: this one is the player's,
-         on for every SDR file, and the line under it says so. -->
+    <!-- Apart from the upscaler and its scopes: this one is for every SDR file. -->
     <div class="menu-sep"></div>
     <button role={role}
       class="menu-item up-switch"
@@ -572,7 +519,7 @@
     <div class="crop-note">{why ?? t('upscale.hdr_all')}</div>
   {/if}
   <div class="menu-sep"></div>
-  <!-- Folded: the rows above are as tall as a small window. What was moved is not hidden. -->
+  <!-- Folded: the rows above are as tall as a small window. -->
   <button role={role} class="menu-item up-switch" aria-expanded={colorOpen} onclick={() => foldColor(!colorOpen)}>
     <span class="up-words">{t('ctx.color')}</span>
     <span class="up-fold" class:open={colorOpen}><Glyph name="next" size={14} /></span>
@@ -617,8 +564,7 @@
         </button>
       {/each}
     </div>
-    <!-- Moving to a scope that already holds other values: both sets are
-         somebody's deliberate choice, so the menu asks which one survives. -->
+    <!-- The scope moved to already holds other values, and both sets are a deliberate choice: the menu asks. -->
     {#if adjust.conflict}
       {@const c = adjust.conflict}
       <div class="adj-question">
@@ -647,8 +593,7 @@
   <div class="menu-title">{t('ctx.win_fit')}</div>
   <div class="speedrow">
     {#each WINDOW_FIT_CHOICES as v (v)}
-      <!-- Closes like the size row below: a fit moves the window, and a menu
-           placed for the old frame is cut off by a smaller one. -->
+      <!-- Closes: a fit moves the window, and a menu placed for the old frame is cut off by a smaller one. -->
       <button role={role} class="speedopt" class:sel={windowFit() === v} onclick={() => { close(); closeSubmenu(); setWindowFit(v); }}>
         {t(`ctx.win_fit_${v}`)}
       </button>
@@ -670,7 +615,7 @@
 
 <style>
 
-  /* What can enlarge the picture: a dot for the one in force, its name, what it is for. */
+  /* A dot for the one in force, the name, what it is for. */
   .up-line {
     position: relative;
     display: flex;
@@ -709,8 +654,8 @@
     padding-right: 100px;
   }
 
-  /* The pointer on the button is on the row as well: the row's fill stays. `data-active` is the mark of a
-     menu in a window of its own; `:hover` is on the line because the engine has none inside `:has()`. */
+  /* The pointer on the button is on the row as well: the row's fill stays. `data-active` is the mark of a menu in a
+     window of its own; `:hover` is on the line because the engine has none inside `:has()`. */
   .up-line.with-get:hover > .up-row {
     background: var(--hover);
   }
@@ -752,8 +697,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    /* In the row's own fill, on the line its words begin from the other side; the row keeps the room
-       (`with-get`). A button beside the row cut the row's fill short in front of it. */
+    /* In the row's own fill, which a button beside the row would cut short; the row keeps the room (`with-get`). */
     position: absolute;
     top: 50%;
     right: 11px;
@@ -792,8 +736,7 @@
     transform: rotate(90deg);
   }
 
-  /* A row with a glyph before its name: the same row as a submenu's head (ContextMenu.svelte,
-     PopupContextMenu.svelte), which has the reasons. */
+  /* The same row as a submenu's head (ContextMenu.svelte, PopupContextMenu.svelte). */
   .menu-item.marked {
     display: flex;
     align-items: center;
@@ -805,13 +748,9 @@
     min-width: 0;
   }
 
-  /* A row with a key hint is two columns: the label takes the free space and
-     the hint sits at the end. Top-aligned, as the float this replaced sat: the
-     label's line and the 12px hint start at the same top edge.
-     A grid rather than a flex row, though either draws the same in a browser:
-     Skathi gives the whitespace text between two flex rows a line of its own
-     (an `{#if}` between rows leaves such text), which opened a 19px gap in the
-     Frame submenu and cut its last row off; between grid rows it does not. */
+  /* The label takes the free space and the hint sits at the end, top edges level. A grid, not a flex row: Skathi
+     gives the whitespace text between two flex rows (an `{#if}` between rows leaves such text) a line of its own,
+     a 19px gap; between grid rows it does not. */
   .menu-item:not(.marked):has(> .hint) {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -828,9 +767,7 @@
     color: var(--accent-text);
   }
 
-  /* segmented control */
-  /* The shape of `.segmented` (app.css): 3px of inset, the cell's radius plus
-     that outside. */
+  /* The shape of `.segmented` (app.css): 3px of inset, the cell's radius plus that outside. */
   .speedrow {
     display: flex;
     gap: 2px;
@@ -840,8 +777,7 @@
     border-radius: var(--r1);
   }
 
-  /* The upscaler's scopes: the two of every file side by side, the plugin's
-     under them in the same control. */
+  /* The two of every file side by side, the plugin's under them in the same control. */
   .speedrow.scopes {
     margin-top: 8px;
     flex-direction: column;
@@ -857,9 +793,8 @@
     padding: 6px;
   }
 
-  /* A plugin's name may be sixty characters: cut, with the whole of it in the
-     tooltip, rather than allowed to widen the panel. The width is what the
-     narrowest panel (300px) leaves inside the cell. */
+  /* A plugin's name may be sixty characters: cut (the tooltip has it whole) to what the narrowest panel, 300px,
+     leaves inside the cell. */
   .scope-name {
     display: block;
     max-width: 250px;
@@ -869,10 +804,8 @@
     white-space: nowrap;
   }
 
-  /* The picture sliders. Three widths, a flex row (a px grid track is divided by
-     the display's scale, KNOWN-ISSUES 54), so the five tracks start and end on the
-     same x whatever the label, and a fixed readout so the digits do not push
-     the track while it moves. */
+  /* Three widths in a flex row (a px grid track is divided by the display's scale, KNOWN-ISSUES 54), so the five
+     tracks start and end on the same x, and changing digits do not push the track. */
   .adjust {
     display: grid;
     gap: 2px;
@@ -916,8 +849,7 @@
     line-height: 17px;
   }
 
-  /* Under a switch row ("SDR to HDR") the line had nothing between it and the
-     row; a segmented row above one leaves 6px with its margin, and so does this. */
+  /* As far from the row as a segmented row's margin leaves it. */
   .menu-item + .crop-note {
     margin-top: 6px;
   }

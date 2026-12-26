@@ -1,8 +1,6 @@
 <script lang="ts">
-  /// A right click while onboarding is up: the context menu is not there yet (the player behind the
-  /// panel is a picture of itself), and a menu of one disabled line, in the menus' own plate, says
-  /// when it will be. In the page, at the pointer (`pointAxis`), gone at a press anywhere else, a key
-  /// of Escape (which then closes nothing else), the window's blur or a resize.
+  /// A right click while onboarding is up: the context menu is not there yet (the player behind the panel is a picture of
+  /// itself), and a menu of one disabled line says when it will be. Escape closes this and nothing else.
   import { onMount, tick } from 'svelte';
   import { pointAxis } from '$lib/floating';
   import { t } from '$lib/i18n.svelte';

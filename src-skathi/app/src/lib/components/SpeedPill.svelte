@@ -1,12 +1,10 @@
 <script lang="ts">
-  /// "2×" at the top of the picture, in the middle, for as long as a key or a press on the picture holds
-  /// the speed (`heldSpeed`, playback.svelte.ts). A state and not a popup: a popup reports what was done
-  /// and goes, and this stays while the hand does, clear of the corner where the popups come and go.
+  /// "2×" at the top of the picture for as long as a key or a press on the picture holds the speed (`heldSpeed`,
+  /// playback.svelte.ts). A state and not a popup: it stays while the hand does.
   ///
-  /// It is placed with the title bar's height whether the bar is shown or not, so it does not move as the
-  /// bars go. Precise seeking's hint has the same place and comes first. Under a subtitle line drawn there
-  /// (pill-place.ts), or a popup reaching the middle of a narrow window, it stands lower, and through one hold it only goes down: lines come and go, and the
-  /// pill would hop with each.
+  /// Placed with the title bar's height whether the bar is shown or not, so it does not move as the bars go. Under a
+  /// subtitle line drawn there (pill-place.ts), or a popup reaching the middle of a narrow window, it stands lower, and
+  /// through one hold it only goes down: lines come and go, and the pill would hop with each.
   import { untrack } from 'svelte';
   import Glyph from './start/Glyph.svelte';
   import { bars } from '$lib/bars.svelte';
@@ -63,7 +61,7 @@
     const timer = setTimeout(() => (shown = null), LEAVE_MS);
     return () => clearTimeout(timer);
   });
-  // Another window, another place: what it had come down to in the last one says nothing here.
+  // Another window, another place: how low it stood in the last one says nothing here.
   $effect.pre(() => {
     void mini.on;
     lowest = 0;

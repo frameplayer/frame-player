@@ -1,13 +1,7 @@
 /**
- * The window's stored preferences as far as the start needs them, read without
- * the rest of `window-prefs.svelte.ts` (a leaf: no imports).
- *
- * The shell places the window at its remembered frame before the page's first
- * frame (shell/start.ts `placeAtStoredFrame`): on Windows the window is on
- * screen from that frame, and the page laid out at the default size and then
- * shrunk or grew to the remembered one 155-215 ms later. `restoreGeometry`
- * reads the same entry after the page is mounted and stays the path that
- * decides; this is what lets the first frame already agree with it.
+ * The window's stored preferences as far as the start needs them, a leaf with no imports: the shell places the
+ * window at its remembered frame before the page's first frame (`placeAtStoredFrame`). `restoreGeometry` reads the
+ * same entry after the page is mounted, and is the path that decides.
  */
 
 export const WINDOW_PREFS_KEY = 'frameplayer.window';
@@ -15,10 +9,9 @@ export const WINDOW_PREFS_KEY = 'frameplayer.window';
 export type StoredFrame = { x: number; y: number; w: number; h: number };
 
 /**
- * The remembered frame (physical px, the outer frame) in the stored entry, or
- * null: none stored, "remember size and position" off, or an entry this reads
- * no frame from. `remember` counts only from a payload of version 2 on, as in
- * `loadWindowPrefs`; a frame under 100 px is never stored (`captureGeometry`).
+ * The remembered frame (physical px, the outer frame) in the stored entry, or null for none. `remember` counts only
+ * from a payload of version 2 on, as in `loadWindowPrefs`; a frame under 100 px is never stored
+ * (`captureGeometry`).
  */
 export function storedFrame(raw: string | null): StoredFrame | null {
   if (!raw) return null;
@@ -36,10 +29,9 @@ export function storedFrame(raw: string | null): StoredFrame | null {
 }
 
 /**
- * How far a window another player opened stands from where the settings would
- * put it, in physical px each way: a title bar's height (32 CSS px) for each
- * window open when it started, so the first window's title stays in sight;
- * eight steps, then from the start. 0 for the first player (`index` 0).
+ * How far a window another player opened stands from where the settings would put it, in physical px each way: a
+ * title bar's height (32 CSS px) for each window open when it started, eight steps, then from the start. 0 for the
+ * first player.
  */
 export function guestStep(index: number, scale: number): number {
   return index > 0 ? Math.round(32 * (((index - 1) % 8) + 1) * (scale || 1)) : 0;

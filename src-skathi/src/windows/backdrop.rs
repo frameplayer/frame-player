@@ -1,26 +1,10 @@
-//! The video as what the control bar's glass sees (Skathi 0.9 layer pictures, #129 #132).
+//! The video as what the control bar's glass sees, with `FPUI_GLASS=slang` (the default) over the `sklayer` route.
 //!
-//! `FPUI_GLASS=slang` (the default): the control bar is drawn by a `[SkBackdrop]` effect over the `sklayer` route.
-//! The video layer (`<sk-layer name="video">`, `SkVideoLayer`) names a picture surface (`Layer::picture`,
-//! [`picture`]); a backdrop over the layer reads the page over that picture. While a backdrop reads it
-//! (`info().visible`), the render thread copies each frame mpv drew into the chain's back buffer, before the chain is
-//! presented, into a small ring of shared textures, each with a shared fence, and presents it with
-//! `present_shared_fenced`: Skathi copies it on its own queue after a GPU wait on the fence and signals the release
-//! value, after which the texture may be written again. Skathi keeps that copy, so the picture stays the last one
-//! handed over while nothing reads it.
-//!
-//! An 8-bit chain is copied as it is. An HDR10 chain (R10G10B10A2, PQ BT.2020) is mapped into an 8-bit sRGB texture
-//! by one pass: a surface takes 8-bit sRGB or half floats, and half floats are clipped at 1.0 in Skathi's 8-bit
-//! window; the pass keeps the earlier curve (mpv's SDR white at the desktop's SDR white, a shoulder from 0.8).
-//!
-//! While nothing reads the picture the ring is dropped and playing frames are not copied, but a render at another
-//! placement (a fullscreen change, a resize) or a paused redraw is still handed over, so the picture follows the layer
-//! for the next show.
-//!
-//! Same refresh (`FPUI_GLASS_SYNC`, `sync_mode`): while the picture is read, the chain's `Present` waits for one DWM
-//! composition (`DwmFlush`), so the picture lands on the refresh the page frame compositing its copy lands on, and then
-//! (`dwm-take`) until the page has taken the copy, at most `TAKE_MS`: a page frame named it (`LayerFrame::picture`,
-//! d438b7d5, #139) or, heard earlier, `stats().shown` rose since the hand-over (see `TAKEN`).
+//! The video layer names a picture surface (`Layer::picture`, [`picture`]), and a backdrop over the layer reads the
+//! page over that picture. While one reads it, each frame mpv drew is copied before the chain is presented into a
+//! small ring of shared, fenced textures (`present_shared_fenced`); Skathi copies it on its own queue and keeps that
+//! copy. An HDR10 chain is mapped into 8-bit sRGB by one pass, as half floats are clipped at 1.0 in Skathi's 8-bit
+//! window. Unread, only a moved or paused render and a frame now and then are handed over.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -41,16 +25,10 @@ pub fn enabled() -> bool {
     crate::glass::mode().starts_with("slang")
 }
 
-/// `FPUI_GLASS_SYNC`: `dwm` the chain's `Present` after one DWM composition (`DwmFlush`), which is the refresh the
-/// page with the copy lands on (measured 119-120/120 and 299/300 video frames in the same 240 Hz refresh, beta.12).
-/// `0`: free, the glass a refresh late most of the time.
-///
-/// `dwm-take` (unset: the default since beta.13): `dwm`, and then, if the page has not yet taken the copy into a
-/// frame, also until it has (at most `TAKE_MS`). `dwm` is in step only because the page's frame for the copy starts on
-/// the tick the `DwmFlush` returns on. While the UI thread is busy (dragging the seekbar) that frame starts a tick or
-/// more later, the video lands first and the glass shows the frame before it; waiting for the take keeps the two
-/// together then. (`page`, the present-with-page hold of the local patch, is gone with it: on Windows it was in step
-/// only about half the time.)
+/// `FPUI_GLASS_SYNC`: `0` free, the glass a refresh late most of the time. `dwm`: the chain's `Present` after one DWM
+/// composition (`DwmFlush`), which is the refresh the page with the copy lands on while its frame starts on the tick
+/// the `DwmFlush` returns on. `dwm-take` (the default): `dwm`, and then until the page has taken the copy into a
+/// frame (at most `TAKE_MS`), since a busy UI thread (dragging the seekbar) starts that frame a tick or more later.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Sync {
     Free,
@@ -78,13 +56,10 @@ static LAST: Mutex<(u64, u64, u64)> = Mutex::new((0, 0, 0));
 /// The newest picture frame id a submitted page frame composited from the video layer (`LayerFrame::picture`). Ids
 /// rise by one a present, so the page has taken copy `id` (or a newer one) once this is at least `id`.
 ///
-/// It is heard late, though: `frame_submitted` runs after the window's `draw`, which on Windows includes the
-/// window's own `Present`; while the page animates (the bar fading in or out) that returns 4-6.5 ms after the tile
-/// write, past the refresh the copy was taken for. Waiting for it alone held the video's present a refresh or two
-/// (2160p60, two runs: 16 of 24 shows and 14 of 22 hides with a video frame held > 1.6 periods, beta.19 5 and 4)
-/// and bought no glass accuracy. So a hold also ends on `shown` rising since the hand-over, which Skathi counts at
-/// the tile write, before `draw`; that can count a take of the frame before (beta.19: 1 glass change of 357 a refresh
-/// early once, 0 of 1432 on 2026-11-26), which `take_previous` counts once the page frame names its picture.
+/// It is heard late: `frame_submitted` runs after the window's own `Present`, which while the page animates returns
+/// 4-6.5 ms after the tile write, past the refresh the copy was taken for. So a hold also ends on `shown` rising
+/// since the hand-over, which Skathi counts at the tile write; that can count a take of the frame before, which
+/// `take_previous` counts once the page frame names its picture.
 static TAKEN: AtomicU64 = AtomicU64::new(0);
 
 /// The copy's frame id a hold ended on `shown` for, until the next page frame names what it took (0: none pending).
@@ -93,13 +68,13 @@ static SHOWN_RELEASE: AtomicU64 = AtomicU64::new(0);
 /// The render thread's wake for the take wait: `frame_submitted` and the picture's change events.
 static WAKE: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 
-/// The newest sequence handed over when the page stopped reading the picture (`visible` turned false: the bar faded
-/// out, or the effect is off). A copy at or under it will not be taken by the page any more, so nothing waits for that.
+/// The newest sequence handed over when the page stopped reading the picture (`visible` turned false). A copy at or
+/// under it will not be taken by the page any more, so nothing waits for that.
 static SKIPPED_AT: AtomicU64 = AtomicU64::new(0);
 
-/// The newest sequence handed over when a page frame went out without compositing the picture (`picture: None`: no
-/// backdrop drew the layer in it, the freeze after a hide; also a present that did not return `S_OK`). It comes with
-/// that frame's submit, a tick before `visible` turns false (#139's gap 3), so a hold waiting for the take ends there.
+/// The newest sequence handed over when a page frame went out without compositing the picture (`picture: None`; also
+/// a present that did not return `S_OK`). It comes a tick before `visible` turns false, so a hold waiting for the
+/// take ends there.
 static UNPICTURED_AT: AtomicU64 = AtomicU64::new(0);
 
 /// `FPUI_OSC_LOG`'s window (`osc_log_presents`): until this time (monotonic ns) each picture frame's fate is logged.
@@ -120,9 +95,8 @@ struct Shaped {
 static SHAPED: Mutex<Shaped> = Mutex::new(Shaped { anchor: (0, 0), newest: (0, 0), first: 0 });
 
 /// The run after picture `id` was handed over from a chain of `chain`. It goes on while the chain keeps the shape of
-/// the run's first chain, not merely of the one before it: `same_shape` allows a pixel or two, and steps of that size
-/// one after another (1000x1000, 1004x1000, 1008x1000) would otherwise keep a first id whose picture is of another
-/// shape than the chain now.
+/// the run's first chain, not merely of the one before it: `same_shape` allows a pixel or two, and such steps one
+/// after another would drift to another shape under the old first id.
 fn next_shaped(prev: Shaped, chain: (u32, u32), id: u64) -> Shaped {
     if prev.first != 0 && same_shape(prev.anchor, chain) {
         Shaped { newest: chain, ..prev }
@@ -131,9 +105,8 @@ fn next_shaped(prev: Shaped, chain: (u32, u32), id: u64) -> Shaped {
     }
 }
 
-/// Two sizes of one shape, within the rounding of a pixel or two: a fit's end is often trimmed by a pixel or two right
-/// after it (1069x1898 to 1069x1900, measured), and the picture of either is the same under the glass. The shapes the
-/// player changes between differ by far more (4:3 against 16:9: a third).
+/// Two sizes of one shape, within a pixel or two: a fit's end is often trimmed by that right after it. The shapes the
+/// player changes between differ by far more.
 fn same_shape(a: (u32, u32), b: (u32, u32)) -> bool {
     if a.0 == 0 || a.1 == 0 || b.0 == 0 || b.1 == 0 {
         return false;
@@ -173,8 +146,8 @@ pub fn picture() -> Option<&'static SurfaceHandle> {
     enabled().then(|| {
         &PIC.get_or_init(|| {
             let pic = skathi::surface(PICTURE);
-            // The page stopped reading the picture: a copy waiting for the page will not be taken (the freeze after
-            // a hide, glass4-mac 690280c / 9a5592a). Comes on the UI thread at the tick after the frame without it.
+            // The page stopped reading the picture: a copy waiting for the page will not be taken. Comes on the UI
+            // thread at the tick after the frame without it.
             let change = pic.on_change(|s, e| {
                 if let SurfaceEvent::Changed(info) = e {
                     if !info.visible {
@@ -290,11 +263,9 @@ pub type Place = ((u32, u32), [i32; 4], DXGI_FORMAT);
 const PAUSED_GAP: Duration = Duration::from_millis(100);
 
 /// While nothing reads the picture, a frame of playback is still handed over this often. The bar's first frames
-/// after a show are drawn over the picture Skathi holds, until a copy made for the show lands (28 ms, measured): a
-/// picture last handed over when the file opened is a film's black opening, seconds old, under glass that is
-/// already a tenth there (measured with a clip that opens black: the bar darker than the bare picture for 19 and
-/// 27 ms at the first show after a start, never at the second, whose picture is the one the last show left).
-/// `FPUI_GLASS_KEEP=<ms>` sets it; `0`: as before, nothing while unread but a moved or a paused render.
+/// after a show are drawn over the picture Skathi holds, until a copy made for the show lands (28 ms): one from
+/// when the file opened may be a black opening, seen under the glass. `FPUI_GLASS_KEEP=<ms>` sets it; `0`: only a
+/// moved or a paused render while unread.
 fn unread_keep() -> Option<Duration> {
     static K: OnceLock<Option<Duration>> = OnceLock::new();
     *K.get_or_init(|| match std::env::var("FPUI_GLASS_KEEP").ok().and_then(|v| v.parse::<u64>().ok()) {
@@ -308,11 +279,8 @@ fn unread_keep() -> Option<Duration> {
 const RING: usize = 2;
 
 /// `FPUI_GLASS_STRIP`: how much of the picture the glass is given, in CSS px from the bottom of the layer's box (320:
-/// the bar, 16 px under it and up to ~130 px tall, plus its reach, 40 px, and the local-darkening radius, 24 px, with
-/// room to spare). 0: the whole picture. A full 2160p picture cost +140 MB private and +0.05 ms of GPU a 240 Hz
-/// refresh in fullscreen against beta.18's read region (measured).
-/// A floating control bar dragged up the window takes the strip up with it: the page asks for the height, CSS px
-/// (`glass_strip`, app.rs); 0 until it asks.
+/// the bar, its margin, reach and darkening radius, with room to spare). 0: the whole picture, +140 MB at 2160p. The
+/// page asks for more for a floating bar dragged up the window (`set_strip_want`).
 fn strip_css() -> u32 {
     static S: OnceLock<u32> = OnceLock::new();
     let base = *S.get_or_init(|| std::env::var("FPUI_GLASS_STRIP").ok().and_then(|v| v.parse().ok()).unwrap_or(320));
@@ -371,10 +339,9 @@ impl PqPass {
         Ok(Self { vs: vs.ok_or("no vertex shader")?, ps: ps.ok_or("no pixel shader")?, cb: cb.ok_or("no buffer")?, cb_now: [-1.0; 3], rtvs: Vec::new() })
     }
 
-    /// `src` (the HDR10 back buffer, bound as a shader resource) from column and row `from` on into `dst` (8-bit,
-    /// `size`).
-    /// The back buffer's view is made per frame: a view held across frames would keep a reference to the chain's
-    /// buffers, and `ResizeBuffers` fails while one exists.
+    /// `src` (the HDR10 back buffer) from column and row `from` on into `dst` (8-bit, `size`). The back buffer's
+    /// view is made per frame: one held across frames would keep a reference to the chain's buffers, and
+    /// `ResizeBuffers` fails while one exists.
     #[allow(clippy::too_many_arguments)]
     unsafe fn run(&mut self, dev: &ID3D11Device, ctx: &ID3D11DeviceContext, src: &ID3D11Texture2D, dst: &ID3D11Texture2D, size: (u32, u32), from: (u32, u32), sdr_nits: f32) -> Result<(), String> {
         let mut srv = None;
@@ -427,7 +394,7 @@ pub struct BackdropPass {
     /// The last render `run` saw, for telling a paused redraw from playback.
     last_run: Option<Instant>,
     /// The last hand-over: the ring is dropped once nothing read the picture or was handed over for `RING_KEEP` and
-    /// Skathi's copies of it finished (`tidy`), not after each unread copy (a resize's steps made a ring each).
+    /// Skathi's copies of it finished (`tidy`).
     last_hand: Option<Instant>,
     pq: Option<PqPass>,
     stop: AtomicBool,
@@ -483,10 +450,10 @@ impl BackdropPass {
         picture().is_some_and(|p| p.info().visible)
     }
 
-    /// Whether a frame is wanted although mpv has none: a backdrop reads the picture and it has no frame, or its frame
-    /// is older than the screen (playback went on unread, then paused), or was placed for another layer box than
-    /// `place` (now). A frame of another placement is cleared first: Skathi fits a frame into the layer's box as it
-    /// is now, so it would show the picture stretched; a plate for the turn the redraw takes is the lesser harm.
+    /// Whether a frame is wanted although mpv has none: a backdrop reads the picture and it has no frame, or one
+    /// older than the screen (playback went on unread, then paused), or one placed for another layer box than `place`
+    /// (now). The last is cleared first: Skathi would show it stretched into the box as it is now, and a plate for
+    /// the turn the redraw takes is the lesser harm.
     pub fn wants_frame(&mut self, place: Option<Place>) -> bool {
         self.tidy();
         if !Self::read() {
@@ -519,10 +486,9 @@ impl BackdropPass {
         let now = Instant::now();
         let gap = self.last_run.replace(now).map_or(Duration::MAX, |t| now - t);
         if !Self::read() {
-            // Nobody reads it: stop copying. Skathi keeps the last frame handed over as the picture. A render at another
-            // placement (a paused mpv redraws for a fullscreen change or a resize) or a paused redraw is handed over
-            // even unread (glass4-mac 1d2294b, 3d6d321), so the picture stays the screen's; playing frames are not, and
-            // mark it stale for `wants_frame`.
+            // Nobody reads it: stop copying. A render at another placement (a paused mpv redraws for a fullscreen
+            // change or a resize) or a paused redraw is handed over even unread, so the picture stays the screen's;
+            // playing frames are not, and mark it stale for `wants_frame`.
             if self.copying {
                 self.copying = false;
                 if log_on() {
@@ -564,9 +530,9 @@ impl BackdropPass {
         if chain.0 < 2 || chain.1 < 2 {
             return false;
         }
-        // The strip: the bottom rows of what the box shows of the chain (all of it, for a film), its full width
-        // (Root.svelte fits it to the box's width and lays it at the bottom), `FPUI_GLASS_STRIP` CSS px of the box
-        // tall in the chain's rows, in steps of 32; all of the rows when that is most of them.
+        // The strip: the bottom rows of what the box shows of the chain, its full width (Root.svelte lays it at
+        // the bottom), `strip_css` CSS px of the box tall in the chain's rows, in steps of 32; all of the rows
+        // when that is most of them.
         let [vx, vy, vw, vh] = if self.visible[2] >= 2 && self.visible[3] >= 2 && self.visible[0] + self.visible[2] <= chain.0 && self.visible[1] + self.visible[3] <= chain.1 { self.visible } else { [0, 0, chain.0, chain.1] };
         let strip = strip_css();
         let rows = match strip {

@@ -1,23 +1,20 @@
 //! The player started again once this process has ended: the restart an import from version 1 ends
-//! with (`import_v1.rs`, `lib/import-v1/pending.ts`).
+//! with (`import_v1.rs`, `lib/import-v1/pending.ts`). Skathi's `app.restart` refuses in an embedded
+//! host.
 //!
-//! Skathi's `app.restart` is not an embedder's ("this app runs inside another program, which owns
-//! the process"), so the host does it. The new process is this executable, started at once with
-//! `FP_AFTER_EXIT=<pid>` and no arguments: it waits in `main`, before anything of Velopack's or
-//! Skathi's runs (a single instance would hand the start to the process that is still closing),
-//! until that process is gone, and then starts as any other. This process closes the ordinary way
-//! meanwhile, so the page's stores are written and mpv is destroyed first.
-//!
-//! The environment is inherited, so a development run restarts with its own data folder and switches.
+//! The new process is this executable with `FP_AFTER_EXIT=<pid>` and no arguments: it waits in
+//! `main`, before anything of Velopack's or Skathi's runs (a single instance would hand the start
+//! to the process still closing), until that process is gone. This one closes the ordinary way
+//! meanwhile, so the page's stores are written. The environment is inherited, so a development run
+//! keeps its data folder and switches.
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// The process to wait for, in the environment of the one started by `start_after_exit`.
 const AFTER_EXIT: &str = "FP_AFTER_EXIT";
 /// On macOS a quit that stalls ends by itself after 10 s (`velo::close_for_update`); on Windows it
-/// has no such end. Past this the start goes on: with the old process still there, a single
-/// instance hands this start to it and the player stays closed, which leaves the import for
-/// whichever start comes next.
+/// has no such end. Past this the start goes on; with the old process still there a single instance
+/// hands it over and the player stays closed, which leaves the import for the next start.
 const WAIT: Duration = Duration::from_secs(15);
 
 /// Start this executable again, to run once this process has ended. The caller then quits.

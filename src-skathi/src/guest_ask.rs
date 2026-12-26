@@ -1,24 +1,12 @@
-//! A guest's way to the first player: "open a window with these files" (guest.rs).
+//! A guest's way to the first player: "open a window with these files" (guest.rs). The first player
+//! writes its storage out before the copy, which reaches the disk up to 1.5 s after a change
+//! otherwise. With none running, the guest makes the copy itself.
 //!
-//! A new window starts from a copy of the first player's settings as they lie on disk, and the
-//! page's storage reaches the disk up to a second and a half after a change. A guest that opened a
-//! sibling by itself copied that file as it found it: a folder the viewer had just excluded in the
-//! first player was not excluded in the new window. So a guest does not open a window: it asks the
-//! first player to, and that one writes its storage out and makes the copy, as it does for a window
-//! of its own asking.
-//!
-//! One request to a connection, one line each way. A first player that is not running has nothing
-//! still on its way to disk, and the guest then makes the copy itself, as before this existed.
-//!
-//! The way is the system's own, and only the viewer's:
-//! - macOS: a socket in the first player's data folder (`window.sock`), which is the viewer's own
-//!   (and the socket is 0600): whoever can write there can already start the player with any file.
-//! - Windows: a named pipe, `\\.\pipe\frameplayer2-window-<key>`, the key a hash of the user and the
-//!   first player's data folder, so two data folders (an installed copy and a portable one) never
-//!   share one. Only this user may open it (its access list names the user's SID and nobody else),
-//!   a client on another machine is refused (`PIPE_REJECT_REMOTE_CLIENTS`), and the first instance
-//!   is made with `FILE_FLAG_FIRST_PIPE_INSTANCE`, so a pipe of that name that somebody else made
-//!   first is not served as ours. A pipe goes with the process that made it: nothing is left behind.
+//! One request to a connection, one line each way, and only the viewer's own:
+//! - macOS: `window.sock` in the first player's data folder, 0600.
+//! - Windows: `\\.\pipe\frameplayer2-window-<key>`, the key a hash of the user and the data folder.
+//!   Open to this user alone, never to a remote client, and `FILE_FLAG_FIRST_PIPE_INSTANCE` keeps
+//!   a pipe somebody else made first from being served as ours.
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -60,17 +48,15 @@ pub fn socket(origin: &Path) -> PathBuf {
     return pipe::name(origin);
 }
 
-/// The first player listens for its guests. `told` tells the page there is a request to take
-/// (`take`). A second copy of the player started beside a first on the same data folder leaves
-/// the socket to the one that listens, and takes it when that one has gone: the guests' requests
-/// go to a player that runs for as long as one does.
+/// The first player listens for its guests; `told` tells the page there is a request (`take`). A
+/// second copy on the same data folder leaves the socket to the one that listens, and takes it when
+/// that one has gone.
 pub fn listen(path: PathBuf, told: impl Fn() + Send + Sync + 'static) -> std::io::Result<()> {
     let told: Told = std::sync::Arc::new(told);
     let Some(listener) = claim(&path)? else {
         std::thread::Builder::new().name("guest-ask-wait".into()).spawn(move || loop {
             std::thread::sleep(TAKEOVER);
-            // Another copy that waited may have taken it in the same moment: then it listens, and
-            // this one goes on waiting.
+            // Another copy may have taken it in the same moment: this one goes on waiting.
             if let Ok(Some(listener)) = claim(&path) {
                 return accept(listener, &told);
             }
@@ -102,8 +88,7 @@ fn serve(stream: &Stream, told: &(dyn Fn() + Send + Sync)) {
     #[cfg(windows)]
     let read = pipe::within(stream, pipe::IO, |late| BufReader::new(std::io::Read::take(pipe::Timed(stream, late), LONGEST)).read_line(&mut line));
     let request = read.ok().and_then(|_| serde_json::from_str::<serde_json::Value>(line.trim()).ok());
-    // What a guest changed in its storage, for this player's page to keep (guest_save.rs): held
-    // for the page and answered at once, since the guest's page waits for the answer.
+    // Changes for this player's page to keep (guest_save.rs): held for it and answered at once.
     if let Some(changes) = request.as_ref().and_then(|r| r.get("save")).and_then(|s| s.as_str()) {
         SAVES.lock().unwrap().push(changes.to_owned());
         told();
@@ -124,11 +109,9 @@ fn serve(stream: &Stream, told: &(dyn Fn() + Send + Sync)) {
             match rx.recv_timeout(PAGE) {
                 Ok(answer) => answer,
                 Err(_) => {
-                    // The time is the page's to *take* the request, and ends it only while it
-                    // waits: withdrawn here, it opens nothing, and the refusal is a fact. One the
-                    // page has taken is being opened, and its answer is waited for however long
-                    // the copy takes: a guest told "no" would play the files itself, beside the
-                    // window that then comes.
+                    // The time is the page's to *take* the request: withdrawn here, it opens
+                    // nothing. One the page has taken is waited for however long the copy takes, or
+                    // a guest told "no" would play the files beside the window that then comes.
                     let withdrawn = {
                         let mut asks = ASKS.lock().unwrap();
                         let waited = asks.waiting.iter().any(|(i, _)| *i == id);
@@ -159,8 +142,7 @@ fn serve(stream: &Stream, told: &(dyn Fn() + Send + Sync)) {
 fn reply(stream: &Stream, reply: &serde_json::Value) {
     #[cfg(target_os = "macos")]
     let _ = writeln!(&*stream, "{reply}");
-    // A pipe's end closed with a line still in it may lose the line: it waits for the guest's read,
-    // and for no longer than a guest that reads takes.
+    // A pipe's end closed with a line still in it may lose the line.
     #[cfg(windows)]
     pipe::within(stream, pipe::IO, |late| {
         let _ = writeln!(&*stream, "{reply}");
@@ -192,11 +174,9 @@ pub fn answer(id: u32, error: &str) {
     }
 }
 
-/// A guest asks the first player for a window. `None`: nobody listens there (it is not running,
-/// or what answers there is not this user's player), and the guest opens the window itself. The answer is waited for as long as the first player
-/// takes: it refuses in a fact (the request withdrawn, the window not started) or not at all, so a
-/// guest never plays here what is about to open there. A first player that ends before it answers
-/// closes the connection, and that is an error too.
+/// A guest asks the first player for a window. `None`: nobody listens there, and the guest opens it
+/// itself. The answer is waited for as long as it takes, since a refusal is always a fact; a first
+/// player that ends first is an error.
 pub fn ask(path: &Path, paths: &[String]) -> Option<Result<(), String>> {
     match serde_json::to_string(paths) {
         Ok(line) => exchange(path, &line, None),
@@ -204,10 +184,8 @@ pub fn ask(path: &Path, paths: &[String]) -> Option<Result<(), String>> {
     }
 }
 
-/// A guest hands the first player what changed in its storage (`changes`, guest_save.rs), to be
-/// kept. `None`: nobody listens there, and the guest writes the changes into the file itself.
-/// `wait` is for the whole exchange: a first player that does not read is not waited for any
-/// longer than one that does not answer.
+/// A guest hands the first player what changed in its storage (`changes`, guest_save.rs). `None`:
+/// nobody listens there, and the guest writes the file itself. `wait` is for the whole exchange.
 pub fn save(path: &Path, changes: &str, wait: Duration) -> Option<Result<(), String>> {
     exchange(path, &serde_json::json!({ "save": changes }).to_string(), Some(wait))
 }
@@ -252,8 +230,7 @@ fn exchange(path: &Path, line: &str, wait: Option<Duration>) -> Option<Result<()
         None => talk(),
     };
     if let (Err(e), false) = (talked, written) {
-        // It listened a moment ago: not "nobody there", which would be an answer about the player
-        // and not about this request.
+        // It listened a moment ago: not "nobody there".
         return Some(Err(format!("the first player went before it was asked: {e}")));
     }
     let reply: serde_json::Value = serde_json::from_str(answer.trim()).unwrap_or_default();
@@ -285,9 +262,8 @@ mod unix {
         }
     }
 
-    /// The socket, unless somebody listens on it (`None`). Asked and taken under a lock of the
-    /// folder's: two copies that find it silent in the same moment would each remove the other's
-    /// name and bind their own, and the one left without a name would listen where no guest looks.
+    /// The socket, unless somebody listens on it (`None`). Under a lock of the folder's, or two
+    /// copies that find it silent would each remove the other's name and bind their own.
     pub fn claim(path: &Path) -> std::io::Result<Option<Listener>> {
         use std::os::fd::AsRawFd;
         let lock = std::fs::File::options().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
@@ -334,8 +310,7 @@ mod pipe {
     /// How long a guest waits for an instance of the pipe to be free: the first player makes the
     /// next one as soon as one is taken, so a longer wait is a player that does not take any.
     const BUSY: Duration = Duration::from_secs(10);
-    /// How long the first player gives a connected guest to send its line, and to read the answer:
-    /// both are one write and one read of a process that is already there.
+    /// For a connected guest to send its line, and to read the answer.
     pub const IO: Duration = Duration::from_secs(5);
 
     /// The SID, as text (`S-1-5-21-…`), of the user a process runs as; `None` when it does not say.
@@ -376,11 +351,9 @@ mod pipe {
         USER.get_or_init(|| unsafe { user_of(GetCurrentProcess()) }).as_deref()
     }
 
-    /// Whether the pipe a guest has opened is served by a process of this same user. The name is
-    /// not proof of it: while no first player runs, anybody on the machine may make a pipe of that
-    /// name, be sent the paths of what is being opened, and answer that the window is there. The
-    /// list of who may open *our* pipe protects the player's end and says nothing of whose end a
-    /// guest has reached. Anything that cannot be asked is "not ours".
+    /// Whether the pipe a guest has opened is served by a process of this same user: while no first
+    /// player runs, anybody on the machine may make a pipe of that name and be sent the paths.
+    /// Anything that cannot be asked is "not ours".
     fn ours(stream: &Stream) -> bool {
         let Some(user) = user() else { return false };
         // SAFETY: the handle is the File's, which lives through the call; the process handle is
@@ -400,11 +373,8 @@ mod pipe {
         }
     }
 
-    /// Runs `io` on the pipe and ends it after `limit`: a read or a write that is still waiting
-    /// for the peer then fails, and the thread and the pipe's instance are free again. `io` may be
-    /// several operations (a line read in parts, a write and its flush): past the limit each one
-    /// that starts is ended in its turn, until `io` has returned; and `io` is given the means to
-    /// ask whether the limit has passed, so as not to start one at all (`Timed`).
+    /// Runs `io` on the pipe and ends it after `limit`: each operation that starts past it is ended
+    /// in its turn, until `io` has returned; `io` can ask whether the limit has passed (`Timed`).
     pub fn within<T>(stream: &Stream, limit: Duration, io: impl FnOnce(&dyn Fn() -> bool) -> T) -> T {
         let until = Instant::now() + limit;
         let handle = stream.as_raw_handle() as usize;
@@ -425,9 +395,8 @@ mod pipe {
         })
     }
 
-    /// The pipe of the first player whose data folder is `origin`. FNV-1a over the user and the
-    /// folder (case folded, as Windows names it): the same in every process of the same build, so a
-    /// guest finds its first player by the folder it was handed (`FP_GUEST_ORIGIN`).
+    /// The pipe of the first player whose data folder is `origin`: FNV-1a over the user and the
+    /// folder (case folded), the same in every process of a build.
     pub fn name(origin: &Path) -> PathBuf {
         let mut hash = 0xcbf2_9ce4_8422_2325u64;
         let folder = origin.to_string_lossy().to_lowercase();
@@ -476,9 +445,8 @@ mod pipe {
         }
     }
 
-    /// The pipe's first instance, and the connections to it one after another; `None` when it
-    /// exists already (another copy of the player has it: its first instance cannot be made then).
-    /// Never a probe that is closed again: a guest could connect to it in between.
+    /// The pipe's first instance; `None` when another copy of the player has it. Never a probe that
+    /// is closed again: a guest could connect to it in between.
     pub fn claim(path: &Path) -> std::io::Result<Option<Listener>> {
         match create(path, true) {
             Ok(first) => Ok(Some(Listener { path: path.to_path_buf(), next: Some(first) })),
@@ -502,11 +470,8 @@ mod pipe {
             loop {
                 let free = match self.next.take() {
                     Some(free) => free,
-                    // The instance before this one could not be followed by another, so the name
-                    // may have gone, and another copy of the player may have taken it since
-                    // (`listen`). The player goes on running and takes the pipe again as anybody
-                    // takes it: as its first instance, which cannot be made beside that copy's.
-                    // Guests that came in between found no pipe and opened their windows themselves.
+                    // No next instance could be made, so the name may have gone to another copy:
+                    // taken again as its first instance, which cannot be made beside that copy's.
                     None => loop {
                         std::thread::sleep(Duration::from_secs(1));
                         if let Ok(free) = create(&self.path, true) {
@@ -530,10 +495,9 @@ mod pipe {
         }
     }
 
-    /// `None`: this user's player does not listen there (no such pipe, one this user may not
-    /// open, or one served by somebody else: `ours`). Opened for identification only: whatever
-    /// serves the pipe learns who the guest is and can do nothing in its name.
-    /// `wait`: how long at most for a free instance, when the caller has less time than `BUSY`.
+    /// `None`: this user's player does not listen there (`ours`). Opened for identification only:
+    /// whatever serves the pipe can do nothing in the guest's name. `wait`: at most this long for a
+    /// free instance.
     pub fn connect(path: &Path, wait: Option<Duration>) -> Option<std::io::Result<Stream>> {
         let deadline = Instant::now() + wait.map_or(BUSY, |wait| wait.min(BUSY));
         loop {

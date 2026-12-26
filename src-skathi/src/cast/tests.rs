@@ -1,11 +1,5 @@
 //! Casting end to end, on loopback: the shipping functions of this module against the receiver in
-//! `fake.rs`. What a television does with a session (it fetches the file's bytes by the URL of the
-//! LOAD, with ranges; it answers the controls; it is told when the session ends) is checked from
-//! the receiver's side, and the LAN server's one promise (one file behind one random token, gone
-//! with the session) from a client's.
-//!
-//! Version 1's live tests against real devices (`discover_smoke`, `unicast_probe_smoke`,
-//! `load_probe`) are not carried over: nothing here looks at the network the machine is on.
+//! `fake.rs`. Nothing here looks at the network the machine is on.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,8 +17,8 @@ pub(crate) fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// A file of `len` bytes that is not a film and does not need to be: every byte differs from its
-/// neighbors, so a range served from the wrong offset has the wrong hash.
+/// A file of `len` bytes that is not a film: every byte differs from its neighbors, so a range served
+/// from the wrong offset has the wrong hash.
 pub(crate) fn blob(path: &Path, len: usize) -> Vec<u8> {
     let bytes: Vec<u8> = (0..len).map(|i| ((i * 31 + i / 251) % 256) as u8).collect();
     std::fs::write(path, &bytes).unwrap();
@@ -121,8 +115,7 @@ async fn a_session_serves_the_file_and_is_controlled() {
     control(&service, "pause", None).unwrap();
     state_is(&service, "paused").await;
     control(&service, "seek", Some(50.0)).unwrap();
-    // Optimistic: the position is the target as soon as the SEEK is sent, whatever the television
-    // says later (paused, so it stays there).
+    // Optimistic: the target as soon as the SEEK is sent (paused, so it stays there).
     wait_for("the seek's position", 5, || status(&service).time == 50.0).await;
     wait_for("the seek's range", 5, || tv.fetches().len() == 4).await;
     let seek = tv.fetches()[3].clone();
@@ -167,7 +160,7 @@ async fn a_session_serves_the_file_and_is_controlled() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The fifth privacy point: a file under a private root is named by its token, and has no title.
+/// A file under a private root is named by its token, and has no title.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hidden_file_is_named_by_its_token() {
     let dir = scratch("hidden");
@@ -220,8 +213,7 @@ async fn each_failure_is_its_own_error() {
         disconnect(&service);
     }
 
-    // A second LOAD that fails after a status of the media it displaces: the failure is the new
-    // LOAD's, and the status of the old media does not stand in for its answer.
+    // A second LOAD that fails after a status of the media it displaces: the failure is still seen.
     let tv = fake::start(Fault::StaleThenFail).await;
     let service = CastService::with_cache(dir.join("cache"));
     connect(&service, tv.device()).unwrap();
@@ -251,9 +243,8 @@ async fn each_failure_is_its_own_error() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A LOAD the receiver never answers fails as `load_timeout` once its deadline has passed from the
-/// moment it was sent, however busy the heartbeat is meanwhile; a newer LOAD moves the deadline to
-/// its own.
+/// A LOAD the receiver never answers fails as `load_timeout` at its deadline, however busy the
+/// heartbeat is meanwhile; a newer LOAD brings a deadline of its own.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unanswered_load_fails_at_its_deadline() {
     let dir = scratch("silent");
@@ -312,8 +303,7 @@ async fn a_timed_out_switch_stays_failed_under_the_old_medias_status() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The late answer to a LOAD a newer one replaced settles nothing: the newer LOAD, never answered,
-/// still fails at its deadline, and the polls about the older media do not settle it either.
+/// Neither the late answer to a replaced LOAD nor the polls about its media settle the newer LOAD.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replaced_loads_late_answer_does_not_settle_the_newer_one() {
     let dir = scratch("slow-first");
@@ -344,11 +334,8 @@ async fn a_load_that_lost_its_session_leaves_no_server() {
     let service = CastService::with_cache(dir.join("cache"));
     connect(&service, tv.device()).unwrap();
     state_is(&service, "connected").await;
-    // The load and the disconnect at once, many times: whichever lands first, a session that is
-    // gone has no server answering for a token. This holds the invariant; it does not force the
-    // one interleaving the check in `load` is for (the session read, then the disconnect, then the
-    // bind), which on loopback is a window of microseconds and was not hit in 300 rounds without
-    // the check either.
+    // The load and the disconnect at once, many times. This holds the invariant; it does not force
+    // the interleaving the check in `load` is for, a window of microseconds on loopback.
     for round in 0..300 {
         let (svc, path) = (service.clone(), file.to_string_lossy().into_owned());
         let loading = tokio::spawn(async move { load(&svc, path, 0.0, None, false, None).await });
@@ -365,8 +352,6 @@ async fn a_load_that_lost_its_session_leaves_no_server() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A load that ends without sending lets go of what it registered, never of what a newer load
-/// registered on the same listener since.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_load_releases_only_its_own_registration() {
     let dir = scratch("own-registration");
@@ -386,8 +371,7 @@ async fn a_load_releases_only_its_own_registration() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A torrent asked for while an older local load is still on its way supersedes it: the older
-/// load sends nothing, and what the server answers for is the torrent.
+/// A torrent asked for while an older local load is still on its way supersedes it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_torrent_supersedes_an_older_local_load() {
     let dir = scratch("torrent-newest");
@@ -419,8 +403,7 @@ async fn a_torrent_supersedes_an_older_local_load() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A disconnect while a torrent is still on its way supersedes it: no listener and no file are left
-/// behind after the session.
+/// A disconnect while a torrent is still on its way leaves no listener and no file.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_disconnect_supersedes_a_torrent_on_its_way() {
     let service = CastService::with_cache(scratch("torrent-disconnect"));
@@ -436,8 +419,7 @@ async fn a_disconnect_supersedes_a_torrent_on_its_way() {
     assert!(service.lock().server.is_none(), "a listener outlived the session");
 }
 
-/// A conversion's registration the caller no longer wants (a newer load asked for, a disconnect)
-/// installs no listener of its own: the one serving the newer load stays up, and serves.
+/// A conversion the caller no longer wants installs no listener: the newer load's stays up.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unwanted_conversion_does_not_replace_the_listener() {
     let dir = scratch("conversion-unwanted");
@@ -457,7 +439,7 @@ async fn an_unwanted_conversion_does_not_replace_the_listener() {
 }
 
 /// A load waiting for the turn takes its listener only once it has it: the load ahead may let go of
-/// the listener on its way out, and a URL taken before that would name one that is stopped.
+/// the listener on its way out.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_load_waiting_for_the_turn_serves_from_a_live_listener() {
     let dir = scratch("turn-listener");
@@ -594,8 +576,7 @@ async fn a_rendition_is_one_flat_directory() {
     let service = CastService::with_cache(dir.join("cache"));
     connect(&service, tv.device()).unwrap();
     state_is(&service, "connected").await;
-    // A playlist anywhere else is not served as a session: its folder would be served whole, and
-    // removed when displaced.
+    // A playlist anywhere else is refused: its folder would be served whole, then removed.
     let elsewhere = dir.join("index.m3u8");
     std::fs::write(&elsewhere, "#EXTM3U\n").unwrap();
     let refused = load(&service, elsewhere.to_string_lossy().into_owned(), 0.0, None, false, Some("ts".into())).await;
@@ -660,10 +641,8 @@ fn args(path: &Path, transcode: bool, duration: f64) -> PrepareArgs {
     PrepareArgs { path: path.to_string_lossy().into_owned(), audio_index: 0, transcode_audio: transcode, channels: 6, hevc_tag: false, duration, cap_bytes: 1e12, fmp4: false, sound: None }
 }
 
-/// A song with its cover: a still picture as a second stream, the way a tagged file carries it. Made
-/// with what every build of the CLI has (version 2's Windows build lists its encoders and muxers):
-/// PCM in Matroska beside a one-frame MPEG-4 picture, which stands for a cover: what is tested is
-/// that the copy leaves it behind. `None` only when there is no CLI; one that fails is a failure.
+/// A song with its cover: PCM in Matroska beside a one-frame MPEG-4 picture, made with what every
+/// build of the CLI has. `None` only when there is no CLI; one that fails is a failure.
 fn song(dir: &Path) -> Option<PathBuf> {
     let ffmpeg = ffmpeg_bin()?;
     let out = dir.join("song.mka");
@@ -671,9 +650,8 @@ fn song(dir: &Path) -> Option<PathBuf> {
         .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=192000:duration=3"])
         .args(["-f", "lavfi", "-i", "testsrc=size=64x64:duration=1"])
         .args(["-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:a", "pcm_s16le", "-ac", "2", "-c:v", "mpeg4", "-pix_fmt", "yuv420p"])
-        // Named, since the Windows build's trimmed muxer list has no `matroska_audio`, which is
-        // what the .mka extension alone would pick. Not a PNG cover: that build's PNG encoder
-        // asserts (`pngenc.c`, `bpp || !pred`) whatever pixel format it is given.
+        // Named: the Windows build's trimmed muxer list has no `matroska_audio`, which .mka picks. Not
+        // a PNG cover: that build's PNG encoder asserts (`pngenc.c`, `bpp || !pred`).
         .args(["-f", "matroska"])
         .arg(&out)
         .output()
@@ -696,8 +674,7 @@ async fn a_sound_copy_carries_the_sound_alone_in_its_own_container() {
         path: path.clone(), audio_index: 0, transcode_audio: true, channels: 2, hevc_tag: false,
         duration: 3.0, cap_bytes: 1e12, fmp4: false, sound: Some(sound),
     };
-    // What this CLI writes of the shape asked for: FLAC where it has the encoder, AAC in an MP4 where
-    // it does not (version 2's Windows build).
+    // What this CLI writes of the shape asked for: AAC in an MP4 where it has no FLAC encoder.
     let caps = prepare::sound_caps(&ffmpeg_bin().unwrap());
     let resolved = prepare::resolve_sound(flac.clone(), &caps);
     assert_eq!(prepare_cached(&service, path.clone(), 0, true, Some(flac.clone())), None);
@@ -708,8 +685,7 @@ async fn a_sound_copy_carries_the_sound_alone_in_its_own_container() {
     assert!(held.contains(&format!("Audio: {}", resolved.codec)) && held.contains("96000 Hz"), "{held}");
     assert!(!held.contains("Video:"), "{held}");
     assert_eq!(prepare_cached(&service, path.clone(), 0, true, Some(flac)).as_deref(), Some(out.as_str()));
-    // Another shape is another copy, served by its own name — unless this CLI had already made the
-    // FLAC an AAC, when it is the same copy.
+    // Another shape is another copy, unless this CLI had already made the FLAC an AAC.
     let aac = prepare(&service, args(SoundOut { ext: "m4a".into(), codec: "aac".into(), channels: 2 })).await.unwrap();
     let same = resolved.ext == "m4a" && resolved.codec == "aac";
     assert!(aac.ends_with(".m4a") && (aac == out) == same, "{aac}");
@@ -787,8 +763,7 @@ async fn a_prepared_copy_is_made_cached_and_served() {
     state_is(&service, "playing").await;
     assert_eq!(tv.fetches()[2].hash, fnv(&std::fs::read(&out).unwrap()));
 
-    // The cache: its size is what is on disk, a clear spares the file being served, and only a
-    // prepared file can be forgotten.
+    // A clear spares the file being served, and only a prepared file can be forgotten.
     assert!(cache_size(&service) >= std::fs::metadata(&out).unwrap().len());
     assert!(clear_cache(&service) > 0);
     assert!(Path::new(&out).exists() && !Path::new(&copied).exists());
@@ -813,9 +788,8 @@ async fn a_prepared_copy_is_made_cached_and_served() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A private file's copy lives in the cache's `.private` folder: forgetting it deletes it there, a
-/// file of another folder is still refused, and a run's start deletes the folder whole (with the
-/// converted subtitles) and leaves the public copies.
+/// Forgetting a private copy deletes it in `.private`; a run's start deletes that folder whole (with
+/// the converted subtitles) and leaves the public copies.
 #[test]
 fn private_copies_go_at_the_forget_and_at_the_next_start() {
     let dir = scratch("private-copies");
@@ -899,8 +873,7 @@ fn a_start_beside_a_live_player_does_not_sweep() {
     let third = CastService::with_cache(cache.clone());
     assert!(!sweep_private(&third), "a start swept beside the early one");
     drop(third);
-    // The worker publishes the lock before it lets go of its handle: wait for that too, or the
-    // shared lock may outlive `early` for a moment and the sweep below would see a live player.
+    // Or the shared lock may outlive `early` for a moment.
     let wait = Instant::now();
     while Arc::strong_count(&early) > 1 && wait.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(10));
@@ -914,8 +887,7 @@ fn a_start_beside_a_live_player_does_not_sweep() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A delete the system refuses is owed, not dropped: retried later it goes through, and a copy a
-/// prepare hands out again in the meantime is no longer owed.
+/// A delete the system refuses is owed and retried, unless a prepare handed the copy out again.
 #[cfg(unix)]
 #[test]
 fn a_refused_delete_is_retried() {
@@ -949,10 +921,9 @@ fn a_refused_delete_is_retried() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The paths a film has on Windows, each through the prepare (ffmpeg is handed the path as an
-/// argument), the cache and the server: a name with spaces and letters outside the system's code
-/// page, a path longer than 260 characters, the same in its `\\?\` form, and a network share. The
-/// cache is under such a name too, as it is for a user whose account is.
+/// The paths a film has on Windows, through the prepare, the cache and the server: a name with spaces
+/// and letters outside the system's code page, a path longer than 260 characters, its `\\?\` form,
+/// and a network share.
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_windows_path_is_prepared_and_served() {
@@ -973,8 +944,7 @@ async fn a_windows_path_is_prepared_and_served() {
     }
     assert!(long.as_os_str().len() > 300 && !long.to_string_lossy().starts_with(r"\\?\"));
     let verbatim = PathBuf::from(format!(r"\\?\{}", named.display()));
-    // The machine's own administrative share, where this account may read it: a UNC path without
-    // another machine.
+    // The machine's own administrative share: a UNC path without another machine.
     let drive = named.to_string_lossy().chars().next().unwrap();
     let share = PathBuf::from(format!(r"\\localhost\{drive}${}", &named.to_string_lossy()[2..]));
     let mut films = vec![("named", named.clone()), ("long", long.clone()), ("verbatim", verbatim)];
@@ -1057,8 +1027,7 @@ async fn a_prepare_is_canceled_and_leaves_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A cancel that comes before the job's ffmpeg exists (nothing parked to kill) still ends it: the
-/// job never starts, and a prepare asked for after the cancel runs as usual.
+/// A cancel that comes before the job's ffmpeg exists (nothing parked to kill) still ends it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancel_before_ffmpeg_starts_ends_the_job() {
     let dir = scratch("cancel-early");
@@ -1082,9 +1051,7 @@ async fn a_cancel_before_ffmpeg_starts_ends_the_job() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A track pick claims the prepare before it reads the disk, so one still reading when a newer
-/// prepare claims starts nothing after it; a probe only looks and claims nothing. Two picks one
-/// after the other: the newer holds the generation, the older's ffmpeg would not start.
+/// A track pick claims the prepare before it reads the disk; a probe claims nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_track_pick_claims_the_prepare_before_it_reads_the_disk() {
     let dir = scratch("tracks-claim");
@@ -1110,8 +1077,8 @@ async fn a_track_pick_claims_the_prepare_before_it_reads_the_disk() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A newer pick that parks no ffmpeg of its own (its copy is cached) still ends the encoder an
-/// older one runs: the claim kills it. A probe, which claims nothing, leaves it running.
+/// A newer pick that parks no ffmpeg of its own (its copy is cached) still ends the encoder an older
+/// one runs; a probe leaves it running.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_claim_ends_the_encoder_already_running() {
     let dir = scratch("claim-ends");
@@ -1146,8 +1113,8 @@ async fn a_claim_ends_the_encoder_already_running() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The same copy asked for twice: the later run displaces the earlier one and puts the copy in
-/// place, its partial file untouched by the earlier one's cleanup.
+/// The same copy asked for twice: the later run lands, its partial file untouched by the earlier
+/// one's cleanup.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_run_of_the_same_copy_is_the_one_that_lands() {
     let dir = scratch("same-copy");
@@ -1191,9 +1158,8 @@ async fn a_prepare_is_held_for_the_test_below() {
     tokio::time::sleep(Duration::from_secs(60)).await;
 }
 
-/// A player that ends without its quit path (ended from the Task Manager, a crash, a sign-out) takes
-/// its ffmpeg with it. Windows ends no child with its parent by itself: without the job in
-/// `prepare.rs` the tool went on to the end of the film, writing a copy nobody would ever serve.
+/// A player that ends without its quit path (a crash, the Task Manager) takes its ffmpeg with it:
+/// Windows ends no child with its parent by itself.
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_player_that_is_killed_takes_ffmpeg_with_it() {
@@ -1260,8 +1226,8 @@ async fn a_rendition_is_generated_and_swept() {
 
 // ---- Converting the picture.
 
-/// An AVI as a tester's: MPEG-4 Part 2 with packed B-frames (XviD) and AC-3 5.1, which no Cast
-/// receiver decodes. `None` where there is no ffmpeg CLI.
+/// MPEG-4 Part 2 with packed B-frames (XviD) and AC-3 5.1 in an AVI, which no Cast receiver decodes.
+/// `None` where there is no ffmpeg CLI.
 pub(crate) fn xvid_clip(dir: &Path, secs: u32) -> Option<PathBuf> {
     let ffmpeg = ffmpeg_bin()?;
     let out = dir.join("clip.avi");
@@ -1277,11 +1243,9 @@ pub(crate) fn xvid_clip(dir: &Path, secs: u32) -> Option<PathBuf> {
     status.success().then_some(out)
 }
 
-/// The machine's hardware encoder, held by one test at a time, or `None` where there is none. The
-/// player runs one conversion at a time, and so do its tests: a CI runner's virtual machine gives
-/// VideoToolbox few sessions, and with several tests encoding at once one of them failed mid-run
-/// ("Generic error in an external library") and a segment it had not made was answered 503. The
-/// guard is held for the whole test; the encoder's trial is made under it too.
+/// The machine's hardware encoder, held by one test at a time, or `None` where there is none: a CI
+/// runner's virtual machine gives VideoToolbox few sessions, and several tests encoding at once made
+/// one fail mid-run. The guard is held for the whole test, the encoder's trial included.
 pub(crate) async fn hardware_encoder() -> Option<(&'static str, tokio::sync::MutexGuard<'static, ()>)> {
     static ENCODER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let held = ENCODER.lock().await;
@@ -1303,8 +1267,7 @@ async fn download(url: &str, to: &Path) -> u16 {
 }
 
 /// The conversion rung on Cast: a playlist of the whole film before a frame is encoded, the encode
-/// begun at the playhead's segment, a segment ahead held until it is made, one behind made by an
-/// encoder moved back to it, and every segment H.264 with stereo AAC on the film's own clock.
+/// begun at the playhead's segment, a segment ahead held, one behind made by moving the encoder back.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picture_cast_cannot_decode_is_converted_while_it_plays() {
     let dir = scratch("convert-cast");
@@ -1358,9 +1321,8 @@ async fn a_picture_cast_cannot_decode_is_converted_while_it_plays() {
     // Past the film's end there is nothing to wait for.
     let past = fetch("GET", &format!("{root}seg00008.ts"), None, &[]).await;
     assert_eq!(past.status, 503);
-    // A reading, not a pace: a loaded or slow machine may convert slower than real time. The runs
-    // report it every half second and at their end, so on a slow machine the run that made the
-    // segment behind may not have said it yet: it is waited for, not assumed.
+    // A reading, not a pace: a slow machine may convert slower than real time, and may not have
+    // said its speed yet.
     wait_for("a speed reading", 10, || convert::status(&service).speed != 0.0).await;
     let st = convert::status(&service);
     assert_eq!(st.info.as_ref().map(|i| i.encoder), Some(encoder));
@@ -1420,8 +1382,8 @@ pub(crate) fn first_pts(file: &Path) -> (f64, f64) {
 pub(crate) const ONE_FRAME: f64 = 1001.0 / 24000.0 + 0.001;
 
 /// A conversion that starts part-way into the film starts its sound where its picture starts. The
-/// clip is the measured failure: a keyframe every ten seconds and stereo AAC, which a copy cut at
-/// 8 s began at the keyframe before it — the sound 8 s ahead of the picture.
+/// clip has a keyframe every ten seconds and stereo AAC: a copied sound cut at 8 s would begin at the
+/// keyframe before it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_conversion_from_the_middle_starts_its_sound_with_its_picture() {
     let dir = scratch("convert-clock");
@@ -1462,10 +1424,8 @@ async fn a_conversion_from_the_middle_starts_its_sound_with_its_picture() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The film is as long as its picture: a sound track that goes on past the last frame does not add
-/// segments the encoder can never make, whether the container records the stream's length (AVI) or
-/// does not (Matroska, read from its last packets). The picture is the one FFmpeg chooses, never a
-/// cover, and the encode maps that same stream.
+/// The film is as long as its picture, not its sound, whether the container records the stream's
+/// length (AVI) or not (Matroska). The picture is never a cover, and the encode maps that same stream.
 #[test]
 fn the_film_is_as_long_as_its_picture_and_is_its_picture() {
     let dir = scratch("convert-probe");
@@ -1483,8 +1443,7 @@ fn the_film_is_as_long_as_its_picture_and_is_its_picture() {
         assert!((s.duration - 12.0).abs() < 0.2, "{name}: {}", s.duration);
         assert_eq!(convert::segment_count(s.duration, s.fps), 3, "{name}");
     }
-    // Two pictures (an alternative angle, larger, second) and a cover marked as one (MP4, which
-    // lists it last): what is measured is the stream the encode maps, and never the cover.
+    // Two pictures (the second larger) and a cover marked as one (MP4, which lists it last).
     let angles = made(
         &dir,
         "angles.mkv",
@@ -1512,8 +1471,7 @@ fn the_film_is_as_long_as_its_picture_and_is_its_picture() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A stop that comes while the file is still being read ends that attempt: nothing is installed,
-/// no encoder starts for nobody, no directory is left.
+/// A stop that comes while the file is still being read ends that attempt and leaves nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_while_the_file_is_read_leaves_nothing() {
     let dir = scratch("convert-owner");
@@ -1560,8 +1518,7 @@ async fn a_stop_while_the_file_is_read_leaves_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A seek back re-encodes the gap up to what an earlier run made, and no further; the segments
-/// already made are not made again.
+/// A seek back re-encodes the gap up to what an earlier run made, and no further.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_seek_back_fills_the_gap_and_stops_at_what_exists() {
     let dir = scratch("convert-gap");
@@ -1603,9 +1560,7 @@ async fn a_seek_back_fills_the_gap_and_stops_at_what_exists() {
 
 #[test]
 fn hidden_name_is_the_token() {
-    // The privacy contract for the URL: a hidden file's basename is the
-    // token plus the extension, never the real name. Exercised through the
-    // same formatting `load` uses.
+    // A hidden file's basename is the token plus the extension, never the real name.
     let token = format!("{:032x}", 0xdead_beefu128);
     let name = format!("{token}.mkv");
     assert!(!name.contains("My Private Film"));
@@ -1630,7 +1585,7 @@ fn a_devices_file_is_held_to_loopback() {
             { "id": "h", "name": "H", "model": "", "ip": "127.0.0.1", "location": "http://192.0.2.7:9197/dmr/d.xml", "control_url": "http://127.0.0.1:5/av", "rendering_url": null, "mimes": [] },
             { "id": "i", "name": "I", "model": "", "ip": "127.0.0.1", "location": "http://127.0.0.1:5/d.xml", "control_url": "http://127.0.0.1:5/av", "rendering_url": null, "mimes": [] },
             { "id": "j", "name": "J", "model": "", "ip": "127.0.0.1", "location": "", "control_url": "", "rendering_url": null, "mimes": [] },
-            // Starts like loopback, is a request to 192.0.2.7 (`127.0.0.1:5` the credentials).
+            // Starts like loopback, is a request to 192.0.2.7.
             { "id": "k", "name": "K", "model": "", "ip": "127.0.0.1", "location": "http://127.0.0.1:5@192.0.2.7/d.xml", "control_url": "http://127.0.0.1:5/av", "rendering_url": null, "mimes": [] },
             { "id": "l", "name": "L", "model": "", "ip": "127.0.0.1", "control_url": "http://127.0.0.1:5@192.0.2.7/av", "rendering_url": null, "mimes": [] },
             { "id": "m", "name": "M", "model": "", "ip": "127.0.0.1", "control_url": "http://[::1]:5/av", "rendering_url": "http://127.0.0.1:5/rc", "mimes": [] },
@@ -1718,10 +1673,9 @@ async fn a_dlna_sound_copy_reencodes_only_the_tracks_named() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A Matroska release with a font and a cover after it: the demuxer gives the cover as a picture
-/// stream, which mapped after the font is a copy the muxer refuses, and mapped before it is written
-/// as a second video track of one frame (a television may pick it). The cover stays behind; the
-/// font, the film's one picture and its sound go.
+/// A Matroska release with a font and a cover after it, which the demuxer gives as a picture stream:
+/// mapped after the font the muxer refuses it, mapped before it becomes a second video track a
+/// television may pick. The cover stays behind; the font, the one picture and the sound go.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dlna_sound_copy_keeps_a_font_and_a_cover() {
     let dir = scratch("dlna-sound-cover");

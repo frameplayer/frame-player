@@ -67,8 +67,7 @@ export function installSettingsDrive(): void {
       );
     };
 
-    // What is cut in the settings as they stand: the checks `SETTINGS_NEED.min` is the answer to.
-    // Nothing here names a row or a section: it reads boxes.
+    // What `SETTINGS_NEED.min` is the answer to. Nothing here names a row or a section: it reads boxes.
     const CONTROLS = 'button, input, select, textarea, a[href], [role="slider"], [role="switch"], .segmented';
     const cut = (): string[] => {
       const out: string[] = [];
@@ -121,7 +120,7 @@ export function installSettingsDrive(): void {
           appWindow.setBounds({ ...appWindow.getBounds(), width: w, height: h });
           await sleep(350);
         }
-        // By check: how many of the 33 pages it fails on, the most it is short by, and where.
+        // By check: how many pages it fails on, the most it is short by, and where.
         const bad = new Map<string, { n: number; most: number; where: string }>();
         let seen = 0;
         for (const lang of ['ru', 'en', 'zh'] as const) {
@@ -155,7 +154,7 @@ export function installSettingsDrive(): void {
       i18n.setLocale(lang0);
     };
 
-    // How long an opening takes to the page's second frame after it (and, for the window, to the system
+    // How long an opening takes to the page's second frame after it (for the window, after the system
     // window's first frame), and what a run of them does to the film.
     const bench = async (times: number, period: number) => {
       const before = await counters();
@@ -190,8 +189,8 @@ export function installSettingsDrive(): void {
         else if (head === 'close') o.closeSettings();
         else if (head === 'state') void state();
         else if (head === 'screens') void import('$host/settings-window').then(async (h) => log(`screens ${JSON.stringify(await h.displays())} screen avail ${(screen as Screen & { availLeft?: number; availTop?: number }).availLeft},${(screen as Screen & { availTop?: number }).availTop} ${screen.availWidth}x${screen.availHeight} of ${screen.width}x${screen.height}`));
-        // tokens: the accent as each window of the page's resolves it: the root's, an element of the settings (in
-        // their window or the sheet) and a level of the context menu in a window of its own.
+        // The accent as the root, an element of the settings and a menu level in a window of its own resolve
+        // it.
         else if (head === 'tokens') {
           const of = (el: Element | null) => {
             if (!el) return '-';
@@ -253,8 +252,8 @@ export function installSettingsDrive(): void {
             seen.push(`${name(e.target as Element)}@${Math.round(e.clientX)},${Math.round(e.clientY)}${inside ? ' (own window)' : ''}`);
           };
           document.addEventListener('mousemove', watch, true);
-          // The player's own window takes no posted move (measured: nothing reaches the page), so a move over it
-          // is the page's event on its root, which is what the window's own reports reach.
+          // The player's own window takes no posted move (measured), so a move over it is the page's event on
+          // its root, which is what the window's own reports reach.
           const main = document.querySelector('main.player');
           const posted =
             rest[2] === 'player'

@@ -1,15 +1,10 @@
 /**
- * How wide the sheet a plugin's page stands in has to be. A page of cards, tabs or a title's page needs the
- * catalog's width; one without any (a sign-in, a pairing code, a message) is a form, and a wide sheet would
- * leave it floating in empty space. Decided from what is drawn, so a plugin has nothing to say about it.
- *
- * The same reading says when there is no page yet: only a spinner, or nothing (`shapeOf`), which is what the
- * sheet keeps its frame through (`../frame.ts`).
- *
- * Pure.
+ * How wide the sheet a plugin's page stands in has to be. Cards, tabs or a title's page need the catalog's
+ * width; anything else is a form, which a wide sheet would leave floating in empty space. Also when there is
+ * no page yet, only a spinner or nothing (`shapeOf`), through which the sheet keeps its frame
+ * (`../frame.ts`). Pure.
  */
 
-/** The tags that need the catalog's width: cards in columns or in a row, a row of tabs, a title's page. */
 export const WIDE_TAGS: ReadonlySet<string> = new Set(['fp-grid', 'fp-shelf', 'fp-list', 'fp-tabs', 'fp-detail']);
 
 export interface Shaped {
@@ -19,13 +14,11 @@ export interface Shaped {
   readonly props?: Readonly<Record<string, unknown>>;
 }
 
-/** Whether anything under `root` (the surface itself, or any node) needs the wide sheet. */
 export function needsWidth(root: Shaped): boolean {
   const stack: Shaped[] = [...root.kids];
   while (stack.length) {
     const node = stack.pop() as Shaped;
     if (node.tag !== null && WIDE_TAGS.has(node.tag)) return true;
-    // A card stands only in a grid, a shelf or a list, which said yes already.
     for (const kid of node.kids) stack.push(kid);
   }
   return false;
@@ -39,8 +32,8 @@ export function startsWithArt(root: Shaped): boolean {
 }
 
 /**
- * What stands on a surface. `empty`: nothing, or a spinner; `words`: nothing but text beside it, which is a page
- * of its own or the word for one on its way; `form`: anything else that needs no wide sheet.
+ * `empty`: nothing, or a spinner; `words`: nothing but text beside it, which is a page of its own or the word
+ * for one on its way; `form`: anything else that needs no wide sheet.
  */
 export type PageShape = 'empty' | 'words' | 'form' | 'wide';
 
@@ -55,7 +48,6 @@ export function shapeOf(root: Shaped): PageShape {
   while (stack.length) {
     const node = stack.pop() as Shaped;
     if (!BARE.has(node.tag) && !WORDS.has(node.tag)) return 'form';
-    // A text tag is as empty as what is in it.
     if (node.tag === 'fp-progress' || (node.tag === null && node.text?.trim())) shape = 'words';
     stack.push(...node.kids);
   }

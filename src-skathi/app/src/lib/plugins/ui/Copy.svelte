@@ -1,7 +1,7 @@
 <script lang="ts">
-  /// `fp-copy`: a link, a key or another long value to be copied, in a box like a field's with the player's
-  /// own Copy button. All of it can be read: it wraps, and past four lines it scrolls. It is never shortened
-  /// with dots, so that a plugin cannot have the viewer copy what the box does not show.
+  /// `fp-copy`: a long value to be copied, with the player's own Copy button. It wraps, and past four lines it
+  /// scrolls. Never shortened with dots, so that a plugin cannot have the viewer copy what the box does not
+  /// show.
   import CopyButton from './CopyButton.svelte';
   import type { TagProps } from './schema';
   import type { UiNode } from './tree.svelte';
@@ -28,7 +28,7 @@
     min-width: 0;
   }
 
-  /* Beside others it grows, as a field does; in a column the same basis would be its height. */
+  /* In a column the basis would be its height. */
   :global(.prow) > .pcopy {
     flex: 1 1 260px;
   }
@@ -40,8 +40,7 @@
     line-height: 18px;
   }
 
-  /* The button stands level with the first line however many there are. Four lines and the top of a fifth,
-     which says that the rest is under it. */
+  /* The button stands level with the first line. Four lines and the top of a fifth, which says that there is more. */
   .pcopy-box {
     display: flex;
     align-items: flex-start;

@@ -1,35 +1,32 @@
 /**
- * The pictures of the pages that cards open, fetched ahead (`fp-card` `prefetch`): one queue for every card of
- * every plugin, so that what is fetched for a page nobody may open never stands in the way of what is on screen.
+ * The pictures of the pages that cards open, fetched ahead (`fp-card` `prefetch`): one queue for every card
+ * of every plugin, which never stands in the way of what is on screen.
  *
- * - A card wants its pictures while it is in sight (`want`), and no more when it leaves it, leaves the page or its
- *   list changes (the function `want` returns): what it wanted that was not begun is dropped.
- * - What was begun goes on to its end, whatever became of the card or of the plugin's page: the gate would finish
- *   a request nobody waits for anyway, holding one of its permits, so letting go of it here would only let more
- *   than `AT_ONCE` run at once. What it brings the gate keeps.
- * - `AT_ONCE` at a time, and only while no picture on screen is waited for (`busy`) and has not been for `QUIET` ms.
- * - Nothing is remembered once a picture has loaded or failed: the picture gate answers for what it keeps,
- *   and forgets it when it must.
+ * - A card wants its pictures while it is in sight (`want`); what it wanted that was not begun is dropped
+ * when it leaves.
+ * - What was begun goes on to its end: the gate would finish the request anyway, holding one of its permits,
+ * so letting go of it here would only let more than `AT_ONCE` run at once.
+ * - `AT_ONCE` at a time, and only while no picture on screen is waited for (`busy`) and has not been for
+ * `QUIET` ms.
+ * - Nothing is remembered once a picture has loaded or failed: the picture gate keeps and forgets.
  */
 
 export const AT_ONCE = 2;
 export const QUIET = 300;
-/** A picture that has said nothing in this long is given up, so that a lost end does not stop the queue for good. */
+/** In ms. A picture that has said nothing in this long is given up, or a lost end would stop the queue for good. */
 export const LOST = 60_000;
 
-/** A timer: `run` after `ms`; the function returned cancels it. */
+/** `run` after `ms`; the function returned cancels it. */
 export type After = (ms: number, run: () => void) => () => void;
 
 export class Ahead {
-  /** What each card wants, in its order, each address once. */
+  /** In its order, each address once. */
   readonly #wants = new Map<object, readonly string[]>();
   /** Wanted and not begun, in the order they were first wanted. */
   #waiting: string[] = [];
-  /** Under way, until each has loaded or failed. */
   readonly running = new Set<string>();
-  /** Pictures on screen still loading. */
   #busy = 0;
-  /** `QUIET` has passed since the last of them loaded. */
+  /** `QUIET` has passed since the last picture on screen loaded. */
   #quiet = false;
   #timer: (() => void) | null = null;
 
@@ -40,12 +37,12 @@ export class Ahead {
     private readonly fetch: (address: string, end: () => void) => () => void,
   ) {}
 
-  /** A card in sight wants these, in this order. The same list again changes nothing. */
+  /** The same list again changes nothing. */
   want(card: object, addresses: readonly string[]): () => void {
     const list = [...new Set(addresses)];
     const before = this.#wants.get(card);
     // A card that has just come into sight has its own picture to load first, which may not have begun yet:
-    // the screen counts as changed, and the quiet starts again.
+    // the quiet starts again.
     if (!before) {
       this.#quiet = false;
       this.#timer?.();
@@ -71,7 +68,6 @@ export class Ahead {
     } else this.#arm();
   }
 
-  /** What is wanted and not begun, in its order. */
   get waiting(): readonly string[] {
     return this.#waiting;
   }

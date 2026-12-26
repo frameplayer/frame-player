@@ -1,33 +1,31 @@
 /**
- * What a file's name says it is: a title, a year, a season and an episode, out of a release name
- * full of resolutions, codecs and group tags — and whether the name is worth asking about at all.
- * Pure, and tested (`parse.test.ts`); the asking is `covers.svelte.ts`'s.
+ * What a file's name says it is (a title, a year, a season and an episode), and whether the name is worth
+ * asking about at all. Pure.
  *
- * **Restraint is the design**, as it is for `parseEpisode`: a number in a release name is far more
- * often a resolution, a codec or a channel layout than an episode, and a cover for the wrong film is
- * worse than none. So a title is what stands before the first thing that is clearly not a title —
- * a year, an episode marker, a technical word — and an episode number without a marker is read only
- * where nothing else could be meant (`Show - 137`, a file named `03` in a season's folder).
+ * **Restraint is the design**, as for `parseEpisode`: a number in a release name is far more often a
+ * resolution, a codec or a channel layout than an episode, and a cover for the wrong film is worse than none.
+ * A title is what stands before the first thing that is clearly not one, and an episode number without a
+ * marker is read only where nothing else could be meant (`Show - 137`, a file named `03` in a season's
+ * folder).
  */
 
 import { episodeMarker } from '../format';
 
 export interface ParsedName {
-  /// The title as the name spells it, cleaned: what is searched for.
+  /// As the name spells it, cleaned: what is searched for.
   title: string;
   year: number | null;
   season: number | null;
-  /// The season is not in any name: the first was taken for want of one.
+  /// In no name: the first was taken for want of one.
   guessed?: true;
   episode: number | null;
-  /// An episode numbered through the whole series (`[Group] Show - 137`), as anime releases are:
-  /// the series can be found, the season cannot.
+  /// Numbered through the whole series (`[Group] Show - 137`), as anime releases are: the series can be found,
+  /// the season cannot.
   absolute: number | null;
-  /// An episode of a series rather than a film: a marker, a season's folder or an absolute number.
   tv: boolean;
 }
 
-/** The words that say "not the film itself". Matched as whole words of the folded name. */
+/** The words that say "not the film itself", matched whole in the folded name. */
 const MARKERS = [
   'sample',
   'trailer',
@@ -63,12 +61,10 @@ const MARKERS = [
   'интервью',
 ];
 
-/// A camera's, a phone's or a recorder's own name for a clip.
 const CAMERA = /^(?:img|dsc|dscf|dscn|mvi|vid|pxl|mov|gopr|gp|gh|gx|dji|cimg|mah|sam|wp|video)[_ -]?\d{2,}/i;
 const SCREEN = /(?:^|[^\p{L}])(?:screen ?recording|screencast|screen ?shot|запись экрана|снимок экрана|whatsapp video|bildschirmaufnahme)(?![\p{L}])/iu;
 
-/// The words of a release name that are about the copy, not the work. Everything from the first of
-/// them on is not the title.
+/// About the copy, not the work: the title ends before the first of them.
 const TECH = new Set([
   '480p', '540p', '576p', '720p', '1080p', '1080i', '1440p', '2160p', '4320p', '4k', '8k', 'uhd', 'fhd', 'hd', 'sd',
   'x264', 'x265', 'h264', 'h265', 'h 264', 'h 265', 'hevc', 'avc', 'av1', 'vp9', 'xvid', 'divx', '10bit', '8bit', '12bit', 'hi10p',
@@ -80,7 +76,7 @@ const TECH = new Set([
   'itunes', 'open matte', 'hybrid',
 ]);
 
-/// A folder that only says which season it is (as `recents.ts` reads one).
+/// As `recents.ts` reads one.
 const SEASON_FOLDER = /^(?:(?:season|series|сезон|s)[ ._-]*(\d{1,2})|(\d{1,2})[ ._-]*(?:season|сезон)|第\s*(\d{1,2})\s*季)$/i;
 /// A season alone in a name, as a season's torrent spells it: `Show.S03.1080p`, `Show Season 3`.
 const SEASON_ONLY = /(?:^|[^a-z0-9])(?:s(\d{1,2})(?![0-9]|e\d)|season[ ._-]*(\d{1,2})|сезон[ ._-]*(\d{1,2}))(?![0-9])/i;
@@ -93,13 +89,11 @@ const YEAR = /(?:^|[^0-9a-zа-я])((?:19|20)\d{2})(?![0-9a-zа-я])/gi;
 const YEARS = /(?:^|[^0-9a-zа-я])((?:19|20)\d{2}) ?[-–—] ?((?:19|20)\d{2})(?![0-9a-zа-я])/i;
 
 /**
- * Which reading of names the stored answers were made by. A "nothing found" made by an older one is
- * looked up again at once rather than after `NONE_TTL` (`settled`, `store.ts`): the name may now read
- * as a title TMDB has. Raised whenever a change here makes a name read as a different title.
+ * Raised whenever a change here makes a name read as a different title: a "nothing found" of an older reading
+ * is looked up again at once rather than after `NONE_TTL` (`settled`, `store.ts`).
  */
 export const PARSE_VERSION = 1;
 
-/** Case, `ё`, and the accents: the comparison and the marker words read this. */
 export function foldName(s: string): string {
   return s
     .toLowerCase()
@@ -109,7 +103,7 @@ export function foldName(s: string): string {
     .normalize('NFC');
 }
 
-/** The file's name without its extension, from a path or a URL; `bare`: a name with none (a torrent's). */
+/** `bare`: a name with no extension (a torrent's). */
 function stemOf(name: string, bare = false): string {
   // A query and a fragment only end a URL: `#` and `?` are letters of a file's or a torrent's name.
   const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(name);
@@ -127,7 +121,7 @@ function stemOf(name: string, bare = false): string {
   return !bare && /\.[a-z0-9]{2,4}$/i.test(decoded) ? decoded.replace(/\.[^.]+$/, '') : decoded;
 }
 
-/** The folders of a local path, nearest first; none for a URL. */
+/** Nearest first; none for a URL. */
 export function foldersOf(path: string): string[] {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return [];
   const parts = path.split(/[\\/]+/).filter(Boolean);
@@ -145,7 +139,7 @@ function spaced(s: string): string {
     .trim();
 }
 
-/** Where the first technical word is, in a spaced name; -1 for none. */
+/** In a spaced name; -1 for none. */
 function techAt(s: string): number {
   const words = s.split(' ');
   let at = 0;
@@ -160,10 +154,9 @@ function techAt(s: string): number {
 }
 
 /**
- * The year in a spaced name, and where it stands; a year that opens the name is a title (`1917`).
- * Two years joined by a dash are the years a series ran: the first is its year, as TMDB dates a
- * series by its first episode, and it is a series (`run`). The last of them was read as the year
- * once, and the first left in the title: "The Mentalist 2008", 2015, which nothing matches.
+ * The year in a spaced name, and where it stands; a year that opens the name is a title (`1917`). Two years
+ * joined by a dash are the years a series ran (`run`): the first is its year, as TMDB dates a series by its
+ * first episode.
  */
 function yearIn(s: string, runs = true): { year: number; at: number; run: boolean } | null {
   const years = runs ? YEARS.exec(s) : null;
@@ -183,7 +176,6 @@ function yearIn(s: string, runs = true): { year: number; at: number; run: boolea
   return found;
 }
 
-/** What is left of a title: no trailing dash or parenthesis, no dangling words of punctuation. */
 function tidy(s: string): string {
   return s
     .replace(/\(\s*\)/g, ' ')
@@ -193,23 +185,18 @@ function tidy(s: string): string {
     .trim();
 }
 
-/** A title from a spaced name cut at the first year, marker or technical word. */
 function titleBefore(s: string, cuts: number[]): string {
   const at = Math.min(...cuts.filter((c) => c >= 0), s.length);
   return tidy(s.slice(0, at));
 }
 
-/** The season a folder names, or null. */
 function seasonOfFolder(folder: string): number | null {
   const m = SEASON_FOLDER.exec(spaced(folder));
   if (!m) return null;
   return Number(m[1] ?? m[2] ?? m[3]);
 }
 
-/**
- * The parts of one name (a file's stem, a folder's or a torrent's name), without the folders.
- * `title` may be empty: a name that opens with its episode marker.
- */
+/** One name without its folders. `title` may be empty: a name that opens with its episode marker. */
 function parseOne(raw: string, runs = true): ParsedName {
   const s = spaced(raw);
   const marker = episodeMarker(s);
@@ -249,16 +236,15 @@ function parseOne(raw: string, runs = true): ParsedName {
 }
 
 /**
- * What a video's name says it is, its folders read where the name says too little: a file named
- * `03.mkv` in `Show/Season 2/` is the third episode of the second season of "Show". `folders` are
- * nearest first (`foldersOf`), and a torrent's name stands in for its folder. Null when no title
- * can be read at all.
+ * What a video's name says it is, its folders read where the name says too little: `03.mkv` in `Show/Season
+ * 2/`. `folders` are nearest first (`foldersOf`), and a torrent's name stands in for its folder. Null when no
+ * title can be read.
  */
 export function parseName(
   name: string,
   folders: readonly string[] = [],
-  /// `formerYears`: the years a series ran read as before `PARSE_VERSION` 1, the last the year and the
-  /// first left in the title, only to find where an entry was filed then (`Subject.former`, `covers.svelte.ts`).
+  /// `formerYears`: the last of a series' years taken as the year and the first left in the title, only to
+  /// find where an entry was filed then (`Subject.former`, `covers.svelte.ts`).
   opts: { bare?: boolean; formerYears?: boolean } = {},
 ): ParsedName | null {
   const runs = !opts.formerYears;
@@ -286,8 +272,7 @@ export function parseName(
   }
   if (!title) return null;
   const tv = own.tv || folderSeason !== null;
-  // An episode number with no season, in a series' folder: the first season's (a single-season show
-  // keeps its files loose), unless it is numbered through the series.
+  // No season, in a series' folder: the first's, since a single-season show keeps its files loose.
   const guessed = tv && own.episode !== null && season === null;
   if (guessed) season = 1;
   return { title, year, season, ...(guessed && { guessed }), episode: own.episode, absolute: own.absolute, tv };
@@ -296,11 +281,8 @@ export function parseName(
 export type SkipReason = 'link' | 'audio' | 'private' | 'marker' | 'camera' | 'short' | 'thin';
 
 /**
- * Why a video's name is not worth asking about, or null when it is. Nothing is sent for any of
- * these: a link (its site names it), a sound file, a private one (the caller's privacy decision,
- * the history switched off included), a sample, a trailer or an extra, a camera's or a screen
- * recorder's clip, a short clip that says neither a year nor an episode, and a name with too little
- * left to find anything by.
+ * Why a video's name is not worth asking about, or null when it is. Nothing is sent for any of these.
+ * `private` is the caller's privacy decision, the history switched off included.
  */
 export function skipReason(arg: {
   path: string;

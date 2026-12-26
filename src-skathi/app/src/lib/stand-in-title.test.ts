@@ -1,7 +1,4 @@
-/**
- * A remembered stand-in is skipped and the site is asked instead; a real title
- * taken for a stand-in is thrown away and the bar keeps the video id.
- */
+/** A remembered stand-in is skipped and the site is asked; a real title taken for one is thrown away. */
 
 import { describe, expect, it } from 'vitest';
 
