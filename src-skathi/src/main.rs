@@ -208,6 +208,8 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--devtools") {
         return skathi::run_exe();
     }
+    #[cfg(windows)]
+    app::nvidia_switch_if_asked();
     crash::install();
     // `no_proxy` put where FFmpeg does not look (a plugin's film is held to its addresses by a proxy).
     plugins::gate::at_start();

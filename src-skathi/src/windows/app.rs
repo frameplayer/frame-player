@@ -228,13 +228,19 @@ impl MpvModule {
     }
 
     /// Whether the driver applies RTX Video Super Resolution and RTX Video HDR now, i.e. whether the
-    /// viewer has them on in the NVIDIA App: `{ rtx, rtxHdr, rtxHdrPeak }`, the first two null where it
+    /// viewer has them on in the NVIDIA App: `{ rtx, rtxHdr, rtxHdrPeak, canTurnOn }`, the first two null where it
     /// cannot be told, the third the App's peak in nits or null. A synthetic frame through a throw-away
     /// video processor, with the extension and without (`upscalers.rs`); never cached. A task: never on
     /// the render thread.
     #[task]
     pub fn system_upscalers_active(&self) -> Value {
         mpv::upscalers::system_upscalers_active().to_json()
+    }
+
+    /// Turn `rtx` or `rtxHdr` on in the NVIDIA driver, for every program: a press of the viewer's only.
+    #[task]
+    pub fn system_upscaler_turn_on(&self, name: String) -> bool {
+        mpv::upscalers::turn_on(&name)
     }
 
     /// How much of the picture's bottom the glass is given (backdrop.rs), CSS px, for a floating control
@@ -1029,6 +1035,15 @@ fn shader_opts(core: &mpv::Core) -> Option<String> {
 fn slow_call(since: std::time::Instant, what: impl FnOnce() -> String) {
     if crate::rz::start_log() && since.elapsed() >= std::time::Duration::from_millis(20) {
         crate::rz::start_note(&format!("slow call: {} took {} ms", what(), since.elapsed().as_millis()));
+    }
+}
+
+/// The process of its own for one call into NVIDIA's library (nvidia_switch.rs): nothing else of the player, whose
+/// crash handler would report that library's crash as ours.
+pub fn nvidia_switch_if_asked() {
+    let own: Vec<String> = std::env::args().skip(1).take(3).collect();
+    if own.first().map(String::as_str) == Some(mpv::nvidia_switch::ARG) {
+        std::process::exit(mpv::nvidia_switch::run(&own[1..]));
     }
 }
 

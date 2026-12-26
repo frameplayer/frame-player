@@ -20,13 +20,15 @@ const machine = {
   caps: { rtx: false, rtxHdr: false, intel: false, apple: false, appleMax: null } as SystemUpscalers,
   display: { supported: false, enabled: false },
   hint: 'auto',
-  applied: { rtx: null as boolean | null, rtxHdr: null as boolean | null, rtxHdrPeak: null as number | null },
+  applied: { rtx: null as boolean | null, rtxHdr: null as boolean | null, rtxHdrPeak: null as number | null, canTurnOn: false },
+  turnOn: async (_: string) => false,
 };
 vi.mock('$host/system', async (orig) => ({
   ...(await orig<typeof import('$host/system')>()),
   systemUpscalers: vi.fn(async () => machine.caps),
   hdrStatus: vi.fn(async () => machine.display),
   systemUpscalersActive: vi.fn(async () => machine.applied),
+  systemUpscalerTurnOn: vi.fn((kind: string) => machine.turnOn(kind)),
 }));
 /// The networks' host: what it has, what it was told, and the way to say its state.
 const net = {
@@ -95,6 +97,8 @@ import {
   setRtxHdr,
   setUpscale,
   setUpscaleScope,
+  turnOnInDriver,
+  turnOnOffered,
   upscale,
   upscaleNote,
   upscaleSourceChanged,
@@ -179,9 +183,11 @@ beforeEach(async () => {
   machine.caps = { rtx: false, rtxHdr: false, intel: false, apple: false, appleMax: null };
   machine.display = { supported: false, enabled: false };
   machine.hint = 'auto';
-  machine.applied = { rtx: null, rtxHdr: null, rtxHdrPeak: null };
+  machine.applied = { rtx: null, rtxHdr: null, rtxHdrPeak: null, canTurnOn: false };
   upscale.applied = { rtx: null, rtxHdr: null };
   upscale.hdrPeak = null;
+  upscale.canTurnOn = false;
+  upscale.turnOnFailed = { rtx: false, rtxHdr: false };
   upscale.display = { hdrCapable: false, hdrOutput: false, w: 0, h: 0 };
   upscale.hdr = false;
   upscale.chosenModel = 'fast';
@@ -384,14 +390,14 @@ describe('a driver that accepts and does nothing', () => {
   it('is told from the host’s test frame, and the panel says how to switch it on', async () => {
     await rtxMachine();
     await open(A);
-    machine.applied = { rtx: false, rtxHdr: false, rtxHdrPeak: 650 };
+    machine.applied = { rtx: false, rtxHdr: false, rtxHdrPeak: 650, canTurnOn: false };
     setUpscale('rtx');
     setRtxHdr(true);
     await settle();
     expect(upscaleStatus(false)).toBe(t('upscale.rtx_not_applied'));
     expect(rtxHdrStatus()).toBe(t('upscale.hdr_not_applied'));
     // Switched on in the NVIDIA app meanwhile: the next look (the panel opening) clears it.
-    machine.applied = { rtx: true, rtxHdr: true, rtxHdrPeak: 650 };
+    machine.applied = { rtx: true, rtxHdr: true, rtxHdrPeak: 650, canTurnOn: false };
     await refreshUpscaleApplied();
     expect(upscaleStatus(false)).toBe(t('upscale.rtx_note'));
     expect(rtxHdrStatus()).toBeNull();
@@ -403,6 +409,76 @@ describe('a driver that accepts and does nothing', () => {
     setUpscale('rtx');
     await settle();
     expect(upscaleStatus(false)).toBe(t('upscale.rtx_note'));
+  });
+});
+
+describe('turning them on in the driver', () => {
+  const off = { rtx: false, rtxHdr: false, rtxHdrPeak: 650, canTurnOn: true };
+
+  async function switchedOff() {
+    await rtxMachine();
+    await open(A);
+    machine.applied = off;
+    setUpscale('rtx');
+    await settle();
+    await settle();
+    calls.length = 0;
+  }
+
+  it('is offered, and the running filter is made anew once the driver applies it', async () => {
+    await switchedOff();
+    expect(upscaleStatus(false)).toBe(t('upscale.nvidia_off'));
+    machine.turnOn = async (kind) => {
+      machine.applied = { ...off, [kind]: true };
+      return true;
+    };
+    await turnOnInDriver('rtx');
+    await settle();
+    expect(upscaleStatus(false)).toBe(t('upscale.rtx_note'));
+    expect(calls.filter(([c]) => c === 'vf')).toEqual([
+      ['vf', 'remove', '@fpvpp'],
+      ['vf', 'add', VSR],
+    ]);
+    expect(upscale.turningOn).toBe(false);
+  });
+
+  it('leaves the way through the NVIDIA app when it could not, or when nothing changed after a yes', async () => {
+    for (const said of [false, true]) {
+      upscale.turnOnFailed = { rtx: false, rtxHdr: false };
+      await switchedOff();
+      machine.turnOn = async () => said;
+      await turnOnInDriver('rtx');
+      expect(turnOnOffered('rtx')).toBe(false);
+      expect(upscaleStatus(false)).toBe(t('upscale.rtx_not_applied'));
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('does not count an answer nobody took, nor one switch for the other', async () => {
+    await switchedOff();
+    machine.turnOn = async () => {
+      machine.applied = { ...off, rtx: true };
+      // Chosen away while the driver was asked.
+      setUpscale('off');
+      return true;
+    };
+    await turnOnInDriver('rtx');
+    expect(upscale.turnOnFailed).toEqual({ rtx: false, rtxHdr: false });
+    await switchedOff();
+    machine.turnOn = async () => false;
+    await turnOnInDriver('rtx');
+    expect(upscale.turnOnFailed).toEqual({ rtx: true, rtxHdr: false });
+    // Turned on in the NVIDIA app after all.
+    machine.applied = { ...off, rtx: true };
+    await refreshUpscaleApplied();
+    expect(upscale.turnOnFailed.rtx).toBe(false);
+  });
+
+  it('is not offered where the host has no way', async () => {
+    await switchedOff();
+    machine.applied = { ...off, canTurnOn: false };
+    await refreshUpscaleApplied();
+    expect(upscaleStatus(false)).toBe(t('upscale.rtx_not_applied'));
   });
 });
 
@@ -516,7 +592,7 @@ describe('SDR to HDR', () => {
 
 describe('the converted picture’s peak', () => {
   it('is labeled with the driver’s own peak, and relabeled when the setting changes', async () => {
-    machine.applied = { rtx: true, rtxHdr: true, rtxHdrPeak: 800 };
+    machine.applied = { rtx: true, rtxHdr: true, rtxHdrPeak: 800, canTurnOn: false };
     await rtxMachine();
     await open(A);
     setRtxHdr(true);
@@ -525,7 +601,7 @@ describe('the converted picture’s peak', () => {
     expect(upscale.hdrPeak).toBe(800);
     expect(filter()).toBe('@fpvpp:d3d11vpp=nvidia-true-hdr,@fpvppmax:format=max-luma=800');
     // The slider moved in the NVIDIA app: the next look (the panel opening) relabels.
-    machine.applied = { rtx: true, rtxHdr: true, rtxHdrPeak: 600 };
+    machine.applied = { rtx: true, rtxHdr: true, rtxHdrPeak: 600, canTurnOn: false };
     calls.length = 0;
     await refreshUpscaleApplied();
     await settle();

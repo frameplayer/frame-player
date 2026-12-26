@@ -798,6 +798,8 @@ export const zh = {
   'upscale.apple_tip': 'VideoToolbox 超分辨率：macOS 内置的超分辨率',
   'upscale.rtx_note': '由 NVIDIA 驱动完成；强度在 NVIDIA App 中设置',
   'upscale.rtx_not_applied': 'NVIDIA 驱动未生效。请在 NVIDIA App 中开启：System → Video → RTX Video Enhancements → Super Resolution',
+  'upscale.nvidia_off': '已在 NVIDIA App 中关闭。开启后对所有程序生效。',
+  'upscale.nvidia_turn_on': '开启',
   'upscale.rtx_size': '当前未启用：RTX 仅处理高度为 320 至 1440 行的视频',
   'upscale.intel_note': '由 Intel 显卡驱动完成',
   'upscale.apple_note': '由 macOS（VideoToolbox）完成',

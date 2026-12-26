@@ -61,6 +61,7 @@
   import { barPlace, resetBarPlace } from '$lib/bar-place.svelte';
   import {
     refreshUpscaleApplied,
+    turnOnInDriver,
     refreshUpscaleDisplay,
     rtxHdrStatus,
     setAnimeModel,
@@ -178,6 +179,13 @@
     { label: '2.35:1', ratio: 2.35 },
   ];
 </script>
+
+<!-- Changes a setting of the driver for every program, so it is a press of its own. -->
+{#snippet turnOn(kind: 'rtx' | 'rtxHdr')}
+  <button role={role} class="nv-on own-fill" disabled={upscale.turningOn} aria-disabled={roles && upscale.turningOn ? 'true' : undefined} onclick={() => void turnOnInDriver(kind)}>
+    {t('upscale.nvidia_turn_on')}
+  </button>
+{/snippet}
 
 {#if part === 'top'}
   {@render head?.('file', 'file', t('ctx.file'), false)}
@@ -437,8 +445,10 @@
            so. Not while the network is still to be downloaded, when the card above speaks. -->
       {#if on && row.mode !== 'off' && !wanting}
         {@const note = upscaleNote()}
+        {@const says = upscaleStatus(chrome.fullscreen)}
         <div class="crop-note up-says">
-          {#if note}{note}<br />{/if}{upscaleStatus(chrome.fullscreen)}
+          {#if note}{note}<br />{/if}{says}
+          {#if says === t('upscale.nvidia_off')}{@render turnOn('rtx')}{/if}
         </div>
         {#if row.model === 'neural'}
           <NeuralPack {role} />
@@ -515,7 +525,10 @@
       <span class="up-words">{t('upscale.hdr')}</span>
       <span class="switch" class:on={upscale.hdr}><span class="switch-knob"></span></span>
     </button>
-    <div class="crop-note">{why ?? t('upscale.hdr_all')}</div>
+    <div class="crop-note">
+      {why ?? t('upscale.hdr_all')}
+      {#if why === t('upscale.nvidia_off')}{@render turnOn('rtxHdr')}{/if}
+    </div>
   {/if}
   <div class="menu-sep"></div>
   <!-- Folded: the rows above are as tall as a small window. -->
@@ -710,6 +723,29 @@
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
+  }
+
+  .nv-on {
+    display: block;
+    margin: 6px 0 2px;
+    padding: 5px 10px;
+    border: none;
+    border-radius: var(--r1);
+    background: var(--accent-rest);
+    color: var(--on-accent);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 18px;
+    cursor: pointer;
+  }
+
+  .nv-on:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .nv-on:hover:not(:disabled) {
+    background: var(--accent-hover);
   }
 
   .up-get:hover {

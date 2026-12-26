@@ -677,6 +677,11 @@ In the "Upscaling" row of the Picture submenu, each only on a machine that has i
 
 - **RTX Video Super Resolution** engages on sources of about 310 to 1440 lines, up to 2560 wide (`RTX_SOURCE`), an upscale only.
   1080p24 to 4K costs 16 % of an RTX 5080's 3D engine and 27 W. The strength is the NVIDIA app's.
+- **Both can be turned on from the panel** (`src/windows/nvidia_switch.rs`), through the library behind the NVIDIA app's switches:
+  settings 0x317 (super resolution, 0 to 5) and 0x31A (HDR, 0 or 1), or 0x308 and 0x309 in the driver's own `System32\nvcpl.dll`.
+  Measured on an RTX 5080, driver 621.47, NVIDIA app 11.0.9: 0.24 to 0.33 s, no elevation, and the next processor's test frame
+  is changed at once. The `_User_Global_*` registry values are no way in: written by an administrator only, and read when the driver
+  loads. Not tried: a machine without the NVIDIA app, one where the switches were never touched. Two NVIDIA cards: not offered.
 - **The scale is fitted once per file**: a change rebuilds the chain (40 to 270 ms and a dropped frame). `format=x2bgr10` makes SDR
   washed and violet while Windows HDR is on, and without it an HDR10 source comes out green: so no format, and no HDR source.
 - **RTX Video HDR** is a brighter, more vivid SDR and not the film's grade (about 1.6 stops brighter, shadows lifted), and the menu
