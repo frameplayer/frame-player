@@ -221,7 +221,7 @@ A second libmpv core in the process, paused and silent, with playback's color op
 cursor: playback's color by construction, Dolby Vision and HDR included. `preview.rs`, `preview_host.rs`, `preview_layer.rs` under
 `src-skathi/src/{macos,windows}/`; `frameplayer --preview-selftest` measures it. The code cites the item by its steps:
 
-1. **When there is a core.** Made by the first resting hover and closed 6 s after the last, never held while a file is open: a 4K
+1. **When there is a core.** Made by the first resting hover and closed 6 s after the last, never held for as long as a file is open: a 4K
    HEVC decoder is about 880 MiB of GPU memory on Windows. A core that cost playback its decoder is made again in software.
 2. **The device.** Playback's on macOS; on Windows one of its own, because playback's presents would wait behind a shared one's
    lock. It draws on a native layer, `<sk-layer name="preview">`. The viewer's rotation is not carried, as in the popup's box.
@@ -233,7 +233,8 @@ cursor: playback's color by construction, Dolby Vision and HDR included. `previe
 5. **The storyboard in HDR.** `thumbs.rs` gives each cell of an HDR file a second picture in PQ (`color::yuv444_16_to_pq`), on the
    same layer. Not through the core, which would hold a decoder for the whole pass to gain only on Dolby Vision profile 5. On
    Windows, where mpv tone-maps to the display's peak, the cell is mapped the same way (`windows/tonemap.rs`), within about 4 % of
-   the exact frame; a setting the model does not reproduce leaves the cells unmapped and is logged.
+   the exact frame (display peak 1038 nits: a 4000-nit pattern -4 to +4 % on every gray and color, magenta at 1500 nits +5.8 % at
+   most; the bench film 532 nits against 547 on average); a setting the model does not reproduce leaves the cells unmapped and is logged.
 6. **Item 6, interface text over an HDR picture** is 1.8 times SDR white, by the owner's eye (`shell/hdr-text.svelte.ts`). A page
    color alone does not put the window in HDR, so it is asked for; images are clipped at SDR white; a bright color is written with
    `color()`, never `hsl()`, which has a step at l = 1.
@@ -251,7 +252,7 @@ storyboard's frame, with no fallback: Auto exists to spare a weak machine.
   from the cursor.
 - Auto does not take the hardware decoder off the preview when GPU memory is short.
 - Not measured: a weak machine, which the limits wait for; thumbfast on the same clips; HLG and Dolby Vision cells on screen, a
-  cropped picture; steps 3 and 4 on Windows on screen; a yt-dlp source (an EDL of video and audio) and a slow server.
+  cropped picture, a real display change (only a `target-peak` changed over mpv's IPC); steps 3 and 4 on Windows on screen; a yt-dlp source (an EDL of video and audio) and a slow server.
 - Windows, not explained: 30 to 60 ms and about 145 MiB more a render after the decoder timing; a slow first exact frame.
 
 ## The owner's proposals of 2026-12-06
@@ -267,7 +268,7 @@ Playback. Not checked on screen.
 
 60 ms (`HOVER_REST_MS`, by hand: 120 felt slow, 50 was good, 60 for a margin), so that a pointer passing over the bar opens
 nothing. A return within 300 ms opens at once, a press is never delayed, and the storyboard's request waits behind the
-same gate (`hover-rest.ts`). No setting: a constant tuned once.
+same gate (`hover-rest.ts`). No setting: a constant tuned once. Not checked on screen.
 
 ### V2-17. The volume slider keeps the controls up while it is held (done, 2026-12-06)
 
@@ -376,7 +377,7 @@ and whether the window gets a button back to the sheet.
 frames on a 60 Hz display stand for equal times. It invents no motion; that is V2-35. A switch in Settings → Video, off by default.
 
 - **The swap is reported as soon as mpv's render returns**, and a late turn may start up to 3 ms past its phase point
-  (`vsync_pace.rs`): mpv counts each report as one refresh, so a missed one puts every later weight at the wrong moment.
+  (`src-skathi/src/windows/vsync_pace.rs`): mpv counts each report as one refresh, so a missed one puts every later weight at the wrong moment.
 - A hook that saves a texture on MAIN for one on OUTPUT loses it from the second frame on in `display-resample`.
 
 No frame dropped at a 60, 120 and 240 Hz cadence on one RTX 5080. **macOS** waits for `display-resample` there, with
@@ -790,7 +791,7 @@ chosen audio and subtitle tracks survive.
 **Not built:** the end snapped to the next black frame (it can be 9 s short under a dub); a lone file whose folder holds its season;
 credits over a picture, a scene after them longer than 45 s, a text epilogue on black with no subtitles. **A torrent on a first watch**
 usually misses the opening: its first ten minutes could be read through the streaming server, which waits for a piece, at the price of
-fetching ahead of playback and a deadline a slow swarm runs out.
+fetching ahead of playback and a deadline a slow swarm runs out. **Not checked on screen.**
 
 ## Presets
 

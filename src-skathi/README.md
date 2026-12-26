@@ -168,7 +168,7 @@ Not taken, and why ("planned" is decided, and waits for nothing else):
 | The language of Skathi's own dialogs | `appLocale.language` | Planned: to follow the interface's language. Not set today |
 | libmpv, the FFmpeg decoder; yt-dlp | `skathi:ffi`, `skathi:process` | The render API needs our threads and GPU objects. Finding yt-dlp reads the environment and the data folder, the download streams to a file the page never holds, and the `process` feature is left out of this build |
 
-Not used at all: the tray, global hotkeys and gamepads (their Cargo features are off), permissions, capture,
+Not used at all: the tray and notifications (their Cargo features are on), global hotkeys and gamepads (off), permissions, capture,
 `TcpSocket` (`sockets`, off), `skathi:serial`, `skathi:hid`, `skathi:usb`, `skathi:diagnostics`, `Builder::std_module`.
 Touch is Windows' and Wayland's; no touch screen has been tried.
 
