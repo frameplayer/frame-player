@@ -1,13 +1,10 @@
 /**
- * Smooth motion: frames drawn between the film's own (docs/ROADMAP-v2.md, V2-35).
- * One switch for the whole player. How many frames there are to be is the
- * display's to say and the host's to work out; the page puts libmpv's
- * `fpmotion` filter in and says how the film is played.
+ * Smooth motion: frames drawn between the film's own (docs/ROADMAP-v2.md, V2-35), by libmpv's
+ * `fpmotion` filter. How many there are is the host's to work out.
  *
- * **The filter is the last of the chain**: what AnimeJaNai or a driver's upscaler
- * makes of a frame is what is moved, so those run for the film's own frames only.
- * The shader upscalers are mpv's drawing, after every filter, and run for all.
- * `upscale.svelte.ts` puts the others in and calls `applyMotion` after them.
+ * The filter is the last of the chain, so AnimeJaNai or a driver's upscaler runs for the film's own
+ * frames only; the shader upscalers are mpv's drawing and run for all. `upscale.svelte.ts` puts the
+ * others in and calls `applyMotion` after them.
  */
 
 import { command, getProperty, setProperty } from '$host/mpv';
@@ -29,9 +26,7 @@ function stored(): boolean {
 }
 
 class Motion {
-  /// This system and this libmpv can do it; asked when mpv is up.
   supported = $state(false);
-  /// The switch, as the viewer left it.
   on = $state(stored());
   /// What the filter in use is doing; null with none in.
   engine = $state<MotionState | null>(null);
@@ -39,24 +34,22 @@ class Motion {
 
 export const motion = new Motion();
 
-/// Whether the filter is in mpv's list. Undefined when unknown: a new mpv is
-/// given the options the one before it had, `vf` among them.
+/// Whether the filter is in mpv's list. Undefined when unknown: a new mpv is given the options the
+/// one before it had, `vf` among them.
 let sent: boolean | undefined;
 /// mpv would not take it: not asked again before the next file or choice.
 let refused = false;
 /// `interpolation` was on and is off while the filter is in.
 let blended = false;
-/// The film has played with the filter since mpv's queue was last emptied, so
-/// frames that are not the film's own may be waiting in it.
+/// The film has played with the filter since mpv's queue was last emptied, so frames that are not
+/// the film's own may be waiting in it.
 let mixed = false;
 let listening = false;
-/// mpv drops the frames drawn: the graphics card has an upscaler to run beside
-/// them. The display is given every other one from then on (120 becomes 60),
-/// until what it is given to do is another thing (`crowdedBy`).
+/// mpv drops the frames drawn: the graphics card has an upscaler to run beside them. The display is
+/// given every other one from then on (120 becomes 60), until the load changes (`crowdedBy`).
 let crowded = false;
 let crowdedBy = '';
-/// mpv's count of dropped frames at the last look, and how many looks in a row
-/// found too many more.
+/// mpv's count of dropped frames at the last look, and how many looks in a row found too many more.
 let dropped: number | null = null;
 let bad = 0;
 
@@ -75,34 +68,31 @@ export function initMotion() {
   });
 }
 
-/// Whether this machine can: asked when mpv is up, and again when AnimeJaNai's files came or went, since a Windows
-/// without a DirectML of its own has only theirs.
+/// Asked when mpv is up, and again when AnimeJaNai's files came or went: a Windows without a
+/// DirectML of its own has only theirs.
 export async function findMotion() {
   motion.supported = await motionSupported().catch(() => false);
 }
 
-/// Another file or choice: mpv is asked again.
 export function motionForgetRefusal() {
   if (!refused) return;
   refused = false;
   motion.engine = null;
 }
 
-/// Say how the film is played: on a change, and now and then for the battery,
-/// which the host looks at then.
+/// Say how the film is played: on a change, and now and then for the battery, which the host looks
+/// at then.
 export function tellMotion() {
   if (!player.paused) mixed = true;
   else {
-    // A bad stretch before a pause and one after it are not two in a row.
     dropped = null;
     bad = 0;
   }
   if (sent) motionShow(player.speed, player.paused, crowded);
 }
 
-/// Every few seconds: whether mpv keeps up with showing what is drawn. `load`
-/// names what the graphics card has to do besides. One bad stretch is a
-/// resize or a start; two are the machine.
+/// Every few seconds: whether mpv keeps up with what is drawn. `load` names what the graphics card
+/// has to do besides. One bad stretch is a resize or a start; two are the machine.
 export async function watchMotion(load: string) {
   if (load !== crowdedBy) {
     crowdedBy = load;
@@ -130,20 +120,17 @@ export async function watchMotion(load: string) {
   tellMotion();
 }
 
-/// mpv's own blending of neighboring frames has nothing to even out here, and
-/// would smear the frames drawn.
+/// mpv's own blending of neighboring frames would smear the frames drawn.
 async function holdBlending(on: boolean) {
   if (on) {
     if ((await getProperty('interpolation', 'flag').catch(() => false)) !== true) return;
     await setProperty('interpolation', false).catch(() => {});
     blended = true;
   } else if (blended) {
-    // Kept until mpv took it: the next change tries again.
     await setProperty('interpolation', true).then(() => (blended = false), () => {});
   }
 }
 
-/// The viewer set `interpolation` in the settings: that is what it goes back to.
 export function motionBlendingChosen(on: boolean) {
   if (!sent) {
     // Set as chosen already: a restore still owed would bring an older choice back.
@@ -154,8 +141,8 @@ export function motionBlendingChosen(on: boolean) {
   if (on) void setProperty('interpolation', false).catch(() => {});
 }
 
-/// Another filter is about to be appended, or the files it runs on deleted: ours leaves, to come back after it. Whether
-/// it is out.
+/// Another filter is about to be appended, or the files it runs on deleted: ours leaves, to come
+/// back after it. Whether it is out.
 export async function motionStepAside(): Promise<boolean> {
   if (sent === false || (sent === undefined && !motion.supported)) return true;
   try {
@@ -168,17 +155,17 @@ export async function motionStepAside(): Promise<boolean> {
   }
 }
 
-/// The film's picture has a second layer in a track of its own, which mpv adds by time after every filter of ours:
-/// the drawn frames would go without it beside the film's own.
+/// A second layer in a track of its own, which mpv adds by time after every filter: the drawn
+/// frames would go without it.
 function layeredHere(): boolean {
   return player.layeredVideo && player.tracksOf === player.filePath;
 }
 
 /// Put the filter in or take it out, after every other filter of ours.
 export async function applyMotion(out: boolean) {
-  // Not put in before the file's tracks are read: frames drawn meanwhile could be a layered film's. Not taken out
-  // for that either while the next file's list is on its way (it still names the last file): put in again while the
-  // film plays, it cost seconds of dropped frames. A list that could not be read (null) keeps it out.
+  // Not put in before the file's tracks are read: it could be a layered film. Not taken out while
+  // the next file's list is on its way either: putting it in again during playback costs seconds of
+  // dropped frames. A list that could not be read (null) keeps it out.
   const known = player.tracksOf === player.filePath || (sent === true && player.tracksOf !== null);
   const on = motion.on && motion.supported && player.hasFile && !out && !refused && known && !layeredHere();
   if (on === sent) {
@@ -218,20 +205,20 @@ export function keepMotion(on: boolean) {
   try {
     localStorage.setItem(KEY, on ? '1' : '0');
   } catch {
-    // A choice that is not kept is still in force until the player closes.
+    // not kept past this run
   }
 }
 
-/// A step forward has to seek: mpv may hold frames that are not the film's own.
-/// Once, since on a pause the filter gives only the film's.
+/// A step forward has to seek: mpv may hold frames that are not the film's own. True once, since on
+/// a pause the filter gives only the film's.
 export function motionTakeMixed(): boolean {
   const was = !!sent && mixed;
   mixed = false;
   return was;
 }
 
-/// The line under the switch: what is shown, or why nothing is added.
-/// `rtxHdr`: the driver is making the picture HDR, which leaves nothing the engine can read.
+/// The line under the switch. `rtxHdr`: the driver is making the picture HDR, which the engine
+/// cannot read.
 export function motionStatus(rtxHdr = false): string {
   const e = motion.engine;
   if (!motion.on) return t('motion.about');

@@ -1,28 +1,14 @@
-/// What an additional window changed, kept: its settings and its watch history.
+/// What an additional window changed, kept. Such a window is a process with a copy of the storage
+/// (`$host/new-window`), and the copy goes with it, so its changes are handed to the first player,
+/// the one process that writes the storage file; with no player there, the host writes them
+/// (`src/guest_save.rs`).
 ///
-/// A window opened by another is a process with a copy of the storage (`$host/new-window`), and
-/// the copy goes with the window. What the viewer does there is not lost with it: this module
-/// tells apart what changed since the copy and hands it to the first player, the one process that
-/// writes the storage file (two would write it over each other); when no player has that file
-/// open, the host writes it there (`src/guest_save.rs`).
-///
-/// **A change is a key, or the entries of one.** Most stores are a JSON object under one key (the
-/// positions by file, the titles, a set of preferences), and two windows change different entries
-/// of it: what is sent is the entries that changed and those removed, and the rest stays as the
-/// first player has it. Anything else (a string, a list) is sent whole.
-///
-/// **The history's rules are not a value, they are an act.** A folder excluded in an additional
-/// window is excluded in the first player the way it is excluded there by hand: what is held
-/// about its videos goes, there too. And two windows may each exclude a folder, so the list
-/// travels as what was added and what was removed (`GuestHistoryRules`).
-///
-/// **The first player's memory is not told, and is kept from undoing it.** It takes a changed
-/// setting into its storage, so the next start has it; a window already open goes on with what it
-/// read at its own start. Such a window writes a set of preferences whole, from memory, when one
-/// of them is changed in it, and would put the old value back over the guest's: so what a guest
-/// changed is held here beside the value this window still believes in, and put back after each
-/// of this window's own writes that left that value as it was (`reassert`). A setting changed in
-/// both windows is the later change's.
+/// - A change is a key, or the changed entries of one that holds a JSON object: two windows change
+///   different entries of it.
+/// - The history's rules travel as what was added and removed (`GuestHistoryRules`) and are
+///   adopted, as if set there by hand.
+/// - The first player goes on with what it holds in memory and would write the old value back, so a
+///   guest's change is put back after such a write (`reassert`).
 import { APPEARANCE_KEY } from './appearance';
 import { PLAYLISTS_KEY } from './queue-items';
 import {
@@ -44,9 +30,9 @@ import {
 } from './history.svelte';
 
 /**
- * A changed key: its new value (`null`: removed), the entries changed in it and those removed (`o`: the
- * changed ones go last, in their order), or
- * (the history's rules) what was added to them, removed and set.
+ * A changed key: its new value (`null`: removed); or the entries changed in it and those removed
+ * (`o`: the changed ones go last, in their order); or, for the history's rules, what was added,
+ * removed and set.
  */
 export type Change =
   | { k: string; v: string | null }
@@ -54,9 +40,8 @@ export type Change =
   | { k: string; p: GuestHistoryRules };
 
 /**
- * What a window hands over at once: its changes, which keys are stores about videos, and which are
- * lists of what was watched that have no video to be judged by and are kept only while the
- * history is on.
+ * What a window hands over at once. `stores` are about videos; `lists` are of what was watched,
+ * with no video to be judged by, and are kept only while the history is on.
  */
 export type Batch = {
   /** Counted by the window: the host never hands over an older batch after a newer one. */
@@ -69,8 +54,7 @@ export type Batch = {
 
 /**
  * What a window keeps to itself: where it stands, what it was about to restore, and what happens
- * once per player and is the first player's to record (onboarding, the import, the default app,
- * the version last seen, the announcements read, the activity report).
+ * once per player and is the first player's to record.
  */
 const OWN = new Set([
   'frameplayer.window',
@@ -84,8 +68,7 @@ const OWN = new Set([
   'frameplayer.announce',
   'frameplayer.activity',
   'fp.newWindow',
-  // The torrents' folder this player last learned, and its mark of a purge to run at start: each
-  // is about this player's own host and storage (privacy.ts, history.svelte.ts).
+  // Each is about this player's own host and storage (privacy.ts, history.svelte.ts).
   'frameplayer.torrentRoot',
   'frameplayer.privacyPurge',
 ]);
@@ -93,9 +76,8 @@ const OWN = new Set([
 const HISTORY_RULES = 'frameplayer.history';
 
 /**
- * Objects whose order is part of what they say: the look's picks are kept in the order they were made, and
- * the last one wins (appearance.ts). Theirs travel as the entries made or made again since, in order, and go
- * in after what the other window has (`o`).
+ * Objects whose order is part of what they say: of the look's picks the last one wins
+ * (appearance.ts). They travel as the entries made or made again since, and go in last (`o`).
  */
 const ORDERED = new Set([APPEARANCE_KEY]);
 
@@ -127,7 +109,6 @@ function objectOf(raw: string | null | undefined): Record<string, unknown> | nul
 const folders = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((dir): dir is string => typeof dir === 'string') : [];
 
-/** How the history's rules in `is` differ from those in `was`, or null when they do not. */
 function rulesChanged(was: string | undefined, is: string | undefined): GuestHistoryRules | null {
   const old = objectOf(was) ?? {};
   const next = objectOf(is) ?? {};
@@ -140,7 +121,6 @@ function rulesChanged(was: string | undefined, is: string | undefined): GuestHis
     if (field in next && next[field] !== old[field]) (set as Record<string, unknown>)[field] = next[field];
   }
   const rules: GuestHistoryRules = { add: after.filter((dir) => !before.includes(dir)), del: before.filter((dir) => !after.includes(dir)), set };
-  // The allowed folders only when they changed, so a change of anything else reads as it always has.
   const allowAdd = allowedAfter.filter((dir) => !allowedBefore.includes(dir));
   const allowDel = allowedBefore.filter((dir) => !allowedAfter.includes(dir));
   if (allowAdd.length) rules.allowAdd = allowAdd;
@@ -149,7 +129,6 @@ function rulesChanged(was: string | undefined, is: string | undefined): GuestHis
   return changed ? rules : null;
 }
 
-/** The storage as it is: every key and its value. */
 export function snapshot(storage: Storage = localStorage): Map<string, string> {
   const all = new Map<string, string>();
   for (let i = 0; i < storage.length; i++) {
@@ -182,9 +161,8 @@ export function changesBetween(before: ReadonlyMap<string, string>, now: Readonl
       changes.push({ k: key, v: is });
       continue;
     }
-    // A store that was something else before (a list of an older version, made a map by its
-    // first write) is still its entries: each is then judged by the first player's rules, which a
-    // value handed over whole would go round.
+    // A store that was something else before (a list of an older version) is still its entries: a
+    // value handed over whole would go round the first player's rules.
     const old = objectOf(was) ?? {};
     const ordered = ORDERED.has(key);
     const e: Record<string, unknown> = ordered ? madeSince(old, next) : {};
@@ -192,17 +170,16 @@ export function changesBetween(before: ReadonlyMap<string, string>, now: Readonl
       if (!(id in old) || JSON.stringify(old[id]) !== JSON.stringify(entry)) e[id] = entry;
     }
     const r = Object.keys(old).filter((id) => !(id in next));
-    // Written again the same: nothing to say.
     if (Object.keys(e).length || r.length) changes.push(ordered ? { k: key, e, r, o: true } : { k: key, e, r });
   }
   return changes;
 }
 
 /**
- * One change to a key or to its entries written into `storage` (the history's rules are not
- * written, they are adopted: `keepGuestChanges`). `keeps(key, id, entry)` is this player's say on
- * an entry, by its history's rules, which may be newer than the guest's copy of them; a change to
- * a whole key asks with an empty id. Whether anything was written.
+ * One change to a key or to its entries written into `storage`; the history's rules are adopted
+ * instead (`keepGuestChanges`). `keeps(key, id, entry)` is this player's say on an entry, by its
+ * own rules, which may be newer than the guest's; a whole key asks with an empty id. Returns
+ * whether anything was written.
  */
 export function applyChange(
   storage: Storage,
@@ -239,13 +216,14 @@ export function applyChange(
 
 // ---- What a guest changed, against this window's memory ---------------------
 
-/** A value a guest set, and the one this window's memory still has (`undefined`: none). JSON for an entry, the raw string for a key. */
+/** A value a guest set, and the one this window's memory still has (`undefined`: none). JSON for an
+ *  entry, the raw string for a key. */
 type Held = { stale: string | undefined; value: string | undefined; unsaid?: boolean };
 type HeldKey = { whole?: Held; entries: Map<string, Held> };
 
 /**
- * What guests changed in a store of this window, key by key, for as long as this window may still
- * write the value it had before. Exported for its test.
+ * What guests changed in a store of this window, for as long as it may still write the value it had
+ * before. Exported for its test.
  */
 export class GuestValues {
   private held = new Map<string, HeldKey>();
@@ -256,7 +234,7 @@ export class GuestValues {
     const key = this.held.get(change.k) ?? { entries: new Map<string, Held>() };
     this.held.set(change.k, key);
     if (!('e' in change)) {
-      // The oldest value is the one this window's memory has, however many changes follow.
+      // The oldest value is the one this window's memory has.
       key.whole = { stale: key.whole ? key.whole.stale : (before ?? undefined), value: change.v ?? undefined };
       key.entries.clear();
       return;
@@ -265,8 +243,8 @@ export class GuestValues {
     const hold = (id: string, value: string | undefined) => {
       const had = key.entries.get(id);
       const stale = had ? had.stale : id in old ? JSON.stringify(old[id]) : undefined;
-      // Not in the storage is not "nothing in this window's memory": a setting nobody changed
-      // is its default there, and is written with the others the first time one of them changes.
+      // Not in the storage is not "nothing in memory": a setting nobody changed is its default
+      // there, and is written with the others.
       key.entries.set(id, { stale, value, unsaid: had ? had.unsaid : !(id in old) });
     };
     for (const [id, entry] of Object.entries(change.e ?? {})) hold(id, JSON.stringify(entry));
@@ -274,21 +252,19 @@ export class GuestValues {
   }
 
   /**
-   * This window wrote `key`. Where it wrote back the value it had before a guest's change, the
-   * guest's stands again; where it wrote another, that is a change of its own, and the later one.
-   * The value to store in place of what was written, `null` to remove the key, or `undefined`
-   * when what was written stands.
-   */
-  /**
-   * What was put back for `key` was screened to `value` (`screenGuestValue`): that is what is held
-   * from here on, so a later putting back cannot bring in what the screening took out, even once
-   * the rules would let it through again.
+   * What was put back for `key` was screened to `value` (`screenGuestValue`), which is held from
+   * here on: a later putting back cannot bring in what the screening took out.
    */
   settle(key: string, value: string): void {
     const whole = this.held.get(key)?.whole;
     if (whole) whole.value = value;
   }
 
+  /**
+   * This window wrote `key`. Where it wrote back the value from before a guest's change, the
+   * guest's stands again; another value is a later change of its own. Returns the value to store
+   * instead, `null` to remove the key, or `undefined` when what was written stands.
+   */
   reassert(key: string, written: string | null): string | null | undefined {
     const held = this.held.get(key);
     if (!held) return undefined;
@@ -296,8 +272,7 @@ export class GuestValues {
       const { stale, value } = held.whole;
       const now = written ?? undefined;
       if (now === stale) return value ?? null;
-      // Another value, or the guest's own written from this window: either way its memory has
-      // moved on, so the stale value written later is a change of its own, not a rewrite.
+      // Another value, or the guest's own: this window's memory has moved on.
       this.held.delete(key);
       return undefined;
     }
@@ -315,9 +290,8 @@ export class GuestValues {
         continue;
       }
       if (entry.unsaid && now !== undefined) {
-        // The first time this window writes an entry the storage did not have: what it writes
-        // is what its memory had all along (a default), not a change, and is the stale value
-        // from here on.
+        // The first time this window writes an entry the storage did not have: that is its memory's
+        // default, not a change.
         entry.stale = now;
         entry.unsaid = false;
       } else if (now !== stale) {
@@ -338,7 +312,6 @@ export class GuestValues {
 const guestValues = new GuestValues();
 /** This window's own writes are watched once a guest has changed something. */
 let guarding = false;
-/** A write of this module's own: a guest's change going in, or one put back. */
 let ours = false;
 let keeping: Promise<void> = Promise.resolve();
 
@@ -349,7 +322,7 @@ function guard(): void {
     if (ours || name === 'clear' || typeof key !== 'string') return;
     const held = guestValues.reassert(key, name === 'removeItem' ? null : localStorage.getItem(key));
     if (held === undefined) return;
-    // Screened again, by the rules as they are now: a list held since may have become private.
+    // By the rules as they are now: a list held since may have become private.
     const stands = held === null ? null : screenGuestValue(key, held);
     if (stands !== null && stands !== held) guestValues.settle(key, stands);
     ours = true;
@@ -357,18 +330,17 @@ function guard(): void {
       if (stands === null) localStorage.removeItem(key);
       else localStorage.setItem(key, stands);
     } catch {
-      // Storage that refuses this refused the write before it too.
     } finally {
       ours = false;
     }
   });
 }
 
-/** Writes what this player's guests changed into its storage. Called when the host announces a batch. */
+/** Writes what guests changed into this player's storage. Called when the host announces a batch. */
 export function keepGuestChanges(): Promise<void> {
   const batches = takeGuestChanges();
   if (!batches.length) return keeping;
-  // One batch after another: the rules of one are adopted before the next is judged by them.
+  // One after another: the rules of one are adopted before the next is judged by them.
   keeping = keeping.then(async () => {
     for (const raw of batches) {
       try {
@@ -384,7 +356,6 @@ export function keepGuestChanges(): Promise<void> {
 async function keepBatch(batch: Batch): Promise<void> {
   const changes = Array.isArray(batch?.changes) ? batch.changes.filter((c) => c && typeof c.k === 'string') : [];
   const stores = new Set(identifiedStoreKeys());
-  // The rules first: what else is in the batch is judged by them as they then are.
   for (const change of changes) {
     if ('p' in change && change.k === HISTORY_RULES && change.p) await adoptGuestHistoryRules(change.p);
   }
@@ -396,54 +367,49 @@ async function keepBatch(batch: Batch): Promise<void> {
     try {
       written = applyChange(localStorage, change, keepsGuestEntry, screenGuestValue);
     } catch {
-      // Storage that refuses a write refuses the guest's as it would this window's own.
     } finally {
       ours = false;
     }
     if (!written) continue;
-    // The saved playlists are read from the storage at each question too. Held, a list renamed there and back
-    // here would read as this window's old copy of it, and be renamed again.
+    // The saved playlists are read from the storage at each question too. Held, a list renamed
+    // there and back here would be renamed again.
     if (stores.has(change.k) || change.k === PLAYLISTS_KEY) {
       watched = true;
       continue;
     }
-    // A store about videos is read from the storage each time it is written; anything else this
-    // window may hold in memory, and write back. A whole value is held as it was written, which
-    // for a list of what was watched is the list as this player's rules screened it: the guest's
-    // own copy put back later would bring in what they refused (`screenGuestValue`).
+    // Anything but a store about videos may be in this window's memory, and written back. A whole
+    // value is held as it was written, screened by this player's rules, not as the guest sent it.
     const held = 'v' in change && typeof change.v === 'string' ? { ...change, v: localStorage.getItem(change.k) } : change;
     guestValues.note(held, before);
     guard();
   }
-  // What was watched in the other window is on the start screen of this one, and what is read from
-  // the stores on screen (a torrent's film) is read again (`history.stores`), whatever the window
-  // wrote or erased there.
+  // Both are read again: the start screen's list, and what is on screen from the stores
+  // (`history.stores`).
   if (watched) history.stores++;
   if (watched && history.prefs.enabled) void loadRecent();
 }
 
 // ---- A guest: what it hands over --------------------------------------------
 
-/** How long after a write the changes are sent: a run of writes (a slider dragged) goes as one. */
+/** How long after a write the changes are sent, ms: a run of writes (a slider dragged) goes as one. */
 const SOON = 1000;
-/** Where a write cannot be seen as it happens, how often the storage is looked through. */
+/** Where a write cannot be seen as it happens, how often the storage is looked through, ms. */
 const LOOK = 3000;
 
 let baseline: Map<string, string> | null = null;
 let sending = false;
 /**
- * What the first player may have besides the baseline: the storage as each send carried it that
- * is under way, or that was not answered and may have arrived all the same. One stays here until
- * a send that was worked out against it is answered.
+ * What the first player may have besides the baseline: the storage as each send still under way, or
+ * unanswered, carried it. One stays until a send worked out against it is answered.
  */
 let perhaps: Map<string, string>[] = [];
-/** More unanswered sends than this are a first player that is not there; the oldest are let go. */
+/** More unanswered sends than this are a first player that is not there. */
 const PERHAPS = 8;
 
 /**
- * What to send so the first player has `now`, when it has `sure` and may also have any of
- * `perhaps`: a value changed and changed back while a send was under way differs from nothing in
- * `sure`, and would be left there as the send carried it. Exported for its test.
+ * What to send so the first player has `now`, when it has `sure` and may have any of `perhaps`: a
+ * value changed and changed back during a send differs from nothing in `sure`. Exported for its
+ * test.
  */
 export function changesFromEither(
   sure: ReadonlyMap<string, string>,
@@ -458,12 +424,12 @@ export function changesFromEither(
       if (!same) changes.push(other);
       else if ('e' in same && 'e' in other) {
         const r = [...new Set([...same.r, ...other.r])];
-        // Each of two ordered ones is the end of the same object: the longer has the other in it.
+        // Each of two ordered ones is the end of the same object: the longer holds the other.
         changes[at] = same.o
           ? { ...same, e: Object.keys(other.e).length > Object.keys(same.e).length ? other.e : same.e, r }
           : { k: same.k, e: { ...other.e, ...same.e }, r };
       } else if ('p' in same && 'p' in other) {
-        // A folder one of them has excluded and `now` has not is removed, whichever had it.
+        // A folder one of them has excluded and `now` has not is removed.
         const p: GuestHistoryRules = {
           add: [...new Set([...same.p.add, ...other.p.add])],
           del: [...new Set([...same.p.del, ...other.p.del])],
@@ -493,21 +459,19 @@ function unsent(): Unsent | null {
   return { now, covers: [...perhaps], batch: JSON.stringify(batch) };
 }
 
-/** A send was answered: the first player has `sent.now`, whatever it had of what the send covered. */
 function answered(sent: Unsent): void {
   baseline = sent.now;
   perhaps = perhaps.filter((maybe) => maybe !== sent.now && !sent.covers.includes(maybe));
 }
 
-/** Sends what changed since the last time. Whether nothing is left unsent; one send at a time. */
+/** Sends what changed since the last time, one send at a time. Whether nothing is left unsent. */
 async function sendGuestChanges(): Promise<boolean> {
   if (sending) return false;
   const next = unsent();
   if (!next) return true;
   sending = true;
-  // Sent or not is the host's answer: what was not taken is sent with the next change, and what
-  // this send carried stays in `perhaps`, since an answer that did not come is not a batch that
-  // did not. Not twice the same (a first player that does not listen is asked again and again).
+  // What was not taken is sent with the next change. What this send carried stays in `perhaps`: an
+  // answer that did not come is not a batch that did not. Not twice the same.
   const last = perhaps.at(-1);
   if (!last || changesBetween(last, next.now).length) perhaps = [...perhaps.slice(1 - PERHAPS), next.now];
   try {
@@ -517,13 +481,12 @@ async function sendGuestChanges(): Promise<boolean> {
   } finally {
     sending = false;
   }
-  // What was written during the wait is not in what was sent.
   return unsent() === null;
 }
 
 /**
- * The same, now, as the window closes: the host's call is answered before this returns. A send
- * under way is not waited for; what it carries is sent again, and written twice is written once.
+ * The same as the window closes: the host's call is answered before this returns. A send under way
+ * is not waited for; what it carries is sent again.
  */
 export function sendGuestChangesNow(): void {
   const next = unsent();
@@ -531,9 +494,9 @@ export function sendGuestChangesNow(): void {
 }
 
 /**
- * A guest window starts telling the first player what it changes. The storage is watched through
- * its own `setItem` and `removeItem` where they can be wrapped, and looked through on a timer
- * where they cannot. Returns what stops it.
+ * A guest window starts telling the first player what it changes: through the storage's own
+ * `setItem` and `removeItem` where they can be wrapped, on a timer where they cannot. Returns what
+ * stops it.
  */
 export function startGuestSaving(): () => void {
   baseline = snapshot();
@@ -542,7 +505,7 @@ export function startGuestSaving(): () => void {
     if (timer !== undefined) return;
     timer = setTimeout(() => {
       timer = undefined;
-      // Not taken (the first player is starting), or written to meanwhile: again in a while.
+      // Not taken (the first player is starting), or written to meanwhile.
       void sendGuestChanges().then((sent) => {
         if (!sent && baseline) soon();
       });
@@ -561,10 +524,7 @@ export function startGuestSaving(): () => void {
   };
 }
 
-/**
- * Calls `wrote` after each write to the storage, with the method's name and the key. `null`
- * where the storage's methods cannot be wrapped.
- */
+/** Calls `wrote` after each write to the storage; `null` where its methods cannot be wrapped. */
 function watchWrites(wrote: (name: 'setItem' | 'removeItem' | 'clear', key: unknown) => void): (() => void) | null {
   const storage = localStorage as Storage & Record<'setItem' | 'removeItem' | 'clear', (...args: never[]) => void>;
   const names = ['setItem', 'removeItem', 'clear'] as const;
@@ -583,7 +543,7 @@ function watchWrites(wrote: (name: 'setItem' | 'removeItem' | 'clear', key: unkn
         },
       });
     }
-    // Wrapped in name only is not wrapped: a removal that changes nothing shows which it is.
+    // Wrapped in name only is not wrapped: a removal that changes nothing shows it.
     storage.removeItem('fp.guestSaveProbe' as never);
   } catch {
     seen = false;

@@ -1,8 +1,8 @@
 /**
- * The page's icons everywhere but on the control bar: the menus, the settings, the dialogs, the start screen,
- * the plugins. One drawing with the bar's (bar-icons.ts): round corners and ends, a line about as heavy as
- * the text beside it, small masses filled. What the bar draws too is the bar's own path, so a thing has one
- * picture wherever it is named; the viewer's choice of filled glyphs is for the bar alone.
+ * The page's icons everywhere but on the control bar. One drawing with the bar's (bar-icons.ts):
+ * round corners and ends, a line about as heavy as the text beside it, small masses filled. What
+ * the bar draws too is the bar's own path; the viewer's choice of filled glyphs is for the bar
+ * alone.
  *
  * A glyph is at most two paths in a 24-unit box, one filled and one stroked.
  */
@@ -79,24 +79,22 @@ const DRAWINGS = {
     line: 'M3.4 12a8.6 8.6 0 1 0 17.2 0a8.6 8.6 0 1 0-17.2 0zM12 11.6v4.6',
   },
   check: { line: 'M4.5 12.5l5 5 10-11' },
-  // The settings' sections that no menu has. A palette: a card with a picture and a line was the subtitles' twin.
+  // A palette: a card with a picture and a line would be the subtitles' twin.
   look: {
     fill: 'M6.15 12.2a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0-2.7 0zM8.25 8.2a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0-2.7 0zM12.85 7.8a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0-2.7 0z',
     line: 'M12 3.4a8.6 8.6 0 1 0 0 17.2c1.4 0 2.2-.9 2.2-2 0-1.4-1.1-1.7-1.1-2.9 0-1 .8-1.7 1.9-1.7h2.2a3.4 3.4 0 0 0 3.4-3.4c0-4-3.8-7.2-8.6-7.2z',
   },
   download: { line: 'M12 3.8v10.8M7.4 10.2l4.6 4.6 4.6-4.6M4.8 19.8h14.4' },
   plug: { line: 'M9 3.4v3.8M15 3.4v3.8M7 7.6h10a1 1 0 0 1 1 1v3a5.2 5.2 0 0 1-5.2 5.2h-1.6A5.2 5.2 0 0 1 6 11.6v-3a1 1 0 0 1 1-1zM12 17.2v3.4' },
-  // As large in the box as the line drawings: a smaller one put the box's empty side on a button's padding.
+  // As large in the box as the line drawings, or the box's empty side adds to a button's padding.
   play: { fill: 'M6 5.2A1.9 1.9 0 0 1 8.9 3.6L19.4 10.4A1.9 1.9 0 0 1 19.4 13.6L8.9 20.4A1.9 1.9 0 0 1 6 18.8z' },
-  // To the beginning: the triangle turned round and the line it goes back to.
   start: { fill: 'M5.6 5.45h.3a1.1 1.1 0 0 1 1.1 1.1v10.9a1.1 1.1 0 0 1-1.1 1.1h-.3a1.1 1.1 0 0 1-1.1-1.1V6.55a1.1 1.1 0 0 1 1.1-1.1zM17.2 5.7A1.4 1.4 0 0 1 19.4 6.85V17.15A1.4 1.4 0 0 1 17.2 18.3L9.5 13.15A1.4 1.4 0 0 1 9.5 10.85z' },
   // Past a stretch of the film (the skip button): not `next`, which is the next file's.
   ahead: { fill: 'M3.6 7.3A1.3 1.3 0 0 1 5.6 6.2L11.9 10.9A1.3 1.3 0 0 1 11.9 13.1L5.6 17.8A1.3 1.3 0 0 1 3.6 16.7zM12.8 7.3A1.3 1.3 0 0 1 14.8 6.2L21.1 10.9A1.3 1.3 0 0 1 21.1 13.1L14.8 17.8A1.3 1.3 0 0 1 12.8 16.7z' },
-  // From the start once more (the end screen). Filled, as `play` is, and the drawing plugins put on a
-  // title's button that starts it over.
+  // From the start once more (the end screen, and plugins' buttons). Filled, as `play` is.
   again: { fill: 'M12 4.4A8.4 8.4 0 1 1 3.6 12.8A1.1 1.1 0 0 1 5.8 12.8A6.2 6.2 0 1 0 12 6.6zM12.6 2.6V8.4A1.1 1.1 0 0 1 10.9 9.3L7.4 6.4A1.1 1.1 0 0 1 7.4 4.6L10.9 1.7A1.1 1.1 0 0 1 12.6 2.6z' },
   dots: { fill: 'M3.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0zM10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0zM17.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0z' },
-  // A screen with an arrow coming down into it: the picture comes back from the television.
+  // A screen with an arrow coming into it: the picture comes back from the television.
   here: {
     line: 'M6.4 4.6h11.2a3.2 3.2 0 0 1 3.2 3.2v6.2a3.2 3.2 0 0 1-3.2 3.2H6.4a3.2 3.2 0 0 1-3.2-3.2V7.8a3.2 3.2 0 0 1 3.2-3.2zM8.6 20.6h6.8M12 8.2v5.4M9.8 11.6l2.2 2.2 2.2-2.2',
   },
@@ -114,6 +112,6 @@ const DRAWINGS = {
 export type GlyphName = keyof typeof DRAWINGS;
 export const ICON_DRAWINGS: Record<GlyphName, Drawing> = DRAWINGS;
 
-/// The line's thickness in the 24-unit box: the bar's, and lighter from 20px up, where the same share of a
-/// larger box outweighs the words round it (an empty state's 28px glyph).
+/// The line's thickness in the 24-unit box: the bar's, and lighter from 20px up, where it would
+/// outweigh the words round it.
 export const iconLine = (size: number): number => (size < 20 ? 2.1 : 1.8);

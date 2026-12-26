@@ -1,10 +1,7 @@
 /**
- * Whether a line of text is ideographic: its first letter Han, kana or Hangul. The seek preview's one
- * row (SeekBar.svelte) stands such a chapter title on the time's middle rather than on its baseline:
- * an ideograph has no alphabetic baseline, it hangs below it in its em box (1.6px at 12px, measured in
- * task 31), so on the time's baseline a 12px title beside 13px digits sat visibly low. The first letter
- * decides, so "第二章 Intro" is ideographic and "Episode 第二章" is not; digits, spaces and punctuation
- * before it decide nothing, and a line with no letter at all is not ideographic.
+ * Whether a line of text is ideographic: its first letter Han, kana or Hangul. An ideograph hangs
+ * below the alphabetic baseline, so the seek preview stands such a chapter title on the time's
+ * middle (SeekBar.svelte). Digits, spaces and punctuation before the first letter decide nothing.
  * Ranges rather than `\p{Script=…}`: nothing here depends on the engine's Unicode tables.
  */
 

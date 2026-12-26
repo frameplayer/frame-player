@@ -1,5 +1,5 @@
-/// One hold on the display, following what is wanted of it. The answer to a request comes later, so each
-/// step looks at what is wanted now: a film paused before the hold arrived gives it straight back.
+/// One hold on the display, following what is wanted of it. The answer to a request comes later, so
+/// each step looks at what is wanted now.
 import type { AwakeHold } from '$host/awake';
 
 type Ask = (onGone: () => void) => Promise<AwakeHold>;
@@ -8,7 +8,7 @@ export class AwakeKeeper {
   #wanted = false;
   #held: AwakeHold | null = null;
   #asking = false;
-  /// Wanted anew while a request was out: its refusal answered what was wanted before.
+  /// Wanted anew while a request was out.
   #anew = false;
 
   constructor(private readonly ask: Ask) {}
@@ -31,7 +31,7 @@ export class AwakeKeeper {
     this.#anew = false;
     try {
       const hold = await this.ask(() => {
-        // Taken away (the window minimized): asked for again when it is wanted again, which is when it is back.
+        // Taken away (the window minimized): asked for again when it is back.
         this.#held = null;
       });
       this.#held = hold;
