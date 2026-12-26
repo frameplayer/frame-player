@@ -1132,8 +1132,11 @@ pub fn main() {
     let builder = builder
         .visible(!hidden)
         .activate(!hidden)
-        // The card the viewer chose, before anything makes a device (gpu_choice.rs).
-        .gpu_preference(crate::gpu_choice::at_start())
+        // The card the viewer chose: in the process that stays, before anything makes a device (gpu_choice.rs).
+        .prepare_data_dir(|_| {
+            crate::gpu_choice::at_start();
+            Ok(())
+        })
         .exact_frame_feedback(std::env::var("FPUI_EXACT_FEEDBACK").is_ok_and(|v| v == "1"))
         .payload_file(commands::payload_file())
         .data_dir(commands::data_dir())
@@ -1174,9 +1177,8 @@ pub fn main() {
         .setup({
             let core = core.clone();
             move |host| {
-                // Which card Skathi's device is on, and the end of the start's mark (gpu_choice.rs).
+                // Which card Skathi's device is on (gpu_choice.rs).
                 crate::gpu_choice::at_setup();
-                host.on_frame(crate::gpu_choice::on_frame);
                 // An installed copy whose file types were never registered, by an older scheme, or
                 // taken by another copy (shell.rs). Here, not at the top of `main`: setup runs only in
                 // the instance that stays, so a launch handed to a running copy (single instance)
@@ -1263,7 +1265,6 @@ pub fn main() {
         Ok(ui) => ui,
         // Handed to the running instance (0), or it did not answer (2): no window here.
         Err(skathi::Error::LaunchExit(code)) => {
-            crate::gpu_choice::start_is_over();
             velo::log(&format!("launch handed to the running instance, exit {code}"));
             std::process::exit(code);
         }
@@ -1274,7 +1275,7 @@ pub fn main() {
         }
     };
     let exit = ui.wait();
-    // Closed before its first frame: no failed start (gpu_choice.rs).
+    // Closed before its first present: no failed start (gpu_choice.rs).
     if exit.clean {
         crate::gpu_choice::start_is_over();
     }

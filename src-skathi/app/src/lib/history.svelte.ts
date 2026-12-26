@@ -1469,13 +1469,14 @@ export function flushPosition() {
 /// thing handed to `loadfile` after the restart. The id answers "which video is
 /// this"; the path answers "how do I open it", and here only the second is
 /// wanted.
-export function saveResumeSnapshot() {
+/// `at` is the caller's to say (`restart-place.ts`): this module does not know which machine plays.
+export function saveResumeSnapshot(at: { pos: number; paused: boolean }) {
   // A private file must not survive the restart: the snapshot sits in
   // localStorage in plain text and restores itself, unasked.
   if (player.filePath && !isPrivatePath(player.filePath) && !notKept(player.filePath)) {
     localStorage.setItem(
       RESUME_KEY,
-      JSON.stringify({ path: player.filePath, pos: player.timePos, paused: player.paused }),
+      JSON.stringify({ path: player.filePath, pos: at.pos, paused: at.paused }),
     );
   } else {
     localStorage.removeItem(RESUME_KEY);

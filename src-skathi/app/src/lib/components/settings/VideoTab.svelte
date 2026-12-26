@@ -153,7 +153,7 @@
           {/if}
         </div>
         {#if restart}
-          <button class="btn-outline btn-sm" disabled={gpu.restarting} onclick={() => void restartForGpu()}>{t('set.gpu_restart')}</button>
+          <button class="btn-outline btn-sm" disabled={gpu.restarting || gpu.saving} onclick={() => void restartForGpu()}>{t('set.gpu_restart')}</button>
         {/if}
       </div>
     </SettingRow>

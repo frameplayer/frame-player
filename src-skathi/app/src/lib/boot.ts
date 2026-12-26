@@ -567,9 +567,11 @@ export async function boot() {
   } else if (resumeRaw) {
     try {
       const r = JSON.parse(resumeRaw) as { path: string; pos: number; paused: boolean };
-      setPendingResume(r.pos, r.paused);
+      const letGo = setPendingResume(r.path, r.pos, r.paused);
       // A rejection is mpv failing to start (it is created by this open).
       void openResumeSnapshot(r.path).catch(() => false).then((opened) => {
+        // Not opened, a torrent nobody has among them: opened by hand later, it starts as any other.
+        if (!opened) letGo();
         // Not opened because another file was meanwhile: the start screen is not for over a film.
         if (opened || player.hasFile) return;
         startScreen.showEmpty = true;

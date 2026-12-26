@@ -2791,6 +2791,12 @@ impl skathi::Layer for SkVideoLayer {
         crate::backdrop::picture().cloned()
     }
 
+    /// The page's frame that first carried this layer has been presented, and the layer with it: the card this start
+    /// is on works (gpu_choice.rs). `frame_submitted` does not say so much, it follows a draw that failed too.
+    fn presented(&mut self) {
+        crate::gpu_choice::start_is_over();
+    }
+
     /// Every page frame of the window: the glass sync's take wait looks again (backdrop.rs).
     fn frame_submitted(&mut self, frame: skathi::LayerFrame) {
         {

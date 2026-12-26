@@ -1286,6 +1286,7 @@ export const en = {
   'set.gpu_failed': 'The player cannot use the chosen card, so another one is used.',
   'set.gpu_crashed':
     'The last start on the chosen card did not finish, so Windows’ choice is used this time. The next start will try the chosen card again.',
+  'set.gpu_unguarded': 'The player cannot write to its data folder, so it would not know that a start on the chosen card failed. Windows’ choice is used.',
   'set.gpu_restart': 'Restart now',
   'set.gpu_not_kept': 'Could not save the choice of graphics card',
   'set.gpu_not_restarted': 'Could not restart. Close the player and open it again',

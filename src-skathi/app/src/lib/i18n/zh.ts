@@ -1210,6 +1210,7 @@ export const zh = {
   'set.gpu_missing': '播放器启动时所选显卡不可用，因此使用 Windows 选择的显卡。',
   'set.gpu_failed': '播放器无法使用所选显卡，因此改用另一块显卡。',
   'set.gpu_crashed': '上次使用所选显卡启动时未能完成，因此本次使用 Windows 选择的显卡。下次启动时会再次尝试所选显卡。',
+  'set.gpu_unguarded': '播放器无法写入其数据文件夹，因此无法得知所选显卡上的启动是否失败。现使用 Windows 选择的显卡。',
   'set.gpu_restart': '立即重启',
   'set.gpu_not_kept': '无法保存显卡选择',
   'set.gpu_not_restarted': '无法重启。请关闭播放器后重新打开',

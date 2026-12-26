@@ -13,6 +13,7 @@ export function worthChoosing(c: GraphicsCards | null): boolean {
 
 /** The issue report's line: the card in use, and how it came to be that one. */
 export function graphicsLine(c: GraphicsCards): string {
-  const how = !c.chosen ? 'automatic' : c.problem ? `chosen ${c.chosen.label}: ${c.problem}` : c.active === c.chosen.label ? 'chosen' : c.restart ? `${c.chosen.label} from the next start` : `${c.chosen.label} chosen, not used`;
+  // By the keys: a new driver may call the card something else than the name that was kept.
+  const how = c.opener ? 'as the window that opened this one' : !c.chosen ? 'automatic' : c.problem ? `chosen ${c.chosen.label}: ${c.problem}` : c.activeKey === c.chosen.key ? 'chosen' : c.restart ? `${c.chosen.label} from the next start` : `${c.chosen.label} chosen, not used`;
   return `${c.active ?? '?'} (${how}), ${c.cards.length} in the machine`;
 }

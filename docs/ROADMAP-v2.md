@@ -577,6 +577,11 @@ for "high performance".
 - **What does not:** a copying decoder named in `mpv.conf` (`d3d11va-copy`, `nvdec-copy`) makes a device of its own on
   the system's first card, inside mpv; its frames come through memory, so the picture is right. With two cards of one
   vendor the encoder is the vendor's own choice of the two.
+- **Known limits:** the mark of a failed start ends at the first present, so a driver that ends the player later (as a
+  file opens) is not caught. A card taken out while a film plays (an external one) leaves mpv's device on the lost
+  card, as it did before there was a choice. Of two identical cards, with the first taken out the second takes its
+  number, and a choice of the first is then a choice of the second. A restart keeps the open file and its place, not
+  a queue made by hand.
 - **A display on the other card** is Windows' business: the finished frames are copied across for scan-out, which costs
   a copy a frame, and the player's choice holds.
 - macOS: Apple silicon has one GPU; nothing to show there.

@@ -17,10 +17,14 @@ export interface GraphicsCards {
   chosen: GraphicsCard | null;
   /** The name of the card in use; null for the moment a lost one is replaced. */
   active: string | null;
-  /** Why the card in use is not the chosen one: not there at the start, the last start on it failed, or it could not be used. */
-  problem: 'missing' | 'crashed' | 'failed' | null;
+  /** Its key among `cards`. */
+  activeKey: string | null;
+  /** Why the card in use is not the chosen one: not there at the start, the last start on it failed, a failed start could not be known of (the data folder takes no file), or it could not be used. */
+  problem: 'missing' | 'crashed' | 'unguarded' | 'failed' | null;
   /** A restart would draw on another card than the one in use. */
   restart: boolean;
+  /** This window was opened by another and is on that one's card. */
+  opener: boolean;
 }
 
 function card(raw: unknown): GraphicsCard | null {
@@ -28,7 +32,7 @@ function card(raw: unknown): GraphicsCard | null {
   return typeof c?.key === 'string' && typeof c.label === 'string' ? { key: c.key, label: c.label } : null;
 }
 
-const PROBLEMS = ['missing', 'crashed', 'failed'] as const;
+const PROBLEMS = ['missing', 'crashed', 'unguarded', 'failed'] as const;
 
 function clean(raw: unknown): GraphicsCards | null {
   const s = raw as Record<string, unknown> | null | undefined;
@@ -37,8 +41,10 @@ function clean(raw: unknown): GraphicsCards | null {
     cards: s.cards.flatMap((c) => card(c) ?? []),
     chosen: card(s.chosen),
     active: typeof s.active === 'string' ? s.active : null,
+    activeKey: typeof s.activeKey === 'string' ? s.activeKey : null,
     problem: PROBLEMS.find((p) => p === s.problem) ?? null,
     restart: s.restart === true,
+    opener: s.opener === true,
   };
 }
 
