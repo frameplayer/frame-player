@@ -2,7 +2,7 @@
   /// The transient popup: icon and value, never a progress bar of its own
   /// beyond the thin one a volume or speed change carries.
   import { t } from '$lib/i18n.svelte';
-  import type { OsdState } from '$lib/osd.svelte';
+  import { measureOsd, type OsdState } from '$lib/osd.svelte';
   import Parts from './Parts.svelte';
 
   interface Props {
@@ -20,7 +20,7 @@
   let { state, mini, line = false, leaving = false }: Props = $props();
 </script>
 
-<div class="osd afloat" class:leaving class:mini class:line class:with-bar={state.progress !== undefined}>
+<div {@attach measureOsd} class="osd afloat" class:leaving class:mini class:line class:with-bar={state.progress !== undefined}>
   <span class="osd-text">{#if typeof state.text === 'string'}{state.text}{:else}<Parts line={state.text} />{/if}</span>
   {#if state.progress !== undefined}
     <div class="osd-bar"><div class="osd-bar-fill" style="width: {state.progress * 100}%"></div></div>

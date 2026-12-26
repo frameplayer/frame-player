@@ -28,6 +28,7 @@
   import { thumbLoaded, thumbs, thumbsClosed } from '$lib/thumbs.svelte';
   import { crop } from '$lib/crop.svelte';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
+  import { titleAlign } from '$lib/title-align.svelte';
   import { positionBuffered, torrent } from '$lib/torrent.svelte';
   import { cutSpan, hotPiece, pieceAt, pieceEdges, readoutAside, type Cut } from '$lib/seek-segments';
 
@@ -597,10 +598,13 @@
     </div>
   </div>
   {#if title && !mini}
-    <!-- Clear of both readouts and centered on the bar, not between them: they differ in width. It goes
-         while a preview that comes down into this row is up. -->
+    <!-- Clear of both readouts and centered on the bar, not between them: they differ in width. Or, on
+         the viewer's choice, from the current time on, whose box is as wide as the film's longest time, so
+         the title stands still while the digits change. It goes while a preview that comes down into this
+         row is up. -->
     <span
       class="bartitle"
+      class:left={titleAlign.side === 'left'}
       class:aside={previewOpen && (place === 'overlap' || place === 'near')}
       style:--time-w="{timeWidth + 0.67}em">{title}</span>
   {/if}
@@ -658,6 +662,12 @@
     text-overflow: ellipsis;
     pointer-events: none;
     transition: opacity 0.15s ease;
+  }
+
+  /* From the time's own box, without the room the total's minus sign has at the other end. */
+  .bartitle.left {
+    padding-left: calc(var(--time-w, 4em) - 0.67em + 12px);
+    text-align: left;
   }
 
   .bartitle.aside {

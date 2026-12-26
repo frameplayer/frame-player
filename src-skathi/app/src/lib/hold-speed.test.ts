@@ -23,7 +23,7 @@ vi.mock('$host/mpv', async (orig) => ({
 import { onKeydown, onKeyup, onVideoPointerDown, onVideoPointerMove, onVideoPointerUp, armClickSuppression, clickEndsDrag, clearClickSuppression, endHold } from './input.svelte';
 import { assign, resetAction } from './keys.svelte';
 import { osd } from './osd.svelte';
-import { setSpeed } from './playback.svelte';
+import { heldSpeed, playback, setSpeed } from './playback.svelte';
 import { player } from './player.svelte';
 import { wire } from './sync/wire.svelte';
 
@@ -61,17 +61,20 @@ it('plays at 2× while the key is down, and goes back to the speed there was', (
   onKeydown(key('Backslash', true));
   expect(speeds()).toEqual([2]);
   vi.advanceTimersByTime(5000);
-  expect(osd()).not.toBeNull();
+  expect(heldSpeed()).toBe(2);
+  expect(osd()).toBeNull();
   onKeyup(key('KeyA'));
   expect(speeds()).toEqual([2]);
   onKeyup(key('Backslash'));
   expect(speeds()).toEqual([2, 1.25]);
+  expect(heldSpeed()).toBeNull();
   expect(osd()).toBeNull();
 });
 
 it('goes one rung up from 2×, never down', () => {
   player.speed = 2.5;
   onKeydown(key('Backslash'));
+  expect(heldSpeed()).toBe(3);
   onKeyup(key('Backslash'));
   expect(speeds()).toEqual([3, 2.5]);
 });
@@ -79,8 +82,28 @@ it('goes one rung up from 2×, never down', () => {
 it('leaves a speed chosen during the hold alone', () => {
   onKeydown(key('Backslash'));
   setSpeed(1.5);
+  expect(heldSpeed()).toBeNull();
   onKeyup(key('Backslash'));
   expect(speeds()).toEqual([2, 1.5]);
+});
+
+it('is not said of a film that stands, though the key is still down', () => {
+  onKeydown(key('Backslash'));
+  player.paused = true;
+  expect(heldSpeed()).toBeNull();
+  player.paused = false;
+  expect(heldSpeed()).toBe(2);
+  player.eofReached = true;
+  expect(heldSpeed()).toBeNull();
+  player.eofReached = false;
+  const shared = vi.spyOn(wire, 'shared', 'get').mockReturnValue(true);
+  expect(heldSpeed()).toBeNull();
+  shared.mockRestore();
+  const cast = vi.spyOn(playback, 'can', 'get').mockReturnValue({ ...playback.can, speed: false });
+  expect(heldSpeed()).toBeNull();
+  cast.mockRestore();
+  onKeyup(key('Backslash'));
+  expect(heldSpeed()).toBeNull();
 });
 
 it('takes a press on the picture held for half a second, and the click after it is not a pause', () => {
@@ -89,6 +112,7 @@ it('takes a press on the picture held for half a second, and the click after it 
   expect(speeds()).toEqual([]);
   vi.advanceTimersByTime(1);
   expect(speeds()).toEqual([2]);
+  expect(heldSpeed()).toBe(2);
   onVideoPointerMove(pointer(300, 300));
   expect(speeds()).toEqual([2]);
   onVideoPointerUp(pointer(300, 300));
