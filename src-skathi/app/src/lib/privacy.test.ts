@@ -1,10 +1,7 @@
 /**
- * The privacy decision, against the vectors the Rust twin also reads.
- *
- * `isPrivateUnder` is what the page asks before it records anything about a video; its Rust copy
- * (`decide` in thumbs.rs) is what the host asks before it writes a thumbnail, a poster or an
- * opening's fingerprint. A disagreement between them is a leak with nothing on screen to show for
- * it, so the cases live in `src-skathi/shared/privacy-decision.txt` and both suites read that file.
+ * The privacy decision, against the vectors the Rust twin also reads (`src-skathi/shared/privacy-decision.txt`):
+ * the page asks `isPrivateUnder` before it records anything, the host `decide` (thumbs.rs) before it writes a
+ * thumbnail, a poster or a fingerprint. A disagreement is a leak with nothing on screen to show for it.
  */
 
 import { describe, expect, it } from 'vitest';

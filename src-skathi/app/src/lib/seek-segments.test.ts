@@ -162,8 +162,8 @@ describe('previewCovers', () => {
 });
 
 describe('readoutAside', () => {
-  // The mini player's left end, measured on beta.76: the readout's right edge at 56, the preview's middle
-  // clamped at 103, and its text 81 to 89px wide as the digits change under a hover stepped toward the end.
+  // The mini player's left end, measured: the readout's right edge at 56, the preview's middle clamped at 103, and
+  // its text 81 to 89px wide as the digits change.
   const time = { left: 18, right: 56, top: 190, bottom: 205 };
   const widths = [83, 85, 87, 87, 88, 84, 84, 85, 81, 88, 88, 89, 88, 85];
   it('goes aside once and stays, where one threshold went back and forth', () => {

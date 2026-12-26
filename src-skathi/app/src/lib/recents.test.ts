@@ -1,7 +1,4 @@
-/**
- * The arithmetic behind the start screen's cards: what is one series, what
- * stands where, what a search finds, where a moved file's neighbors are.
- */
+/** The arithmetic behind the start screen's cards. */
 
 import { describe, expect, it } from 'vitest';
 

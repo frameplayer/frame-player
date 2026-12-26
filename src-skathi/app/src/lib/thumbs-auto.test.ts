@@ -1,7 +1,7 @@
 /**
- * Auto's first rest on a file: the exact request takes the place of the storyboard cell still on its
- * way (`reqSeq`), so when the host answers "off" the popup must not be left with no frame at all. And
- * the host is told what playback opened, which is not the decoded file for a torrent.
+ * Auto's first rest on a file: the exact request takes the place of the storyboard cell still on its way
+ * (`reqSeq`), so when the host answers "off" the popup must not be left with no frame. And the host is told what
+ * playback opened, which for a torrent is not the decoded file.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

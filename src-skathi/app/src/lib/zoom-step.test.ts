@@ -22,8 +22,7 @@ describe('zoomStep', () => {
   });
 
   it('adds up to the gesture rather than to the number of events', () => {
-    // Forty small events of a real pinch: the zoom is their product, not
-    // forty steps of 0.1 (which would be 4, past the 800 % ceiling).
+    // Forty small events of a real pinch: forty steps of 0.1 would be 4, past the 800 % ceiling.
     let z = 0;
     for (let i = 0; i < 40; i++) z += zoomStep(-2.5, 0);
     expect(Math.pow(2, z)).toBeCloseTo(Math.pow(1.025, 40), 8);

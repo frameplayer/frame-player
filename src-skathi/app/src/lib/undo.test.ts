@@ -1,7 +1,4 @@
-/**
- * Undo against the player: what mpv and the room are told, and which film comes back where. mpv is
- * a list of files that open as soon as they are asked for.
- */
+/** Undo against the player. mpv is a list of files that open as soon as they are asked for. */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

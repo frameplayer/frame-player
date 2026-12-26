@@ -27,8 +27,8 @@ const ev = (deltaX: number, deltaY: number, shiftKey = false, deltaMode = 0): Wh
   shiftKey,
 });
 
-/// Nothing turned around (a Windows wheel, a classic mouse on macOS), and
-/// everything turned around (a trackpad under natural scrolling), at 100 %.
+/// Nothing turned around (a Windows wheel, a classic mouse on macOS), and everything turned around (a trackpad
+/// under natural scrolling), at 100 %.
 const WIN = wheelFeel(false, DEFAULT_WHEEL_PREFS);
 const MAC = wheelFeel(true, DEFAULT_WHEEL_PREFS);
 const prefs = (p: Partial<WheelPrefs>): WheelPrefs => ({ ...DEFAULT_WHEEL_PREFS, ...p });
@@ -84,8 +84,7 @@ describe('WheelGesture', () => {
   });
 
   it('collects a trackpad\'s small deltas into whole seconds', () => {
-    // 1 s per notch is 100 px a second: four 30 px events make one second and
-    // carry the rest.
+    // 1 s per notch is 100 px a second: four 30 px events make one second and carry the rest.
     expect(run([ev(0, -30), ev(0, -30), ev(0, -30), ev(0, -30)], 'seek', 1)).toEqual([
       null,
       null,
@@ -95,8 +94,7 @@ describe('WheelGesture', () => {
   });
 
   it('applies the notch step to Shift+wheel in volume mode, down is forward', () => {
-    // Shift+wheel is the mouse's horizontal scroll: down becomes right, on
-    // both platforms, since `deltaY` is not flipped by natural scrolling.
+    // Down becomes right on both platforms: `deltaY` is not flipped by natural scrolling.
     expect(run([ev(0, 100, true)], 'volume', 10)).toEqual([{ seek: 10 }]);
     expect(run([ev(0, 100, true)], 'volume', 10, true)).toEqual([{ seek: 10 }]);
     expect(run([ev(0, -100, true)], 'volume', 1)).toEqual([{ seek: -1 }]);
@@ -151,8 +149,7 @@ describe('WheelGesture', () => {
   });
 
   it('re-decides when the pointer moves onto the seekbar mid-gesture, dropping what was collected', () => {
-    // Volume over the video, then the same gesture reaches the seekbar, which
-    // asks for a seek: the 15 px collected towards volume do not leak into it.
+    // The 15 px collected towards volume do not leak into the seek.
     const g = new WheelGesture();
     expect(g.feed(ev(0, -15), 'volume', 5, WIN, true)).toBeNull();
     expect(g.feed(ev(0, -100), 'seek', 5, WIN, true)).toEqual({ seek: 5 });
@@ -347,8 +344,7 @@ describe('SpeedWheel', () => {
   });
 
   it('takes a real horizontal gesture the way the seekbar scrub does: right is faster', () => {
-    // A tilt wheel to the right on Windows, a rightward swipe under natural
-    // scrolling on macOS. Both used to come out slower on a Mac.
+    // A tilt wheel to the right on Windows, a rightward swipe under natural scrolling on macOS.
     expect(new SpeedWheel().feed(ev(100, 0), WIN)).toBe(1);
     expect(new SpeedWheel().feed(ev(-100, 0), MAC)).toBe(1);
   });
@@ -391,17 +387,15 @@ describe('the feel of a wheel', () => {
   });
 
   it('gives a classic mouse on macOS the classic direction: up is louder, right is forward', () => {
-    // A mouse a utility runs the classic way while the trackpad stays natural:
-    // WebKit says the event was not turned around.
+    // A mouse a utility runs the classic way while the trackpad stays natural: the event says it was not turned
+    // around.
     expect(run([ev(0, -100)], 'volume', 5, false)).toEqual([{ volume: 5 }]);
     const g = new WheelGesture();
     expect(g.feed(ev(100, 0), 'volume', 5, wheelFeel(false, DEFAULT_WHEEL_PREFS), true)).toEqual({ seek: 5 });
   });
 
   it('follows the hand on a Mac in every mode once the flag is read', () => {
-    // The same upward gesture with natural scrolling on (WebKit, and Skathi
-    // since 44b05b55: turned around, deltaY > 0) and off (not, deltaY < 0).
-    // The fallback, the platform's usual answer, is what the flag overrides.
+    // The same upward gesture with natural scrolling on (turned around, deltaY > 0) and off (deltaY < 0).
     const on = wheelFeel(systemInverted({ webkitDirectionInvertedFromDevice: true }, true), DEFAULT_WHEEL_PREFS);
     const off = wheelFeel(systemInverted({ webkitDirectionInvertedFromDevice: false }, true), DEFAULT_WHEEL_PREFS);
     for (const [feel, dy] of [[on, 100], [off, -100]] as const) {
@@ -409,9 +403,8 @@ describe('the feel of a wheel', () => {
       expect(new WheelGesture().feed(ev(0, dy), 'seek', 5, feel, true)).toEqual({ seek: 5 });
       expect(new SpeedWheel().feed(ev(0, dy), feel)).toBe(1);
     }
-    // Scroll Reverser turns the deltas and leaves the flag as the system set
-    // it: the event then says "turned around" over classic deltas, and only
-    // the viewer's reverse switch answers that.
+    // Scroll Reverser turns the deltas and leaves the flag as the system set it: only the viewer's reverse switch
+    // answers that.
     expect(new WheelGesture().feed(ev(0, -100), 'volume', 5, on, true)).toEqual({ volume: -5 });
     const reversed = wheelFeel(systemInverted({ webkitDirectionInvertedFromDevice: true }, true), prefs({ reverseY: true }));
     expect(new WheelGesture().feed(ev(0, -100), 'volume', 5, reversed, true)).toEqual({ volume: 5 });
@@ -432,12 +425,11 @@ describe('the feel of a wheel', () => {
   });
 
   it('leaves the notch seek to its own setting, whatever the sensitivity', () => {
-    // Seconds per notch is the wheel seek step; the slider does not scale it.
+    // Seconds per notch is the wheel seek step.
     const feel = wheelFeel(false, prefs({ sensY: 50 }));
     expect(new WheelGesture().feed(ev(0, -100), 'seek', 10, feel, true)).toEqual({ seek: 10 });
     expect(new WheelGesture().feed(ev(0, 100, true), 'volume', 10, feel, true)).toEqual({ seek: 10 });
-    // The volume, which has no per-notch setting of its own, does take it:
-    // half of five units a notch, the rest carried to the next one.
+    // The volume does take it: half of five units a notch, the rest carried to the next one.
     const v = new WheelGesture();
     expect(v.feed(ev(0, -100), 'volume', 10, feel, true)).toEqual({ volume: 2 });
     expect(v.feed(ev(0, -100), 'volume', 10, feel, true)).toEqual({ volume: 3 });
@@ -455,8 +447,7 @@ describe('the feel of a wheel', () => {
       expect(new WheelGesture().feed(ev(0, -100, true), 'seek', 5, rev, true)).toEqual({ volume: -5 });
     });
 
-    // WebKit on macOS hands it over as deltaX with Shift set (and so does
-    // Skathi on Windows), which reaches the scrub.
+    // WebKit on macOS hands it over as deltaX with Shift set, which reaches the scrub.
     it('as deltaX (WebKit on macOS)', () => {
       const plain = new WheelGesture().feed(ev(-100, 0, true), 'volume', 5, MAC, true);
       expect(plain).toEqual({ seek: 5 });
@@ -472,13 +463,11 @@ describe('the feel of a wheel', () => {
       expect(new WheelGesture().feed(ev(-100, 0), 'volume', 5, revX, true)).toEqual({ seek: -5 });
     });
 
-    // Skathi on Windows: deltaX with Shift and deltaY 0, put back into the
-    // Chromium shape before it reaches the gesture.
+    // Skathi on Windows: deltaX with Shift and deltaY 0, put back into the Chromium shape first.
     it('as deltaX with deltaY 0 (Skathi on Windows)', () => {
       const win = (dx: number) => unshiftSideways(ev(dx, 0, true), true);
       expect(win(100)).toEqual(ev(0, 100, true));
-      // The other one, as the setting says: a notch seek in volume mode, down
-      // is forward; the volume in seek mode, up is louder.
+      // The other one: a notch seek in volume mode, down is forward; the volume in seek mode, up is louder.
       expect(new WheelGesture().feed(win(100), 'volume', 10, WIN, true)).toEqual({ seek: 10 });
       expect(new WheelGesture().feed(win(-100), 'seek', 5, WIN, true)).toEqual({ volume: 5 });
       // The vertical reverse, not the horizontal one.

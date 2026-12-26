@@ -40,8 +40,7 @@ describe('decodedShape', () => {
 
   it('takes the crop as mpv draws it', () => {
     expect(decodedShape(film, { x: 0, y: 140, w: 1920, h: 800 })).toEqual({ w: 1920, h: 800 });
-    // Measured on 0.41: 1920×1200 at aspect 2.0 is 2400×1200; a 1200×1200
-    // crop of it reads `dwidth` 1500.
+    // Measured on 0.41: 1920×1200 at aspect 2.0 is 2400×1200; a 1200×1200 crop of it reads `dwidth` 1500.
     expect(decodedShape({ w: 1920, h: 1200, dw: 2400, dh: 1200, rotate: 0 }, { x: 0, y: 0, w: 1200, h: 1200 })).toEqual({
       w: 1500,
       h: 1200,
@@ -106,9 +105,8 @@ describe('fitWindow', () => {
   });
 
   it('is what the shape\'s hold keeps: the height rounded from the width', () => {
-    // The hold keeps the width and takes the height to width ÷ ratio when they differ by half a CSS px
-    // (0.75 px at 150 %): the 9:16 and 16:9 fits measured on Windows came out 1069x1898 and 1899x1069 and
-    // were trimmed to 1069x1900 and 1899x1068 right after the way (KNOWN-ISSUES 109).
+    // The hold keeps the width and takes the height to width ÷ ratio when they differ by half a CSS px (0.75 px at
+    // 150 %): a fit off that is trimmed right after the way (KNOWN-ISSUES 109).
     const wide = { w: 3800, h: 2000 };
     for (const shape of [UPRIGHT, HD, { w: 1440, h: 1080 }, { w: 1920, h: 804 }]) {
       for (const area of [1069 * 1900, 1899 * 1068, 1644 * 1233, 2200 * 921, 1101 * 661, 777 * 555]) {
@@ -119,7 +117,7 @@ describe('fitWindow', () => {
         }
       }
     }
-    // As before under FPUI_GLASS_FIT_EXACT=0: each side on its own.
+    // FPUI_GLASS_FIT_EXACT=0: each side on its own.
     const old = fitWindow({ shape: UPRIGHT, area: 1100 * 660, min: MIN, room, heldRounding: false });
     expect(old).toEqual({ w: 532, h: 945, shrunk: true, held: true });
   });

@@ -1,7 +1,6 @@
 /**
- * The update button's tooltip reads a manifest written by the release workflow
- * — or by nobody, for a release from before notes existed. Both have to come
- * out as something to show.
+ * The update button's tooltip reads a manifest written by the release workflow, or a release with no notes. Both
+ * have to come out as something to show.
  */
 
 import { describe, expect, it } from 'vitest';

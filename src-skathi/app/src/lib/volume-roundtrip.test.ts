@@ -1,9 +1,7 @@
 /**
- * The volume bar's scale is the volume itself: a place on the bar is a
- * volume, mpv's report of it is the same number, and the bar drawn from that
- * report stands where it was put. If any step of that rounded or curved, some
- * values would be sticky under a drag (the bar would snap to a neighbor).
- * KNOWN-ISSUES 99 checked this as a cause; it is pinned here.
+ * The volume bar's scale is the volume itself: a place on the bar, mpv's report of it and the bar drawn from that
+ * report are the same number. A step that rounded or curved would make some values sticky under a drag
+ * (KNOWN-ISSUES 99).
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

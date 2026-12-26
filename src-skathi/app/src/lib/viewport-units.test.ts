@@ -2,10 +2,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// No viewport units in the page (KNOWN-ISSUES 75): Skathi parses every rule block that has one again at each
-// change of the viewport and restyles the whole page for it, at every step of a live resize. The window's
-// size is `var(--win-w)` / `var(--win-h)` (lib/window-size.ts), written once at a resize's release.
-// The stylesheets are read from the disk: vitest hands a `.css` file to a test as an empty string.
+// No viewport units in the page (KNOWN-ISSUES 75): the window's size is `var(--win-w)` / `var(--win-h)`
+// (window-size.ts). The stylesheets are read from the disk: vitest hands a `.css` file to a test as an empty
+// string.
 const scripts = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts'], {
   query: '?raw',
   import: 'default',
@@ -46,10 +45,8 @@ describe('viewport units', () => {
   });
 });
 
-// No container query and no container unit but where the list below says (KNOWN-ISSUES 89): on the Skathi pin
-// `06671c4e` one `container-type` or `@container` anywhere made every screen restyle the whole page at each step of a
-// live resize. Since `9d8757e3` the size-only shortcut survives them (measured: onboarding's and the audio screen's
-// resize no slower with AudioScreen's query back), but a new one is still measured before it joins the list.
+// No container query and no container unit but where the list below says (KNOWN-ISSUES 89): they can make every
+// screen restyle the whole page at each step of a live resize. A new one is measured before it joins the list.
 const CONTAINER_ALLOWED = ['/components/AudioScreen.svelte'];
 const CONTAINER = /@container\b|\bcontainer(?:-type|-name)?\s*:|(?<![\w-])\d*\.?\d+cq(?:w|h|i|b|min|max)\b/;
 

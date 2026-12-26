@@ -1,12 +1,7 @@
 /**
- * The window keeping the picture's shape, against a window with the stricter
- * of the two platforms' manners: it clamps a size under its minimum and says
- * nothing (Win32; macOS takes the size as given), and grows to meet a minimum
- * it is under, as tao makes it on both.
- *
- * Everything here is a way for "match video aspect ratio" to be on over a
- * window that does not match — which is what the setting was turned off for,
- * and none of it shows with one ordinary film on a large screen.
+ * The window keeping the picture's shape, against a window with the stricter of the two platforms' manners: it
+ * clamps a size under its minimum and says nothing (Win32), and grows to meet a minimum it is under. None of these
+ * failures shows with one ordinary film on a large screen.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,15 +44,14 @@ vi.mock('$host/mpv', async (orig) => ({
   setProperty: vi.fn(async () => undefined),
 }));
 
-/// Whether the platform can move a frame as one thing. Off, the two calls of
-/// the window API are what is left.
+/// Whether the platform can move a frame as one thing. Off, the window API's two calls are what is left.
 let canGlide = true;
 /// How long the last glide was asked to take.
 let glided: number | null = null;
 /// What the shell was being told while the window was in the air.
 let saidWhileMoving: boolean | null = null;
-/// What the window does a moment after it is told to leave fullscreen: AppKit's animation ends at the
-/// frame it had, after the call has returned.
+/// What the window does a moment after it is told to leave fullscreen: AppKit's animation ends after the call has
+/// returned.
 let fsExit: (() => void) | null = null;
 
 vi.mock('$host/fullscreen', async (orig) => ({
@@ -184,8 +178,7 @@ const page = { owned: false, resting: false };
 /// What the window said about the picture having its window, in order.
 const settled: number[] = [];
 
-/// What the standing effect does on any change: the tests are compiled the way
-/// a server build is, where an effect is not code at all.
+/// What the standing effect does on any change: the tests are compiled as a server build is, without effects.
 function changed() {
   scheduleShape();
 }
@@ -206,8 +199,7 @@ function show(path: string, w: number, h: number, rotate = 0) {
   decode(w, h, rotate);
 }
 
-/// The decoder's word alone — what a file says before its first frame has
-/// reached the VO, which goes on reporting whatever it painted last.
+/// The decoder's word alone, before the first frame has reached the VO, which goes on reporting what it painted last.
 function decode(w: number, h: number, rotate = 0) {
   player.sourceTransfer = w > 0 ? 'bt.1886' : null;
   player.decoded = { w, h, dw: w, dh: h, rotate };
@@ -244,8 +236,7 @@ beforeEach(async () => {
     resting: () => page.resting,
     settled: (ms) => settled.push(ms),
   });
-  // The start screen for a moment, which is what empties the record of the
-  // last fit — module state that would otherwise run on into the next test.
+  // The start screen for a moment empties the record of the last fit, which is module state.
   page.resting = true;
   await settle();
   page.resting = false;
@@ -380,8 +371,7 @@ describe('the window follows the picture', () => {
   });
 
   it('does not take the field the VO paints black for a picture', async () => {
-    // What mpv reports for a file with no picture, and for every file until
-    // its first frame: the size of `force-window`'s own field.
+    // What mpv reports for a file with no picture, and until the first frame of any: `force-window`'s own field.
     show('/album.flac', 960, 540);
     decode(0, 0);
     await settle();
@@ -390,9 +380,8 @@ describe('the window follows the picture', () => {
   });
 
   it('does not take that field for the film the decoder has already reported', async () => {
-    // A file resumed mid-way: the decoder throws frames away up to the
-    // position and has reported the film, while the VO still paints its field
-    // (measured: 160 ms apart at `start=30`).
+    // A file resumed mid-way: the decoder throws frames away up to the position and has reported the film, while
+    // the VO still paints its field (measured: 160 ms apart at `start=30`).
     show('/album.flac', 960, 540);
     decode(0, 0);
     await settle();
@@ -572,8 +561,7 @@ describe('modes that own the size', () => {
 });
 
 describe('a size picked in the mini player', () => {
-  // The mode owns the size, so a fit stood down and the click did nothing (#70).
-  // The mode is module state: one left on would stand down every fit after it.
+  // The mode owns the size. It is module state: one left on would stand down every fit after it.
   afterEach(async () => {
     if (mini.on) await toggleMini();
   });
@@ -604,9 +592,8 @@ describe('a size picked in the mini player', () => {
 });
 
 describe('the way back from the mini player', () => {
-  // Windows at 150 %: the frame is the content plus the invisible resize border, and `setSize` is the
-  // content's. Setting the frame's size with it grew the window by the border at every way back
-  // (1920x1080, 1942x1092, 1964x1105). By the frame where it can be set, by the content where not.
+  // Windows at 150 %: the frame is the content plus the invisible resize border, and `setSize` is the content's. By
+  // the frame where it can be set, by the content where not.
   it.each([true, false])('comes back to the size it left, to the pixel, round trip after round trip (frame %s)', async (frame) => {
     canGlide = frame;
     win.dpr = 1.5;
@@ -916,7 +903,7 @@ describe('open at video size', () => {
   });
 
   it('gives a video pixel one device pixel on Windows, whatever the scaling', async () => {
-    // What was reported: a 4K screen at 175 %, and the window 1.75 times mpv's.
+    // A 4K screen at 175 %.
     win.dpr = 1.75;
     Object.assign(win, { w: 2200, h: 1320, min: { w: 840, h: 560 }, work: { w: 3840, h: 2088 } });
     show('/a.mkv', 1280, 688);
@@ -1060,8 +1047,7 @@ describe('the mini player and the window it came from', () => {
     }
   });
 
-  // Windows at 150 %: the size and then the position were two changes, the position left the frame's
-  // invisible border out, and the edge snap's glide took the mini player the rest of the way (240 ms).
+  // Windows at 150 %: the frame's invisible border counts in the place, or the edge snap glides the rest of the way.
   it('opens in one change, at the place the edge snap rests it', async () => {
     const was = { dpr: win.dpr, border: win.border, min: win.min, work: win.work };
     try {
@@ -1101,10 +1087,8 @@ describe('the order of the mini player\'s way in and out', () => {
     vi.unstubAllGlobals();
   });
 
-  // Not a Mac here (`floatOverFullscreen` is a Mac's only), so the level stands for both.
-  // On a Mac the level and the Spaces swap the window for Skathi's panel and back, which takes the frame
-  // the other one has at that moment: set before the frame, the way out put the full window in at the
-  // mini player's size and place, and AppKit moved it before it grew.
+  // Not a Mac here (`floatOverFullscreen` is a Mac's only), so the level stands for both. On a Mac they swap the
+  // window for Skathi's panel and back, which takes the frame the other one has at that moment.
   it('takes the frame in one step, and only then the level and the Spaces', async () => {
     windowPrefs.fitToVideo = false;
     show('/a.mkv', 1920, 1080);
@@ -1118,8 +1102,8 @@ describe('the order of the mini player\'s way in and out', () => {
     expect({ w: win.w, h: win.h, x: win.x, y: win.y }).toEqual({ w: 1100, h: 660, x: 200, y: 120 });
   });
 
-  // A menu's window still being taken away holds the window it belonged to: its frame shows late, a
-  // window ordered in at once.
+  // A menu's window still being taken away holds the window it belonged to: its frame shows late, a window ordered
+  // in at once.
   it('swaps first when it was asked for from the context menu', async () => {
     windowPrefs.fitToVideo = false;
     show('/a.mkv', 1920, 1080);

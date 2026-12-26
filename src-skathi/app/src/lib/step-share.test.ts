@@ -1,9 +1,7 @@
 /**
- * A frame step in a room is published, paused, once the stepping stops — and
- * only if nothing newer has happened meanwhile. Both ways of being wrong are
- * silent on one machine: a step published over another member's seek undoes
- * their seek for everybody, and a publication of an earlier step landing in
- * the middle of the next sends the room a frame this player is leaving.
+ * A frame step in a room is published, paused, once the stepping stops, and only if nothing newer has happened. A
+ * step published over another member's seek would undo it for everybody; an earlier step published in the middle of
+ * the next sends the room a frame this player is leaving.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -97,9 +95,8 @@ describe('a frame step in a room', () => {
   });
 
   it('is not published over another member seeking between two presses of a held key', async () => {
-    // A key's auto-repeat: a press every 50 ms, the seek arriving after the
-    // first. The later presses step on from where this player was, because the
-    // reconciler is held off the whole time; their frame is not the room's.
+    // A press every 50 ms, the seek arriving after the first. The later presses step on from where this player was,
+    // because the reconciler is held off the whole time: their frame is not the room's.
     await step(11);
     await vi.advanceTimersByTimeAsync(50);
     room.moves++;

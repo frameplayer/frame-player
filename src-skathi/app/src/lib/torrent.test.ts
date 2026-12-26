@@ -1,14 +1,7 @@
 /**
- * The two lookups a start-screen torrent row is built from.
- *
- * `torrentResume` is what makes a row say "продолжить: S01E03 — осталось 23:14"
- * and what makes clicking it resume instead of dropping a nine-name file picker
- * on someone hunting for the episode they were already watching. It reads the
- * position store directly rather than `history.recent`, which holds only the
- * twelve newest entries across everything — a torrent watched last week has
- * fallen out of that long before its data has fallen off the disk, and *that*
- * is the property worth pinning here, because nothing about it is visible until
- * a viewer with a busy history finds their season has stopped resuming.
+ * The two lookups a start-screen torrent row is built from. `torrentResume` reads the position store rather than
+ * `history.recent`, which holds only the twelve newest entries: a torrent watched last week is out of that long
+ * before its data is off the disk.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,15 +41,13 @@ function positions(map: Record<string, Rec>) {
   localStorage.setItem('frameplayer.positions', JSON.stringify(map));
 }
 
-// Typed, not cast: a cast would keep compiling after the shape changed, which
-// is the one thing these tests are here to notice.
+// Typed, not cast: a cast would keep compiling after the shape changed.
 const row = (hash: string | null): TorrentOnDisk => ({
   folder: hash ?? 'x',
   path: `/torrents/${hash ?? 'x'}`,
   size: 0,
   info_hash: hash,
-  // What the disk says it is called, which nothing here depends on: a resume
-  // point is looked up by hash and index alone.
+  // Nothing here depends on it: a resume point is looked up by hash and index alone.
   name: null,
 });
 
@@ -82,8 +73,7 @@ describe('torrentResume', () => {
   });
 
   it('reads past the twelve newest entries', () => {
-    // The reason it does not go through `history.recent`: a season watched last
-    // week is long out of that list while its data is still on disk.
+    // `history.recent` holds only those twelve.
     const map: Record<string, Rec> = {};
     for (let i = 0; i < 50; i++) map[`/films/${i}.mkv`] = { pos: 5, dur: 100, ts: 10_000 + i };
     map[`torrent:${HASH}/7`] = { pos: 60, dur: 1200, ts: 1 };
@@ -105,10 +95,7 @@ describe('torrentResume', () => {
   });
 
   it('matches the hash case-insensitively', () => {
-    // A folder from the older layout may be upper-case hex, and `torrent_list`
-    // reports it as it found it. This is the bug the test found: the prefix was
-    // built from the row unchanged while the ids were lower-cased, so such a
-    // torrent's row lost its resume line and dropped the file picker instead.
+    // A folder from the older layout may be upper-case hex, and `torrentList` reports it as it found it.
     positions({ [`torrent:${HASH}/2`]: { pos: 1, dur: 2, ts: 1 } });
     expect(torrentResume(row(HASH.toUpperCase()))?.index).toBe(2);
     expect(torrentResume(row(HASH))?.index).toBe(2);
@@ -166,11 +153,8 @@ describe('torrentPositions', () => {
 });
 
 /**
- * **A finished episode leaves no trace anywhere else**, which is the whole
- * reason this list exists: `frameplayer.positions` *deletes* its entry past the
- * finished threshold, so a watched file is indistinguishable from one never
- * opened. Two things read this — "delete the ones I have seen", and the mark in
- * the file picker — and both fail silently and permanently if it is lost.
+ * **A finished episode leaves no trace anywhere else**: `frameplayer.positions` *deletes* its entry past the
+ * finished threshold. "Delete the ones I have seen" and the mark in the file picker read this list.
  */
 describe('watched episodes', () => {
   const info = (files: string[]) => ({
@@ -191,10 +175,8 @@ describe('watched episodes', () => {
   });
 
   it('survives the torrent being opened again', () => {
-    // The failure this pins is invisible: `rememberTorrent` runs on *every*
-    // open, so a version that rebuilt the entry from scratch would forget every
-    // watched episode the next time the season was opened, and nothing on
-    // screen would say so.
+    // `rememberTorrent` runs on *every* open: rebuilding the entry from scratch would silently forget every watched
+    // episode.
     rememberTorrent(info(['ep1.mkv']), 'magnet:?xt=urn:btih:x');
     markWatched(HASH, 'ep1.mkv');
     rememberTorrent(info(['ep1.mkv', 'ep2.mkv']), 'magnet:?xt=urn:btih:x');
@@ -242,8 +224,7 @@ describe('watched episodes', () => {
   });
 
   it('names an episode from an older stream URL once another file plays', () => {
-    // The history's finish arrives after the next file opened: neither the
-    // playing path nor `torrent.info` is that episode's any more.
+    // The history's finish arrives after the next file opened.
     const url = `http://127.0.0.1:51234/t/${HASH}/3/Show%20ep%203.mkv`;
     expect(torrentFileName(HASH, 3, url)).toBe('Show ep 3.mkv');
     expect(torrentFileName(HASH, 3, null)).toBe('');
@@ -251,8 +232,7 @@ describe('watched episodes', () => {
   });
 
   it('does not invent an entry for a torrent it has never seen', () => {
-    // A half-entry would be a row with a name and no magnet: listed, and
-    // impossible to open.
+    // A half-entry would be a row with a name and no magnet: listed, and impossible to open.
     markWatched(OTHER, 'ep1.mkv');
     expect(watchedFiles(OTHER)).toEqual(new Set());
     expect(localStorage.getItem('frameplayer.torrents')).toBeNull();
