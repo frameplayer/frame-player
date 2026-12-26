@@ -16,7 +16,8 @@ import { isDemoSource } from './demo.svelte';
 import { displayName } from './format';
 import type { Attempt } from './latest';
 import { player, positionNow } from './player.svelte';
-import { playlist, queueFrom } from './playlist.svelte';
+import { playlist, queueFrom, waitingPath } from './playlist.svelte';
+import { isQueuedRef } from './queue-ref';
 import { isPluginSource, refOf } from './plugins/sources';
 import { isLocalFile, magnetFor, parseTorrentUrl, sourceId } from './source';
 import { isShareSource } from './sync/share-source';
@@ -175,7 +176,9 @@ function filmNow(): Film | null {
   // Left at its end, it comes back a second before it: opened on the end itself it would count
   // down to the next file.
   const pos = here && dur > 0 ? Math.max(0, Math.min(here.pos, dur - 1)) : null;
-  const entries = playlist.entries;
+  // With torrents in it, the queue is kept by what stands for them: their addresses may not outlive this film.
+  const entries = playlist.all;
+  const mixed = entries.some((e) => isQueuedRef(e.path));
   return {
     id: sourceId(path),
     path: stored,
@@ -184,8 +187,8 @@ function filmNow(): Film | null {
     dur,
     paused: cast.remote ? cast.paused : player.paused || player.eofReached,
     queue:
-      queueFrom() === 'chosen' && entries.length > 1 && !parseTorrentUrl(path) && entries.some((e) => e.path === path) && !entries.some((e) => isPluginSource(e.path))
-        ? entries.map((e) => e.path)
+      queueFrom() === 'chosen' && entries.length > 1 && (mixed || !parseTorrentUrl(path)) && entries.some((e) => e.path === path) && !entries.some((e) => isPluginSource(e.path))
+        ? entries.map((e) => (mixed ? waitingPath(e.path) : e.path))
         : null,
     magnet: up?.path === path ? up.magnet : null,
     announcement: isAnnouncementSource(path),

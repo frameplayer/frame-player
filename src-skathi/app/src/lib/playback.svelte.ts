@@ -85,8 +85,9 @@ import {
   toggleMute as mpvToggleMute,
   unmute as mpvUnmute,
 } from './player.svelte';
-import { neighbor, type PlaylistEntry, playEntry } from './playlist.svelte';
+import { entryApart, goneFromChosen, neighbor, type PlaylistEntry, playEntry, queueAim, queueFrom } from './playlist.svelte';
 import { isPluginRef } from './plugins/sources';
+import type { QueueStep } from './queue-ref';
 import { endKeyScrub, holdSeek, relativeLanding, seek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
 import { sourceId } from './source';
 import { stepBy, togglePlayback } from './step-engine.svelte';
@@ -417,11 +418,15 @@ export function advance(dir: 1 | -1) {
   // being left is taken meanwhile (before-close.ts).
   // A plugin's episode is queued by reference: its plugin is asked for it (`playEntry`), mpv could not open it.
   const target = neighbor(dir);
-  if (target && isPluginRef(target.path)) {
-    void playEntry(target);
+  // Nor what it does not hold (a torrent waiting its turn), and one that is gone it would pass over without a word.
+  if (target && (isPluginRef(target.path) || entryApart(target))) {
+    void playEntry(target, dir);
     return;
   }
-  void Promise.all([raiseCurtain(), beforeClose()]).then(() => command(dir === 1 ? 'playlist-next' : 'playlist-prev', []));
+  const step = () => void Promise.all([raiseCurtain(), beforeClose()]).then(() => command(dir === 1 ? 'playlist-next' : 'playlist-prev', []));
+  if (!target || queueFrom() !== 'chosen') return step();
+  queueAim.path = target.path;
+  void goneFromChosen(target.path).then((gone) => (gone ? void playEntry(target, dir) : step()));
 }
 
 /// Open a specific queue entry — the panel's rows, and Enter on the end screen.
@@ -520,13 +525,14 @@ export async function stepFrame(delta: number) {
   later();
 }
 
-export function openEntry(entry: PlaylistEntry) {
+/// `step`: the queue going on by itself, which passes over an entry that does not open.
+export function openEntry(entry: PlaylistEntry, step: QueueStep = null) {
   if (refusedByRoom()) return;
   if (cast.active) {
     void castFollow(entry);
     return;
   }
-  void playEntry(entry);
+  void playEntry(entry, step);
 }
 
 /**

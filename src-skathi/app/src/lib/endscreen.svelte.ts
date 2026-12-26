@@ -37,6 +37,7 @@ import { startsWellBefore } from './skip-asked';
 import { jumpToChapter, openEntry, playback, seekToTime } from './playback.svelte';
 import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './player.svelte';
 import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbor, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
+import { sourceId } from './source';
 import { step } from './step-engine.svelte';
 import { wire } from './sync/wire.svelte';
 
@@ -585,7 +586,7 @@ export function cancelAdvance() {
 /// the queue's rows are: a room and a television have their say.
 export function openFromEnd(entry: PlaylistEntry) {
   cancelAdvance();
-  openEntry(entry);
+  openEntry(entry, neighbor(-1)?.index === entry.index && neighbor(1)?.index !== entry.index ? -1 : 1);
 }
 
 /// Put the end screen away and leave the last frame in view. A countdown would
@@ -637,7 +638,7 @@ export function onReachedEnd() {
     const target = neighbor(1);
     if (!target || roomHolds()) return;
     const from = player.filePath;
-    openEntry(target);
+    openEntry(target, 1);
     void announceNext(from, target.path, target.title);
   }, ADVANCE_MS);
 }
@@ -673,7 +674,7 @@ const ANNOUNCE_POLL_MS = 100;
  * longer playing.
  */
 const announceNext = (from: string | null, path: string, title: string) =>
-  sayOnceShown(from, (now) => samePath(now, path), () => showOsd(t('osd.next_file', { title })));
+  sayOnceShown(from, (now) => samePath(now, path) || sourceId(now) === sourceId(path), () => showOsd(t('osd.next_file', { title })));
 
 /** The same for undo's film (`undo.ts`): `say` once the file `arrived` knows has replaced `from`. */
 export async function sayOnceShown(from: string | null, arrived: (path: string) => boolean, say: () => void) {

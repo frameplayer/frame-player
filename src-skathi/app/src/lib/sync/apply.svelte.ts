@@ -1423,7 +1423,9 @@ async function identify(openAt: number, mark: number, restore = false): Promise<
   // A plugin's queue holds every film but the one playing by its reference.
   const at = (path: string | null) => {
     const named = refOf(path);
-    return playlist.entries.findIndex((e) => e.path === path || (named !== null && (refOf(e.path) ?? e.path) === named));
+    // And a torrent's file that is not the one playing may be back at its reference.
+    const id = path && parseTorrentUrl(path) ? sourceId(path) : null;
+    return playlist.entries.findIndex((e) => e.path === path || (id !== null && sourceId(e.path) === id) || (named !== null && (refOf(e.path) ?? e.path) === named));
   };
   // And only from the film the room is still on: after the room moved to
   // something else, the old copy's neighbor is a new choice.

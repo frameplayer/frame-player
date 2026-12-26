@@ -71,6 +71,7 @@ import { WASH_W, washOver } from './wash';
 import { playlistReordered, slideTitle, title } from './title.svelte';
 import { noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, noteSeekLanded } from './undo-log';
 import { upNextFileLoaded } from './up-next';
+import { queueFileLoaded, queueLoadFailed, queueOpening } from './queue-mix.svelte';
 import { attachTorrentSubtitles, releaseTorrent, torrent } from './torrent.svelte';
 import { applyTiming, restoreTrackChoice, viewerAttaches } from './tracks.svelte';
 import { restoreUpscale, upscaleSourceChanged } from './upscale.svelte';
@@ -118,6 +119,7 @@ export const playerHooks: PlayerHooks = {
   beforeLoad: async (path, run) => {
     // First: the lines below let go of the queue and end the cast it reads.
     noteFilmLeaving(run);
+    queueOpening();
     demoGivesWay();
     // Its button ("try again") would open over what is being opened now.
     dropPluginNotice();
@@ -185,7 +187,9 @@ export const playerHooks: PlayerHooks = {
     noteFilmFailed();
     resumeLoadFailed();
     fileOpenFailed();
-    if (!demoLoadFailed()) reportLoadFailure(backToRoom ?? undefined);
+    if (demoLoadFailed()) return;
+    reportLoadFailure(backToRoom ?? undefined);
+    queueLoadFailed();
   },
   openTorrentFile: (path) => void openTorrent(path),
   playbackRestart: () => {
@@ -382,6 +386,7 @@ function onFileLoaded() {
   restoreTrackChoice();
   resetEnd();
   void loadPlaylist();
+  queueFileLoaded();
   resolveTitleIfMissing();
   // Releases the knob, clears mpv's sticky `start`, and seeks only if the
   // load did not already begin at the resume point.
