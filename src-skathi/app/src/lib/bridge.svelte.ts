@@ -71,6 +71,7 @@ import { WASH_W, washOver } from './wash';
 import { playlistReordered, slideTitle, title } from './title.svelte';
 import { noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, noteSeekLanded } from './undo-log';
 import { upNextFileLoaded } from './up-next';
+import { queueFileLoaded, queueLoadFailed, queueOpening, queuePathMoved } from './queue-mix.svelte';
 import { attachTorrentSubtitles, releaseTorrent, torrent } from './torrent.svelte';
 import { applyTiming, restoreTrackChoice, viewerAttaches } from './tracks.svelte';
 import { restoreUpscale, upscaleSourceChanged } from './upscale.svelte';
@@ -118,12 +119,13 @@ export const playerHooks: PlayerHooks = {
   beforeLoad: async (path, run) => {
     // First: the lines below let go of the queue and end the cast it reads.
     noteFilmLeaving(run);
+    queueOpening();
     demoGivesWay();
     // Its button ("try again") would open over what is being opened now.
     dropPluginNotice();
     // Whatever opens now replaces mpv's playlist: the queued folder's look
     // must not write into the new one (`filesOpened` watches again for one file).
-    forgetFolder();
+    forgetFolder(false, run);
     // Opening another file while casting ends the session first: mpv is
     // about to start playing locally, and two playbacks at once — one
     // here, one on the TV — is never what a viewer meant. The exception
@@ -185,7 +187,9 @@ export const playerHooks: PlayerHooks = {
     noteFilmFailed();
     resumeLoadFailed();
     fileOpenFailed();
-    if (!demoLoadFailed()) reportLoadFailure(backToRoom ?? undefined);
+    if (demoLoadFailed()) return;
+    reportLoadFailure(backToRoom ?? undefined);
+    queueLoadFailed();
   },
   openTorrentFile: (path) => void openTorrent(path),
   playbackRestart: () => {
@@ -319,6 +323,7 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
       resetSeekProbe();
       resetSkipGuard();
       maybeStartThumbs();
+      queuePathMoved();
       break;
     case 'playlist-pos':
       if (player.playlistPos !== title.lastPlaylistPos) {
@@ -382,6 +387,7 @@ function onFileLoaded() {
   restoreTrackChoice();
   resetEnd();
   void loadPlaylist();
+  queueFileLoaded();
   resolveTitleIfMissing();
   // Releases the knob, clears mpv's sticky `start`, and seeks only if the
   // load did not already begin at the resume point.

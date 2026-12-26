@@ -10,6 +10,7 @@
   import PluginFetching from '$lib/components/PluginFetching.svelte';
   import PluginLinkDialog from '$lib/components/PluginLinkDialog.svelte';
   import { linkInstall } from '$lib/plugins/link-install.svelte';
+  import PlaylistsDialog from '$lib/components/PlaylistsDialog.svelte';
   import PluginSection from '$lib/components/plugins/PluginSection.svelte';
   import { answerPluginAsk, plugins } from '$lib/plugins/runtime.svelte';
   import { pluginSection } from '$lib/plugins/section.svelte';
@@ -77,6 +78,7 @@
   import { subs } from '$lib/subs.svelte';
   import { answerVpnAsk, net, torrentPositions, watchedFiles } from '$lib/torrent.svelte';
   import { openInNewWindow } from '$lib/new-window.svelte';
+  import { addLink, pickForQueue } from '$lib/queue-mix.svelte';
   import { popupMenu } from '$lib/popup-menu.svelte';
   import { selectTrack } from '$lib/tracks.svelte';
 
@@ -84,6 +86,7 @@
   const ctxActions: MenuActions = {
       openFile: () => void openFileDialog(),
       openLink: () => void openLinkDialog(),
+      addToQueue: () => void pickForQueue(),
       newWindow: () => void openInNewWindow(),
       backToStart: () => void backToStart(),
       toggleInfo: () => toggleInfo(player.hasFile),
@@ -135,6 +138,7 @@
     onclose={closeLinkBox}
     onCancel={cancelOpening}
     onSubmit={(url) => submitLink(url)}
+    onAdd={player.hasFile ? addLink : null}
     onForget={(url) => dropLink(url)}
     onPickTorrentFile={pickTorrentFile}
     onFixYtdlp={fixYtdlp}
@@ -207,6 +211,10 @@
      pages are kept (`pluginSection.stack`), and the sheet comes back scrolled to where it was. -->
 {#if pluginSection.open && !catalog.open}
   <PluginSection />
+{/if}
+
+{#if overlays.playlists}
+  <PlaylistsDialog onclose={() => (overlays.playlists = false)} />
 {/if}
 
 {#if subs.open}

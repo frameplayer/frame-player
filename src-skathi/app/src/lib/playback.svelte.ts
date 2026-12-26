@@ -86,8 +86,9 @@ import {
   toggleMute as mpvToggleMute,
   unmute as mpvUnmute,
 } from './player.svelte';
-import { neighbor, type PlaylistEntry, playEntry } from './playlist.svelte';
+import { claimStep, entryApart, goneFromChosen, opensBack, stepTarget, type PlaylistEntry, playEntry, queueAim, queueFrom } from './playlist.svelte';
 import { isPluginRef } from './plugins/sources';
+import type { QueueStep } from './queue-ref';
 import { endKeyScrub, holdSeek, relativeLanding, seek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
 import { sourceId } from './source';
 import { stepBy, togglePlayback } from './step-engine.svelte';
@@ -417,12 +418,22 @@ export function advance(dir: 1 | -1) {
   // Dark first, then the command: see curtain.svelte.ts. The poster of the file
   // being left is taken meanwhile (before-close.ts).
   // A plugin's episode is queued by reference: its plugin is asked for it (`playEntry`), mpv could not open it.
-  const target = neighbor(dir);
-  if (target && isPluginRef(target.path)) {
-    void playEntry(target);
+  const target = stepTarget(dir);
+  // Nor what it does not hold (a torrent waiting its turn), one that is gone it would pass over without a word, and a
+  // link gone back onto, which it would go on from forward.
+  if (target && (isPluginRef(target.path) || entryApart(target) || opensBack(target.path, dir))) {
+    void playEntry(target, dir);
     return;
   }
-  void Promise.all([raiseCurtain(), beforeClose()]).then(() => command(dir === 1 ? 'playlist-next' : 'playlist-prev', []));
+  const wanted = target ? claimStep(target.index) : () => true;
+  const step = () => void Promise.all([raiseCurtain(), beforeClose()]).then(() => (wanted() ? command(dir === 1 ? 'playlist-next' : 'playlist-prev', []) : undefined));
+  if (!target || queueFrom() !== 'chosen') return step();
+  queueAim.path = target.path;
+  void goneFromChosen(target.path).then((gone) => {
+    if (!wanted()) return;
+    if (gone) void playEntry(target, dir);
+    else step();
+  });
 }
 
 /// Open a specific queue entry — the panel's rows, and Enter on the end screen.
@@ -521,13 +532,14 @@ export async function stepFrame(delta: number) {
   later();
 }
 
-export function openEntry(entry: PlaylistEntry) {
+/// `step`: the queue going on by itself, which passes over an entry that does not open.
+export function openEntry(entry: PlaylistEntry, step: QueueStep = null) {
   if (refusedByRoom()) return;
   if (cast.active) {
     void castFollow(entry);
     return;
   }
-  void playEntry(entry);
+  void playEntry(entry, step);
 }
 
 /**

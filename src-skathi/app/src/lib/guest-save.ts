@@ -24,6 +24,7 @@
 /// of this window's own writes that left that value as it was (`reassert`). A setting changed in
 /// both windows is the later change's.
 import { APPEARANCE_KEY } from './appearance';
+import { PLAYLISTS_KEY } from './queue-items';
 import {
   noteGuestWatch,
   saveGuestChanges,
@@ -400,7 +401,9 @@ async function keepBatch(batch: Batch): Promise<void> {
       ours = false;
     }
     if (!written) continue;
-    if (stores.has(change.k)) {
+    // The saved playlists are read from the storage at each question too. Held, a list renamed there and back
+    // here would read as this window's old copy of it, and be renamed again.
+    if (stores.has(change.k) || change.k === PLAYLISTS_KEY) {
       watched = true;
       continue;
     }
