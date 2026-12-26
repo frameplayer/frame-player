@@ -1,8 +1,6 @@
 /**
- * What the page has open is told to the host whole (`keepTorrents`), and only
- * when it changes: a torrent joins at once and leaves after a grace that a
- * return within it cancels; a resolve overtaken by a newer one does not become the
- * torrent the page follows, so it is not kept open by being there.
+ * What the page has open is told to the host whole (`keepTorrents`), and only when it changes. A
+ * resolve overtaken by a newer one does not become the torrent the page follows.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

@@ -8,8 +8,7 @@ import type { CatalogOrigin } from './remembered';
 /** A title's pictures as TMDB paths (`/abc.jpg`); null where it has none. */
 export interface CatalogArt {
   poster: string | null;
-  /// The wide still, which fills the card's 16:9 slot as a frame does; the upright poster is the
-  /// fallback, standing in the middle of it.
+  /// The wide still, which fills the card's 16:9 slot; the upright poster is the fallback.
   backdrop: string | null;
 }
 
@@ -23,15 +22,14 @@ export interface ArtCandidate {
 
 /**
  * The pictures of the first result that is the origin's title: a series when the release was a
- * season, a film otherwise (else a series), and the same year give or take one (a release is often dated by its
- * premiere, TMDB by its first showing somewhere). A result with no picture at all is passed over.
- * None found: both null, which the caller remembers, so the search is not made again.
+ * season, a film otherwise (else a series), and the same year give or take one (a release is often
+ * dated by its premiere, TMDB by its first showing somewhere). A result with no picture is passed
+ * over. None found: both null, which the caller remembers.
  */
 export function pickCatalogArt(list: readonly ArtCandidate[], origin: Pick<CatalogOrigin, 'season' | 'year'>): CatalogArt {
   const near = (year: number | null) => origin.year === null || year === null || Math.abs(year - origin.year) <= 1;
   const of = (kind: ArtCandidate['kind']) => list.find((i) => i.kind === kind && near(i.year) && (i.poster || i.backdrop));
-  // No season is not proof of a film: a series picked while its details failed was remembered
-  // without one. A film is preferred then, and a series of the name and year still answers.
+  // No season is not proof of a film: a series picked while its details failed has none either.
   const hit = origin.season !== null ? of('tv') : (of('movie') ?? of('tv'));
   return { poster: hit?.poster ?? null, backdrop: hit?.backdrop ?? null };
 }
