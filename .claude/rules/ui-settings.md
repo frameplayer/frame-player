@@ -28,7 +28,7 @@ in [`docs/rules/ui-surfaces.md`](../../docs/rules/ui-surfaces.md); what holds fo
 
 ## Version 2
 
-- **A row is `SettingRow` (or `SwitchRow`), named by its label's dictionary key, and `settings/sections.ts` lists it** for the search (`sections.test.ts` fails on a difference). A control that does not fit goes under its label by itself; a control that is a list has its label at the list's top (`top`).
+- **A row is `SettingRow` (or `SwitchRow`), named by its label's dictionary key, and `settings/sections.ts` lists it** for the search (`sections.test.ts` fails on a difference). What viewers call it besides goes into `settings/search-words.ts`. A control that does not fit goes under its label by itself; a control that is a list has its label at the list's top (`top`).
 - **A field is `SetField`: a text field has no `change` event in Skathi**, so it is saved on Enter and on blur. The search never focuses a found row's control: the Enter that led there may repeat, and the control may erase something.
 - **The sheet takes the window, and the control bar is away while it is up** (`chrome.oscAway`; `SHEET_INSET`, `settings-place.ts`: 52 at the top, 24 elsewhere). Standing over the bar it changed its height with every setting that moved the bar. Its size is counted from the window: in Skathi a percent inside `min()` in the padded grid is of the whole backdrop.
 - **The sheet is hidden while the window is resized by hand** (`hideWhileResizing` on `Dialog`: `visibility: hidden`, the dimming kept): drawing it was the cost (Windows: 26 against 14.6 ms a step), and `display: none` did not win it back. Its width for the narrow layout is read at the release.
