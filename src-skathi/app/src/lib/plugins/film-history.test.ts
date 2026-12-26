@@ -132,7 +132,7 @@ describe('what is kept of a plugin’s film', () => {
     // The reference is not private: it is what the card is filed under.
     expect(isPrivatePath(REF)).toBe(false);
     player.filePath = URL_OF_FILM;
-    saveResumeSnapshot();
+    saveResumeSnapshot({ pos: 600, paused: false });
     expect(stored()).not.toContain('192.168.1.20');
     player.filePath = null;
   });
