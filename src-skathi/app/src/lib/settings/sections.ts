@@ -1,14 +1,9 @@
 /**
- * What the settings are made of: the sections of the menu, and every row of
- * every page, for the search.
+ * What the settings are made of: the sections of the menu, and every row of every page, for the search.
  *
- * A row's id is the dictionary key of its label. The page's markup names the
- * same id (`SettingRow id="…"`, `SETTINGS` in mpv-settings), which is what the
- * search scrolls to; `sections.test.ts` holds the table and the markup to each
- * other, so a row added to a page and not here fails there.
- *
- * Nothing here is translated: the keys are, at the moment of searching, so the
- * index is always in the language the interface is in.
+ * A row's id is the dictionary key of its label, and the page's markup names the same id (`SettingRow id="…"`,
+ * `SETTINGS` in mpv-settings); `sections.test.ts` holds the table and the markup to each other. Nothing here is
+ * translated: the keys are, at the moment of searching.
  */
 
 import type { MessageKey } from '$lib/i18n.svelte';

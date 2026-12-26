@@ -5,37 +5,26 @@ import { IS_MAC } from '$lib/platform';
 import { GLIDES } from '$lib/step-glide';
 import { setSmoothWheel } from '$host/app';
 
-// Tauri doesn't have a Node.js server to do proper SSR
-// so we use adapter-static with a fallback to index.html to put the site in SPA mode
-// See: https://svelte.dev/docs/kit/single-page-apps
-// See: https://v2.tauri.app/start/frontend/sveltekit/ for more info
+// adapter-static with a fallback to index.html: a page of the host's, with no server to render it.
 export const ssr = false;
 
-// Before anything else logs: the issue report keeps the console's last lines,
-// and the ones from starting up are the ones a report about not starting needs.
+// Before anything else logs: the issue report keeps the console's last lines, those of starting up too.
 installConsoleLog();
 
 // A mouse's notch glides on Windows only: on macOS the glide made the wheel worse to scroll with, so
 // there a notch moves the page at once, in the engine's boxes and in the page's own (`StepGlide`).
 setSmoothWheel(GLIDES);
 
-/// Long enough for a file read from the bundle, short enough that a font that
-/// never comes costs a beat rather than a blank window.
+/// Long enough for a file read from the bundle; past it the page shows in the fallback font.
 const FONT_WAIT_MS = 1500;
 
 /**
- * Nothing is rendered until Onest is in, because WebKit does not take back a
- * width it measured against the fallback font. Measured in a dev build with the
- * font served 0.7 s late: after the swap "Открыть файл (O)" kept a box 0.9px
- * short of its own text and broke onto two lines, and the caption in the
- * title bar's corner did the same. Each such box is sized by its content — a
- * flex item, an absolute box with one inset — and nothing ever resized it again.
- * With the font loaded before the first layout there is no swap to get wrong.
+ * Nothing is rendered until the interface's fonts are in: a box sized by its content and measured in the
+ * fallback font may keep that width after the swap, and break its text onto two lines.
  *
- * The two subsets the interface draws with (`unicode-range` loads a face only
- * when text asks for it, so naming the characters is what loads it). The face
- * is variable, so one weight brings all of them. The viewer's own faces (Settings, Appearance,
- * "Type"), when not Onest, are waited for the same way.
+ * `unicode-range` loads a face only when text asks for it, so naming the characters is what loads the two
+ * subsets. The face is variable, so one weight brings all of them. The viewer's own faces (Settings,
+ * Appearance, "Type") are waited for the same way.
  */
 export async function load() {
   if (typeof document === 'undefined' || !document.fonts) return;

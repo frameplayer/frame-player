@@ -194,20 +194,17 @@
   import LookLive from '$lib/components/LookLive.svelte';
   import Onboarding from '$lib/components/Onboarding.svelte';
 
-  // Sidecar frame stepping (StepEngine) is off: stepping goes through mpv,
-  // which shows the correct picture (HDR tone mapping included), made fast by
-  // frame-step.svelte.ts. The sidecar code stays, kept working.
+  // Frame stepping by the sidecar (StepEngine) is off: stepping goes through mpv, which shows the
+  // correct picture, HDR tone mapping included (frame-step.svelte.ts). Its code is kept working.
 
-  // The dark fill under the UI until mpv paints — see start-screen.svelte.ts.
+  // The dark fill under the UI until mpv paints.
   initVideoReady();
-  // The one writer of `chrome.startScreen`: the fullscreen veil and its
-  // shutter window both take their color from it, and a shutter left on the
-  // start screen's color over a black video is a gray flash on every
-  // fullscreen change. Not an import in chrome: start-screen → open → chrome.
+  // The one writer of `chrome.startScreen`, which the fullscreen veil takes its color from: with the wrong
+  // one every fullscreen change flashes. Not an import in chrome: start-screen → open → chrome.
   $effect(() => {
     chrome.startScreen = startScreen.showEmpty;
   });
-  // The hover preview's shape, kept at the last real one — see seekbar.svelte.ts.
+  // The hover preview's shape, kept at the last real one.
   initThumbAspect();
 
   const osdState = $derived(osdPlate());
@@ -216,133 +213,90 @@
 
   onDestroy(shutdown);
 
-  // The window's own title, debounced — see title.svelte.ts.
+  // Debounced, see title.svelte.ts.
   initWindowTitle();
 
-  // Poll a torrent's peers and rate while one is playing, and stop the moment
-  // it is not. Driven by `path` inside the module rather than started when the
-  // magnet was opened, because moving to the next episode of a torrent is a
-  // playlist transition nothing else would report.
-  // The callback is what breaks the one import cycle `src/` had: a completed
-  // torrent file is an ordinary file on disk, so the seekbar can have previews —
-  // but the torrent client has no business knowing that a thumbnail service
-  // exists. `maybeStartThumbs` is idempotent, which this needs, since the poll
-  // reports completion every second from then on. What else holds a torrent
-  // open is handed in the same way, being the opener's state: the picker's,
-  // and the one a load is being made of until it opens or fails
-  // (`keepTorrents`), and a release the catalog is reading the tracks of, for
-  // the length of the read (`probes`).
+  // Poll a torrent's peers and rate while one is playing. Driven by `path` inside the module: moving to
+  // the next episode is a playlist transition nothing else reports.
+  // What it needs from others is handed in, or the imports would be a cycle: a completed file can have
+  // previews (`maybeStartThumbs` is idempotent, as it must be: completion is reported every second), and
+  // what else holds a torrent open is the picker's, the load's until it opens or fails, and a release the
+  // catalog is reading the tracks of.
   trackTorrentPlayback(maybeStartThumbs, () => [
     opening.pick?.info_hash,
     opening.busy ? parseTorrentUrl(opening.attempting)?.infoHash : null,
     ...probes.holding,
   ]);
 
-  // The window shell's standing effects — the cursor hide, the macOS traffic
-  // lights, and the title bar's side measurement. Started from here rather than
-  // left at the module's top level: see the note on `initChrome`.
+  // The modules' standing effects are started from here: a `$effect` at a module's top level throws
+  // `effect_orphan`.
   initChrome();
-  // The announcement feed: its requests while "News and invitations" is on, the start screen's
-  // snapshot of it, and the notification that shows itself.
   initAnnounce();
-  // The control bar, off the page once it has faded out — see `faded`.
   const oscGone = faded(() => chrome.idle || chrome.oscAway);
-  // Now Playing: what Control Center and Windows' media controls show, and
-  // where the media keys and the AirPods' pause go. Started here for the same reason as the chrome's effects.
   initNowPlaying();
-  // The display stays on while a film plays.
   initKeepAwake();
-  // The process above other programs while something plays, where the viewer asked for it (Windows).
+  // Windows: the process above other programs while something plays.
   initPlayPriority();
   // Which device plays the sound, for its own offset (Bluetooth lag).
   initAudioOutput();
-  // Keeps the window in the picture's shape while "match video aspect ratio"
-  // is on. It is told when the shell owns the window's size, because a fit
-  // that stood down for fullscreen has to be given its turn afterwards, and
-  // when the start screen is up, where the window is nobody's.
+  // Keeps the window in the picture's shape while "match video aspect ratio" is on. A fit that stood down
+  // for fullscreen has to be given its turn afterwards, so it is told who owns the window's size.
   initWindowShape({
     sizeOwned: () => chrome.fullscreen || chrome.isMaximized,
     resting: () => startScreen.showEmpty || demo.on,
     settled: curtainSettled,
-    // The shape a source had when last shown, fitted to before its picture comes; and kept when shown.
+    // The shape a source had when last shown, fitted to before its picture comes.
     expected: (path) => rememberedShape(path),
     seen: rememberShape,
-    // For the pinch: fullscreen only — "maximized" is any window at the
-    // zoomed frame on macOS, and a pinch has to be able to bring one back.
+    // For the pinch: "maximized" is any window at the zoomed frame on macOS, and a pinch has to be able to
+    // bring one back.
     fullscreen: () => chrome.fullscreen,
-    // What a pinch may not resize under: a dialog (ours or the system's) and
-    // the casting screen, which fill the window and would be drawn twice.
+    // A dialog or the casting screen fills the window and would be drawn twice under a pinch.
     covered: () => chrome.sheetOpen || chrome.fileDialogOpen || cast.remote,
   });
-  // The dark between two pictures. It is told when a load is under way, which
-  // is the one case where staying down past its cap is right.
+  // The dark between two pictures. A load under way is the one case where staying down past its cap is right.
   initCurtain({ loading: () => opening.busy });
-  // The loading plate is up: from here the bars come up beside it, as they
-  // always did — a slow source is not kept waiting for a window move that
-  // may be many seconds off. See `curtain.bare`.
-  // `curtain.bare` is read as well as answered: the plate can be up *before*
-  // the curtain comes down (the room's own open, a torrent still resolving),
-  // and an effect that only watched the plate had already run by then.
+  // The loading plate is up: the bars come up beside it rather than wait for a window move that may be
+  // many seconds off. `curtain.bare` is read as well as answered: the plate can be up *before* the curtain
+  // comes down (the room's own open, a torrent still resolving).
   $effect(() => {
     if (curtain.bare && (opening.busy || (sync.opening && !player.hasFile))) curtainCovered();
   });
-  // Where the two bars are, for everything placed against them — measured
-  // once, read by script and by CSS (`--bar-reach` and the rest).
-  // Before the bars are measured: the look decides where they stand.
+  // Before the bars are measured (`--bar-reach` and the rest): the look decides where they stand.
   initAppearance();
   initWindowLook();
   initBars();
-  // Lifts the subtitles clear of the control bar while it is up. Its own
-  // effects rather than the chrome's: what it measures is the bar, but what it
-  // writes is an mpv option, and the shell has no business knowing about those.
   initSubShift();
-  // Releases the skip guard from the *television's* position: while casting,
-  // mpv is paused and `noteLocalPosition` never fires.
+  // While casting mpv is paused, and the skip guard is released from the television's position.
   initEndScreen();
-  // The next file of a queue, offered in "continue watching" once the one before it is finished.
   initUpNext();
   initSkipDetect();
   initSkipDatabases();
   initAudioScreen();
-  // Keeps the window shell told what is over the video.
   initOverlays();
-  // Measures how late this process's own timer runs, which is the only way to
-  // tell a block of the whole machine from one inside mpv — see stall.svelte.ts.
+  // How late this process's own timer runs tells a block of the whole machine from one inside mpv.
   initStallWatch();
-  // Says so while mpv compiles the upscaler, which stops the picture for
-  // seconds the first time on Windows — see upscale.svelte.ts.
+  // Says so while mpv compiles the upscaler, which stops the picture for seconds the first time on
+  // Windows.
   onDestroy(initUpscaleWatch());
-  // Follows Windows HDR being switched under the player while the SDR-to-HDR
-  // conversion is on. Once mpv is up: it is created on the first open, and the
-  // two timers have nothing to look at before.
+  // Follows Windows HDR being switched while the SDR-to-HDR conversion is on. Once mpv is up: before it the
+  // two timers have nothing to look at.
   $effect(() => {
     if (player.ready) return initUpscaleDisplayWatch();
   });
-  // Says once that the network chosen for animation is still to be downloaded.
   onDestroy(initNeuralHint());
-  // Ends mpv once the start screen has stood a while with nothing that needs it.
   initMpvIdle();
-  // Restores the remembered audio/subtitle choice as the track list fills up —
-  // a standing effect, not a one-shot, because external subtitles arrive after
-  // `file-loaded`.
+  // A standing effect, not a one-shot: external subtitles arrive after `file-loaded`.
   initTracks();
   initSubtitleChoice();
-  // Watching together: applies what arrives from the room, keeps this player
-  // in step with it, and reports whether it is ready to be played to. Started
-  // from here like every other module's standing effects, and for the same
-  // reason — a `$effect` at a module's top level throws `effect_orphan`.
   initSync();
   /// The room's film is awaited from another member: the plate says so.
   const sent = $derived(sync.opening ? shareWait() : null);
-  // An invitation is *offered*, never obeyed: a custom scheme is a surface any
-  // page on the internet can aim at, and a link that silently pulled a viewer
-  // out of their film and into a stranger's room would be a far worse bargain
-  // than one extra click.
+  // An invitation is *offered*, never obeyed: any page on the internet can aim at a custom scheme.
   $effect(() => {
     if (invite.code) overlays.room = true;
   });
-  // A magnet clicked in a browser is offered on the same terms: the link box,
-  // with the magnet in it, and "Open" left to the viewer (see `offerLink`).
+  // A magnet clicked in a browser is offered on the same terms (`offerLink`).
   $effect(() => {
     const magnet = invite.magnet;
     if (!magnet) return;
@@ -350,8 +304,8 @@
     void offerLink(magnet);
   });
 
-  // A plugin link (`frameplayer2://plugin/install?…`) only puts a question; nothing is downloaded
-  // before the viewer's press (plugins/link-install.svelte.ts).
+  // A plugin link only puts a question; nothing is downloaded before the viewer's press
+  // (plugins/link-install.svelte.ts).
   $effect(() => {
     if (invite.plugin) takePluginLink();
   });
@@ -360,11 +314,9 @@
     if (linkInstall.file) takePluginFile();
   });
 
-  // The seekbar and the taskbar follow the TV while casting — see bridge.svelte.ts.
   initCastFollow();
 
-  /// The announcement's title-bar button (announce.svelte.ts): the film's title comes first, so with
-  /// a film open it is the mark alone.
+  /// The announcement's title-bar button (announce.svelte.ts). With a film open it is the mark alone.
   const newsButton = $derived.by(() => {
     const entry = titlebarEntry();
     if (!entry) return null;
@@ -379,7 +331,6 @@
     };
   });
 
-  // Plugins: the list is read, and the parts of the player a plugin may drive take their calls.
   // No plugin runs until something of its own is asked for (plugins/runtime.svelte.ts).
   connectPlugins();
   initPluginSurfaces();
@@ -450,8 +401,7 @@
       />
     {/if}
   {:else if audioScreen.on}
-    <!-- An audio file's end is its screen with the play button: the cards
-         would offer a poster decoded from a file that has no picture. -->
+    <!-- An audio file's end is its screen with the play button: it has no picture for the cards' poster. -->
     <AudioScreen />
   {:else if endOfFile.shown}
     <EndScreen
@@ -468,23 +418,10 @@
     />
   {/if}
 
-  <!-- The second half of this condition is the room's own open, and it is the
-       one wait in the player that had nothing on screen at all: joining a room
-       that is watching a torrent is a magnet resolve of up to ninety seconds,
-       during which `beforeLoad` has not run — mpv has not been handed anything
-       yet — so `busy` was false and the viewer sat on the start screen with a
-       single line in the room chip for the whole of it. Reported, correctly, as
-       a player that does nothing.
-
-       Gated on there being no file, which is the same trade the casting screen
-       makes: while the room switches films this player is still legitimately
-       playing the previous one, and covering a moving picture with a status
-       plate for ninety seconds reads as the player dying. There the chip is
-       enough, because there is something to look at. -->
-  <!-- And it stays after the load for the room's own film until frames come
-       (`startingRoomFilm`): the plate used to go with the `loadfile`, and a
-       torrent at 0 bytes then showed a black window with the swarm's state
-       nowhere on it. -->
+  <!-- Also while the room's own film is awaited (a magnet may resolve for ninety seconds, with mpv handed
+       nothing yet, so `busy` is false), but only with no file open: a moving picture is not covered, and
+       the room's chip says it then. And after the load until frames come (`startingRoomFilm`): a torrent at 0
+       bytes shows a black window. -->
   {#if opening.busy || (sync.opening && !player.hasFile) || sync.startingRoomFilm}
     <LoadingOverlay
       label={sync.startingRoomFilm && !opening.busy ? t('sync.starting') : (sent?.label ?? opening.label)}
@@ -503,13 +440,9 @@
     />
   {/if}
 
-  <!-- The casting screen: while the TV plays, this window is a remote, and
-       what it shows must never be the stale paused frame pretending to be
-       playback — nor a hole to the desktop (gotcha 10), hence the opaque
-       fill in its CSS rather than a bare overlay. Gated on `remote`, not
-       `active`: during the prepare rung local playback deliberately keeps
-       running, and covering a playing picture with a status card would read
-       as the player dying for the length of the remux. -->
+  <!-- While the TV plays this window is a remote, and must show neither the stale paused frame nor a hole to
+       the desktop, so its fill is opaque. Gated on `remote`, not `active`: during the prepare rung local
+       playback keeps running. -->
   {#if cast.remote}
     <CastScreen
     title={title.displayTitle}
@@ -576,10 +509,8 @@
     <PluginNotice notice={pluginNotice.now} film={!startScreen.showEmpty} />
   {/if}
 
-  <!-- Deliberately outside .osc: this is the one control that has to stay up
-       while the UI is chrome.idle, since the whole point is to appear over video the
-       viewer is not touching. Its offset is fixed rather than tied to the bar,
-       so it does not hop when the OSC comes and goes. -->
+  <!-- Outside .osc: it has to stay up while the UI is idle. Its offset is fixed, so it does not hop when the OSC
+       comes and goes. -->
   {#if (endOfFile.hint || (skipNotice.on && !chrome.overlayOpen && !endOfFile.shown)) && !mini.stashed}
     <SkipButton
       hint={endOfFile.hint}
@@ -609,8 +540,7 @@
 
   <MiniTab />
 
-  <!-- After the bar, so it paints over it: its shield keeps the pointer off
-       everything under the title bar while the player is its own preview. -->
+  <!-- After the bar, so it paints over it: its shield keeps the pointer off everything under the title bar. -->
   {#if onboarding.active}
     <Onboarding />
   {/if}
@@ -618,9 +548,8 @@
     <LookLive />
   {/if}
 
-  <!-- Last, after every anchor it can have: a CSS anchor inside a fixed or absolute box (the bars, a
-       menu) is found only by a box that follows it. A tip of a window of the page's own is drawn in
-       that window (`tips.host`). -->
+  <!-- Last, after every anchor it can have: a CSS anchor inside a fixed or absolute box is found only by a box
+       that follows it. A tip of a window of the page's own is drawn in that window (`tips.host`). -->
   {#if tips.tooltip && !tips.host}
     <Tooltip tooltip={tips.tooltip} />
   {/if}
@@ -633,10 +562,8 @@
     height: 100%;
     background: transparent;
     overflow: hidden;
-    /* Onest has no Han glyphs: a Chinese character falls through to the first
-       face that has one, named so it is the system's UI face rather than
-       whatever `system-ui` resolves to for the glyph. YaHei UI before YaHei:
-       the UI cut has the tighter line spacing Windows' own interface uses. */
+    /* Onest has no Han glyphs, so the system's UI face is named. YaHei UI before YaHei: the UI cut has the tighter
+       line spacing of Windows' own interface. */
     font-family:
       var(--face-digits), var(--face), 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI',
       'Microsoft YaHei', system-ui, sans-serif;
@@ -644,11 +571,8 @@
     -webkit-user-select: none;
   }
 
-  /* Fill for the time while mpv is not painting yet. Black, not the start
-     screen tint: launching with a file (Open with) must bring the window up
-     already looking like the player — it used to flash #101016 and snap to
-     black mid-appearance. A separate class rather than no-video: that one
-     also removes the title-bar gradient, which is not wanted here. */
+  /* Until mpv paints. Black, not the start screen's tint: launching with a file must bring the window up already
+     looking like the player. Not no-video, which also removes the title-bar gradient. */
   .player.backdrop {
     background: #000;
   }
@@ -662,10 +586,8 @@
     word-break: break-word;
   }
 
-  /* Above the entire UI: layout jumps during the transition stay invisible.
-     Color: on the start screen — its background (so the transition does not
-     blink black), with video — black; set via --veil-color on .player and
-     mirrored to the shutter window. */
+  /* Above the entire UI, so layout jumps during the transition stay invisible. The start screen's color on the
+     start screen, black with video (--veil-color on .player). */
   .veil {
     position: absolute;
     inset: 0;
@@ -676,8 +598,7 @@
     transition: opacity 0.15s ease;
   }
 
-  /* Switching on is instant (no transition): by the time the resize happens
-     the veil must be fully opaque; only the dissolve is animated */
+  /* Instant: by the time the resize happens the veil must be fully opaque. */
   .veil.on {
     opacity: 1;
     transition: none;
@@ -688,22 +609,18 @@
     inset: 0;
     background: transparent;
 
-    /* One shadow for everything that sits over the video: video title, app
-       name, timecodes, logo. Weaker than the old one, which read as a black
-       outline on bright frames. Changed in one place. */
+    /* One shadow for everything that sits over the video. */
     --ui-shadow:
       0 1px 2px rgba(0, 0, 0, 0.55),
       0 0 6px rgba(0, 0, 0, 0.3);
-    /* The same for shapes: drop-shadow follows the alpha channel rather than
-       the element box, so it traces the SVG logo and not its rectangle. */
+    /* The same for shapes: drop-shadow follows the alpha channel rather than the element box. */
     --ui-shadow-drop:
       drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55))
       drop-shadow(0 0 6px rgba(0, 0, 0, 0.3));
   }
 
-  /* Until a file is open the window is opaque: neither the desktop before mpv
-     initializes nor the startup stages are visible. After .backdrop on
-     purpose: the start screen keeps its tint while mpv is still warming up. */
+  /* Until a file is open the window is opaque. After .backdrop: the start screen keeps its tint while mpv is
+     still warming up. */
   .player.no-video {
     background: var(--base);
   }
