@@ -1527,7 +1527,7 @@ export const ru = {
   'set.clear_recent_btn': 'Очистить список',
   'set.clear': 'Вся история',
   'set.clear_hint':
-    'Удалит позиции просмотра, список «Продолжить просмотр» и все превью с диска. Отменить нельзя.',
+    'Удалит позиции просмотра, список «Продолжить просмотр» и все превью с диска. Отменить нельзя. Сохранённые плейлисты останутся, забудется только место, где каждый был остановлен.',
   'set.clear_btn': 'Очистить историю',
 
   // Key bindings editor. `keys.<id>` mirrors ActionId in keys.svelte.ts — a new
@@ -1779,7 +1779,7 @@ export const ru = {
   'playlists.empty': 'Плейлистов пока нет. Откройте очередь и выберите «Сохранить как плейлист…».',
   'playlists.count': 'Записей: {n}',
   'playlists.place': 'продолжить с {n} из {total}',
-  'playlists.playing': 'Играет сейчас',
+  'playlists.playing': 'играет сейчас',
   'playlists.rename': 'Переименовать',
   'playlists.delete': 'Удалить плейлист',
   'playlists.delete_sure': 'Удалить?',

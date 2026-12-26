@@ -71,7 +71,7 @@ import { WASH_W, washOver } from './wash';
 import { playlistReordered, slideTitle, title } from './title.svelte';
 import { noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, noteSeekLanded } from './undo-log';
 import { upNextFileLoaded } from './up-next';
-import { queueFileLoaded, queueLoadFailed, queueOpening } from './queue-mix.svelte';
+import { queueFileLoaded, queueLoadFailed, queueOpening, queuePathMoved } from './queue-mix.svelte';
 import { attachTorrentSubtitles, releaseTorrent, torrent } from './torrent.svelte';
 import { applyTiming, restoreTrackChoice, viewerAttaches } from './tracks.svelte';
 import { restoreUpscale, upscaleSourceChanged } from './upscale.svelte';
@@ -323,6 +323,7 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
       resetSeekProbe();
       resetSkipGuard();
       maybeStartThumbs();
+      queuePathMoved();
       break;
     case 'playlist-pos':
       if (player.playlistPos !== title.lastPlaylistPos) {

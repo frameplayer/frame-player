@@ -30,10 +30,15 @@
   import { CAPTION, GAP, TORRENT_GAP, TORRENT_PICTURE, gridCard, homeSize, inView, listIn, posterWidth, railLength, tabIn, tabsOf, torrentGrid, type HomeTab } from '$lib/home-layout';
   import { endSearch, home, resetHome, setHomeTab } from '$lib/home.svelte';
   import { locale, t } from '$lib/i18n.svelte';
+  import { naturalOrder } from '$lib/music';
+  import { isPluginRef } from '$lib/plugins/sources';
   import { newWindow, openInNewWindow } from '$lib/new-window.svelte';
   import { plugins } from '$lib/plugins/runtime.svelte';
   import { openPluginSection } from '$lib/plugins/section.svelte';
   import { sectionTitle } from '$lib/plugins/words';
+  import { addToQueue, itemOf } from '$lib/queue-mix.svelte';
+  import { overlays } from '$lib/overlays.svelte';
+  import { savedPlaylists } from '$lib/saved-playlists.svelte';
   import { showOsd } from '$lib/osd.svelte';
   import { whatsNewBadge } from '$lib/whats-new.svelte';
   import { openPost, startEntry } from '$lib/announce.svelte';
@@ -389,6 +394,14 @@
     return list;
   }
 
+  /// What a card adds to the queue: its film, or its series' ones there are, in their order.
+  function queueable(group: RecentGroup) {
+    return [...group.items]
+      .filter((item) => !item.missing)
+      .sort((a, b) => naturalOrder.compare(a.path, b.path))
+      .flatMap((item) => itemOf({ path: isPluginRef(item.id) ? item.id : item.path, title: item.title ?? '', named: !!item.title }) ?? []);
+  }
+
   /// `single`: a card of "Recently watched", which is one file even when it is an episode.
   function recentMenu(group: RecentGroup, at: At, keyboard: boolean, single = false) {
     const list: MenuRow[] = [];
@@ -399,6 +412,8 @@
     if (newWindow.available && !group.missing && isLocalFile(group.head.path)) {
       list.push({ glyph: 'play', name: t('start.new_window'), act: () => void openInNewWindow([group.head.path]) });
     }
+    const films = group.missing ? [] : queueable(group);
+    if (films.length) list.push({ glyph: 'queue', name: t('queue.add'), act: () => void addToQueue(films) });
     list.push({ glyph: 'pin', name: t(group.pinned ? 'start.unpin' : 'start.pin'), act: () => setPinned(group.items, !group.pinned) });
     if (!group.missing && canReveal(group.head.path)) {
       list.push({
@@ -429,6 +444,7 @@
       },
     ];
     if (known) {
+      list.push({ glyph: 'queue', name: t('queue.add'), act: () => void addToQueue([{ src: known.magnet, hash: known.infoHash, title: row.name ?? known.name ?? undefined }]) });
       list.push({
         glyph: update ? 'plus' : 'refresh',
         name: t('torrent.update'),
@@ -483,7 +499,7 @@
 />
 
 {#snippet nameBlock(left: boolean)}
-  <NameBlock {left} size={size.size} low={size.low} {first} news={whatsNewBadge() ?? feedBadge()} {onOpenFile} {onOpenLink} {onOpenCatalog} sections={pluginWays} {onOpenRoom} {onOpenSettings} />
+  <NameBlock {left} size={size.size} low={size.low} {first} news={whatsNewBadge() ?? feedBadge()} {onOpenFile} {onOpenLink} {onOpenCatalog} sections={pluginWays} onOpenPlaylists={savedPlaylists().length ? () => (overlays.playlists = true) : null} {onOpenRoom} {onOpenSettings} />
 {/snippet}
 
 {#snippet offNote()}

@@ -1410,7 +1410,7 @@ export const zh = {
   'set.clear_recent_hint': '从开始界面移除文件及其保存的播放位置。音轨选择、延迟和画面设置会保留。',
   'set.clear_recent_btn': '清空列表',
   'set.clear': '全部历史记录',
-  'set.clear_hint': '删除播放位置、“继续观看”列表以及磁盘上的所有缩略图。此操作无法撤销。',
+  'set.clear_hint': '删除播放位置、“继续观看”列表以及磁盘上的所有缩略图。此操作无法撤销。已保存的播放列表会保留，仅清除各列表上次播放到的位置。',
   'set.clear_btn': '清除历史记录',
   'key.space': '空格',
   'kgroup.playback': '播放',

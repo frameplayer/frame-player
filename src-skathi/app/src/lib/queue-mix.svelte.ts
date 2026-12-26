@@ -8,17 +8,20 @@
  * around it again (`queueFilms`).
  */
 import { pathsExist } from '$host/files';
+import { open as pickPath } from '$host/dialogs';
 import { getProperty } from '$host/mpv';
 
 import { isAnnouncementSource } from './announce/played';
+import { withFileDialog } from './chrome.svelte';
 import { isDemoSource } from './demo.svelte';
 import { sayOnceShown } from './endscreen.svelte';
 import { baseName, displayName, extensionOf } from './format';
 import { t } from './i18n.svelte';
 import type { Attempt } from './latest';
-import { cancelLoadFailure, opening, overtaken } from './open.svelte';
+import { recentLinks, rememberLink } from './history.svelte';
+import { cancelLoadFailure, closeLinkBox, opening, overtaken } from './open.svelte';
 import { showOsd } from './osd.svelte';
-import { beginOpen, loadFiles, player, SUBTITLE_EXTENSIONS, watchOpens } from './player.svelte';
+import { beginOpen, isNetworkSource, loadFiles, player, SUBTITLE_EXTENSIONS, watchOpens } from './player.svelte';
 import { type PlaylistEntry, type QueuedFilm, appendToQueue, playlist, queueAim, queueFilms, queueFrom, queueSettled, waitingPath } from './playlist.svelte';
 import { isPluginRef, isPluginSource } from './plugins/sources';
 import { type QueueItem, expandAt, nextTry, sameItems } from './queue-items';
@@ -107,6 +110,23 @@ export async function addToQueue(items: readonly QueueItem[]) {
   await appendToQueue(films);
   if (films.length === 1) showOsd(t('queue.added_one', { title: nameOf(films[0]) }));
   else showOsd(t('queue.added', { n: films.length }));
+}
+
+/** "Add files…": the queue's own way in, and the context menu's. */
+export async function pickForQueue() {
+  const picked = await withFileDialog(() => pickPath({ multiple: true })).catch(() => null);
+  const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
+  if (paths.length) await addToQueue(paths.map((src) => ({ src })));
+}
+
+/** "Add to queue" of the link box: a link, a magnet or a link to a `.torrent`, kept among the recent ones as an opened one is. */
+export function addLink(url: string) {
+  const src = url.trim();
+  if (!src) return;
+  closeLinkBox();
+  rememberLink(src);
+  opening.box.recent = recentLinks();
+  void addToQueue([{ src }]);
 }
 
 // ---- Opening ----
@@ -294,10 +314,35 @@ async function goOnIfIdle(opens: { readonly stale: boolean }, loads: number, pat
   if (at < 0) return;
   const next = nextAlive(all, at, going, new Set([at]));
   // The failure of a list that has run out is said as any other is (`reportLoadFailure`).
-  if (next === null) return;
+  if (next === null) {
+    // Nothing is on its way any more, whatever the grace that verdict waits for.
+    opening.busy = false;
+    return;
+  }
   cancelLoadFailure();
   sayPassed(all[at].title);
   await open(all[next], going);
+}
+
+/// How long a link may take to open before the wait is shown: a direct one is usually up by then.
+const LINK_WAIT_MS = 400;
+
+/**
+ * mpv has gone on to another entry of the queue. One it opens by itself has no open of ours around it, and a link may
+ * be ten seconds with yt-dlp over the last film's frame: the loading plate stands for it as for any link. It goes when
+ * a film is up or the failure is said. From the bridge.
+ */
+export function queuePathMoved() {
+  const path = player.filePath;
+  if (!path || queueFrom() !== 'chosen' || wire.on || opening.busy) return;
+  if (!isNetworkSource(path) || parseTorrentUrl(path) || isPluginSource(path)) return;
+  setTimeout(() => {
+    if (player.filePath !== path) return;
+    // Refused while mpv has no file open. By mpv and not by `file-loaded`, which may come before the path does.
+    void getProperty('seekable', 'flag').catch(() => {
+      if (player.filePath === path && !opening.busy) opening.busy = true;
+    });
+  }, LINK_WAIT_MS);
 }
 
 /** Another film is about to be opened: what failed before it is no step on the way to it. From the bridge. */

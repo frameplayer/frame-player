@@ -378,8 +378,7 @@ export async function playEntry(entry: PlaylistEntry, step: QueueStep = null): P
  */
 export async function goneFromChosen(path: string): Promise<boolean> {
   if (queueOrigin !== 'chosen' || !isLocalFile(path)) return false;
-  const [there] = await pathsExist({ paths: [path] }).catch(() => [true]);
-  return there === false;
+  return pathsExist({ paths: [path] }).then((there) => there?.[0] === false, () => false);
 }
 
 // ---- Posters --------------------------------------------------------------

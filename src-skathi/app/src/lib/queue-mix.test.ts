@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mpv = vi.hoisted(() => ({ list: [] as string[], at: -1, dead: new Set<string>(), gone: new Set<string>(), given: [] as string[], tried: [] as string[], up: (_: string) => {}, failed: (_: string) => {}, sync: () => {} }));
+const mpv = vi.hoisted(() => ({ list: [] as string[], at: -1, opening: false, dead: new Set<string>(), gone: new Set<string>(), given: [] as string[], tried: [] as string[], up: (_: string) => {}, failed: (_: string) => {}, sync: () => {} }));
 const swarm = vi.hoisted(() => ({ files: {} as Record<string, string[]>, asked: [] as string[], port: 5000 }));
 
 /** mpv opens the entry it stands at, or goes on from it. */
@@ -44,6 +44,10 @@ vi.mock('$host/mpv', async (orig) => ({
   }),
   getProperty: vi.fn(async (name: string) => {
     if (name === 'idle-active') return mpv.at < 0;
+    if (name === 'seekable') {
+      if (mpv.opening) throw new Error('unavailable');
+      return true;
+    }
     if (name === 'playlist/count' || name === 'playlist-count') return mpv.list.length;
     const at = /^playlist\/(\d+)\/filename$/.exec(name);
     return at ? (mpv.list[Number(at[1])] ?? null) : null;
@@ -87,7 +91,8 @@ import { advance, openEntry } from './playback.svelte';
 import { player } from './player.svelte';
 import { t } from './i18n.svelte';
 import { PLAYLISTS_KEY, type QueueItem } from './queue-items';
-import { addToQueue, changedList, initQueueMix, playPlaylist, queueAsItems, queueFileLoaded, queueLoadFailed, queueOpening, saveQueueAs, saveQueueChanges } from './queue-mix.svelte';
+import { opening } from './open.svelte';
+import { addToQueue, changedList, initQueueMix, playPlaylist, queueAsItems, queueFileLoaded, queueLoadFailed, queueOpening, queuePathMoved, saveQueueAs, saveQueueChanges } from './queue-mix.svelte';
 import { createPlaylist, savedPlaylist, savedPlaylists } from './saved-playlists.svelte';
 import { parseTorrentUrl } from './source';
 
@@ -113,7 +118,7 @@ initQueueMix();
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
   localStorage.clear();
-  Object.assign(mpv, { list: [], at: -1, dead: new Set(), gone: new Set(), given: [], tried: [] });
+  Object.assign(mpv, { list: [], at: -1, opening: false, dead: new Set(), gone: new Set(), given: [], tried: [] });
   Object.assign(swarm, { files: { [A]: ['s01e01.mkv', 's01e02.mkv'], [B]: ['film.mkv'] }, asked: [] });
   osd.said = [];
   mpv.sync = () => {
@@ -175,6 +180,21 @@ describe('adding', () => {
 });
 
 describe('going through it', () => {
+  it('shows the wait for a link mpv moved onto by itself, and only while it is not open', async () => {
+    await start(file(1), link);
+    advance(1);
+    await settle();
+    queuePathMoved();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(opening.busy).toBe(false);
+    mpv.opening = true;
+    queuePathMoved();
+    await vi.advanceTimersByTimeAsync(500);
+    mpv.opening = false;
+    expect(opening.busy).toBe(true);
+    opening.busy = false;
+  });
+
   it('opens a torrent at its turn, puts its files in its place, and comes out on the other side', async () => {
     await start(file(1), { src: magnet(A) }, file(2));
     advance(1);

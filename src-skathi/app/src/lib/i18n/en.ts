@@ -1503,7 +1503,7 @@ export const en = {
   'set.clear_recent_btn': 'Clear the list',
   'set.clear': 'All history',
   'set.clear_hint':
-    'Deletes playback positions, the “Continue watching” list and every preview on disk. This cannot be undone.',
+    'Deletes playback positions, the “Continue watching” list and every preview on disk. This cannot be undone. Saved playlists stay; only the place each was left at is forgotten.',
   'set.clear_btn': 'Clear history',
 
   'key.space': 'Space',
@@ -1744,7 +1744,7 @@ export const en = {
   'playlists.empty': 'No playlists yet. Open the queue and choose “Save as playlist…”.',
   'playlists.count': 'Videos and tracks: {n}',
   'playlists.place': 'continue from {n} of {total}',
-  'playlists.playing': 'Playing now',
+  'playlists.playing': 'playing now',
   'playlists.rename': 'Rename',
   'playlists.delete': 'Delete the playlist',
   'playlists.delete_sure': 'Delete?',

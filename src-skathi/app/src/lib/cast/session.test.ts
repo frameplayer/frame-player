@@ -64,6 +64,11 @@ vi.mock('$host/cast', async (orig) => ({
   dlnaLoadUrl: vi.fn(async () => 'video/x-matroska'),
 }));
 
+// The queue here is a chosen one, whose files are looked for before they are played: they are all there.
+vi.mock('$host/files', async (orig) => ({
+  ...(await orig<typeof import('$host/files')>()),
+  pathsExist: vi.fn(async ({ paths }: { paths: string[] }) => paths.map(() => true)),
+}));
 vi.mock('$host/torrents', async (orig) => ({
   ...(await orig<typeof import('$host/torrents')>()),
   torrentLocalPath: vi.fn(async () => null),
