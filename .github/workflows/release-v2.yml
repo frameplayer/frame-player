@@ -4,7 +4,7 @@
 # It runs on every push to `main`, where version 2 lives beside version 1 since 2026-12-17 (it was
 # developed on the `v2` branch before); version 1's own release (release.yml) has its own gate, so
 # a push releases neither unless its version moved. The plan it follows is docs/v2-beta-release.md
-# ("CI: a workflow on the v2 branch", "Velopack", "The release pipeline").
+# ("CI: the workflows on main", "Velopack", "The release pipeline").
 #
 # **The gate is the tag.** `src-skathi/VERSION` is the version; when `v<VERSION>` exists already the
 # push is an ordinary one and only the first job runs (seconds). A release that failed is retried by
