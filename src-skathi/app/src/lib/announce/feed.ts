@@ -1,23 +1,16 @@
 /**
- * An announcement entry as the player draws it, read out of the verified feed.
+ * An announcement entry as the player draws it, read out of the verified feed: the host has already checked
+ * the signature and decided the entry is for this player (`announce.rs`).
  *
- * The Rust side has already checked the signature and decided the entry is for
- * this player (`announce.rs`); this is the shape of what it carries. Reading is
- * lenient where the contract says to be — an unknown block or field is
- * skipped, a block whose media is off the allow-list is skipped — and strict
- * where a surface would otherwise be drawn half: no label, no short line, no
- * surface at all means no entry.
- *
- * `scripts/announce/check.ts` runs the same reader with a `problems` list and
- * refuses a draft that produced any, so what a player tolerates is never what
- * a publish was allowed to contain. See shared/announce/README.md.
+ * Lenient where the contract says to be (an unknown block or field, a block whose media is off the
+ * allow-list: skipped) and strict where a surface would be drawn half: no label, no short line, no surface
+ * means no entry. See shared/announce/README.md.
  */
 import LIMITS from '../../../../../shared/announce/limits.json';
 import { linkAllowed, resolveMedia, youtubeId } from './hosts';
 import { plainText } from './md';
 
-/// Source characters allowed per unit of the drawn limit: room for the markup and the links'
-/// addresses around the text, and a bound on what is parsed at all.
+/// Source characters allowed per unit of the drawn limit: room for the markup and the links' addresses.
 const RAW_PER_UNIT = 4;
 
 export const LANGS = ['en', 'ru', 'zh'] as const;
@@ -65,7 +58,7 @@ export interface Problem {
 }
 
 export interface ReadContext {
-  /** The feed's own address: relative media resolve against it. */
+  /** Relative media resolve against it. */
   base: string;
   devOrigin?: string | null;
   problems?: Problem[];
@@ -74,15 +67,11 @@ export interface ReadContext {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The string for a language, falling back to English. */
 export function localize<T>(value: Localized<T>, lang: Lang): T {
   return value[lang] ?? value.en;
 }
 
-/**
- * Display width in units: a Han character or full-width form counts 2, so
- * one limit holds for all three languages.
- */
+/** Display width: a Han character or full-width form counts 2, so one limit holds for all three languages. */
 export function units(s: string): number {
   let n = 0;
   for (const ch of s) {
@@ -115,8 +104,7 @@ class Reader {
       this.problem(path, 'needs an "en" text');
       return null;
     }
-    // English is required, so a source over the bound takes the whole text with it; a translation
-    // over it is dropped and English shown in its place.
+    // English is required, so a source over the bound takes the whole text with it; a translation is dropped.
     if (max !== null && v.en.length > max * RAW_PER_UNIT) {
       this.problem(`${path}.en`, `longer than ${max * RAW_PER_UNIT} characters of source`);
       return null;
@@ -132,8 +120,7 @@ class Reader {
         this.problem(`${path}.${lang}`, 'must be a non-empty string');
         continue;
       }
-      // Bounded before it is parsed: a signed feed may be 256 KiB, and the Markdown parser has no
-      // business with more than a few times the longest text a surface draws.
+      // Bounded before the Markdown parser sees it: a signed feed may be 256 KiB.
       if (max !== null && s.length > max * RAW_PER_UNIT) {
         this.problem(`${path}.${lang}`, `longer than ${max * RAW_PER_UNIT} characters of source`);
         continue;
@@ -370,18 +357,17 @@ class Reader {
   }
 }
 
-/** One entry, or null when it cannot be drawn. */
+/** Null when it cannot be drawn. */
 export function readEntry(raw: unknown, ctx: ReadContext): Entry | null {
   return new Reader(ctx).entry(raw, 'entry');
 }
 
-/** Every entry that can be drawn, in the order given. */
 export function readEntries(raws: unknown[], ctx: ReadContext): Entry[] {
   const r = new Reader(ctx);
   return raws.map((e, i) => r.entry(e, `entries[${i}]`)).filter((e): e is Entry => e !== null);
 }
 
-/** The image a small surface shows for an entry: the post's first picture. */
+/** The image a small surface shows: the post's first picture. */
 export function thumbnail(entry: Entry): { src: string; sha256: string } | null {
   for (const b of entry.post.blocks) {
     if (b.type === 'image') return { src: b.src, sha256: b.sha256 };

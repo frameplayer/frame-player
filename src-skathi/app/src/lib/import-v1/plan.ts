@@ -1,10 +1,7 @@
-/**
- * What an import would bring, as the screen counts it: one number per switch. Pure; the merge it
- * counts with is the one that runs (`merge.ts`), against what is here now.
- */
+/** What an import would bring, one number per switch, counted by the merge that runs (`merge.ts`). Pure. */
 import { GROUPS, allowed, merge, takenBy, type Group, type Stored } from './merge';
 
-/** A switch of the screen: the four groups of stored values, and the subtitle fonts (files). */
+/** The four groups of stored values, and the subtitle fonts (files). */
 export const PICKS = [...GROUPS, 'fonts'] as const;
 export type Pick = (typeof PICKS)[number];
 
@@ -21,8 +18,8 @@ export function planOf(theirs: Stored, files: Files, ours: (key: string) => stri
   const every: ReadonlySet<Group> = new Set(GROUPS);
   const result = merge(allowed(theirs, every), ours, every);
   return {
-    // Videos to go on with and recent links: the titles and subtitle lists that come with them are theirs, not more.
-    // With none of either, what else the history would bring (a title, a subtitle list) is still something to bring.
+    // The titles and subtitle lists that come with positions and links are theirs, not more; with none of
+    // either, they are still something to bring.
     history: (result.taken.positions ?? 0) + (result.taken.links ?? 0) || takenBy(result, 'history'),
     tracks: takenBy(result, 'tracks'),
     keys: takenBy(result, 'keys'),
@@ -32,7 +29,7 @@ export function planOf(theirs: Stored, files: Files, ours: (key: string) => stri
   };
 }
 
-/** How many torrents version 1 remembers: they are not moved by this import, and the screen says so. */
+/** They are not moved by this import, and the screen says so. */
 export function torrentsOf(theirs: Stored): number {
   try {
     const stored: unknown = JSON.parse(theirs['frameplayer.torrents'] ?? '{}');

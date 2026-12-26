@@ -1,11 +1,10 @@
 /**
- * Where an announcement may send the viewer and fetch its media from.
- * Compiled in, never read from the feed — see shared/announce/README.md,
- * "Hosts". The Rust side keeps the media half too (`announce::media_allowed`),
- * since it is what actually fetches.
+ * Where an announcement may send the viewer and fetch its media from. Compiled in, never read from the feed
+ * (shared/announce/README.md, "Hosts"). The host keeps the media half too (`announce::media_allowed`), since
+ * it is what actually fetches.
  */
 
-/** Pages an `open` action or a Markdown link may open in the browser. */
+/** For an `open` action or a Markdown link. */
 const LINK_HOSTS = new Set(['frameplayer.app', 'www.frameplayer.app', 'github.com']);
 
 /** The site's YouTube wrapper. Direct embeds from the app's own origin fail
@@ -40,9 +39,8 @@ export function mediaAllowed(url: string, devOrigin: string | null = null): bool
 }
 
 /**
- * A media path from the feed as an absolute address on an allowed host, or
- * null. A relative path resolves against the feed's own address; nothing that
- * resolves elsewhere (`//other.host/…`, `javascript:`) survives the check.
+ * A media path from the feed as an absolute address on an allowed host, or null; nothing that resolves
+ * elsewhere (`//other.host/…`, `javascript:`) survives the check.
  */
 export function resolveMedia(src: string, base: string, devOrigin: string | null = null): string | null {
   let url: string;
@@ -54,7 +52,6 @@ export function resolveMedia(src: string, base: string, devOrigin: string | null
   return mediaAllowed(url, devOrigin) ? url : null;
 }
 
-/** YouTube ids are eleven characters of base64url. */
 export function youtubeId(id: unknown): string | null {
   return typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
 }
