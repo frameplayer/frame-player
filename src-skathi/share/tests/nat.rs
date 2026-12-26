@@ -1,8 +1,7 @@
 //! Which pairs of home networks find each other, with the routers imagined (RFC 4787's terms).
 //!
-//! A real pair of homes answers for itself only. Here the two things a router decides, which outside
-//! port a packet gets and whose packets are let back in, are set by hand, so every pair is tried and
-//! the pairs that cannot work are known by name.
+//! The two things a router decides, which outside port a packet gets and whose packets are let back
+//! in, are set by hand, so the pairs that cannot work are known by name.
 
 use std::{
     collections::{HashMap, HashSet},
