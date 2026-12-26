@@ -1,6 +1,6 @@
 /**
- * When smooth motion asks for fewer frames: mpv drops what the graphics card
- * has no time to show, and one bad stretch is not yet the machine.
+ * When smooth motion asks for fewer frames: mpv drops what the graphics card has no time to show,
+ * and one bad stretch is not yet the machine.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

@@ -1,9 +1,6 @@
 /**
- * The dark between two pictures, and above all its ways back.
- *
- * What it covers is a film that is playing. A curtain that misses its moment
- * is a transition that looks the way it used to; one that stays down is a
- * player showing black over sound, which nobody can tell from a broken one.
+ * The dark between two pictures, and above all its ways back: a curtain that stays down is black
+ * over sound.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,11 +11,9 @@ vi.mock('$host/mpv', async (orig) => ({
   getProperty: vi.fn(async () => null),
   setProperty: vi.fn(async () => undefined),
 }));
-// The Mac, where the dark is the video view's to make: the platform under test
-// is otherwise whatever the user agent of the test runner happens to say.
+// The Mac, where the dark is asked of the video view first.
 vi.mock('./platform', () => ({ IS_MAC: true }));
 
-/// Whether there is a video view to fade, and what was asked of it.
 let viewThere = true;
 const fades: { to: number; ms: number }[] = [];
 
@@ -102,7 +97,8 @@ describe('coming down', () => {
   });
 
   it('waits only for its paint where the dark came at once', async () => {
-    // No video view to fade (version 2's host): the fill goes up already dark, with no transition to wait for.
+    // No video view to fade (this app's host): the fill goes up already dark, with no transition to
+    // wait for.
     viewThere = false;
     let landed = false;
     void raiseCurtain().then(() => (landed = true));
@@ -207,7 +203,7 @@ describe('who draws it', () => {
     await down();
     expect(curtain.drawn).toBe(true);
 
-    // Lifted by whoever made it, and still there to be lifted while it fades.
+    // Still there to be lifted while it fades.
     viewThere = true;
     curtainFileLoaded();
     curtainSettled(240);
@@ -222,8 +218,8 @@ describe('who draws it', () => {
   });
 
   it('is not decided by the call made before there is a view at all', async () => {
-    // Launch: mpv has not made its view, and the page puts the picture back
-    // in case it was reloaded with the dark down.
+    // Launch: mpv has not made its view, and the page puts the picture back in case it was reloaded
+    // with the dark down.
     viewThere = false;
     initCurtain({ loading: () => loading });
     await vi.advanceTimersByTimeAsync(50);
@@ -273,8 +269,8 @@ describe('ways back', () => {
     await down();
     curtainFileLoaded();
     liftCurtain(0);
-    // Timers of the change that was called off must not act on the next one —
-    // here one that nobody announced, which resets nothing on its way in.
+    // Timers of the change that was called off must not act on the next one, here one that nobody
+    // announced.
     await vi.advanceTimersByTimeAsync(NO_PICTURE_MS - 100);
     curtainFileStarted();
     await vi.advanceTimersByTimeAsync(200);
@@ -289,10 +285,8 @@ describe('ways back', () => {
   });
 });
 
-// Opening from the start screen: the window is about to move to a shape nobody
-// knows yet, and what floats over the picture waits for it. A `bare` that
-// outlives its curtain hides the control bar for the rest of the session, so
-// every way back has to end it.
+// Opening from the start screen: what floats over the picture waits for the window's new shape. A
+// `bare` that outlives its curtain hides the control bar for the rest of the session.
 describe('over no picture', () => {
   it('is bare only when there was nothing to cover', async () => {
     await down();
@@ -321,8 +315,7 @@ describe('over no picture', () => {
   });
 
   it('gives the bars back to a file that shows nothing, while the curtain stays', async () => {
-    // A damaged or half-downloaded file: no frame, no file-loaded, so the dark
-    // waits for its cap — the controls must not wait with it.
+    // A damaged or half-downloaded file: no frame, no file-loaded, so the dark waits for its cap.
     nothing();
     void raiseCurtain();
     expect(curtain.bare).toBe(true);

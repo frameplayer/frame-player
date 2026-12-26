@@ -1,8 +1,9 @@
 /**
- * Which graphics card the player draws and decodes on: the row in Settings, Video, on Windows.
+ * Which graphics card the player draws and decodes on (Settings, Video; Windows).
  *
- * The choice is the host's (`src/windows/gpu_choice.rs`): it is needed before there is a page, and holds from the
- * next start. Not offered in a window another player opened, whose settings are a copy (`guest.rs`).
+ * The choice is the host's (`src/windows/gpu_choice.rs`): it is needed before there is a page, and
+ * holds from the next start. Not offered in a window another player opened, whose settings are a
+ * copy (`guest.rs`).
  */
 import { restartApp } from '$host/app';
 import { chooseGraphicsCard, graphicsCards, type GraphicsCards } from '$host/graphics';
@@ -29,7 +30,6 @@ export function gpuOffered(): boolean {
   return !isGuestWindow && worthChoosing(gpu.cards);
 }
 
-/// What the host said last is what is shown: a read asked for before a choice does not come over it.
 const reads = latest();
 
 /** Not while a choice is being saved: its answer is newer than what a read would find. */
@@ -50,7 +50,8 @@ async function read(): Promise<void> {
 /// The newest choice not sent yet.
 let wanted: { key: string | null } | null = null;
 
-/** A card by its key, or null for Automatic. Quick ones are saved one after another, and the last holds. */
+/** A card by its key, or null for Automatic. Quick choices are saved one after another, and the last
+ *  holds. */
 export async function chooseGpu(key: string | null): Promise<void> {
   if (gpu.restarting) return;
   if (!gpu.saving && (gpu.cards?.chosen?.key ?? null) === key) return;
@@ -74,7 +75,7 @@ export async function chooseGpu(key: string | null): Promise<void> {
   gpu.saving = false;
 }
 
-/** The player started again on the chosen card, with the open file at its place, as after an update. */
+/** The player started again on the chosen card, with the open file at its place. */
 export async function restartForGpu(): Promise<void> {
   if (gpu.saving || gpu.restarting) return;
   gpu.restarting = true;
@@ -82,7 +83,7 @@ export async function restartForGpu(): Promise<void> {
     keepPlaceForRestart();
     await restartApp();
   } catch (e) {
-    // Do not leave the snapshot behind, or a later ordinary start would open a video by itself.
+    // Or a later ordinary start would open a video by itself.
     dropResumeSnapshot();
     gpu.restarting = false;
     showOsd(t('set.gpu_not_restarted'));

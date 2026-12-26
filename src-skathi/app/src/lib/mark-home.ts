@@ -1,18 +1,15 @@
 /**
- * The title bar's mark turning into a house while the pointer is on it: with a file open the mark is
- * the way back to the start screen, and the shape says so.
+ * The title bar's mark turning into a house while the pointer is on it: with a file open it is the
+ * way back to the start screen. The frame's upper corners meet as the roof, the lower ones as the
+ * walls. Each corner is the same run of points in both shapes, so every step between them is a
+ * drawing too.
  *
- * Nothing is swapped. The two upper corners of the frame meet as the roof, the two lower ones move in
- * as the walls, gaps between them left as the mark has them, and the triangle stays inside, a little
- * smaller. Each corner is the same run of points in both shapes (a line, a curve, a line), so every
- * step between them is a drawing too.
- *
- * Two springs, the frame's a little ahead of the triangle's: a pointer that leaves half-way turns the
- * shape around from where it is, with the speed it has.
+ * Two springs, the frame's a little ahead of the triangle's: a pointer that leaves half-way turns
+ * the shape around with the speed it has.
  */
 type Point = readonly [number, number];
 
-/** The mark's drawing at one step, for the paths of `AppMark.svelte` (its 24 by 24 box). */
+/** The paths of `AppMark.svelte` (its 24 by 24 box). */
 export interface MarkShape {
   corners: string;
   triangle: string;
@@ -21,7 +18,7 @@ export interface MarkShape {
 const mirror = (points: readonly Point[], x: boolean, y: boolean): Point[] =>
   points.map(([a, b]) => [x ? 24 - a : a, y ? 24 - b : b]);
 
-/** A corner's points: where it starts, the curve's start, two controls and end, where it ends. */
+/** Where it starts, the curve's start, two controls and end, where it ends. */
 const CORNER: readonly Point[] = [[3.2, 7.6], [3.2, 5.9], [3.2, 4.4], [4.4, 3.2], [5.9, 3.2], [7.6, 3.2]];
 const ROOF: readonly Point[] = [0, 0.28, 0.42, 0.58, 0.72, 1].map((k) => [3 + 9 * k, 10.9 - 7.5 * k]);
 const WALL: readonly Point[] = [[5, 15], [5, 18.2], [5, 19.7], [6.1, 20.8], [7.6, 20.8], [9.8, 20.8]];
@@ -35,7 +32,6 @@ const PLAY_INSIDE: readonly Point[] = [[10.3, 11.2], [10.3, 16], [14.6, 13.6]];
 const between = (from: readonly Point[], to: readonly Point[], k: number): string[] =>
   from.map(([x, y], i) => `${(x + (to[i][0] - x) * k).toFixed(2)} ${(y + (to[i][1] - y) * k).toFixed(2)}`);
 
-/** The drawing with the frame at `frame` and the triangle at `play`, 0 the mark and 1 the house. */
 export function markShape(frame: number, play: number): MarkShape {
   const corners = FRAME.map((corner, i) => {
     const p = between(corner, HOUSE[i], frame);
@@ -51,7 +47,7 @@ interface Spring {
   readonly damping: number;
 }
 
-/** The longest step the springs are advanced by at once, in seconds. */
+/** In seconds. */
 const STEP = 1 / 240;
 /** A frame that came later than this (the window was covered) counts as this long. */
 const LONGEST_FRAME = 0.032;
@@ -67,9 +63,9 @@ function advance(s: Spring, to: number, seconds: number): void {
 const settled = (s: Spring, to: number): boolean => Math.abs(to - s.at) < 0.002 && Math.abs(s.speed) < 0.05;
 
 /**
- * Runs the change and hands every step to `draw`; `null` is the mark at rest, which `AppMark` draws
- * from its own paths. No frame is asked for once the shape stands still. `calm` (the system's reduced
- * motion, asked at each change) goes to the other shape at once.
+ * Runs the change and hands every step to `draw`; `null` is the mark at rest. No frame is asked for
+ * once the shape stands still. `calm` (the system's reduced motion, asked at each change) goes to
+ * the other shape at once.
  */
 export function markMorph(draw: (shape: MarkShape | null) => void, calm: () => boolean) {
   const frame: Spring = { at: 0, speed: 0, stiffness: 420, damping: 34 };

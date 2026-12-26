@@ -1,31 +1,15 @@
 /**
- * An audio file, played as one: its cover, its tags, its lyrics, and an album
- * that plays on from track to track.
+ * An audio file, played as one: its cover, its tags, its lyrics, and an album that plays on from
+ * track to track.
  *
- * A file is an audio file when it has a sound track and no picture to watch —
- * cover art is a video track to mpv, flagged `albumart`, and does not count
- * (`player.pictureTracks`). That is known only once the track list has been
- * read for *this* file (`player.tracksOf`), a beat after it opens; until then
- * the extension stands in, so that an album going from one track to the next
- * keeps its screen up and a film after a song does not flash the song's cover.
+ * Cover art is a video track to mpv, so what decides is `player.pictureTracks`, once the track list
+ * has been read for *this* file (`player.tracksOf`); until then the extension stands in, so that an
+ * album keeps its screen up between tracks and a film after a song does not flash the song's cover.
+ * The cover is the page's to draw (`audio-display=no`): mpv would make it the video, with the
+ * window fitted to its square.
  *
- * The cover is the web view's (`audio-display=no` in session.ts): the picture
- * in the file, else one beside it that is plainly the cover (`cover_art` in
- * audio_meta.rs). mpv's own drawing would make it the video, with the window
- * fitted to its square at its own size.
- *
- * **An album plays on by itself.** The end of a file is ours (`keep-open=always`,
- * the end screen and its countdown) — right for an episode, wrong between two
- * songs, where the screen and the five seconds are a gap in the music. So an
- * audio file gets mpv's own `keep-open=yes` for itself
- * (`file-local-options`, gone with the file): mpv moves to the next entry the
- * moment this one ends, keeps the audio output open across (`gapless-audio`,
- * mpv's default `weak`, for tracks in one format) and has the next file opened
- * ahead of time (`prefetch-playlist`, local files only — a stream's next entry
- * is somebody's bandwidth). It stops on the last entry as before, and wraps
- * under repeat-all as `loop-playlist` always could. Not while casting or in a
- * room — both move the queue themselves — and not when the viewer has turned
- * auto-advance off.
+ * **An album plays on by itself** with mpv's own `keep-open=yes` and `prefetch-playlist` for the
+ * file, so that the sound has no gap: → docs/rules/mpv-playback.md.
  */
 
 import { untrack } from 'svelte';
@@ -61,16 +45,15 @@ class AudioScreen {
   /// host to draw where the page is not (bridge.svelte.ts).
   wash = $state.raw<Uint8ClampedArray | null>(null);
   tags = $state<AudioTags>({ artist: null, album: null, year: null });
-  /// The line of the lyrics being sung, when the file has any (an `.lrc`
-  /// beside it is found by `sub-auto` like a subtitle) and they are on.
+  /// The line of the lyrics being sung, when the file has any and they are on.
   lyric = $derived(this.on ? lyricLine(player.subText) : '');
 }
 
 export const audioScreen = new AudioScreen();
 
-/// The audio screen is what the window shows, and its ground is all there is under the interface. As under the
-/// start screen (`startGround`), a fullscreen change then has no picture to move, and shows this ground while
-/// the interface is away: shell/Root.svelte on the page, the host's cover where the page is not drawn.
+/// The audio screen is what the window shows, and its ground is all there is under the interface: a
+/// fullscreen change then has no picture to move, and shows this ground instead (shell/Root.svelte
+/// on the page, the host's cover where the page is not drawn).
 export function audioGround(): boolean {
   return audioScreen.on && !startGround();
 }
@@ -101,9 +84,8 @@ async function readTags(path: string) {
 }
 
 async function readCover(path: string) {
-  // The cover of the previous track stays up until this one's is known: an
-  // album's tracks nearly always share one, and a blank between them would be
-  // a blink on every track change.
+  // The previous track's cover stays up until this one's is known: an album's tracks nearly always
+  // share one, and a blank between them would blink.
   const bytes = isNetworkSource(path)
     ? null
     : await coverArt({ path }).catch(() => null);
@@ -121,7 +103,8 @@ async function readCover(path: string) {
   if (old) URL.revokeObjectURL(old);
 }
 
-/// mpv's end-of-file mode and prefetch for this file — see the module comment.
+/// mpv's end-of-file mode and prefetch for this file. A stream's next entry is somebody's
+/// bandwidth: only a file is read ahead.
 function playOn(local: boolean, on: boolean) {
   void command('set', ['file-local-options/keep-open', on ? 'yes' : 'always']).catch(() => {});
   void command('set', ['file-local-options/prefetch-playlist', on && local ? 'yes' : 'no']).catch(
@@ -129,11 +112,8 @@ function playOn(local: boolean, on: boolean) {
   );
 }
 
-/// The standing effects. Call during a component's initialization — see the
-/// `$effect` rule in docs/rules/frontend.md.
+/// Call during a component's initialization: see the `$effect` rule in docs/rules/frontend.md.
 export function initAudioScreen() {
-  // Up or down. Settled by the tracks once they are read for this file;
-  // before that, by the extension.
   $effect(() => {
     const path = player.filePath;
     if (!path) return;
@@ -142,28 +122,25 @@ export function initAudioScreen() {
       return;
     }
     audioScreen.on = soundOnly(player);
-    // The seekbar's previews go by the same word. Started on a file whose extension did not say it was sound:
-    // dropped. Not started on one whose extension did, and which has a picture: started now.
+    // The seekbar's previews go by the same word: dropped where the extension did not say it was
+    // sound, started where it did and there is a picture.
     const sound = audioScreen.on;
     untrack(() => (sound ? dropStoryboard() : maybeStartThumbs()));
   });
 
-  // What it shows. Not before the tracks are read for this file: the screen
-  // stays up from one song to the next, and at the moment `path` moves mpv
-  // has not opened the new file yet — its tags read back as unavailable.
+  // Not before the tracks are read for this file: at the moment `path` moves mpv has not opened it
+  // yet, and its tags read back as unavailable.
   $effect(() => {
     const path = player.filePath;
     if (!audioScreen.on || !path || player.tracksOf !== path || readFor === path) return;
     readFor = path;
     void readTags(path);
     void readCover(path);
-    // There is no picture coming for the curtain to wait for, and no window
-    // shape to morph to: the screen is what is there.
+    // There is no picture coming for the curtain to wait for, and no window shape to morph to.
     if (curtain.on) liftCurtain();
   });
 
-  // Dropped with the screen, so the next audio file never opens on the last
-  // one's cover from minutes ago.
+  // Dropped with the screen, so the next audio file never opens on an old cover.
   $effect(() => {
     if (audioScreen.on) return;
     readFor = null;
@@ -175,13 +152,11 @@ export function initAudioScreen() {
     audioScreen.tags = { artist: null, album: null, year: null };
   });
 
-  // The album plays on. Re-decided when anything it depends on changes
-  // mid-file: a room joined, a cast started, auto-advance switched off.
   $effect(() => {
     const path = player.filePath;
     if (!audioScreen.on || !path || player.tracksOf !== path) return;
-    // Not into an entry mpv cannot open (a torrent waiting its turn): the end of this one is the player's then. Nor is a
-    // link read ahead: only a file is.
+    // An entry mpv cannot open (a torrent waiting its turn): the end of this one is the player's
+    // then.
     const next = neighbor(1);
     const apart = !!next && (isPluginRef(next.path) || entryApart(next));
     playOn(!isNetworkSource(path) && !isNetworkSource(next?.path ?? null), playlist.autoAdvance && !apart && !playback.session && !wire.on);

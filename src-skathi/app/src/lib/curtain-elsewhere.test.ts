@@ -1,7 +1,4 @@
-/**
- * The dark between two pictures, off the Mac: the web view draws it, and the
- * video view is never asked.
- */
+/** Off the Mac the page draws the dark between two pictures, and the video view is never asked. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

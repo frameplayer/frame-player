@@ -1,10 +1,10 @@
 /**
- * When the picture of a home layout is shown beside the card that picks it (Settings, Appearance; the
- * onboarding's habits): after the pointer has rested on a card for `SHOW_MS`, at once from one card to
- * the next while one is up, `HIDE_MS` after the pointer left, at once for the keyboard's focus, and
- * gone at Escape (the owner's choice of «Детали 2», 7). A touch has no hover and shows nothing.
+ * When the picture of a home layout is shown beside the card that picks it: after the pointer has
+ * rested for `SHOW_MS`, at once from one card to the next while one is up and for the keyboard's
+ * focus, and gone `HIDE_MS` after the pointer left, or at Escape. A touch has no hover and shows
+ * nothing.
  *
- * Pure but for the timers, which are handed in, so the rules are tested without a page.
+ * The timers are handed in, for the tests.
  */
 
 export const SHOW_MS = 350;
@@ -40,24 +40,22 @@ export class PreviewHover<T> {
     }, ms);
   }
 
-  /** The pointer came onto a card (not a touch). */
   enter(v: T) {
     if (this.shown !== null) this.put(v);
     else this.later(v, SHOW_MS);
   }
 
-  /** The pointer left the card, or the picture. */
+  /** The card, or the picture. */
   leave() {
     if (this.shown === null) this.put(null);
     else this.later(null, HIDE_MS);
   }
 
-  /** The keyboard's focus came onto a card. */
   focus(v: T) {
     this.put(v);
   }
 
-  /** Escape: true when there was a picture to take away. */
+  /** True when there was a picture to take away. */
   escape(): boolean {
     const had = this.shown !== null;
     this.put(null);

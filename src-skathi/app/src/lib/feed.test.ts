@@ -72,7 +72,7 @@ describe('findFeedUpdate', () => {
   });
 
   it('does not offer the other codec as an update, however alike the names are', () => {
-    // HEVC is newer and one token apart — exactly what a similarity score accepts.
+    // HEVC is newer and one token apart: what a similarity score would accept.
     expect(findFeedUpdate(feed, AVC, 'Show 3 | WEB-DL 1080p | AVC | 1-11')).toBeNull();
   });
 

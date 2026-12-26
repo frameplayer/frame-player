@@ -1,24 +1,18 @@
 /**
- * Short interface texts break where a reader would (frontend.md, "Two generations"): a second sentence
- * that would leave one or two words on the line above starts a line of its own, by a line break in the
- * dictionary, and the last words of a sentence are held together by a no-break space where they would
- * otherwise stand alone on a line. `text-wrap: balance` on the elements evens the lines out; where a
- * sentence begins is still the dictionary's.
- *
- * What a test can see is the dictionary: a break that leaves a word alone after it, a break inside a
- * sentence, and a break in a string whose element does not draw it (`white-space: pre-line`).
+ * Short interface texts break where a reader would (frontend.md, "Two generations"). What a test
+ * can see is the dictionary: a break that leaves a word alone after it, one inside a sentence, and
+ * one in a string whose element does not draw it (`white-space: pre-line`).
  */
 import { describe, expect, it } from 'vitest';
 
 import { DICTS, type MessageKey } from './i18n.svelte';
 
-/// The strings with a line break of their own, each drawn by an element with `white-space: pre-line`
-/// (RoomEntry.svelte `.entry-sub.lines`, the settings' notes
-/// `.settings-foot.lines` in LookTab; ConfFoot splits its string at the break). A break added to another string goes here with its element.
+/// The strings with a line break of their own, each drawn by an element with `white-space:
+/// pre-line` (RoomEntry.svelte `.entry-sub.lines`, LookTab's `.settings-foot.lines`; ConfFoot
+/// splits its string at the break). A break added to another string goes here with its element.
 const BROKEN: readonly MessageKey[] = ['sync.lead', 'set.conf_foot', 'look.hint', 'set.preview_place_hint'];
 
-/// The short texts the rule was applied to (onboarding, the home screen, the room's entry, the end
-/// screen): none may leave a word alone after a break.
+/// The short texts the rule is applied to.
 const SHORT: readonly MessageKey[] = [
   ...BROKEN,
   'onb.import_privacy',

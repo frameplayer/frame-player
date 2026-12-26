@@ -1,7 +1,3 @@
-/**
- * Keeping a subtitle line off the band the control bar covers.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import { bandSides, clearOf, parseRoom, sameRule, sameSides, underRule } from './bar-clear';

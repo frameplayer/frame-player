@@ -1,12 +1,10 @@
 /**
- * Where everything stands in the small player of Settings → Appearance (LookPicture.svelte), for a look.
+ * Where everything stands in the small player of Settings → Appearance (LookPicture.svelte), for a
+ * look. By arithmetic, in a picture 600 units wide: a change of look is the same parts with other
+ * numbers, and each travels from where it was. Pure.
  *
- * Every part is placed by arithmetic, in a picture 600 units wide, and nothing by the layout: a change of
- * look is then the same parts with other numbers, and each travels from where it was. Pure.
- *
- * The panel and the classic bar's shade are two layers, and only their opacity changes between them. The
- * panel keeps the box it has (or would have: `panel`) on a bar without one, so it fades in where it
- * belongs: one box that was both came out of the shade as large as the shade and shrank into the panel.
+ * The panel and the classic bar's shade are two layers that only fade: the panel keeps its box on a
+ * bar without one (`panel`), so it comes in where it belongs.
  */
 import { titleInBar, type Appearance } from './appearance';
 
@@ -22,19 +20,19 @@ export interface Box {
 
 export interface LookPicture {
   panel: Box;
-  /// The two times, the second by its right edge.
+  /// The second by its right edge.
   elapsed: { x: number; y: number };
   total: { right: number; y: number };
   track: { x: number; y: number; w: number };
-  /// The clusters by their left edge and their middle line.
+  /// By their left edge and their middle line.
   volume: { x: number; y: number };
   transport: { x: number; y: number };
   rest: { x: number; y: number };
-  /// The seek preview: its plate (drawn for `near` alone), its frame and its text, by the text's middle.
+  /// The seek preview: its plate (for `near` alone), its frame and its text, by the text's middle.
   plate: Box;
   frame: Box;
   text: { x: number; y: number; h: number };
-  /// The film's title in the bar, by its middle, and by its left edge where it starts at the left.
+  /// By its middle, and by its left edge where it starts at the left.
   title: { x: number; y: number };
   titleLeft: { x: number; y: number };
 }
@@ -44,28 +42,25 @@ const FLOATING_W = 320;
 const PAD = 14;
 export const TIME_W = 34;
 export const TIME_H = 12;
-/// The room the picture's title has in the bar.
 export const TITLE_W = 120;
 export const VOLUME_W = 68;
 export const TRANSPORT_W = 76;
 export const REST_W = 68;
 export const FRAME = { w: 96, h: 54 };
 const LINE = 14;
-/// Where along the seekbar the pointer rests.
 export const HOVER = 0.52;
-/// …and with the film's title in the middle of the bar: beside it, or one would hide the other.
+/// With the film's title in the middle of the bar: beside it.
 export const HOVER_ASIDE = 0.78;
 
 /**
- * `look`: the one in force. `panel`: the same picks on a panel bar, for the box the panel waits in while
- * the bar is the classic one. `row`: the preview's time and chapter in one row.
+ * `panel`: the same picks on a panel bar, for the box the panel waits in while the bar is the
+ * classic one. `row`: the preview's time and chapter in one row.
  */
 export function lookPicture(look: Appearance, panel: Appearance, row: boolean): LookPicture {
   const classic = look.bar === 'minimal';
   const box = panelBox(classic ? panel : look);
   const compact = look.density === 'compact';
   const h = compact ? 46 : 62;
-  // The classic bar's row reaches the window's sides and stands a little lower than a panel's.
   const from = classic ? { x: PAD, w: PICTURE_W - 2 * PAD, y: PICTURE_H - h - 4 } : { x: box.x + PAD, w: box.w - 2 * PAD, y: box.y };
   const trackY = from.y + (compact ? 15 : 31);
   const rowY = from.y + (compact ? 33 : 46);
@@ -86,7 +81,7 @@ export function lookPicture(look: Appearance, panel: Appearance, row: boolean): 
     frameBottom = top;
     textY = row ? top + 8 : top + 1;
   } else {
-    // Over the edge with all of it, or down by the track, on the plate.
+    // Over the bar's edge, or down by the track on the plate.
     textY = (look.preview === 'near' ? trackY - 13 : top - 8) - textH;
     frameBottom = textY - 4;
   }

@@ -23,8 +23,8 @@ describe('ActivationGate', () => {
     gate.activated(0);
     // The activating click: the page still says it is not focused.
     expect(gate.swallows(10_000, false, INTERVAL)).toBe(true);
-    // The focus event lands a moment later, then the second click of a double
-    // click — the page is focused by now, and the click still must not pause.
+    // The focus event, then the second click of a double click: the page is focused by now, and it
+    // still must not pause.
     gate.activated(10_005);
     expect(gate.swallows(10_200, true, INTERVAL)).toBe(true);
     // Past the interval the window is simply active, and a click is a click.

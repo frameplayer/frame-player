@@ -3,23 +3,13 @@ import { untrack } from 'svelte';
 import { chrome } from './chrome.svelte';
 import { fadeOffMs } from './chrome-fade';
 
-/// `hidden()`, once the fade that follows it is over — for taking a surface
-/// that has faded out off the page (`visibility: hidden`) rather than leaving
-/// it transparent.
+/// `hidden()`, once the fade that follows it is over: for taking a faded-out surface off the page
+/// (`visibility: hidden`).
 ///
-/// Transparent is not the same as not drawn. WebKit repaints a layer at zero
-/// opacity exactly as it repaints a visible one, and the control bar's seekbar
-/// is written on every video frame; measured on macOS, its GPU process held
-/// ~200 MB for the whole of playback with the bars hidden, and 16 MB once they
-/// were `visibility: hidden` — the same as with the film paused. Anything that
-/// changes even once a second keeps it there (the torrent chip's rate does).
-///
-/// A timer rather than a delayed `visibility` transition, which was the first
-/// attempt and is the shape that suggests itself. Measured: while the window
-/// belongs to an app that is not frontmost, a `visibility` transition started
-/// together with `opacity`/`transform` hangs at `currentTime` 0 and takes those
-/// two with it, so the bars stayed up at full opacity with their `hidden`
-/// class on. A timer does not depend on WebKit's animation timeline.
+/// A layer at zero opacity is still repainted, and WebKit's GPU process holds ~200 MB for as long
+/// as anything repaints, against 16 MB with the bars hidden. A timer and not a delayed `visibility`
+/// transition: in a window whose app is not frontmost WebKit hangs such a transition at 0, and the
+/// `opacity` beside it.
 ///
 /// Call during a component's initialization: it owns an effect.
 export function faded(hidden: () => boolean) {
@@ -29,8 +19,7 @@ export function faded(hidden: () => boolean) {
       state.on = false;
       return;
     }
-    // The speed the bars fade at (the viewer's, `chrome.fadeMs`), and a little more, so the switch
-    // lands after the last frame of the fade rather than on it.
+    // A little more than the bars' own fade, so the switch lands after its last frame.
     const timer = setTimeout(() => (state.on = true), fadeOffMs(untrack(() => chrome.fadeMs)));
     return () => clearTimeout(timer);
   });

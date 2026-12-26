@@ -1,10 +1,10 @@
 /**
- * The look's live editor: every choice of the look in a panel over the player itself, so each is seen
- * where it is made (issue 417). Over the film that is open when there is one (LookLive.svelte), and over
- * the setup's demo when there is not, where the panel is onboarding's own (`onboarding.allLook`).
+ * The look's live editor: every choice of the look in a panel over the open film (LookLive.svelte),
+ * or over the setup's demo with none open, where the panel is onboarding's own
+ * (`onboarding.allLook`).
  *
- * "As it was" gives back the look the editor was opened with, whole: `lookNow` is that look, taken as it
- * opens, and what makes it up is the list below, so a choice added to the editor is added there.
+ * "As it was" gives back the look the editor was opened with (`lookNow`): a choice added to the
+ * editor is added to that list.
  */
 import { accent, restoreAccent } from './accent.svelte';
 import { appearance, restoreAppearance } from './appearance.svelte';
@@ -37,7 +37,7 @@ export function lookNow() {
 }
 export type LookNow = ReturnType<typeof lookNow>;
 
-/** Whether two looks are one: the order of the picks counts, since it says which gives way. */
+/** The order of the picks counts, since it says which gives way. */
 export const sameLook = (a: LookNow, b: LookNow) => JSON.stringify(a) === JSON.stringify(b);
 
 export function restoreLook(l: LookNow) {
@@ -45,7 +45,7 @@ export function restoreLook(l: LookNow) {
   restoreAccent(l.accent);
   setRounding(l.rounding);
   setWindowButtons(l.buttons);
-  // Not written where it is the same: another window may have chosen since.
+  // Another window may have chosen since.
   if (titleAlign.side !== l.titleAlign) setTitleAlign(l.titleAlign);
   setBarIcons(l.icons);
   setGlassRimTint(l.rim);
@@ -54,18 +54,18 @@ export function restoreLook(l: LookNow) {
   if (timeReadout.remaining !== l.remaining) toggleRemaining();
 }
 
-/** Open it: over the film, or over the demo with none open. */
 export async function openLookLive() {
   if (onboarding.active || onboarding.starting || !onboardingOffered()) return;
   if (!player.hasFile || startScreen.showEmpty) {
     const opens = viewerOpens();
     if (await startOnboarding('look')) return;
-    // Refused for a film opened while it started: the look is then set over that film, once it is shown.
+    // Refused for a film opened while it started: the look is then set over that film, once it is
+    // shown.
     const shown = () => player.hasFile && !startScreen.showEmpty;
     for (let i = 0; i < 100 && !shown() && viewerOpens() !== opens; i++) await new Promise((done) => setTimeout(done, 30));
     if (!shown()) return;
   }
-  // Its bar is the small one, and nothing else of the look is in that window.
+  // Nothing else of the look is in the mini player's window.
   if (mini.on) await exitMini();
   // Both stand at the right.
   overlays.room = false;
@@ -73,11 +73,11 @@ export async function openLookLive() {
   overlays.look = true;
 }
 
-/// How long the seek preview stays up after its choice was touched.
+/// How long the seek preview stays up after its choice was touched, ms.
 const PREVIEW_MS = 5000;
 let previewTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** The film's own seek preview, held for a moment where the panel does not cover it. */
+/** The film's own seek preview, held for a moment. */
 export function showSeekPreview() {
   const rect = seek.wrapEl?.getBoundingClientRect();
   if (!seek.wrapEl || !rect) return;

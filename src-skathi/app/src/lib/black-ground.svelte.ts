@@ -1,10 +1,8 @@
 /**
- * Whether the home screen and the screen of a song stand on black instead of the theme's dark gray
- * (Settings → Appearance, under the home screen). Off unless the viewer turns it on.
- *
- * The page reads `data-black-ground` on the root (app.css, after the themes); the host, which paints the same
- * ground through a fullscreen change, is given `startBase` (bridge.svelte.ts). Written before the first frame
- * from `shell/look.ts`.
+ * Whether the home screen and the screen of a song stand on black instead of the theme's dark gray.
+ * Off unless the viewer turns it on. The page reads `data-black-ground` on the root, written before
+ * the first frame from `shell/look.ts`; the host, which paints the same ground through a fullscreen
+ * change, is given `startBase` (bridge.svelte.ts).
  */
 const KEY = 'fp.blackGround';
 

@@ -1,8 +1,6 @@
 /**
- * The three dictionaries against each other. The type system already proves
- * every key exists in each; what it cannot see is a placeholder lost in
- * translation, which no screen shows until the value it should have carried is
- * missing from a sentence — or a stray `{name}` is printed in its place.
+ * The three dictionaries against each other. The types prove every key exists in each; they cannot
+ * see a placeholder lost in translation.
  */
 
 import { describe, expect, it } from 'vitest';

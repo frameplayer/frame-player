@@ -1,8 +1,3 @@
-/**
- * The end screen's arithmetic: how large the row may be in the room it has, how
- * long the countdown has left, what a card calls its entry.
- */
-
 import { episodeMarker, parseEpisode } from './format';
 import { episodeCode } from './recents';
 
@@ -78,12 +73,9 @@ export function secondsLeft(endsAt: number, now: number): number {
 }
 
 /**
- * What a card calls its entry: an episode by its number and what is left to
- * say, cut from the name the entry already has and nothing else. The show is
- * the one that has just ended. `Show S01E05 Snow` is `S01E05 Snow`,
- * `Show S01E05` is `S01E05 Show`. A title that is the
- * episode's own, with the number only in the file's name, takes it from there;
- * a link's path is not a name, so it never does.
+ * What a card calls its entry: the episode's code, then what is left of the title, or the show's
+ * name. `Show S01E05 Snow` is `S01E05 Snow`, `Show S01E05` is `S01E05 Show`. A title without a
+ * number takes it from the file's name; a link's path is not a name, so it never does.
  */
 export function entryName(
   entry: { title: string; path: string },

@@ -1,24 +1,8 @@
 /**
- * Everything the viewer does with a key, a wheel or a pointer, and where it
- * goes.
+ * Everything the viewer does with a key, a wheel or a pointer, and which verb it becomes.
  *
- * Three surfaces, one rule between them: **while casting, the window is a
- * remote**. Playback keys drive the television, the wheel is its volume, and
- * the local-only concepts — the frame, the zoom, the loop, the speed, the
- * delays — refuse out loud rather than silently acting on a player nobody is
- * watching.
- *
- * That rule is no longer *spelled* here, which is the point: it lives in
- * `playback.svelte.ts`, whose verbs route themselves and whose table says, for
- * every action, whether a session can carry it. This file went back to
- * deciding *which* thing the viewer asked for; who answers is not its business.
- * The one branch it keeps is the click, because there the two transports want
- * genuinely different gestures rather than the same gesture aimed elsewhere.
- *
- * It needs no hooks into the page, and that is what the surrounding modules are
- * for: the overlay stack (`overlays`), the shell (`chrome`), the opening flow
- * (`open`) and the end-of-file offer (`endscreen`) all answer for themselves, so
- * this file only has to decide *who* is asked.
+ * While casting, the window is a remote. That rule lives in `playback.svelte.ts`, whose verbs route
+ * themselves; the one branch here is the click, where the two transports want different gestures.
  */
 
 import { clickAction, doubleInForce } from './video-click';
@@ -76,9 +60,7 @@ import { zoomStep } from './zoom-step';
 import { SpeedWheel, WheelGesture, speedModHeld, systemInverted, unshiftSideways, wheelFeel, wheelModeFor, type WheelFeel, type WheelInput } from './wheel';
 import { IS_MAC } from './platform';
 
-/// Set once from the system rather than guessed: the cast click path waits it
-/// out, and a constant would be wrong on a machine where the interval was
-/// changed. 500 ms is the right default on both platforms if the call fails.
+/// The system's double-click interval, ms; the default on both platforms until it is read.
 let doubleClickMs = 500;
 
 export async function loadDoubleClickInterval() {
@@ -87,45 +69,19 @@ export async function loadDoubleClickInterval() {
 }
 
 /**
- * When the window was last brought forward by a click, so that the click is
- * not also taken as a command.
+ * A click that brings the window forward is not also a command: it would pause on every return to
+ * the player. So a click on the picture counts once the window has been active for the system's
+ * double-click interval, and a double click on an inactive window goes straight to fullscreen.
  *
- * On macOS a click on an inactive window normally only activates it, and the
- * window's `acceptFirstMouse` turns that off — deliberately, because every way
- * of moving this window goes through the webview (`data-drag-region` on
- * the bar, `startDragging` from the picture; `movableByWindowBackground` is off
- * in macos_chrome.rs), so without it the first press on an inactive window was
- * simply lost and the window could not be dragged until it had been clicked
- * once. Worst in the mini player, which spends its life next to another app.
- *
- * But the convention behind the default is right about one thing: the click
- * that brings a window forward is not a request to pause. Pausing on it is a
- * surprise every time, and a double click meant as "fullscreen" ended paused
- * whenever one of its two clicks was the activating one. So a click on the
- * picture is a command only once the window has been the active one for the
- * system's double-click interval — the same span the double click needs, which
- * is how a double click on an inactive window goes straight to fullscreen with
- * no pause in between. To pause an inactive player, click it and click again.
- *
- * Two signals, because the order WebKit delivers them in is not one to rely
- * on. Read from WebKit's source rather than measured: the activating click
- * reaches the page *before* the page is told it is focused — the activity-state
- * change is dispatched at the end of the run-loop turn, the mouse event inside
- * it — so at that click `document.hasFocus()` is still false, and that is the
- * one moment it is. The `focus` event covers the other order, should that be
- * the one that holds, and activation by other means; its cost, a click within
- * half a second of ⌘-Tab doing nothing, is visible and repeatable, which a
- * pause on the activating click was not.
- *
- * macOS only. Windows delivers the activating click to the application, and
- * the player has always acted on it there.
+ * Two signals: at the activating click `document.hasFocus()` is still false in WebKit's order, and
+ * the `focus` event covers the other one. macOS only: on Windows the activating click is an
+ * ordinary one.
  */
 const activation = new ActivationGate(IS_MAC);
 
 export function initInput(): () => void {
   const onFocus = () => activation.activated(performance.now());
-  // Capture, so that a control stopping its own press cannot leave the
-  // previous one recorded.
+  // Capture, so a control stopping its own press cannot leave the previous one recorded.
   const onPress = (e: PointerEvent) => {
     if (e.button === 0) pressTarget = e.target;
     dropStraySelection(e.target, window.getSelection?.());
@@ -152,13 +108,12 @@ function clickActivatesWindow(): boolean {
   return activation.swallows(performance.now(), document.hasFocus(), doubleClickMs);
 }
 
-/// A drag or a pan just ended, so the click that follows is its tail rather than
-/// a press on the video. Cleared by the next pointerdown rather than by a timer:
-/// a drag longer than the timer cleared it before the click arrived, and the
-/// window toggled pause at the end of the drag.
+/// A drag or a pan just ended, so the click that follows is its tail. Cleared by the next
+/// pointerdown and not by a timer, which a longer drag would outlast.
 let suppressNextClick = false;
-/// The press became a drag or a pan. Beside the flag above, which the click clears: a drag from the second press of a
-/// double click ends in a click and then a double click, and that is no fullscreen either. Cleared with it.
+/// The press became a drag or a pan. Beside the flag above, which the click clears: a drag from the
+/// second press of a double click ends in a click and then a double click, and that is no
+/// fullscreen either.
 let pressDragged = false;
 
 export function armClickSuppression() {
@@ -170,32 +125,28 @@ export function clearClickSuppression() {
   pressDragged = false;
 }
 
-/// Whether the click being handled is the tail of a drag. For a surface over
-/// the video whose own click means something — the end screen's backdrop
-/// cancels the countdown — and which would otherwise act on the click a
-/// window drag ends with. Reads the flag without clearing it: the click goes
-/// on to `onVideoClick`, which does.
+/// Whether the click being handled is the tail of a drag, for a surface over the video whose own
+/// click means something. The flag is left for `onVideoClick` to clear.
 export function clickEndsDrag(): boolean {
   return suppressNextClick;
 }
 
-// Dragging the video area: without zoom it moves the window (5 px threshold, so
-// a click stays a click); zoomed in, it pans the magnified region.
+// Dragging the picture moves the window (past 5 px, so a click stays a click); zoomed in, it pans.
 let videoDragStart: { x: number; y: number } | null = null;
 let panning = false;
 let panMoved = false;
 let panLast: { x: number; y: number } | null = null;
 
-/// A press held on the picture without moving plays faster until it ends (`holdSpeed`). Shorter
-/// than this it is a click, and moved further than a click may be it is a drag or a pan.
+/// A press held on the picture without moving plays faster until it ends (`holdSpeed`), after this
+/// many ms. Shorter it is a click, and moved it is a drag or a pan.
 const HOLD_MS = 500;
 let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
 let pressHold: SpeedHold | null = null;
 
 function armHold(e: PointerEvent) {
   endHold();
-  // Not a press that brings the window forward, nor one that has just put a menu away: boot.ts closes
-  // it in the capture phase, before this, and leaves the flag.
+  // Not a press that brings the window forward, nor one that has just put a menu away: boot.ts
+  // closes it in the capture phase and leaves the flag.
   if (suppressNextClick || clickActivatesWindow()) return;
   const surface = e.currentTarget as HTMLElement;
   const { pointerId, clientX: x, clientY: y } = e;
@@ -204,11 +155,10 @@ function armHold(e: PointerEvent) {
     pressHold = holdSpeed();
     if (!pressHold) return;
     suppressNextClick = true;
-    // From here the hand may shake: neither the window nor a zoomed picture moves with it.
+    // From here the hand may shake.
     videoDragStart = null;
     panning = false;
     panLast = null;
-    // The release counts wherever it happens, outside the window too.
     surface.setPointerCapture(pointerId);
   }, HOLD_MS);
   hold = { x, y, timer };
@@ -219,15 +169,15 @@ function disarmHold() {
   hold = null;
 }
 
-/// The press is over: let go, taken away by the system, or the window lost the keyboard.
+/// Let go, taken away by the system, or the window lost the keyboard.
 export function endHold() {
   disarmHold();
   releaseSpeed(pressHold);
   pressHold = null;
 }
 
-/// The chord that holds the speed, until it comes up. Only one that took it: a key pressed while the
-/// picture holds it must not end that by coming up.
+/// The chord that holds the speed, until it comes up. Only one that took it: another key coming up
+/// must not end a hold of the picture's.
 let heldChord: string | null = null;
 let keyHold: SpeedHold | null = null;
 
@@ -239,8 +189,7 @@ function endKeyHold() {
 
 const MODIFIERS: Record<string, string> = { Control: 'ctrl+', Alt: 'alt+', Shift: 'shift+', Meta: 'meta+' };
 
-/// Any part of the chord coming up ends it. macOS sends no keyup for a letter while ⌘ is down, so the
-/// modifier's own has to do.
+/// Any part of the chord coming up ends it: macOS sends no keyup for a letter while ⌘ is down.
 export function onKeyup(e: KeyboardEvent) {
   endKeyScrub();
   if (heldChord === null) return;
@@ -249,36 +198,27 @@ export function onKeyup(e: KeyboardEvent) {
   endKeyHold();
 }
 
-/// The pending single-click toggle while casting, if any.
 let castClickTimer: ReturnType<typeof setTimeout> | null = null;
 
-/// Where the last press landed. A click and a double click belong to the
-/// element the press was on, and the browser does not see it that way: it
-/// sends `click` to the common ancestor of the press and the release, and
-/// `dblclick` to wherever the release was. A double click on the Windows title
-/// bar maximizes the window on its second press, the window grows before the
-/// button comes up, and the release lands on the picture — which took the
-/// double click for fullscreen and the click for a pause. The fullscreen mirror
-/// stayed set over a window that had only maximized, and the next double click
-/// on the bar went to leaving fullscreen instead of restoring: a flicker and a
-/// window stuck at full size, every other time.
+/// Where the last press landed. The browser sends `click` to the common ancestor of the press and
+/// the release, and `dblclick` to where the release was: a double click on the Windows title bar
+/// maximizes the window on its second press, the window grows, and the release lands on the
+/// picture, which must not take it for fullscreen.
 let pressTarget: EventTarget | null = null;
 
-/// The gesture ended on, or inside, what it started on.
 function releasedWherePressed(e: MouseEvent): boolean {
   return pressTarget instanceof Node && e.target instanceof Node && pressTarget.contains(e.target);
 }
 
 export function onVideoPointerDown(e: PointerEvent) {
   if (e.button !== 0 || !player.hasFile) return;
-  // The picture itself, or a surface over it that stands in for the picture
-  // (`data-drag-surface`: the end screen's backdrop, which covers all of it —
-  // without it the window could not be moved once a file had ended).
+  // The picture itself, or a surface that stands in for it (`data-drag-surface`: the end screen's
+  // backdrop).
   const target = e.target as HTMLElement | null;
   if (target !== e.currentTarget && target?.dataset.dragSurface === undefined) return;
   armHold(e);
-  // While a television plays, the picture under the casting screen is a paused one nobody sees: a zoom
-  // left from before the cast does not make the press a pan of it, and the window is dragged instead.
+  // While a television plays, a zoom left from before the cast does not make the press a pan: the
+  // window is dragged.
   if (isZoomed() && !playback.remote) {
     panning = true;
     panMoved = false;
@@ -306,10 +246,8 @@ export function onVideoPointerMove(e: PointerEvent) {
   const dy = e.clientY - videoDragStart.y;
   if (dx * dx + dy * dy > 25) {
     videoDragStart = null;
-    // The system's drag swallows pointerup, but the click can still
-    // arrive; the host's own (the mini player on a Mac) sends both. The flag is cleared by the next pointerdown rather than by a
-    // timer: a drag longer than the timer cleared it before the click
-    // arrived, and the window toggled pause at the end of the drag.
+    // The system's drag swallows pointerup, but the click can still arrive; the host's own (the
+    // mini player on a Mac) sends both.
     suppressNextClick = true;
     pressDragged = true;
     void (async () => {
@@ -324,7 +262,6 @@ export function onVideoPointerUp(e: PointerEvent) {
     panning = false;
     panLast = null;
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-    // panning must not toggle pause with a trailing click
     if (panMoved) suppressNextClick = pressDragged = true;
   }
   videoDragStart = null;
@@ -335,54 +272,27 @@ export function onVideoClick(e: MouseEvent) {
     suppressNextClick = false;
     return;
   }
-  // A click that dismisses a menu does not also pause: closing is what the
-  // click was for.
+  // Closing the menu is what the click was for.
   if (dismissTopmostOnClick()) return;
   if (e.target !== e.currentTarget || !releasedWherePressed(e)) return;
-  // What the viewer gave the click to (`video-click.ts`): nothing, fullscreen at once (the second
-  // click of a double click is not one), or the pause below.
+  // What the viewer gave the click to (`video-click.ts`). The second click of a double click is not
+  // fullscreen again.
   const does = clickAction(windowPrefs.clicks, e.detail);
   if (does === 'none') return;
-  // The click that brought the window forward, or the second half of a double
-  // click on it: not a command. See `activation`.
+  // See `activation`.
   if (clickActivatesWindow()) return;
   if (does === 'fullscreen') {
     void toggleFullscreen();
     return;
   }
-  // Pause fires immediately, without waiting to see whether this is a double
-  // click. Waiting for anything is not an option: the macOS double-click
-  // threshold defaults to 500 ms, and any delay within it is exactly that
-  // much delay on the player's most frequent action. The double click still
-  // works: the browser sends click, click, dblclick, so the second click
-  // cancels the first one's pause (togglePlayback goes through `cycle`, i.e. it
-  // is idempotent in pairs) and dblclick is left to do fullscreen alone. The
-  // old scheme with a 175 ms timer was worse twice over: both a delay and a
-  // false trigger — 175 ms is below the system threshold, so an ordinary
-  // double click toggled pause one extra time.
+  // Pause at once, without waiting for a double click: the system's threshold is up to half a
+  // second on the player's most frequent action. The browser sends click, click, dblclick, so the
+  // second click undoes the first one's pause and `dblclick` does fullscreen alone. A double click
+  // on a paused film plays 150–300 ms of it: an accepted trade-off, do not "fix" it.
   //
-  // A DELIBERATE TRADE-OFF, not an oversight. The trick is free only in the
-  // "pause it" direction: the frame freezes and moves on, nothing is lost.
-  // The other way round it is not: a double click on paused video really does
-  // play 150-300 ms (the frame blinks, the audio clicks), and the position
-  // after a pair of `cycle pause` does NOT come back — that is a start and a
-  // stop, not an undo. So a double click on a paused video nudges the frame
-  // forward. The alternative (waiting out the system threshold before
-  // unpausing) was discussed and rejected: half a second of delay on every
-  // "resume" costs more than an artifact on a double click. The instant path
-  // without this ambiguity is Space and K. Do not "fix" without discussing.
-  //
-  // **While casting, that trade inverts and so does the code.** The canceling
-  // trick relies on a pair of toggles costing nothing; on a television a
-  // pause and a resume 100 ms apart is not a frozen frame but a decode
-  // restart — two remote commands, a buffer flush and a visible hiccup. And
-  // the delay that was too expensive locally is free here: the remote already
-  // answers in a few hundred milliseconds and nobody frame-steps a TV. So the
-  // click waits out the *system's own* double-click interval (never a guessed
-  // constant — the reason `double_click_time` exists) and the double click
-  // cancels it outright.
-  // With nothing on a double click there is nothing to wait for: the pause goes at once, once for
-  // a double click too (its second click is not a second command to a television).
+  // While casting it is the other way round: a pause and a resume restart the television's decoder.
+  // There the click waits out the system's double-click interval and a double click cancels it;
+  // with nothing on a double click there is nothing to wait for.
   if (playback.remote && doubleInForce(windowPrefs.clicks) === 'none') {
     if (e.detail < 2) togglePause();
     return;
@@ -395,12 +305,11 @@ export function onVideoClick(e: MouseEvent) {
   togglePause();
 }
 
-/// The casting screen's click: the same deferral as the video area, without
-/// the target check (the card is one box and every part of it is "the
-/// picture" as far as the gesture is concerned).
+/// The casting screen's click: the same deferral, without the target check, for every part of the
+/// card is "the picture".
 export function onCastScreenClick(e: MouseEvent) {
-  // The tail of a window drag started on the card (`data-drag-surface`), not a pause for the television.
-  // Read, not cleared: the click goes on to `onVideoClick`, which clears it.
+  // The tail of a window drag started on the card. Read, not cleared: the click goes on to
+  // `onVideoClick`.
   if (suppressNextClick) return;
   if (dismissTopmostOnClick()) return;
   const does = clickAction(windowPrefs.clicks, e.detail);
@@ -418,9 +327,8 @@ export function onCastScreenClick(e: MouseEvent) {
   castClickTimer = setTimeout(castClickDone, doubleClickMs);
 }
 
-/// A click on the television's picture, once no second click made it a double: the television's
-/// pause — and nothing once the cast has ended meanwhile (Continue here, a handback quicker than
-/// the double-click interval), when it would pause the film just handed back.
+/// The television's pause, once no second click made it a double; nothing if the cast has ended
+/// meanwhile, when it would pause the film just handed back.
 function castClickDone() {
   castClickTimer = null;
   if (playback.remote) togglePause();
@@ -433,9 +341,8 @@ export function clearCastClick() {
   }
 }
 
-/// The picture panel from the keyboard: the context menu opened near the top
-/// left with its picture submenu already out, so the panel stands beside it
-/// and the middle of the frame stays in view. The same key closes it.
+/// The picture panel from the keyboard: the context menu near the top left with its picture submenu
+/// out, so the middle of the frame stays in view. The same key closes it.
 function togglePictureMenu() {
   if (overlays.ctxAt) {
     closeContextMenu('picture key');
@@ -446,8 +353,8 @@ function togglePictureMenu() {
   overlays.ctxAt = { x: 24, y: 64, sub: 'picture' };
 }
 
-/// How a `contextmenu` event was asked for, for the verbose log: a right click, a Control-click, or the keyboard
-/// (the menu key or Shift+F10, which come with no button and no pointer).
+/// For the verbose log. The keyboard's (the menu key, Shift+F10) comes with no button and no
+/// pointer.
 function contextVia(e: MouseEvent): string {
   if (e.button === 0 && e.ctrlKey) return 'ctrl-click';
   if (e.button === 2) return 'right click';
@@ -459,52 +366,40 @@ export function onContextMenu(e: MouseEvent) {
   if (inTextField(e)) return;
   e.preventDefault();
   pokeUi();
-  // Onboarding: the menu is not there yet, and a menu of one line says so.
+  // Onboarding has a menu of one line, which says the menu is not there yet.
   if (onboarding.active) {
     onboarding.menuAt = { x: e.clientX, y: e.clientY };
     return;
   }
-  // Only where it was asked for. Placing it — flipping, shifting and capping
-  // it against the window — is the menu's own business and happens once it
-  // has a size to measure, which is after it renders.
+  // Only where it was asked for: the menu places itself once it has a size.
   menuLog(`ask: ${contextVia(e)}${overlays.ctxAt ? ' (moves the open menu)' : ''}`);
   overlays.ctxAt = { x: e.clientX, y: e.clientY };
 }
 
 export function onVideoDblClick(e: MouseEvent) {
-  // The second press was somewhere else — see `pressTarget`.
   if (pressDragged || !releasedWherePressed(e)) return;
-  // Nothing on a double click (or a click that already went fullscreen): it has no meaning of its
-  // own. Its two clicks have already done what clicks do, or, casting, left one pause pending —
-  // which must then go through, so the cancel below is skipped as well.
+  // Its two clicks have already done what clicks do or, casting, left one pause pending, which must
+  // go through: the cancel below is skipped too.
   if (doubleInForce(windowPrefs.clicks) === 'none') return;
-  // The pause was already undone by the second click — fullscreen only here.
-  // Casting is the exception: there the first click is still pending, and
-  // this is what stops it reaching the television at all.
+  // Casting, the first click is still pending, and this keeps it from the television.
   clearCastClick();
   void toggleFullscreen();
 }
 
-// The axis machinery — the lock, Shift, the accumulators — is `wheel.ts`;
-// what is left here is the timer that ends a gesture on Windows, where nothing
+// The axis machinery is `wheel.ts`; here is the timer that ends a gesture on Windows, where nothing
 // says the wheel has stopped, and who the result goes to.
 const wheel = new WheelGesture();
 const speedWheel = new SpeedWheel();
 let wheelAxisTimer: ReturnType<typeof setTimeout> | undefined;
 const WHEEL_AXIS_RESET_MS = 400;
 
-/// Surfaces that own their own wheel: menus, panels, dialogs and the start
-/// and end screens. The player reads a vertical wheel as volume and a
-/// horizontal one as a scrub, which is right over the video and wrong
-/// everywhere else — scrolling the queue was changing the volume. One list
-/// here rather than a stopPropagation on each surface, because that is a
-/// list nobody sees until the one surface missing from it is found by hand.
+/// Surfaces that own their wheel: over them it is neither the volume nor a scrub. One list here
+/// rather than a stopPropagation on each.
 const WHEEL_SURFACES = '.skiprow, .neural-hint, .ctxmenu, .popmenu, .cardmenu, .menu, .settings, .settings-backdrop, .roompanel, .looklive, .overlay, .choose-pop, .pn';
 
 /**
- * Fingers lifted off the trackpad, which macOS reports and Windows does not.
- * The swipe keeps its meaning through its momentum, and the next one picks its
- * own as it begins, without waiting out `WHEEL_AXIS_RESET_MS` (`WheelGesture`).
+ * Fingers lifted off the trackpad, which macOS reports and Windows does not. The swipe keeps its
+ * meaning through its momentum, and the next one picks its own as it begins.
  */
 export function resetWheelGesture() {
   wheel.lifted();
@@ -513,74 +408,61 @@ export function resetWheelGesture() {
   speedWheel.reset();
 }
 
-/**
- * The wheel over a control means that control, whatever the setting says: over
- * the seekbar (its hover preview included) it seeks, over the volume slider
- * (in the row, or standing over the mute button in a narrow one) it sets the
- * volume. Everywhere else — the video, the rest of the bar — it is the
- * viewer's choice. Shift still swaps the two, as it does over the video.
- */
-/// The wheel over the speed control on the bar, or anywhere over the video
-/// with the modifier chosen in the settings.
+/// The wheel over the speed control, or anywhere over the video with the chosen modifier.
 function speedWheelAsked(e: WheelEvent): boolean {
   if ((e.target as HTMLElement | null)?.closest('.controls button.speed, .controls .speedpop')) return true;
   return speedModHeld(e, seekSteps.speedMod);
 }
 
-/// Read per event, not once: a trackpad and a mouse take turns in one session,
-/// and the system turns one around and not the other when a utility runs the
-/// mouse the classic way. Skathi passes WebKit's
-/// `webkitDirectionInvertedFromDevice` through on macOS since 44b05b55
-/// (argon-chat/skathi#231), so a Mac's wheel follows the hand with natural
-/// scrolling on or off; on Windows the field is absent and nothing is
-/// turned around. A utility that reverses the deltas (Scroll Reverser) leaves
-/// the flag as the system set it: that is what the reverse switches are for.
+/// Read per event: a trackpad and a mouse take turns in one session. Skathi passes WebKit's
+/// `webkitDirectionInvertedFromDevice` through on macOS; on Windows it is absent and nothing is
+/// turned round. A utility that reverses the deltas leaves the flag as the system set it, which is
+/// what the reverse switches are for.
 function feelOf(e: WheelEvent): WheelFeel {
   return wheelFeel(systemInverted(e as WheelEvent & { webkitDirectionInvertedFromDevice?: unknown }, IS_MAC), seekSteps.wheelPrefs);
 }
 
-/// The event in the shape `wheel.ts` reads. On Windows Skathi hands Shift+wheel
-/// over sideways (see `unshiftSideways`); a Mac's sideways Shift is the
-/// system's and stays as it came, as in version 1. What the event came from is
-/// the host's answer, good only while the event is being handled.
+/// The event in the shape `wheel.ts` reads. On Windows Skathi hands Shift+wheel over sideways
+/// (`unshiftSideways`); a Mac's sideways Shift is the system's and stays. The host's `scrollSource`
+/// is good only while the event is being handled.
 function wheelInput(e: WheelEvent): WheelInput {
   const { deltaX, deltaY, deltaMode, shiftKey } = e;
   return unshiftSideways({ deltaX, deltaY, deltaMode, shiftKey, source: scrollSource() }, !IS_MAC);
 }
 
+/**
+ * The wheel over a control means that control, whatever the setting: the seekbar (its hover preview
+ * included) seeks, the volume's slider sets the volume. Elsewhere it is the viewer's choice.
+ */
 function wheelOver(target: EventTarget | null): 'seekbar' | 'volume' | null {
   const el = target as HTMLElement | null;
   if (el?.closest('.seekwrap')) return 'seekbar';
-  // The slider in the row, or the popup it becomes in a narrow one.
+  // In the row, or the popup it becomes in a narrow one.
   if (el?.closest(VOLUME_CONTROL)) return 'volume';
   return null;
 }
 
-/// The wheel's volume. Over the volume's own control the readout is that control's tip, up from the first notch and
-/// not after a hover's delay; anywhere else it is the OSD (`osdVolume` asks which).
+/// Over the volume's own control the readout is that control's tip, up from the first notch;
+/// anywhere else it is the OSD.
 function wheelVolume(e: WheelEvent, by: number) {
   if (playback.can.volume && wheelOver(e.target) === 'volume') raiseTip(e.target);
   nudgeVolume(by);
 }
 
-/// There is a picture here to zoom: not an idle player, a song, or a film that
-/// is on a television.
+/// There is a picture here to zoom.
 function canZoom(): boolean {
   return player.hasFile && player.videoW > 0 && !audioScreen.on && playback.can.zoom;
 }
 
 /**
- * The wheel while onboarding is up. The demo is not a film: nothing seeks,
- * zooms or changes speed. With a sound under it the volume is real, though,
- * and the wheel changes it wherever it would over a film: on the volume
- * slider always, elsewhere when the wheel is the viewer's volume. A gesture
- * that would have been a seek locks as one and does nothing, and so does one
- * that would have been a zoom: there is no film to zoom, and the volume in its
- * place would say the choice had not been taken.
+ * The wheel while onboarding is up. The demo is not a film, so nothing seeks, zooms or changes
+ * speed; with a sound under it the volume is real and changes as over a film. A gesture that would
+ * have been a seek or a zoom locks as one and does nothing: the volume in its place would say the
+ * choice had not been taken.
  */
 function onDemoWheel(e: WheelEvent) {
   e.preventDefault();
-  // On the Habits step the wheel is tried: a seek moves the demo's playhead (`tryScrub`).
+  // On the Habits step the wheel is tried: a seek moves the demo's playhead.
   const trying = tryingHabits();
   if ((!demo.sound && !trying) || e.ctrlKey) return;
   clearTimeout(wheelAxisTimer);
@@ -595,16 +477,15 @@ function onDemoWheel(e: WheelEvent) {
 
 export function onWheel(e: WheelEvent) {
   if (onboarding.active) return onDemoWheel(e);
-  // Over the mini player's tab past the edge (the window is all tab): nothing would show what it changed.
+  // The mini player's tab past the edge: nothing would show what it changed.
   if (mini.stashed) return e.preventDefault();
   // A swipe that begins over a menu, or as the speed, never reaches `feed`, and its momentum must
   // not be taken for the rest of the one before it.
   if (scrollSource() === 'began') wheel.reset();
   // The start screen is a surface wherever the pointer is: its plates, its toast and the title bar
-  // stand outside its `.overlay`, and there is no film for a gesture to be about.
+  // stand outside its `.overlay`.
   const onSurface = chrome.startScreen || !!(e.target as HTMLElement | null)?.closest(WHEEL_SURFACES);
-  // The speed, ahead of everything else: the chosen modifier may include Ctrl
-  // (Ctrl+Shift), which below is the zoom.
+  // Before the zoom: the chosen modifier may include Ctrl.
   if (!onSurface && speedWheelAsked(e)) {
     e.preventDefault();
     if (!player.hasFile || !playback.can.speed) return;
@@ -615,15 +496,9 @@ export function onWheel(e: WheelEvent) {
     return;
   }
   if (e.ctrlKey) {
-    // Ctrl+wheel zooms the video around the point under the cursor. On a
-    // trackpad this is the pinch gesture, whose sign the device sets itself —
-    // "natural scrolling" does not flip it, so there is nothing to invert.
-    // On macOS a pinch only gets here when it is the zoom's: the native side
-    // takes it for the window's size otherwise (`window_pinch_mode`), and ⌥
-    // held is how a viewer asks for the zoom regardless — read there, since
-    // WebKit drops the modifiers on the way (measured). preventDefault
-    // regardless of where the pointer is: without it the webview zooms the
-    // whole UI, which there is no way back from.
+    // Ctrl+wheel zooms around the pointer. On a trackpad this is the pinch, whose sign "natural
+    // scrolling" does not flip. On macOS a pinch gets here only when it is the zoom's: the host
+    // takes it for the window's size otherwise. preventDefault wherever the pointer is.
     e.preventDefault();
     if (player.hasFile && !onSurface && playback.can.zoom) {
       zoomAt(e.clientX, e.clientY, zoomStep(e.deltaY, e.deltaMode));
@@ -632,19 +507,12 @@ export function onWheel(e: WheelEvent) {
   }
   if (onSurface) return;
 
-  // The gesture is held to its end, which on Windows nothing reports — so a
-  // pause in the events stands for one.
+  // On Windows nothing reports a gesture's end, so a pause in the events stands for one.
   clearTimeout(wheelAxisTimer);
   wheelAxisTimer = setTimeout(() => wheel.idle(), WHEEL_AXIS_RESET_MS);
 
-  // While casting the wheel drives the TV's volume, whatever the setting: there
-  // is no scrub — keyframe previews are a local concept and every landing
-  // would cost the TV seconds of buffering. So the event is fed as the plain
-  // vertical wheel of volume mode, which `nudgeVolume` routes to the TV.
-  //
-  // It did not always: this branch used to nudge by `steps * 0.02`, i.e. two
-  // units where the local path moves one and where both key steps move five —
-  // a scale nobody chose, arrived at by writing the same gesture twice.
+  // While casting the wheel is the TV's volume, whatever the setting: every landing of a scrub
+  // would cost the TV seconds of buffering. So the event is fed as a plain vertical wheel.
   const remote = playback.remote;
   const input = wheelInput(e);
   const over = wheelOver(e.target);
@@ -659,8 +527,7 @@ export function onWheel(e: WheelEvent) {
     over !== null,
   );
   if (!r) return;
-  // A seek, a zoom or a pan can still come out while casting, from a gesture
-  // locked before the session began; it has nowhere to go.
+  // While casting, only from a gesture locked before the session began.
   if ('volume' in r) wheelVolume(e, r.volume);
   else if ('seek' in r) {
     if (!remote) scrubBy(r.seek);
@@ -669,27 +536,15 @@ export function onWheel(e: WheelEvent) {
   else panBy(r.pan.x, r.pan.y);
 }
 
-/// Every hotkey action, by id. The chord that reached it is deliberately not
-/// passed in: an action reading `e.shiftKey` would be two actions wearing one
-/// name, which is exactly what an editor cannot express — "rebind screenshot"
-/// would have to mean rebinding a key *and* a modifier convention. So the old
-/// overloads (Shift+S, Shift+Z, Shift+A, the three things the arrows did) are
-/// rows of their own, and this switch has no branches in it.
-///
-/// **Including no casting branches.** It used to open with a second switch that
-/// re-implemented a dozen of these against the television, and the local-only
-/// ones with a list of `case`s falling through to one popup — a shape where
-/// forgetting a row is silent and where the two halves could disagree about
-/// what an action means. Now every line below either calls a `playback` verb,
-/// which routes itself, or is genuinely about this window; what a session
-/// cannot carry is refused by `refusedBySession` from a table the compiler
-/// forces to be complete.
-/// One key step of the volume, on the scale both transports speak.
+/// One key step of the volume, in percent.
 const VOLUME_KEY_STEP = 5;
-/// One key step of the subtitle size: the settings slider's 0.05, doubled so a
-/// press is visible.
+/// One key step of the subtitle size.
 const SUB_SCALE_STEP = 0.1;
 
+/// Every hotkey action, by id. The chord is not passed in: an action that read a modifier would be
+/// two under one name, which the editor cannot express. No casting branches either: the verbs route
+/// themselves, and what a session cannot carry is refused by `refusedBySession`.
+///
 /// `held`: a repeat of the key held down.
 export function runAction(id: ActionId, held = false) {
   if (refusedBySession(id)) return;
@@ -763,18 +618,13 @@ export function runAction(id: ActionId, held = false) {
   }
 }
 
-/// Enter takes whatever the player is currently offering: the skip button
-/// while it is up, otherwise the next entry on the end screen. Both are the
-/// same gesture — "yes, that one" — and neither exists unless something is
-/// actually being proposed, so Enter stays free the rest of the time rather
-/// than becoming a second play/pause. Contextual in the same way Escape is,
-/// and reserved for the same reason.
+/// Enter takes whatever is on offer: the skip button while it is up, otherwise the next entry on
+/// the end screen. Without an offer it does nothing.
 function takeOffer(e: KeyboardEvent) {
-  // A focused button or link already answers to Enter by itself; acting here
-  // too would fire two things at once — and cancel the link's own activation.
+  // A focused button or link answers to Enter by itself.
   const focused = document.activeElement;
   if (e.repeat || focused instanceof HTMLButtonElement || focused instanceof HTMLAnchorElement) return;
-  // Nor an offer nobody can see: the mini player is put away past the edge of the screen.
+  // Nor an offer nobody can see.
   if (mini.stashed) return;
   if (endOfFile.hint) {
     e.preventDefault();
@@ -785,51 +635,33 @@ function takeOffer(e: KeyboardEvent) {
   }
 }
 
-/// The actions a demo with a sound lets through: the ones that are the volume.
+/// The actions a demo with a sound lets through.
 const DEMO_SOUND_ACTIONS = new Set<ActionId>(['volume_up', 'volume_down', 'mute']);
 
 export function onKeydown(e: KeyboardEvent) {
-  // Another press begins something of its own, from where the held key has brought the film.
+  // Another press begins something of its own.
   if (!e.repeat) endKeyScrub();
-  // **A key stops the skip that counts down by itself** — any key but Enter,
-  // which takes it. The countdown is for a viewer with no hand on the keyboard;
-  // one who presses something (opens the info, a menu, pauses) is choosing.
-  // Escape pressed for the player does nothing else then, so it does not also
-  // leave fullscreen; pressed in the settings window it is still theirs.
+  // Any key but Enter, which takes it, stops the skip that counts down by itself: the countdown is
+  // for a viewer with no hand on the keyboard. Escape does nothing else then; pressed in the
+  // settings window it is still theirs.
   const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
   if (!enter && refuseAutoSkip(`a key (${e.code})`) && e.code === 'Escape' && !(overlays.settingsApart && settingsHaveKey())) {
     e.preventDefault();
     pokeUi();
     return;
   }
-  // **A key pressed in a text field belongs to the field.** One rule here
-  // rather than a `stopPropagation` on each input, for the same reason
-  // `WHEEL_SURFACES` is one list: the per-input version is invisible until the
-  // one input missing from it is found by hand — which is exactly how it was
-  // found. A room code could not be typed at all, because `KeyF`, `KeyM`,
-  // `KeyS`, `KeyZ` and the rest ran their actions and then `preventDefault`
-  // swallowed the character, leaving paste as the only way to fill the field.
-  // The link box and the subtitle search escaped it only because each of them
-  // had grown its own guard.
-  //
-  // Escape still belongs to the player: it unwinds the surface stack, which is
-  // what a viewer expects from a field inside a dialog. Enter does not — there
-  // it is the field's own, and the dialogs that submit on it say so themselves.
-  // Cmd+comma, the system's own way to an app's settings. No row of the editor holds it
-  // (`menuMac`). The host puts "Settings…" with this chord in the app's menu (app_menu.m), and
-  // AppKit hands the menu a key equivalent the page did not take: so while the item is there
-  // (`menuTakesSettings`) the page lets the chord go, untouched, and the item's call is the one
-  // opening, whichever window has the keyboard, a text field included. Taken here as well, the
-  // settings would be asked for twice by one press. Without the item (a host without the call,
-  // its menu bar not built yet) the page opens them itself. A second press brings the settings'
-  // window to the front (`openSettings`). Over onboarding the chord is swallowed, the menu's call
-  // refused (app-menu.ts).
+  // Cmd+comma. The host has "Settings…" with this chord in the app's menu (app_menu.m), and AppKit
+  // hands the menu a key equivalent the page did not take: while the item is there
+  // (`menuTakesSettings`) the page lets the chord go, or one press would ask twice. Without it the
+  // page opens the settings itself. Over onboarding the chord is swallowed.
   if (IS_MAC && chordOf(e) === 'meta+Comma') {
     if (!onboarding.active && menuTakesSettings()) return;
     e.preventDefault();
     if (!e.repeat && !onboarding.active) openSettings();
     return;
   }
+  // A key pressed in a text field belongs to the field; one rule here rather than a
+  // `stopPropagation` on each input. Escape stays the player's: it unwinds the surface stack.
   if (inTextField(e)) {
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -837,19 +669,15 @@ export function onKeydown(e: KeyboardEvent) {
     }
     return;
   }
-  // Copy over selected text is the text's copy, whatever the chord is bound to.
+  // Copy over selected text is the text's copy.
   if (copiesSelection(chordOf(e), IS_MAC, window.getSelection?.())) return;
-  // e.code is the physical key, so hotkeys work in any keyboard layout — and
-  // that is what the editor stores, so the property survives a rebind.
+  // `e.code` is the physical key, so hotkeys work in any keyboard layout.
   const action = actionFor(chordOf(e));
-  // Onboarding: the player behind the panel is a picture of itself, and a key
-  // that paused or seeked it would be acting on nobody's film. Fullscreen is
-  // the window's and stays; the volume is the viewer's own and stays while
-  // the demo has a sound to hear it by; Enter and Escape are the panel's
-  // (`panelKey`), Escape after whatever is above it and after fullscreen.
+  // Onboarding: a key that paused or seeked would act on nobody's film. Fullscreen is the window's;
+  // the volume stays while the demo has a sound; Enter and Escape are the panel's (`panelKey`),
+  // Escape after whatever is above it and after fullscreen.
   if (onboarding.active) {
-    // Except on the Habits step, where the pause key is tried like the click: the demo's own pause,
-    // with the OSD (`tryPause`), never mpv's behind the demo's back.
+    // On the Habits step the pause key is tried like the click: the demo's own pause, never mpv's.
     const onControl = !!document.activeElement?.matches('.onb-panel button:focus-visible, .onb-panel input:focus-visible');
     if (action?.id === 'pause' && tryingHabits() && habitsPauseKey(e.code, onControl)) {
       e.preventDefault();
@@ -872,30 +700,18 @@ export function onKeydown(e: KeyboardEvent) {
   }
   if (action) {
     if (e.repeat && action.noRepeat) return;
-    // A bound chord belongs to the player, so the webview never gets its
-    // default for it. That used to be a per-case decision and was wrong the
-    // moment keys became movable: Ctrl+= is the webview's zoom whichever
-    // action a viewer puts on it, and Space scrolls whatever it lands on.
+    // A bound chord never gets the engine's default as well.
     e.preventDefault();
     const before = keyHold;
     runAction(action.id, e.repeat);
     if (keyHold !== before) heldChord = chordOf(e);
-    // `quiet` rides on the action rather than on the key, because "already
-    // has a popup of its own" is a fact about what happens, not about which
-    // button was pressed.
-    // The pause key is the one whose popup is the viewer's to turn off
-    // (`pauseShowsBar`): pausing to look at a frame should not cover it.
+    // `quiet` is a fact about the action, not the key. The pause key's popup is the viewer's to
+    // turn off (`pauseShowsBar`).
     if (!action.quiet && !(action.id === 'pause' && !windowPrefs.pauseShowsBar)) pokeUi();
     return;
   }
-  // The reserved families, which have no row in the editor. Digits and Enter
-  // are quiet; Escape closes something, and the OSC coming back is how the
-  // player says it did.
-  // **Through the verb, which is how this stopped being the fifth missed
-  // site.** A digit jump has no row in the editor, so it never appeared in the
-  // casting switch either — and while a television was playing, pressing 5
-  // seeked the paused local player, silently and with nothing on screen to say
-  // so.
+  // The reserved families, which have no row in the editor. Through the verb, so a cast session
+  // gets the jump.
   if (isDigitJump(e)) {
     seekFraction(Number(e.code.slice(5)) * 10);
     return;
@@ -905,24 +721,13 @@ export function onKeydown(e: KeyboardEvent) {
     return;
   }
   if (e.code === 'Escape') {
-    // **The one reserved key that was not consuming its event**, and the only
-    // one where that showed. A bound chord gets `preventDefault` unconditionally
-    // (see the note in docs/rules/frontend.md); Escape skipped it, so on macOS it was handled
-    // twice — once here, closing the settings sheet, and once by AppKit, which
-    // answers `cancelOperation:` in a fullscreen window by leaving fullscreen.
-    // Both happened, so closing a dialog also dropped the window out of
-    // fullscreen. Nothing showed on Windows, where the window is undecorated and
-    // Escape means nothing to the system.
-    //
-    // Consuming it also keeps the no-dialog case ours: `exitFullscreen` is what
-    // keeps mpv's mirror honest, and letting AppKit do it instead is the path
-    // that leaves `isFullscreen()` disagreeing with the button (macos_chrome.rs).
+    // Consumed, or AppKit answers `cancelOperation:` in a fullscreen window by leaving fullscreen
+    // as well. That also keeps the last step ours: `exitFullscreen` is what keeps the page's mirror
+    // right.
     e.preventDefault();
     closeTopmost();
     pokeUi();
   }
-  // Any other key is not ours, and it does not raise the controls either. It
-  // used to: a modifier on its own (someone reaching for a chord, or Alt, the
-  // Windows habit of opening a menu bar this window does not have) and every
-  // unbound key put the bars over the picture for nothing.
+  // Any other key is not ours and does not raise the controls: a modifier on its own would put the
+  // bars over the picture.
 }

@@ -1,8 +1,6 @@
 /**
- * The holiday hat's state (`holiday-hat.ts`): today's date, read again every few minutes so that a
- * player left open across 20 December or 7 January puts the hat on or takes it off by itself, and the
- * season the viewer took it off in. Switched in Settings → Appearance, under the home screen, and only
- * in season.
+ * The holiday hat's state (`holiday-hat.ts`): today's date, read again every few minutes for a
+ * player left open across the season's edge, and the season the viewer took it off in.
  */
 import { HAT_OFF_KEY, hatSeason, hatWorn, parseHatOff } from './holiday-hat';
 
@@ -14,8 +12,7 @@ function read(): number | null {
   }
 }
 
-/// A developer's date in place of today's (`FPUI_GLASS_HAT_DATE`, dev/hat-date.ts), so that the hat can be
-/// looked at outside its season.
+/// A developer's date in place of today's (`FPUI_GLASS_HAT_DATE`, dev/hat-date.ts).
 let pinned: Date | null = null;
 
 class HolidayHatState {
@@ -36,7 +33,7 @@ export function pinHatDate(date: Date) {
   holidayHat.today = date;
 }
 
-/// On: forgets the season it was taken off in. Off: remembers this season only.
+/// Off holds for this season only.
 export function setHatWorn(worn: boolean) {
   const season = holidayHat.season;
   if (season === null) return;

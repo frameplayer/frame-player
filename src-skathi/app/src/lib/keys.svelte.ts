@@ -1,39 +1,11 @@
 /**
- * Player key bindings — the one place that knows what they are.
+ * Player key bindings: an action is a row in `ACTIONS`, and everything that shows a hotkey reads
+ * the same table (docs/rules/frontend.md).
  *
- * Bindings stay on `e.code`, the *physical* key, so they work in any keyboard
- * layout; that rule predates this module and the editor must not weaken it.
- * What changes is that the code is no longer written into a `switch`: an action
- * is a row in `ACTIONS`, its chord is looked up here, and everything that
- * *displays* a hotkey reads the same table instead of spelling the key out in
- * markup. There were twenty-two places doing the latter — twelve in markup and
- * eight with the key baked into a translated sentence.
- *
- * Three properties moved here with it, because all three used to be lists of
- * key codes and none of them is a property of a *key* once the user can move it:
- *
- *   - `noRepeat` — a held key must not re-fire a toggle. Seeks, volume and the
- *     delay nudges deliberately do repeat, which is why this is per action and
- *     not a blanket rule.
- *   - `quiet` — the action raises a popup of its own, so lighting up the whole
- *     OSC on top of it is noise.
- *   - the default chord, which differs per platform for two families: chapter
- *     navigation (plain Ctrl+arrow is Mission Control on macOS and never
- *     reaches the webview) and the two Ctrl/Cmd actions.
- *
- * **Modifier overloads are separate actions, not one action reading a flag.**
- * `KeyS` used to be `saveScreenshot(e.shiftKey)` and `ArrowRight` used to be
- * three different things depending on modifiers. Under an editor that is
- * unanswerable — "rebind screenshot" would have to mean rebinding a key *and* a
- * modifier convention — so each ended up a row of its own. That is also what
- * makes conflict detection possible at all.
- *
- * **Labels are US-QWERTY and identical on both platforms.** `e.code` names a
- * physical key and the badge names it back; `navigator.keyboard.getLayoutMap()`
- * would give the active layout's label (Я for `KeyZ` on ЙЦУКЕН) but it is a
- * Blink API with no WebKit implementation, so using it would make the same
- * build show different badges on Windows and macOS. mpv, IINA and VLC all print
- * the US name for the same reason.
+ * Bindings are on `e.code`, the physical key, so they work in any keyboard layout. Labels are
+ * US-QWERTY on both platforms: `navigator.keyboard.getLayoutMap()` has no WebKit implementation. A
+ * modifier makes another action, not a flag of the same one, or neither the editor nor the conflict
+ * check could tell them apart.
  */
 
 import { t, type MessageKey } from './i18n.svelte';
@@ -115,42 +87,35 @@ export type ActionGroup = 'playback' | 'seek' | 'audio' | 'subs' | 'view' | 'pic
 export interface ActionDef {
   id: ActionId;
   group: ActionGroup;
-  /** Default chords. More than one only where a second is idiomatic (J/K/L). */
+  /** More than one only where a second is idiomatic (J/K/L). */
   def: string[];
-  /** Replaces `def` entirely on macOS, where a modifier is unavailable. */
+  /** Replaces `def` on macOS. */
   defMac?: string[];
   /** Holding the key must not re-fire this. */
   noRepeat?: boolean;
-  /** Raises a popup of its own — do not also wake the OSC. */
+  /** Raises a popup of its own: do not also wake the OSC. */
   quiet?: boolean;
   /**
-   * Accelerator the macOS menu bar provides for this action. Not a binding of
-   * ours and not editable here: the system swallows it before the webview sees
-   * it, and `macos_menu.rs` is where it is declared. Listed so the editor does
-   * not look as though it is missing something the menu plainly does.
+   * The chord the macOS menu bar has for this action (`app_menu.m`). Not editable here; listed so
+   * the editor does not look as though it is missing.
    */
   menuMac?: string;
-  /**
-   * A line the editor prints under the row — for the one action whose cost has
-   * to be read before a key is given to it.
-   */
+  /** A line the editor prints under the row. */
   note?: MessageKey;
 }
 
 /**
- * Order is the order of the editor, and it is also the tie-break when two
- * actions somehow claim one chord — `assign()` prevents that, but a hand-edited
- * localStorage entry can still produce it and the dispatcher must be
- * deterministic rather than dependent on object key order.
+ * In the editor's order, which is also the tie-break when two actions claim one chord (a
+ * hand-edited localStorage entry).
  */
 export const ACTIONS: ActionDef[] = [
   // Playback
   { id: 'pause', group: 'playback', def: ['Space', 'KeyK'], noRepeat: true },
   { id: 'speed_down', group: 'playback', def: ['BracketLeft'] },
   { id: 'speed_up', group: 'playback', def: ['BracketRight'] },
-  // VLC's key for it, and free: Ctrl+= is the audio delay, not this.
+  // VLC's key for it.
   { id: 'speed_reset', group: 'playback', def: ['Equal'], noRepeat: true },
-  // Beside the two that step the speed. The one action with a release: `onKeyup` ends it.
+  // The one action with a release: `onKeyup` ends it.
   { id: 'speed_hold', group: 'playback', def: ['Backslash'], noRepeat: true, quiet: true },
   { id: 'loop', group: 'playback', def: ['shift+KeyL'], noRepeat: true, quiet: true },
   { id: 'ab_loop', group: 'playback', def: ['KeyA'], noRepeat: true },
@@ -167,8 +132,7 @@ export const ACTIONS: ActionDef[] = [
   { id: 'seek_fwd_10', group: 'seek', def: ['KeyL'], quiet: true },
   { id: 'seek_start', group: 'seek', def: ['Home'], quiet: true },
   { id: 'seek_end', group: 'seek', def: ['End'], quiet: true },
-  // Back to where playback was, and to the film another one replaced. One press, one step: a held
-  // key would run through films.
+  // One press, one step: a held key would run through films.
   { id: 'undo', group: 'seek', def: ['ctrl+KeyZ'], defMac: ['meta+KeyZ'], noRepeat: true, quiet: true },
   {
     id: 'redo',
@@ -201,7 +165,6 @@ export const ACTIONS: ActionDef[] = [
   { id: 'volume_up', group: 'audio', def: ['ArrowUp'], quiet: true },
   { id: 'volume_down', group: 'audio', def: ['ArrowDown'], quiet: true },
   { id: 'mute', group: 'audio', def: ['KeyM'], noRepeat: true },
-  // Raises its own OSD, which says which way it went.
   { id: 'normalize', group: 'audio', def: ['KeyN'], noRepeat: true, quiet: true },
   { id: 'audio_delay_down', group: 'audio', def: ['ctrl+Minus'], quiet: true },
   { id: 'audio_delay_up', group: 'audio', def: ['ctrl+Equal'], quiet: true },
@@ -209,13 +172,11 @@ export const ACTIONS: ActionDef[] = [
   // Subtitles
   { id: 'sub_delay_down', group: 'subs', def: ['KeyZ'], quiet: true },
   { id: 'sub_delay_up', group: 'subs', def: ['shift+KeyZ'], quiet: true },
-  // V and Shift+V as in VLC: on/off, and round the tracks with "off" as one
-  // step. Previous and the size are unbound — there to be given a key.
+  // V and Shift+V as in VLC: on/off, and round the tracks with "off" as one step.
   { id: 'subs_toggle', group: 'subs', def: ['KeyV'], noRepeat: true, quiet: true },
   { id: 'subs_next', group: 'subs', def: ['shift+KeyV'], quiet: true },
   { id: 'subs_prev', group: 'subs', def: [], quiet: true },
-  // The second line hidden without forgetting its track — for a stretch of
-  // listening without the crib. Alt+V beside V, because it is V's companion.
+  // The second line hidden without forgetting its track.
   { id: 'subs2_toggle', group: 'subs', def: ['alt+KeyV'], noRepeat: true, quiet: true },
   { id: 'sub_scale_up', group: 'subs', def: [], quiet: true },
   { id: 'sub_scale_down', group: 'subs', def: [], quiet: true },
@@ -224,18 +185,13 @@ export const ACTIONS: ActionDef[] = [
   { id: 'fullscreen', group: 'view', def: ['KeyF'], noRepeat: true, menuMac: 'ctrl+meta+KeyF' },
   { id: 'mini', group: 'view', def: ['KeyP'], noRepeat: true, menuMac: 'shift+meta+KeyM' },
   { id: 'info', group: 'view', def: ['KeyI'], noRepeat: true, menuMac: 'meta+KeyI' },
-  // The position and what is left, in real time at the current speed. T as in
-  // VLC; `quiet` because it is a popup of its own.
+  // The position and what is left, in real time at the current speed. T as in VLC.
   { id: 'show_time', group: 'view', def: ['KeyT'], noRepeat: true, quiet: true },
   { id: 'open_settings', group: 'view', def: ['ctrl+Comma'], defMac: [], noRepeat: true, menuMac: 'meta+Comma' },
   { id: 'reset_zoom', group: 'view', def: ['ctrl+Digit0'], quiet: true },
-  // The window keeps the video's shape, on or off (V2-20). Unbound: the
-  // context menu has it beside the aspect rows; a key is for who wants one.
-  // `quiet`: the OSD says which way it went.
+  // The window keeps the video's shape, on or off.
   { id: 'win_fit', group: 'view', def: [], noRepeat: true, quiet: true },
-  // The picture panel is the only one with a default key: the ten steps below
-  // are for somebody who adjusts often enough to want them, and mpv's own keys
-  // for them (1–8) are the digit jumps here.
+  // Of the picture's keys only the panel has a default: mpv's own (1–8) are the digit jumps here.
   { id: 'picture_menu', group: 'picture', def: ['KeyC'], noRepeat: true },
   { id: 'brightness_down', group: 'picture', def: [], quiet: true },
   { id: 'brightness_up', group: 'picture', def: [], quiet: true },
@@ -252,31 +208,23 @@ export const ACTIONS: ActionDef[] = [
 
   // File and frames
   { id: 'open_file', group: 'file', def: ['KeyO'], noRepeat: true, menuMac: 'meta+KeyO' },
-  // Closing the file is Ctrl+W on Windows, as a tab is; on macOS ⌘W is the
-  // menu's Close Window, so nothing is taken from it by default.
+  // On macOS ⌘W is the menu's Close Window.
   { id: 'back_to_start', group: 'file', def: ['ctrl+KeyW'], defMac: [], noRepeat: true },
   { id: 'quit', group: 'file', def: ['ctrl+KeyQ'], defMac: [], noRepeat: true, menuMac: 'meta+KeyQ' },
   {
     id: 'open_link',
     group: 'file',
     def: ['ctrl+KeyL'],
-    // ⌘L is the menu accelerator, so on macOS the menu delivers this and the
-    // frontend binding never fires — which is why the default *is* ⌘L there:
-    // the hint then reads what actually works, and Ctrl+L on a Mac is a
-    // combination nobody reaches for while the item sits in the File menu.
+    // ⌘L is the menu's, which delivers it; the default is there so the hint reads what works.
     defMac: ['meta+KeyL'],
     quiet: true,
   },
   { id: 'screenshot', group: 'file', def: ['KeyS'], noRepeat: true },
   { id: 'screenshot_subs', group: 'file', def: ['shift+KeyS'], noRepeat: true },
-  // ⌘C is deliberately absent from the Edit menu (it is this player's copy-frame
-  // key, and a menu item would swallow it), so it is ours to bind on macOS.
+  // Deliberately absent from the menu, which would swallow it.
   { id: 'copy_frame', group: 'file', def: ['ctrl+KeyC'], defMac: ['meta+KeyC'], noRepeat: true },
-  // **Unbound by default, and that is the design.** A key that removes the
-  // file on screen is one nobody should find by accident: a stray press costs a
-  // trip to the Trash at best, and the viewer who wants it binds it once. It is
-  // also not `quiet` — the OSD it raises names the file, and that popup is the
-  // only receipt of what just left the disk.
+  // Unbound on purpose: nobody should remove a file by a stray press. Not `quiet`: the OSD that
+  // names the file is the only receipt.
   {
     id: 'trash_file',
     group: 'file',
@@ -290,7 +238,6 @@ export const GROUP_ORDER: ActionGroup[] = ['playback', 'seek', 'audio', 'subs', 
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 
-/** This build's own chords for this platform, in the table's order. */
 const BUILT_IN_CHORDS = ACTIONS.map((def) => [def.id, IS_MAC && def.defMac ? def.defMac : def.def] as const);
 
 // ---------------------------------------------------------------------------
@@ -298,9 +245,8 @@ const BUILT_IN_CHORDS = ACTIONS.map((def) => [def.id, IS_MAC && def.defMac ? def
 // ---------------------------------------------------------------------------
 
 /**
- * A chord is `ctrl+alt+shift+meta+<code>` with the modifiers in that fixed
- * order and only the ones held. The order is canonical rather than the order
- * they were pressed in, so the string can be compared and used as a map key.
+ * A chord is `ctrl+alt+shift+meta+<code>`, only the modifiers held, always in that order, so it can
+ * be compared and used as a map key.
  */
 export function chordOf(e: KeyboardEvent): string {
   let mods = '';
@@ -311,12 +257,11 @@ export function chordOf(e: KeyboardEvent): string {
   return mods + e.code;
 }
 
-/** The physical key of a chord, without its modifiers. */
 export function codeOf(chord: string): string {
   return chord.slice(chord.lastIndexOf('+') + 1);
 }
 
-/** Pressing a modifier on its own is not a chord — the recorder waits. */
+/** Pressing a modifier on its own is not a chord: the recorder waits. */
 export function isModifierCode(code: string): boolean {
   return (
     code === 'ShiftLeft' ||
@@ -331,11 +276,7 @@ export function isModifierCode(code: string): boolean {
   );
 }
 
-/**
- * US-QWERTY labels for the keys that are not simply their own letter. Anything
- * absent falls through to the code with its `Key`/`Digit` prefix removed, which
- * covers A–Z and 0–9 exactly.
- */
+/** US-QWERTY labels for the keys that are not simply their own letter or digit. */
 const LABELS: Record<string, string> = {
   Comma: ',',
   Period: '.',
@@ -376,7 +317,6 @@ const PLATFORM_LABELS: Record<string, [mac: string, win: string]> = {
   PageDown: ['⇟', 'PgDn'],
 };
 
-/** Label of one physical key. `Space` is the only one worth translating. */
 export function keyLabel(code: string): string {
   if (code === 'Space') return t('key.space');
   const platform = PLATFORM_LABELS[code];
@@ -390,8 +330,8 @@ export function keyLabel(code: string): string {
 }
 
 /**
- * A chord as the user reads it: Apple's own modifier glyphs in Apple's own
- * order (⌃⌥⇧⌘) and no separator on macOS, spelled-out and `+`-joined elsewhere.
+ * A chord as the user reads it: Apple's glyphs in Apple's order (⌃⌥⇧⌘) on macOS, `+`-joined words
+ * elsewhere.
  */
 export function chordLabel(chord: string): string {
   const code = codeOf(chord);
@@ -418,14 +358,9 @@ export function chordLabel(chord: string): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Accelerators the macOS menu bar owns: the host's items (`app_menu.m`) and
- * the engine's own (Hide, Quit, Close Window, Minimize, fullscreen), with the
- * editing chords text fields take. A key equivalent reaches the menu only when
- * the page did not take the keydown, so a binding here would leave the menu's
- * item without its shortcut while looking like it works — the single trap most
- * likely to make this feature look broken. Keep in sync with `app_menu.m`.
- * Cmd+Z is not among them: there is no Edit menu, and a text field has it
- * before the player does (`inTextField` in input.svelte.ts).
+ * Chords the macOS menu bar owns: the host's items (`app_menu.m`, keep in sync), the engine's own,
+ * and the editing chords text fields take. A binding here would leave the menu's item without its
+ * shortcut. Cmd+Z is not among them: there is no Edit menu.
  */
 const MAC_MENU_ACCELERATORS = new Set([
   'meta+Comma',
@@ -452,15 +387,10 @@ export function isMenuAccelerator(chord: string): boolean {
 }
 
 /**
- * Chords the player answers on its own terms and will not hand over.
- *
- *   - `digits` — a bare 0–9 jumps to that tenth of the file. Ten keys for one
- *     parameterized action; exposing them as ten rows would say nothing, and
- *     letting one be taken would silently punch a hole in the family.
- *   - `contextual` — Escape unwinds whichever dialog is open and Enter takes
- *     whatever the player is currently offering. Neither is a player action, so
- *     neither has a row to rebind.
- *   - `menu` — see `MAC_MENU_ACCELERATORS`.
+ * Chords the player will not hand over.
+ * - `digits`: a bare 0–9 jumps to that tenth of the file, one action over ten keys.
+ * - `contextual`: Escape unwinds whatever is open, Enter takes what is offered.
+ * - `menu`: see `MAC_MENU_ACCELERATORS`.
  */
 export type ReservedReason = 'digits' | 'contextual' | 'menu';
 
@@ -474,7 +404,6 @@ export function reservedReason(chord: string): ReservedReason | null {
   return null;
 }
 
-/** True for the bare digits the player keeps for percentage jumps. */
 export function isDigitJump(e: KeyboardEvent): boolean {
   return (
     !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && /^Digit[0-9]$/.test(e.code)
@@ -488,11 +417,8 @@ export function isDigitJump(e: KeyboardEvent): boolean {
 const STORAGE_KEY = 'frameplayer.keys';
 
 /**
- * Only what the user changed, never the whole table. A full snapshot would
- * freeze this build's defaults into every profile, so a default corrected in a
- * later version would reach nobody who had ever opened the editor. Same shape
- * as `frameplayer.loop` and `frameplayer.normalize`: state that is ours, written
- * and never read back from anywhere else.
+ * Only what the user changed: a full snapshot would freeze this build's defaults into every
+ * profile.
  */
 type Overrides = Partial<Record<ActionId, string[]>>;
 
@@ -506,10 +432,8 @@ function load(): Overrides {
     for (const [id, chords] of Object.entries(parsed as Record<string, unknown>)) {
       if (!BY_ID.has(id as ActionId)) continue;
       if (!Array.isArray(chords)) continue;
-      // Deduplicated, not merely filtered: the editor keys its chord badges by
-      // the chord string, and Svelte throws on a duplicate key — so one
-      // hand-edited `["KeyF","KeyF"]` would take the whole panel down rather
-      // than render a repeated badge.
+      // Deduplicated: the editor keys its badges by the chord, and Svelte throws on a duplicate
+      // key.
       const clean = new Set(
         chords.filter((c): c is string => typeof c === 'string' && c.length > 0),
       );
@@ -522,8 +446,7 @@ function load(): Overrides {
 }
 
 /**
- * The defaults with the chosen preset under them (`presets.ts`, `resolveKeys`): the preset's chords
- * for the actions it names, ours for the rest where the preset left them free. A chord this system
+ * The defaults with the chosen preset over them (`presets.ts`, `resolveKeys`). A chord this system
  * cannot deliver (a macOS menu's, a bare digit) is not taken from a preset.
  */
 function presetBase(id: PresetId): Keymap {
@@ -532,14 +455,12 @@ function presetBase(id: PresetId): Keymap {
 
 class KeyBindings {
   overrides = $state<Overrides>(load());
-  /** The defaults: this build's, or the chosen preset's over them. */
   base = $state<Keymap>(presetBase(storedPreset()));
 
   /**
-   * Every action's chords now: the viewer's own where there are some, else the default less the
-   * chords the viewer gave to another action. A default is the preset's and can change under an
-   * override (a preset chosen later); the viewer's choice wins the chord, and the row that lost it
-   * says so by not showing it.
+   * Every action's chords now: the viewer's own, else the default less the chords the viewer gave
+   * to another action. A default can change under an override (a preset chosen later), and the
+   * viewer's choice wins the chord.
    */
   chords = $derived.by(() => {
     const held = new Set(Object.values(this.overrides).flat());
@@ -551,9 +472,8 @@ class KeyBindings {
   });
 
   /**
-   * chord → action, built once per change rather than per keypress. Table order
-   * wins a duplicate, which `assign()` makes unreachable but a hand-edited
-   * store does not.
+   * chord → action, built once per change. Table order wins a duplicate, which only a hand-edited
+   * store has.
    */
   map = $derived.by(() => {
     const out = new Map<string, ActionId>();
@@ -572,24 +492,22 @@ function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.overrides));
   } catch {
-    // not critical: the bindings simply will not survive a restart
+    // not kept past this run
   }
 }
 
-/** Chords currently bound to an action. */
 export function chordsOf(id: ActionId): string[] {
   return state.chords[id] ?? [];
 }
 
 /**
- * The defaults become the preset's (`presets.svelte.ts` calls this when one is chosen). The
- * viewer's own bindings stay as they are, on top of the new defaults.
+ * The defaults become the preset's (`presets.svelte.ts`). The viewer's own bindings stay on top.
  */
 export function setKeyPreset(id: PresetId) {
   state.base = presetBase(id);
 }
 
-/** True when this action no longer carries its default: this build's, or the chosen preset's. */
+/** The default is this build's, or the chosen preset's. */
 export function isCustom(id: ActionId): boolean {
   return id in state.overrides;
 }
@@ -600,23 +518,18 @@ export function actionFor(chord: string): ActionDef | null {
   return id ? (BY_ID.get(id) ?? null) : null;
 }
 
-/** Which action holds this chord — for the editor's conflict line. */
+/** For the editor's conflict line. */
 export function holderOf(chord: string): ActionId | null {
   return state.map.get(chord) ?? null;
 }
 
 /**
- * Typed rather than cast on purpose: `keys.${ActionId}` is a union of 37
- * literals, so this only compiles while the dictionary names every action. A
- * cast here would have turned a missing translation into an `undefined` in the
- * middle of the panel, found by looking at it.
+ * Typed rather than cast: `keys.${ActionId}` compiles only while the dictionary names every action.
  */
 export function actionLabel(id: ActionId): string {
-  // The one label that names a place the platform names differently: the
-  // Trash is the Recycle Bin on Windows.
+  // The Trash is the Recycle Bin on Windows.
   if (id === 'trash_file' && !IS_MAC) return t('keys.trash_file_win');
-  // The two seek pairs jump as far as the settings say, and the label has to
-  // say the same thing.
+  // The two seek pairs jump as far as the settings say.
   if (id === 'seek_back' || id === 'seek_fwd') return t(`keys.${id}`, { s: seekSteps.short });
   if (id === 'seek_back_10' || id === 'seek_fwd_10') return t(`keys.${id}`, { s: seekSteps.long });
   const key: MessageKey = `keys.${id}`;
@@ -624,9 +537,8 @@ export function actionLabel(id: ActionId): string {
 }
 
 /**
- * Whether a row of the editor answers the search field: by its name, by its
- * group's name ("playback" lists the whole group) or by a key it is on ("["
- * finds the speed). Case does not matter; an empty query matches everything.
+ * Whether a row of the editor answers the search field: by its name, its group's name or a key it
+ * is on. An empty query matches everything.
  */
 export function actionMatches(id: ActionId, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -640,18 +552,14 @@ export function actionMatches(id: ActionId, query: string): boolean {
 }
 
 /**
- * Give a chord to an action, taking it off whoever had it. Returns the action
- * it was taken from so the editor can say so: a silently stolen binding is how
- * a rebind ends up looking like two features breaking at once.
+ * Give a chord to an action, taking it off whoever had it. Returns the action it was taken from, so
+ * the editor can say so.
  */
 export function assign(id: ActionId, chord: string): ActionId | null {
   const previous = state.map.get(chord) ?? null;
   const next: Overrides = { ...state.overrides };
-  // Strip the chord from every other action, not merely from the one `map`
-  // named. Two actions can only end up holding one chord through a hand-edited
-  // store, and then `map` reports the table-order winner — taking it off only
-  // that one leaves the loser's row still showing a chord it does not answer,
-  // which is precisely what an editor exists to make impossible.
+  // From every other action, not only the one `map` names: in a hand-edited store two can hold one
+  // chord, and the other row would go on showing it.
   for (const def of ACTIONS) {
     if (def.id === id) continue;
     const held = chordsOf(def.id);
@@ -669,7 +577,6 @@ export function unassign(id: ActionId, chord: string) {
   persist();
 }
 
-/** Back to the default for one action: this build's, or the chosen preset's. */
 export function resetAction(id: ActionId) {
   const next: Overrides = { ...state.overrides };
   delete next[id];
@@ -682,34 +589,23 @@ export function resetAll() {
   persist();
 }
 
-/** How many actions carry the viewer's own chords rather than the defaults. */
 export function customCount(): number {
   return Object.keys(state.overrides).length;
 }
 
-/** Whether anything at all has been changed — gates the reset button. */
 export function hasCustomBindings(): boolean {
   return Object.keys(state.overrides).length > 0;
 }
 
-/**
- * The hotkey to advertise for an action: its first chord, or nothing at all.
- *
- * Callers put it in a tooltip or a menu hint, so an unbound action has to yield
- * an empty string rather than a placeholder — a menu row reading "Полный экран
- * —" is worse than one reading nothing.
- */
+/** The hotkey to advertise for an action: its first chord, or an empty string. */
 export function hint(id: ActionId): string {
   const [first] = chordsOf(id);
   return first ? chordLabel(first) : '';
 }
 
 /**
- * Two opposite actions as one badge — `⌃⌘←/→` rather than `⌃⌘← / ⌃⌘→`, which is
- * how the chapter and other paired hints have always read. Collapses only while
- * the two chords share their modifiers; rebind one of them apart from the other
- * and it falls back to spelling both out, because a shared prefix that is no
- * longer shared would print a key combination that does not exist.
+ * Two opposite actions as one badge: `⌃⌘←/→`. Only while the two chords share their modifiers;
+ * otherwise both are spelled out.
  */
 export function hintPair(a: ActionId, b: ActionId): string {
   const [first] = chordsOf(a);
@@ -722,11 +618,8 @@ export function hintPair(a: ActionId, b: ActionId): string {
 }
 
 /**
- * A label with its current hotkey after it, for tooltips.
- *
- * An unbound action yields the bare label: "Полный экран ()" is worse than a
- * tooltip that simply says what the button does, and every action here can be
- * unbound now.
+ * A label with its current hotkey after it, for tooltips; the bare label when the action is
+ * unbound.
  */
 export function withKey(label: string, id: ActionId): string {
   const key = hint(id);

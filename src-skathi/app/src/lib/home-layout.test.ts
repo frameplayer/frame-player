@@ -45,7 +45,7 @@ describe('homeSize', () => {
     expect(homeSize('center', 1280, 720)).toMatchObject({ card: 320, large: true });
     for (const [w, h] of [[480, 320], [560, 800], [960, 600], [1100, 736], [1280, 800], [1600, 1000]]) {
       const s = homeSize('center', w, h);
-      // A torrent's card in the rail is a card of the rail (`TorrentCard`, `tall`): the 16:9 picture over its caption.
+      // A torrent's card in the rail is a card of the rail: the 16:9 picture over its caption.
       expect(s.rail).toBe(Math.ceil((s.card * 9) / 16) + CAPTION);
       // The panel leaves the name block its room, except where the screen scrolls anyway.
       if (!s.low) expect(h - 48 - (34 + 12 + s.rail + 22)).toBeGreaterThan(290);

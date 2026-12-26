@@ -1,7 +1,6 @@
 /**
- * AirPlay's ladder is the Cast one with AVFoundation's edits, and every edit is
- * a way for the wrong answer to be silent: WebM offered as playable is a black
- * screen, an HEVC MP4 sent as it is plays only if its tag happens to be `hvc1`.
+ * AirPlay's ladder is the Cast one with AVFoundation's edits, and a wrong one fails silently: WebM
+ * offered as playable is a black screen, and an HEVC MP4 plays as it is only if its tag is `hvc1`.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
