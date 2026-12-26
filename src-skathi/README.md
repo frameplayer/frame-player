@@ -475,7 +475,8 @@ JavaScriptCore's MAP_JIT alike (the file says how that was measured).
    --icon src-skathi/icons/icon.ico -p <folder> -o <releases>` with vpk 1.2.161, the version `Cargo.toml` pins the crate
    to. Without `-r win-x64` vpk packs for x86. Nothing is signed.
 
-`release-v2.yml` runs the same steps. The library set is built by `scripts/build-windows-libs.ps1` (mpv's own Windows CI
+`release-v2.yml` runs the same steps, and signs the files through `scripts/pack-windows.sh` (docs/v2-beta-release.md,
+"Signing on Windows"). The library set is built by `scripts/build-windows-libs.ps1` (mpv's own Windows CI
 recipe, pinned by `patches/windows-libmpv.txt` and `patches/windows/libs.lock`), in CI by `windows-libs-v2.yml`, which
 runs the host's clippy and tests against it and publishes it when they pass (docs/v2-beta-release.md, "The libraries").
 On a machine of one's own it needs Visual Studio with the C++ tools and its own Clang (a standalone LLVM is dropped from

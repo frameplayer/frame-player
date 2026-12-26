@@ -2,8 +2,8 @@
 
 One file here per change somebody will notice, written with the change: a viewer of Frame Player 2, or an
 author of a plugin. `node src-skathi/scripts/set-version.mjs release` (`bun run set-version-v2 release` at
-the repository root) turns them into the release's notes and deletes them; pushing that commit to `main`
-releases it.
+the repository root) turns them into the release's notes and deletes them; pushing that commit to `main` with
+its tag `v<VERSION>` releases it.
 
 The frontmatter says what the change is to:
 

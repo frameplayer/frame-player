@@ -10,8 +10,8 @@
 // A changeset names what it changes in its frontmatter: `"frameplayer"` the player, `"@frameplayer/plugin"` the kit
 // its authors install, one or both. The player's lines go into `changelog-v2/<version>.md` and `src-skathi/VERSION`
 // takes the next beta; the kit's into `plugin-kit/CHANGELOG.md`, and its version moves in the four places that
-// carry it (the kit and the two create packages, which pin it). Pushing the commit to `main` is what releases them:
-// `release-v2.yml` builds a `VERSION` it has not tagged, `plugin-kit.yml` publishes a kit version npm lacks.
+// carry it (the kit and the two create packages, which pin it). Pushing the commit to `main` with its tag releases
+// them: `release-v2.yml` builds the `v<VERSION>` tag pushed, `plugin-kit.yml` publishes a kit version npm lacks.
 //
 // The kit is held to its changesets: `plugin-kit/release.json` keeps a hash of what its package carried at its
 // last release, and `check` fails when the files differ and no pending changeset names the kit. A change to them
@@ -232,7 +232,9 @@ function release() {
   writeFileSync(KIT_RELEASE, `${JSON.stringify({ version: kitNow, contents: kitContents() }, null, 2)}\n`);
 
   for (const file of files) unlinkSync(file);
-  console.log('\nDone. Pushing this commit to main releases it.');
+  console.log(player.length
+    ? `\nDone. Commit, tag it v${readFileSync(VERSION_FILE, 'utf8').trim()} and push both: git push --atomic origin main <tag>`
+    : '\nDone. Pushing this commit to main releases the kit.');
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

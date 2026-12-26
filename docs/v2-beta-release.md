@@ -103,23 +103,35 @@ Velopack's own feed, `releases.<channel>.json`, is the manifest; there is no sec
 
 ## The release pipeline
 
-**To release:** `bun run set-version-v2 release` at the repository root, then push the commit to `main`
-("Changesets and changelog"). Any push to `main` releases `src-skathi/VERSION` if `v<VERSION>` is not tagged yet.
+**To release:** `bun run set-version-v2 release` at the repository root, commit, tag the commit `v<VERSION>`, and
+push both: `git push --atomic origin main v<VERSION>` ("Changesets and changelog"). The tag starts the release;
+a push to `main` alone releases nothing. A tag on a commit `main` does not contain is refused, and a version with
+a GitHub release already does nothing.
+
+**A rehearsal** is any other tag `v<VERSION>-…` (`v2.0.0-beta.125-try1`), on any branch: Windows alone is built,
+packed and signed, and nothing is published. Delete the tag afterwards. It is how a changed `release-v2.yml` gets
+the signing service's approval before a release waits for it ("Signing on Windows").
 
 ### The jobs
 
-1. **`check`**: the tag, the version's form, the configuration. An ordinary push ends here after seconds.
-2. **`build`**, for `osx-arm64` on `macos-26` and `win-x64` on `windows-2025`: the library set, the page's gates and
-   the notices (macOS), the build with `FP_VERSION`, the symbols to Sentry, the previous release (`vpk download`,
-   checked against its signed feed, for the delta), `vpk pack`, the installers. No clippy and no tests:
-   `rust-v2.yml` runs them for every change to the crate.
-3. **`publish`**, only when both are built: each feed cut to its newest three versions and signed; packages
-   uploaded (`immutable`), then the installers and last the feeds (`no-cache`); the public feeds read back and
-   verified; the GitHub pre-release with the installers, this version's `.nupkg` files and `SHA256SUMS.txt`, which
-   creates the tag; the prune; the site asked to rebuild.
+1. **`check`**: the tag against `src-skathi/VERSION`, the version's form, the configuration; a release or a
+   rehearsal.
+2. **`build`**, for `osx-arm64` on `macos-26` (the repository variable `V2_MACOS_RUNNER` overrides it) and
+   `win-x64` on `windows-2025`: the library set, the page's gates and the notices (macOS), the build with
+   `FP_VERSION`, the symbols to Sentry, the previous release (`vpk download`, checked against its signed feed, for
+   the delta). macOS then packs, signs and notarizes, and makes its installers; Windows lays out and runs the trial
+   pack. No clippy and no tests: `rust-v2.yml` runs them for every change to the crate.
+3. **`sign-app`**, **`pack-windows`**, **`sign-setup`**: Windows signed ("Signing on Windows").
+4. **`publish`**, only for a release, when both are built and Windows is signed: each feed cut to its newest three
+   versions and signed; packages uploaded (`immutable`), then the installers and last the feeds (`no-cache`); the
+   public feeds read back and verified; the GitHub pre-release with the installers, this version's `.nupkg` files
+   and `SHA256SUMS.txt`; the prune; the site asked to rebuild.
 
-Nothing is uploaded until both platforms are built, so a platform that failed leaves the bucket and the tags as
-they were. The next push, or "Re-run failed jobs", tries again with the same version.
+Nothing is uploaded until both platforms are built and signed, so a failure before `publish` leaves the bucket as
+it was. "Re-run failed jobs" tries again with the same version and runs nothing that succeeded, Windows' signing
+included. When the fix needs a commit, move the tag to it (`git push origin :refs/tags/v<VERSION>`, then tag and
+push again), but only if `publish` never uploaded: packages are immutable by name, and a rebuild has other bytes.
+After an upload, re-run the failed jobs or release the next version.
 
 **Signing on macOS is `vpk`'s deep signing**: `bundle-macos.sh` lays the bundle out unsigned and
 `vpk pack --signAppIdentity` signs every Mach-O in it with the hardened runtime. Version 1 signs its libraries
@@ -131,10 +143,11 @@ release.
 
 ### When something goes wrong
 
-- **No `macos-26` to be had** (a job ends after 15 minutes with "The job was not acquired by Runner"): cancel the
-  waiting run, since two releases never run at once, and once it has ended run
-  `gh workflow run release-v2.yml --ref main -f macos_runner=macos-15`. The job selects Xcode 26.3 and stops unless
-  the SDK is a 26: an older SDK brings old window behavior back.
+- **No `macos-26` to be had** (a job ends after 15 minutes with "The job was not acquired by Runner"): set the
+  repository variable `V2_MACOS_RUNNER` to `macos-15`, and once the run has ended, "Re-run failed jobs"; Windows is
+  not built or signed again. The job selects Xcode 26.3 and stops unless the SDK is a 26: an older SDK brings old
+  window behavior back. Delete the variable when `macos-26` is back. *Not checked*: that a re-run reads the
+  variable's new value; if it does not, cancel and push the tag again (deleted first).
 - **A release whose GitHub assets are missing or incomplete is not repaired by the workflow**: the next push sees the
   tag and skips. Copies then download from the bucket, which is no update at all on a network that cuts the
   bucket's transfers. Upload the bucket's packages for that version, the bytes the signed feed already names:
@@ -210,13 +223,13 @@ host would serve them from the edge; the feeds and signatures must stay uncached
 
 - Both versions live on `main`, each with its own release workflow, gated on its own version: a push releases
   neither unless its version moved.
-- **The gate is the tag.** Version 1's are `v1.x.y`, version 2's `v2.0.0-beta.N` and then `v2.0.0`.
+- **Version 2's release starts from its tag**, version 1's from a push that moved its version. Version 1's tags
+  are `v1.x.y`, version 2's `v2.0.0-beta.N` and then `v2.0.0`.
 - **Every beta is a GitHub pre-release** with `make_latest: false`: the site's "all releases" link is
   `/releases/latest`, which must stay version 1's until 2.0.0.
 - **The concurrency group is `release-v2`**: a release of each version may run at once, two of version 2 may not,
   because the second would read a feed the first is about to replace. The library workflows are separate, and each
   set has one writer.
-- A manual start on another branch releases nothing.
 
 **Changesets and changelog.** A change a viewer will notice brings a file in `.changeset-v2/` (its README has the
 format). `bun run set-version-v2 release` writes the next beta into `src-skathi/VERSION` and
@@ -241,21 +254,37 @@ What of it matters here (crate and `vpk` 1.2.161):
   it), #1103 (a restart brings the player to the front), #1102 (an interrupted delta takes the full package).
 - One maintainer. The feed is static files, so leaving Velopack would replace a client and not the hosting.
 
-## Windows without a signature
+## Signing on Windows
 
-What a viewer meets, as version 1's viewers do:
+The files are signed by [argon-chat/sign-action](https://github.com/argon-chat/sign-action), a reusable workflow
+with Argon's certificate (the publisher Windows names is theirs). It works for repositories Argon has enrolled,
+only for a `v*` tag pushed, from GitHub's own runners; it receives names and SHA-256s, never the files. Its rules
+that shape the release:
 
-1. The browser may say the file "isn't commonly downloaded" and offer to keep it.
-2. SmartScreen says "Windows protected your PC": **More info**, then **Run anyway**. Once for each download, since
-   reputation follows the file's hash and its publisher.
-3. **Smart App Control blocks it with no way around**, for one program at least: it has to be turned off, or the
-   viewer waits for a signed release.
+- **It signs the files of an artifact, in a job of its own.** `vpk pack` signs in the middle: the app's files with
+  its own `Update.exe` (`Squirrel.exe` in the package) and the launcher stub, before the package is zipped, then
+  `Setup.exe` after the package is appended to it. So the pack runs twice, both times through
+  `scripts/pack-windows.sh` with `vpk-sign.mjs` as the sign command:
+  1. `build`: the trial pack, whose sign command copies each file vpk asks for into an artifact. Files Windows
+     already trusts (the MSVC runtime) vpk does not ask for.
+  2. `sign-app`: the first call signs them.
+  3. `pack-windows`: the same pack, whose sign command puts the signed copy in place of each file, and stops if
+     the file is not byte for byte the one that was signed, or if the two packs asked for different files. The
+     signed files are checked first (`Get-AuthenticodeSignature`), and every `.exe` and `.dll` of the portable
+     archive after.
+  4. `sign-setup`: the second call signs the installer, which carries the package (and with it the signed files).
+     The feed does not list it, so nothing else changes.
+- **Names are unique within a call**, of letters, digits, spaces and `. _ - + @ ( )`; at most 20 files a call and
+  100 a project a day. A release takes about a dozen and the installer: a few full re-runs a day, not more.
+- **The first run of a changed `release-v2.yml` waits for Argon's approval**, up to an hour, in `sign-app`. A
+  rehearsal tag gets the approval ahead of the release.
 
-An update shows no prompt: `Update.exe` downloads it itself, so the files carry no Mark of the Web (*inferred*).
-Velopack does not need a signature either: packages are held to the feed's SHA-256, and the feed to our key. An
-unsigned program that downloads and replaces itself may look bad to an antivirus (*not checked*): report the false
-positive to the vendor and point the viewer to `SHA256SUMS.txt`. The download page and the release's notes say all
-this before the download.
+An installed copy does not look at the signature: an update is held to the feed's SHA-256, and the feed to our key.
+So a signed release updates an unsigned installation like any other.
+
+What a viewer met while the installer was unsigned, and still meets on an older installer: the browser may call
+the file uncommon; SmartScreen asks (**More info**, then **Run anyway**), once per download; Smart App Control
+blocks it with no way around.
 
 ## Migration
 
