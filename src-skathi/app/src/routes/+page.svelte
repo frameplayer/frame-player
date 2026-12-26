@@ -17,6 +17,7 @@
   import RtxBadge from '$lib/components/RtxBadge.svelte';
   import Curtain from '$lib/components/Curtain.svelte';
   import Dialogs from '$lib/components/Dialogs.svelte';
+  import FieldMenu from '$lib/components/FieldMenu.svelte';
   import PreciseHint from '$lib/components/PreciseHint.svelte';
   import MiniButton from '$lib/components/MiniButton.svelte';
   import MiniTab from '$lib/components/MiniTab.svelte';
@@ -553,6 +554,7 @@
   <ResizeEdges />
 
   <Dialogs />
+  <FieldMenu />
 
   {#if announce.toast && startScreen.showEmpty && !chrome.fullscreen && !mini.on}
     <AnnounceToast shown={announce.toast} />

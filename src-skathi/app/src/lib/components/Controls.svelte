@@ -21,6 +21,7 @@
     advance,
     playback,
     setSpeed,
+    osdVolume,
     setVolume,
     toggleMute,
     togglePause,
@@ -37,6 +38,7 @@
   import { GLYPHS, type GlyphName } from '$lib/bar-icons';
   import { barIcons } from '$lib/bar-icons.svelte';
   import { audioMix } from '$lib/tracks.svelte';
+  import { volumeTipUp } from '$lib/tooltip.svelte';
   import MoreMenu from './MoreMenu.svelte';
   import SpeedMenu from './SpeedMenu.svelte';
   import TrackTag from './TrackTag.svelte';
@@ -467,14 +469,19 @@
   /// its tooltip are attributes the engine restyles the bar for, and a mouse
   /// reports up to a thousand times a second (KNOWN-ISSUES 99).
   let barPending: number | null = null;
+  let barTold = false;
   function barInput(v: number) {
     if (barPending === null)
       requestAnimationFrame(() => {
         const next = barPending;
         barPending = null;
-        if (next !== null) setVolume(next);
+        if (next === null) return;
+        setVolume(next);
+        if (!barTold) osdVolume(next);
       });
     barPending = v;
+    // Moved by the keyboard, with no tip up. Asked now: a drag's tip may be gone by the frame, at its release.
+    barTold = volumeTipUp();
   }
 
   /// The row's bar is held from its press to its release, wherever the pointer
@@ -504,7 +511,9 @@
     if (next === undefined) return;
     e.preventDefault();
     e.stopPropagation();
-    setVolume(Math.min(VOLUME_SCALE, Math.max(0, next)));
+    const level = Math.min(VOLUME_SCALE, Math.max(0, next));
+    setVolume(level);
+    osdVolume(level);
   }
 
   $effect(() => () => dropVolume());

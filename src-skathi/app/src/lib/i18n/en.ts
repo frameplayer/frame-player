@@ -263,9 +263,16 @@ export const en = {
   'load.buffering': 'Buffering {percent}%',
   'load.stalled': 'Waiting for data…',
 
+  'field.cut': 'Cut',
+  'field.copy': 'Copy',
+  'field.paste': 'Paste',
+  'field.select_all': 'Select all',
+  'field.menu': 'Text field',
+  'field.clear': 'Clear the field',
   'link.title': 'Link or torrent',
   'link.placeholder': 'https://…  ·  magnet:?xt=…  ·  RSS feed',
   'link.open': 'Open',
+  'link.paste_open': 'Paste and open',
   'link.failed_here':
     'Could not open it. This version opens direct links to a video and streams, and not yet YouTube and sites like it.',
   'link.failed_missing':

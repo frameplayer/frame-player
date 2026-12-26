@@ -266,9 +266,16 @@ export const ru = {
   'load.buffering': 'Буферизация {percent}%',
   'load.stalled': 'Ждём данные…',
 
+  'field.cut': 'Вырезать',
+  'field.copy': 'Копировать',
+  'field.paste': 'Вставить',
+  'field.select_all': 'Выбрать всё',
+  'field.menu': 'Текстовое поле',
+  'field.clear': 'Очистить поле',
   'link.title': 'Ссылка или торрент',
   'link.placeholder': 'https://…  ·  magnet:?xt=…  ·  RSS-лента',
   'link.open': 'Открыть',
+  'link.paste_open': 'Вставить и открыть',
   'link.failed_here':
     'Не удалось открыть. Прямые ссылки на видео и потоки эта версия открывает, а YouTube и подобные сайты пока нет.',
   'link.failed_missing':

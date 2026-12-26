@@ -4,6 +4,7 @@ import { transportControl } from '$host/cast';
 
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
+import { showVolumeOsd } from '../volume-osd';
 import { cast, session } from './state.svelte';
 
 // ---- Remote controls --------------------------------------------------------
@@ -70,7 +71,7 @@ export function castNudgeVolume(delta: number) {
     return;
   }
   castSetVolume(cast.volume + delta);
-  showOsd(t('osd.volume', { value: Math.round(cast.volume * 100) }), { progress: cast.volume });
+  showVolumeOsd(cast.volume * 100, cast.volume);
 }
 
 /// The receiver's sound back on as its volume is raised — `unmute` in
