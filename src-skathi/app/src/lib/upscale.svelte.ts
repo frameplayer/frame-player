@@ -121,7 +121,7 @@ class Upscale {
   /// The host can turn them on in the driver itself (`nvidia_switch.rs`). Not once it tried and could not: the
   /// panel then says where the switch is.
   canTurnOn = $state(false);
-  turnOnFailed = $state(false);
+  turnOnFailed = $state({ rtx: false, rtxHdr: false });
   turningOn = $state(false);
 
   get mode(): UpscaleMode {
@@ -314,22 +314,25 @@ let appliedAsked = 0;
 
 /**
  * Ask the host whether the driver really applies what is switched on here, when one of the two is chosen and when
- * the picture panel opens: the viewer may flip the switch in the NVIDIA app while the player runs.
+ * the picture panel opens: the viewer may flip the switch in the NVIDIA app while the player runs. Whether this answer was
+ * the one taken.
  */
-export async function refreshUpscaleApplied() {
+export async function refreshUpscaleApplied(): Promise<boolean> {
   const rtx = upscale.mode === 'rtx';
   const hdr = upscale.hdr && upscale.caps.rtxHdr;
-  if (!rtx && !hdr) return;
+  if (!rtx && !hdr) return false;
   const seq = ++appliedAsked;
   const st = await systemUpscalersActive();
-  if (seq !== appliedAsked) return;
+  if (seq !== appliedAsked) return false;
+  if (st.rtx) upscale.turnOnFailed.rtx = false;
+  if (st.rtxHdr) upscale.turnOnFailed.rtxHdr = false;
   // A new object would wake everything that reads it for nothing.
   if (st.canTurnOn !== upscale.canTurnOn) upscale.canTurnOn = st.canTurnOn;
   if (st.rtx !== upscale.applied.rtx || st.rtxHdr !== upscale.applied.rtxHdr) {
     const was = upscale.applied;
     upscale.applied = { rtx: st.rtx, rtxHdr: st.rtxHdr };
     // Switched on under a running film: the driver looks at the switch when a video processor is made.
-    if ((was.rtx === false && st.rtx) || (was.rtxHdr === false && st.rtxHdr)) remakeFilter();
+    if ((rtx && was.rtx === false && st.rtx) || (upscale.hdrActive && was.rtxHdr === false && st.rtxHdr)) remakeFilter();
     // The grain filter follows an upscaler that really runs.
     if (player.hasFile) void apply();
   }
@@ -337,11 +340,12 @@ export async function refreshUpscaleApplied() {
     upscale.hdrPeak = st.rtxHdrPeak;
     if (player.hasFile) void apply();
   }
+  return true;
 }
 
 /// The panel offers to turn this one on in the driver.
 export function turnOnOffered(kind: 'rtx' | 'rtxHdr'): boolean {
-  return upscale.applied[kind] === false && upscale.canTurnOn && !upscale.turnOnFailed;
+  return upscale.applied[kind] === false && upscale.canTurnOn && !upscale.turnOnFailed[kind];
 }
 
 /// Turn RTX Video Super Resolution or RTX Video HDR on in the NVIDIA driver, for every program: only on a press.
@@ -350,9 +354,9 @@ export async function turnOnInDriver(kind: 'rtx' | 'rtxHdr') {
   upscale.turningOn = true;
   try {
     const done = await systemUpscalerTurnOn(kind);
-    await refreshUpscaleApplied();
-    // The test frame has the last word: a driver that said yes and does nothing leaves the instructions.
-    upscale.turnOnFailed = !done || upscale.applied[kind] === false;
+    const told = await refreshUpscaleApplied();
+    // A host that said no while the driver applies it, or an answer a newer question overtook, is not a failure.
+    if (upscale.applied[kind] === false && (told || !done)) upscale.turnOnFailed[kind] = true;
   } finally {
     upscale.turningOn = false;
   }
@@ -528,6 +532,8 @@ function remakeFilter() {
   queue = queue.then(async () => {
     if (!sentFilter) return;
     try {
+      // Or it would be made anew for the picture without the filter, and once more with it.
+      await motionStepAside();
       for (const args of vfCommands(sentFilter, null)) await command('vf', args);
       sentFilter = null;
     } catch (e) {

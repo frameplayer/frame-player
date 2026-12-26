@@ -186,7 +186,8 @@ beforeEach(async () => {
   machine.applied = { rtx: null, rtxHdr: null, rtxHdrPeak: null, canTurnOn: false };
   upscale.applied = { rtx: null, rtxHdr: null };
   upscale.hdrPeak = null;
-  upscale.canTurnOn = upscale.turnOnFailed = false;
+  upscale.canTurnOn = false;
+  upscale.turnOnFailed = { rtx: false, rtxHdr: false };
   upscale.display = { hdrCapable: false, hdrOutput: false, w: 0, h: 0 };
   upscale.hdr = false;
   upscale.chosenModel = 'fast';
@@ -443,7 +444,7 @@ describe('turning them on in the driver', () => {
 
   it('leaves the way through the NVIDIA app when it could not, or when nothing changed after a yes', async () => {
     for (const said of [false, true]) {
-      upscale.turnOnFailed = false;
+      upscale.turnOnFailed = { rtx: false, rtxHdr: false };
       await switchedOff();
       machine.turnOn = async () => said;
       await turnOnInDriver('rtx');
@@ -451,6 +452,26 @@ describe('turning them on in the driver', () => {
       expect(upscaleStatus(false)).toBe(t('upscale.rtx_not_applied'));
       expect(calls).toEqual([]);
     }
+  });
+
+  it('does not count an answer nobody took, nor one switch for the other', async () => {
+    await switchedOff();
+    machine.turnOn = async () => {
+      machine.applied = { ...off, rtx: true };
+      // Chosen away while the driver was asked.
+      setUpscale('off');
+      return true;
+    };
+    await turnOnInDriver('rtx');
+    expect(upscale.turnOnFailed).toEqual({ rtx: false, rtxHdr: false });
+    await switchedOff();
+    machine.turnOn = async () => false;
+    await turnOnInDriver('rtx');
+    expect(upscale.turnOnFailed).toEqual({ rtx: true, rtxHdr: false });
+    // Turned on in the NVIDIA app after all.
+    machine.applied = { ...off, rtx: true };
+    await refreshUpscaleApplied();
+    expect(upscale.turnOnFailed.rtx).toBe(false);
   });
 
   it('is not offered where the host has no way', async () => {

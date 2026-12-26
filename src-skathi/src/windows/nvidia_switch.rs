@@ -131,10 +131,13 @@ fn flip(lib: &impl Settings, ids: Ids, switch: Switch, now: u32) -> Result<(), i
     if lib.get(NO_SETTING).is_some() {
         return Err(5);
     }
-    // Both, not only the one asked for: ids that moved would hardly leave both plausible.
-    let known = |s: Switch, max: u32| lib.get(ids.of(s)).filter(|v| *v <= max);
-    let (Some(vsr), Some(hdr)) = (known(Switch::Vsr, 5), known(Switch::Hdr, 1)) else { return Err(6) };
-    let was = if switch == Switch::Vsr { vsr } else { hdr };
+    // Both, not only the one asked for: ids that moved would hardly leave both plausible. The other may have no
+    // answer: a card or a driver without it.
+    let (vsr, hdr) = (lib.get(ids.vsr), lib.get(ids.hdr));
+    if vsr.is_some_and(|v| v > 5) || hdr.is_some_and(|v| v > 1) {
+        return Err(6);
+    }
+    let Some(was) = (if switch == Switch::Vsr { vsr } else { hdr }) else { return Err(6) };
     if was != now {
         return Err(7);
     }
@@ -241,8 +244,9 @@ mod tests {
     fn a_library_it_does_not_know_is_never_written_to() {
         for (values, now) in [
             (&[(0x317, 0), (0x31A, 0), (NO_SETTING, 0)][..], 0), // answers to anything
-            (&[(0x317, 0)][..], 0),                              // one of the two is gone
+            (&[(0x31A, 0)][..], 0),                              // the one asked for is gone
             (&[(0x317, 77), (0x31A, 0)][..], 77),                // not a level
+            (&[(0x317, 0), (0x31A, 650)][..], 0),                // nor is the other a switch
             (&[(0x317, 0), (0x31A, 0)][..], 3),                  // not what the registry says
         ] {
             let lib = fake(values);
