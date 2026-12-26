@@ -1,51 +1,25 @@
 /**
  * The upscaler's arithmetic, apart from mpv so that it can be tested.
  *
- * **Whether a shader runs is the shader's own decision, made on every frame.**
- * Each pass carries a `//!WHEN` line, and mpv skips the pass when it is false:
- * ArtCNN's is `OUTPUT.w LUMA.w / 1.3 > OUTPUT.h LUMA.h / 1.3 > *`, Anime4K's
- * the same with 1.2. So a picture drawn at its own size, or smaller, is never
- * enlarged and costs nothing, whatever the switch says — which is the common
- * case for a 1080p film on a 1080p screen, and for anything 4K. The panel says
- * which of the two it is (`upscaleRatio`), or the switch would look broken
- * exactly where it does nothing.
- *
- * What the two sides of that comparison are, measured on mpv 0.41 with
- * gpu-next by counting render passes (`vo-passes`) — and two of the answers
- * are not what the names suggest:
- * - `LUMA`/`MAIN` is the **whole decoded plane**: `video-crop` does not change
- *   it. A 1280×720 frame cropped to 640×360 in a 1000×562 window is drawn
- *   1.56 times its size and the shader does not run, because against the
- *   whole frame that window is 0.78.
- * - `OUTPUT` is the **part of the picture inside the window**: `video-zoom`
- *   does not grow it. The same frame at zoom 1 in a 1600×900 window stays
- *   below the threshold (1.25), and runs at 1760×990 (1.375).
- * - The two are compared **per axis in the frame's own orientation**: turned
- *   by 90° the plane's width is measured against the screen's height.
- *   `video-aspect-override` stretches one axis only, and both must clear.
- *
- * `osd-dimensions` gives that window part: the picture's box is its size less
- * the margins, and a margin goes negative when the picture overflows.
+ * **Whether a shader runs is its own decision, made on every frame** by each pass's `//!WHEN` line, so a picture
+ * drawn at its own size or smaller costs nothing. What that line compares is not what the names suggest:
+ * `LUMA`/`MAIN` is the **whole decoded plane** (`video-crop` does not change it), `OUTPUT` the **part of the
+ * picture inside the window** (`video-zoom` does not grow it), **per axis in the frame's own orientation**, and
+ * both must clear.
  */
 
-/// What enlarges the picture: nothing, a shader of ours (the one for filmed
-/// video, the ones for drawn animation), or the graphics driver's own video
-/// upscaler, which only some machines have (`SystemUpscalers`).
+/// What enlarges the picture: nothing, a shader of ours, or the system's own video upscaler (`SystemUpscalers`).
 export type UpscaleMode = 'off' | 'video' | 'anime' | 'rtx' | 'intel' | 'apple';
 
-/// A mode the system carries out: the graphics driver through mpv's
-/// `d3d11vpp` filter on Windows, VideoToolbox's super resolution through a
-/// filter of our own libmpv (`vtsuperres`) on macOS.
+/// A mode the system carries out: the graphics driver through mpv's `d3d11vpp` filter on Windows, VideoToolbox
+/// through a filter of our own libmpv (`vtsuperres`) on macOS.
 export type SystemMode = 'rtx' | 'intel' | 'apple';
 
-/// Which network `anime` runs: the light one that reconstructs lines, the
-/// generative one that draws detail in, or AnimeJaNai, which is no shader but
-/// a network the host runs, downloaded by the viewer (neural.svelte.ts). One preference for the whole player,
-/// not a record per file: it says which look the viewer likes, and the mode
-/// (which a file or a playlist does keep) says where it is wanted.
+/// Which network `anime` runs: the light one that reconstructs lines, the generative one that draws detail in, or
+/// AnimeJaNai, a network the host runs (neural.svelte.ts). One preference for the whole player, not a record per
+/// file.
 export type AnimeModel = 'fast' | 'detail' | 'neural';
 
-/// A shader of ours.
 export type ShaderMode = 'video' | 'anime' | 'animeDetail';
 
 /// The models this player offers: `neural` only where the host can run it.
@@ -54,26 +28,22 @@ export function animeModels(neural: boolean): AnimeModel[] {
 }
 
 /**
- * What the driver of the adapter the picture is drawn on accepts, asked of the
- * host once (`systemUpscalers`): RTX Video Super Resolution, RTX Video HDR
- * (SDR into HDR; whether the display is in HDR now is another question, the
- * display's), Intel Video Super Resolution; on macOS, VideoToolbox's super
- * resolution (Apple silicon, macOS 26, and a libmpv that carries our filter).
+ * What the driver of the adapter the picture is drawn on accepts, asked of the host once (`systemUpscalers`).
+ * Whether the display is in HDR now is another question. On macOS: Apple silicon, macOS 26, and a libmpv that
+ * carries our filter.
  */
 export interface SystemUpscalers {
   rtx: boolean;
   rtxHdr: boolean;
   intel: boolean;
   apple: boolean;
-  /// The largest source VideoToolbox's scaler takes, as the system says
-  /// (960x960 on macOS 26); null where there is none.
+  /// The largest source VideoToolbox's scaler takes, as the system says (960x960 on macOS 26).
   appleMax: { w: number; h: number } | null;
 }
 
 export const NO_SYSTEM_UPSCALERS: SystemUpscalers = { rtx: false, rtxHdr: false, intel: false, apple: false, appleMax: null };
 
-/// The modes this machine offers, in the order the panel and the hotkey walk
-/// them. A system upscaler is listed only where the driver has it.
+/// The modes this machine offers, in the order the panel and the hotkey walk them.
 export function offeredModes(caps: SystemUpscalers): UpscaleMode[] {
   return ['off', 'video', 'anime', ...(caps.rtx ? (['rtx'] as const) : []), ...(caps.intel ? (['intel'] as const) : []), ...(caps.apple ? (['apple'] as const) : [])];
 }
@@ -83,42 +53,30 @@ export function isSystemMode(mode: UpscaleMode): mode is SystemMode {
 }
 
 /**
- * A stored record as a mode, or null for none. Records written before the
- * anime mode had models hold `strong` (the generative network as a mode of its
- * own): that is `anime` now, and the model is the preference's.
+ * A stored record as a mode, or null for none. An older record may hold `strong`, the generative network as a mode
+ * of its own.
  */
 export function storedMode(value: unknown): UpscaleMode | null {
   if (value === 'strong') return 'anime';
   return value === 'off' || value === 'video' || value === 'anime' || value === 'rtx' || value === 'intel' || value === 'apple' ? value : null;
 }
 
-/// The mode in force here for a mode that was chosen: a record that names a
-/// system upscaler this machine does not have (another graphics card, another
-/// computer's history) plays with nothing rather than with a filter the driver
-/// would ignore. The record itself is left as it is.
+/// The mode in force here for a mode that was chosen: a record that names a system upscaler this machine does not
+/// have plays with nothing. The record is left as it is.
 export function modeInForce(mode: UpscaleMode, caps: SystemUpscalers): UpscaleMode {
   return isSystemMode(mode) && !caps[mode] ? 'off' : mode;
 }
 
 /**
- * The shader for each network and the factor its `//!WHEN` lines demand, copied
- * from the files in `src-skathi/shaders/`.
+ * The shader for each network and the factor its `//!WHEN` lines demand, copied from the files in
+ * `src-skathi/shaders/`.
  *
- * All three are ×2 networks. Measured on an M3 Max into 3400×2000, the GPU time
- * per frame (`vo-passes`, the sum of the averages), for a 720p and a 1080p
- * source: 2.3 / 2.9 ms without a shader; ArtCNN C4F16 DS 7.2 / 8.5; Anime4K CNN
- * M 3.9 / 6.4; Anime4K GAN x2 M 9.9 / 20.7. The heavier members of each family
- * are not a switch: ArtCNN C4F32 is 37 ms at 1080p, Anime4K's Restore GAN UL +
- * GAN x2 M 44 ms and GAN x4 UL 39 ms — past a 24 fps frame on the fastest Mac
- * there is, and an integrated GPU has a fraction of its cores.
+ * GPU time per frame on an M3 Max into 3400×2000, for a 720p and a 1080p source: 2.3 / 2.9 ms without a shader;
+ * ArtCNN C4F16 DS 7.2 / 8.5; Anime4K CNN M 3.9 / 6.4; Anime4K GAN x2 M 9.9 / 20.7. The heavier members of each
+ * family are past a 24 fps frame there.
  *
- * `video` is the DS variant (trained to denoise and sharpen as it enlarges):
- * the same cost as plain C4F16 and visibly crisper. `animeDetail` is the only
- * one that invents texture rather than reconstructing edges, which is what
- * reads as detail across the whole frame — and it pays for it twice: faces pick
- * up artifacts, since the network was trained on animation, and the invented
- * texture differs from frame to frame (two consecutive frames of a 480p film
- * were 35.4 dB apart in PSNR plain, 33.9 dB with it). Hence `DETAIL_MAX`.
+ * `animeDetail` invents texture rather than reconstructing edges: faces pick up artifacts, and it differs from
+ * frame to frame.
  */
 export const UPSCALE_SHADERS: Record<ShaderMode, { file: string; threshold: number }> = {
   video: { file: 'ArtCNN_C4F16_DS.glsl', threshold: 1.3 },
@@ -127,20 +85,14 @@ export const UPSCALE_SHADERS: Record<ShaderMode, { file: string; threshold: numb
 };
 
 /**
- * The largest source the generative model runs on, by its long and its short
- * side. Its cost follows the source's pixels, 20.7 ms a frame at 1080p on the
- * fastest Mac, and a picture that large has the least to gain from invented
- * detail; above this `anime` runs its light model, so that a playlist mixes
- * 720p and 1080p episodes without either dropping frames or losing the
- * upscaler.
+ * The largest source the generative model runs on, by its long and its short side; above it `anime` runs its light
+ * model. The cost follows the source's pixels.
  */
 export const DETAIL_MAX = { long: 1280, short: 720 };
 
 /**
- * The shader a mode puts in for this source, or null for none (off, and the
- * system upscalers, which are a filter). A source not measured yet (`w`/`h`
- * zero) takes the model as asked: they arrive from the codec before the first
- * frame, and a later report re-decides.
+ * The shader a mode puts in for this source, or null for none. A source not measured yet (`w`/`h` zero) takes the
+ * model as asked.
  */
 export function shaderFor(mode: UpscaleMode, model: AnimeModel, plane: { w: number; h: number }): ShaderMode | null {
   if (mode === 'video') return 'video';
@@ -152,10 +104,8 @@ export function shaderFor(mode: UpscaleMode, model: AnimeModel, plane: { w: numb
 }
 
 /**
- * The shader to put in mpv's list now. The generative model waits for the
- * decoded size: `shaderFor` takes a 0x0 plane as small enough, and sending it
- * and then the light one once the size arrives would compile two networks for
- * one file.
+ * The shader to put in mpv's list now. The generative model waits for the decoded size, or two networks would be
+ * compiled for one file.
  */
 export function shaderToSend(mode: UpscaleMode, model: AnimeModel, plane: { w: number; h: number }): ShaderMode | null {
   if (mode === 'anime' && model === 'detail' && (plane.w <= 0 || plane.h <= 0)) return null;
@@ -163,33 +113,21 @@ export function shaderToSend(mode: UpscaleMode, model: AnimeModel, plane: { w: n
 }
 
 /**
- * The grain filter that follows a driver upscaler: non-local means, as a
- * shader, so it runs on what the filter chain hands over (the enlarged
- * picture). The driver upscalers sharpen grain along with everything else:
- * on a grainy 400-line episode enlarged to 4K, RTX Video Super Resolution
- * tripled the noise of a flat wall (0.33 to 0.97, the standard deviation of
- * its luma), this shader after it brought it to 0.64 with eyebrows, pores and
- * branches as sharp as before, for 7 W and no late frame on an RTX 5080. Its
- * temporal variant was a little cleaner at twice the board's power; any
- * filter *before* the upscaler was worse (the driver draws new texture from
- * what noise is left, and faces go waxy).
+ * The grain filter that follows a driver upscaler, which sharpens grain along with everything else: non-local
+ * means, as a shader, so it runs on the enlarged picture. *Before* the upscaler it is worse: the driver draws new
+ * texture from what noise is left.
  */
 export const DENOISE_SHADER = 'nlmeans.glsl';
 
 /**
- * The same filter for a picture that arrives as RGB. With RTX Video HDR the
- * driver's filter hands over RGB, which has no luma and chroma planes for
- * `nlmeans.glsl` to hook: it loaded and never ran (captures byte-identical
- * with and without it). This copy differs only in its hooks. Measured on the
- * converted picture of the same episode: grain 0.486 to 0.310, patches within
- * 1 % in nits, +14 W (twice the SDR cost: three channels at full size).
+ * The same filter for a picture that arrives as RGB, which RTX Video HDR hands over: it has no luma and chroma
+ * planes for `nlmeans.glsl` to hook, which would load and never run. This copy differs only in its hooks.
  */
 export const DENOISE_SHADER_RGB = 'nlmeans-rgb.glsl';
 
 /**
- * Whether the grain filter goes in: the switch is on and a driver upscaler is
- * really enlarging this picture. Never without one: at the same strength a
- * low-resolution picture that nothing sharpened turns to plastic.
+ * Whether the grain filter goes in. Never without a driver upscaler really enlarging the picture: one that nothing
+ * sharpened turns to plastic.
  */
 export function denoiseWanted(on: boolean, mode: UpscaleMode, systemScale: number | null, rtxApplied: boolean | null): boolean {
   if (!on || systemScale === null) return false;
@@ -197,28 +135,22 @@ export function denoiseWanted(on: boolean, mode: UpscaleMode, systemScale: numbe
   return mode === 'intel';
 }
 
-/// The files of mpv's shader list, in order: the upscaler's network, or the
-/// grain filter (never both: a driver upscaler is a filter, not a shader),
-/// `rgb` for the picture the SDR-to-HDR conversion hands over.
+/// The files of mpv's shader list, in order: the upscaler's network, or the grain filter (`rgb` for what the HDR
+/// conversion hands over).
 export function shaderFiles(shader: ShaderMode | null, denoise: 'yuv' | 'rgb' | null): string[] {
   const files: string[] = [];
   if (shader) files.push(UPSCALE_SHADERS[shader].file);
-  // Asked for RGB, the filter still hands over NV12 when the driver refuses
-  // the conversion and goes on scaling: both files then, each hooked on planes
-  // the other's picture does not have, so exactly one of them runs.
+  // The filter still hands over NV12 when the driver refuses the conversion: both files then, hooked on different
+  // planes, so exactly one runs.
   if (denoise === 'rgb') files.push(DENOISE_SHADER_RGB);
   if (denoise) files.push(DENOISE_SHADER);
   return files;
 }
 
 /**
- * Whether VideoToolbox's scaler takes this source: null while the decoder has
- * not said (size 0x0), false for a source larger than the system's limit or
- * an HDR one. Measured on an M3 Max with macOS 26.5: the low-latency scaler,
- * the only one fast enough to play (2-3.5 ms a frame in the player; the full
- * one is x4 only and 156-590 ms), doubles 8-bit SDR video up to 960x960 and nothing
- * larger, so it is for DVD-class sources: 480p, 576p, 540p. Above that the
- * mode steps aside, the filter is not put in, and the panel says why.
+ * Whether VideoToolbox's scaler takes this source: null while the decoder has not said, false for one that is
+ * larger than the system's limit or HDR. The low-latency scaler is the only one fast enough to play (2-3.5 ms a
+ * frame; the full one is 156-590).
  */
 export function appleFits(
   caps: SystemUpscalers,
@@ -232,9 +164,8 @@ export function appleFits(
 }
 
 /**
- * The largest source AnimeJaNai is given, the host's own limit
- * (`pack::for_size` in `src-skathi/neural`): what it makes is twice the size, and
- * past 1080p no machine measured keeps up. Null while the size is not known.
+ * The largest source AnimeJaNai is given, the host's own limit (`pack::for_size` in `src-skathi/neural`): past
+ * 1080p no machine measured keeps up. Null while the size is not known.
  */
 export function neuralFits(plane: { w: number; h: number }, transfer: string | null): 'ok' | 'hdr' | 'size' | null {
   if (isHdrTransfer(transfer)) return 'hdr';
@@ -242,38 +173,29 @@ export function neuralFits(plane: { w: number; h: number }, transfer: string | n
   return plane.w >= 64 && plane.h >= 64 && plane.w <= 2048 && plane.h <= 2048 && plane.w * plane.h <= 1920 * 1200 ? 'ok' : 'size';
 }
 
-/// The filter AnimeJaNai is behind, under a label of its own: the SDR-to-HDR
-/// conversion may follow it.
+/// The filter AnimeJaNai is behind, under a label of its own: the SDR-to-HDR conversion may follow it.
 export const NEURAL_LABEL = 'fpneural';
 export const NEURAL_FILTER = `@${NEURAL_LABEL}:fphost`;
 
 /**
- * Whether the picture is drawn enough larger than it was decoded for the
- * network to be worth its power: past 1.2, and until below 1.1, so that a
- * window at the edge does not switch the picture's size back and forth.
+ * Whether the picture is drawn enough larger than it was decoded for the network to be worth its power. Two bounds,
+ * so that a window at the edge does not switch the picture's size back and forth.
  */
 export function neuralWanted(was: boolean, ratio: { x: number; y: number } | null): boolean {
   if (!ratio) return was;
   return Math.min(ratio.x, ratio.y) > (was ? 1.1 : 1.2);
 }
 
-/// The label our `d3d11vpp` instance carries in mpv's filter list, so that it
-/// can be replaced and removed without touching a filter of the viewer's.
+/// The label our `d3d11vpp` instance carries, so that no filter of the viewer's is touched.
 export const VPP_LABEL = 'fpvpp';
 
-/// The smallest enlargement a driver upscaler is put in for, and the largest
-/// picture it is asked to make.
+/// The smallest enlargement a driver upscaler is put in for, and the largest picture it is asked to make.
 export const VPP_MIN_SCALE = 1.25;
 export const VPP_MAX_OUTPUT = { w: 3840, h: 2160 };
 
 /**
- * The factor `d3d11vpp` enlarges the frame by, or null when the filter should
- * stay out. Fitted to the **display** the window is on, not to the window:
- * the filter's `scale` is a fixed number and changing it rebuilds the chain
- * (measured: 40-90 ms and a dropped frame, a re-decode when paused), so it is
- * chosen once per file and per display and mpv's own scaler brings the result
- * to whatever the window is. Never past 3840×2160 (a 4K source at 2 built a
- * 7680×4320 chain), and not at all below 1.25, where there is nothing to gain.
+ * The factor `d3d11vpp` enlarges the frame by, or null when the filter should stay out. Fitted to the **display**,
+ * not to the window: changing `scale` rebuilds the chain (40-90 ms and a dropped frame).
  */
 export function vppScale(
   plane: { w: number; h: number },
@@ -291,11 +213,8 @@ export function vppScale(
 }
 
 /**
- * The sources RTX Video Super Resolution engages on, measured (an RTX 5080,
- * driver 610): from about 310 lines high (300 no, 320 yes) to 1440, and up to
- * 2560 wide. Outside it the driver accepts the request and scales plainly, so
- * the filter is not put in and the panel says so. Null before the decoder has
- * said the size.
+ * The sources RTX Video Super Resolution engages on (measured on an RTX 5080, driver 610). Outside it the driver
+ * accepts the request and scales plainly. Null before the decoder has said the size.
  */
 export const RTX_SOURCE = { minH: 320, maxH: 1440, maxW: 2560 };
 
@@ -310,19 +229,12 @@ export function isHdrTransfer(transfer: string | null): boolean {
 }
 
 /**
- * The video-processor filter for a system upscaler and for RTX Video HDR, or
- * null for neither. One instance carries both: they are two extensions of the
- * same driver video processor, and two instances would be two copies of every
- * frame.
+ * The video-processor filter for a system upscaler and for RTX Video HDR, or null for neither. One instance carries
+ * both: two would be two copies of every frame.
  *
- * `scale` is `vppScale`'s answer; with none the upscaler is left out. So it is
- * for an HDR source, where the output format becomes a trap either way
- * (measured): without `format=x2bgr10` an HDR10 picture the driver does not
- * upscale comes out green, and with it an SDR picture comes out washed and
- * violet while Windows HDR is on (the driver writes PQ into that format
- * whatever it is asked, and mpv labels it SDR). So no format is named, and
- * only SDR sources are upscaled. With the conversion on, mpv picks the 10-bit
- * output itself and labels it PQ.
+ * Only SDR sources are upscaled, and no output format is named: without `format=x2bgr10` an HDR10 picture the
+ * driver does not upscale comes out green, and with it an SDR picture comes out washed and violet while Windows HDR
+ * is on.
  */
 export function vppFilter(
   mode: UpscaleMode,
@@ -331,9 +243,7 @@ export function vppFilter(
   transfer: string | null,
   appleOn = true,
 ): string | null {
-  // VideoToolbox's scaler is a filter of its own (`vtsuperres`, our libmpv's: x2 by
-  // default), and there is no conversion to pair it with. A source it does
-  // not take gets no filter at all (`appleFits`).
+  // VideoToolbox's scaler is a filter of its own (`vtsuperres`, x2 by default), with no conversion to pair it with.
   if (mode === 'apple') return appleOn ? `@${VPP_LABEL}:vtsuperres` : null;
   const parts: string[] = [];
   if ((mode === 'rtx' || mode === 'intel') && scale && !isHdrTransfer(transfer)) {
@@ -343,24 +253,18 @@ export function vppFilter(
   return parts.length ? `@${VPP_LABEL}:d3d11vpp=${parts.join(':')}` : null;
 }
 
-/// The label of the second filter that goes in with RTX Video HDR, right after
-/// `@fpvpp`: it relabels the converted picture's peak.
+/// The label of the filter that goes in right after `@fpvpp` with RTX Video HDR and relabels the converted
+/// picture's peak.
 export const VPP_PEAK_LABEL = 'fpvppmax';
 
-/// The peak RTX Video HDR converts to when the NVIDIA app's setting cannot be
-/// read: the driver's default.
+/// The driver's default, where the NVIDIA app's setting cannot be read.
 export const RTX_HDR_DEFAULT_PEAK = 650;
 
 /**
- * The filter that labels the converted picture with the driver's own peak, or
- * null when `filter` (`vppFilter`'s answer) does not convert: it is never in
- * without `nvidia-true-hdr`. mpv's `d3d11vpp` tags its output with a 1000-nit
- * peak whatever the driver was set to (the NVIDIA app's "Peak brightness", 650
- * by default; measured, the converted picture tops out at the setting). On a
- * 1000-nit display that changes nothing; on a dimmer one mpv tone-maps the
- * whole picture down for highlights that are not there (a 600-nit target: the
- * sky's median 92 → 75 nits, 89 with the label at 650). `peak` is the setting
- * as the host read it, null when it could not.
+ * The filter that labels the converted picture with the driver's own peak, or null when `filter` does not convert.
+ * mpv's `d3d11vpp` tags its output with a 1000-nit peak whatever the driver was set to, and on a dimmer display
+ * would tone-map the whole picture down for highlights that are not there. `peak` is the setting as the host read
+ * it.
  */
 export function vppPeakFilter(filter: string | null, peak: number | null): string | null {
   if (!filter || !/[=:]nvidia-true-hdr(:|$)/.test(filter)) return null;
@@ -368,20 +272,16 @@ export function vppPeakFilter(filter: string | null, peak: number | null): strin
   return `@${VPP_PEAK_LABEL}:format=max-luma=${nits}`;
 }
 
-/// Our filters as one `vf add` value, in their order; null for none.
+/// Our filters as one `vf add` value; null for none.
 export function vppChain(filter: string | null, peakFilter: string | null): string | null {
   return filter ? (peakFilter ? `${filter},${peakFilter}` : filter) : null;
 }
 
 /**
- * The `vf` commands that take mpv's list from our chain `prev` (what was last
- * sent; undefined when unknown) to `next` (`vppChain`'s answer). `add` with a
- * label replaces the filter that carries it in place and appends one that is
- * not there, so a whole chain is one command and one rebuild. The peak label
- * leaves first, and alone, whenever the new chain has none: a moment with
- * `@fpvppmax` in and the conversion out would label an SDR picture with an HDR
- * peak. Removing a label that is not there is harmless, so an unknown `prev`
- * removes it.
+ * The `vf` commands that take mpv's list from our chain `prev` (undefined when unknown) to `next`. `add` with a
+ * label replaces the filter that carries it in place, so a whole chain is one rebuild. The peak label leaves first:
+ * with the conversion out it would label an SDR picture with an HDR peak. Removing a label that is not there is
+ * harmless.
  */
 export function vfCommands(prev: string | null | undefined, next: string | null): string[][] {
   const peakIn = (c: string | null | undefined) => c === undefined || (c !== null && c.includes(`@${VPP_PEAK_LABEL}:`));
@@ -392,11 +292,8 @@ export function vfCommands(prev: string | null | undefined, next: string | null)
 }
 
 /**
- * Whether RTX Video HDR has anything to do: the switch is on, the driver has
- * it, the picture is going out as HDR (Windows HDR on, and the viewer's HDR
- * output not set to SDR), and the source is not HDR already (`transfer` is
- * mpv's `video-params/gamma`; unknown until the first frame, and nothing is
- * added before it is known).
+ * Whether RTX Video HDR has anything to do. `transfer` is mpv's `video-params/gamma`, unknown until the first
+ * frame: nothing is added before it is known.
  */
 export function hdrConversionWanted(
   on: boolean,
@@ -408,8 +305,8 @@ export function hdrConversionWanted(
   return !isHdrTransfer(transfer);
 }
 
-/// `osd-dimensions/{w,h,ml,mr,mt,mb}`: the VO's surface in device pixels and
-/// the margins between it and the picture.
+/// `osd-dimensions/{w,h,ml,mr,mt,mb}`: the VO's surface in device pixels and the margins between it and the
+/// picture, negative where it overflows.
 export interface OsdBox {
   w: number;
   h: number;
@@ -419,10 +316,7 @@ export interface OsdBox {
   mb: number;
 }
 
-/**
- * How many times the picture is enlarged on each axis, the way the shaders
- * measure it; null with nothing to measure.
- */
+/** How many times the picture is enlarged on each axis, the way the shaders measure it. */
 export function upscaleRatio(
   osd: OsdBox,
   plane: { w: number; h: number },
@@ -437,23 +331,20 @@ export function upscaleRatio(
   return { x: w / pw, y: h / ph };
 }
 
-/// Whether a shader runs at this ratio.
 export function upscaleEngaged(mode: ShaderMode | null, ratio: { x: number; y: number } | null): boolean {
   if (!mode || !ratio) return false;
   const { threshold } = UPSCALE_SHADERS[mode];
   return ratio.x > threshold && ratio.y > threshold;
 }
 
-/// Where a mode is kept, narrowest first: this file, its playlist (the folder,
-/// the torrent, a plugin's `group`), everything from the plugin the film is of.
+/// Where a mode is kept, narrowest first: this file, its playlist (the folder, the torrent, a plugin's `group`),
+/// everything from the film's plugin.
 export type UpscaleScope = 'file' | 'folder' | 'plugin';
 
 /// What each scope holds for one source; null for no record.
 export type UpscaleRecords = Record<UpscaleScope, UpscaleMode | null>;
 
-/// What a file plays with: its own choice, else its playlist's, else its
-/// plugin's, else nothing — and with nothing stored, the panel speaks about
-/// this file. A stored 'off' is a choice like any other and stops the search.
+/// What a file plays with: the narrowest record. A stored 'off' is a choice like any other and stops the search.
 export function resolveUpscale(held: UpscaleRecords): { mode: UpscaleMode; scope: UpscaleScope; stored: boolean } {
   for (const scope of ['file', 'folder', 'plugin'] as const) {
     const mode = held[scope];
@@ -463,13 +354,8 @@ export function resolveUpscale(held: UpscaleRecords): { mode: UpscaleMode; scope
 }
 
 /**
- * What to write so that `mode` is in force at `scope`: the scope's own record,
- * and the narrower ones cleared, which would otherwise win over it. The wider
- * ones are not in the answer and stay as they are.
- *
- * 'off' is a choice worth keeping only when a wider scope would otherwise turn
- * something on — the one episode of a season that is already sharp enough, the
- * one series of a plugin that is; anywhere else it is no record at all.
+ * What to write so that `mode` is in force at `scope`: the scope's own record, and the narrower ones cleared, which
+ * would win over it. 'off' is kept only when a wider scope would otherwise turn something on.
  */
 export function upscaleWrites(scope: UpscaleScope, mode: UpscaleMode, held: UpscaleRecords): Partial<UpscaleRecords> {
   const wider = scope === 'file' ? (held.folder ?? held.plugin) : scope === 'folder' ? held.plugin : null;
@@ -479,8 +365,7 @@ export function upscaleWrites(scope: UpscaleScope, mode: UpscaleMode, held: Upsc
   return { file: null, folder: null, plugin: own };
 }
 
-/// The next mode for the hotkey among those this machine offers, wrapping
-/// round to off. A mode that is not offered here steps to off.
+/// The next mode for the hotkey among those this machine offers, wrapping round to off.
 export function nextUpscale(mode: UpscaleMode, offered: readonly UpscaleMode[]): UpscaleMode {
   const i = offered.indexOf(mode);
   return i < 0 ? 'off' : offered[(i + 1) % offered.length];

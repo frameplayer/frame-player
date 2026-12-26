@@ -1,28 +1,14 @@
 /**
- * Presets: "close to mpv", "close to VLC", … (ROADMAP-v2, V2-7), pure: what each one sets, on which
- * system it is offered, how its keys meet ours, and which one onboarding suggests.
+ * Presets ("close to mpv", …), pure: what each one sets, on which system it is offered, how its keys
+ * meet ours, and which one onboarding suggests. A leaf: the hotkey table and the stores read it.
  *
- * **A preset is the middle layer** of `built-in < preset < the viewer's own`, and it is kept as
- * that without a store of its own per setting:
- * - the keys are the hotkey table's defaults while the preset is chosen (`resolveKeys`), so the
- *   viewer's overrides (`frameplayer.keys`) stay on top of whichever preset is under them, and
- *   "changed" in the editor means "changed from the preset";
- * - a behavior (the click, the wheel, the steps, the ceiling) is the viewer's own where it differs
- *   from the preset's value: switching presets moves only what still has the old preset's value
- *   (`switchBehavior`), and "reset" puts the preset's back.
+ * **A preset is the middle layer** of `built-in < preset < the viewer's own`: its keys are the hotkey
+ * table's defaults while it is chosen (`resolveKeys`), and switching moves only a behavior that still
+ * has the old preset's value (`switchBehavior`). It changes behavior only, **never the layout**.
  *
- * **A preset changes behavior only, never the layout** (the owner, 2026-12-07): nothing here moves
- * a control on the bar.
- *
- * Every value was read from the player's own source on 2026-12-12, not from memory: mpv's
- * `etc/input.conf` (master), VLC 3.0.x `src/libvlc-module.c` (separate macOS defaults),
- * MPC-HC's `src/mpc-hc/AppSettings.cpp` (clsid2), IINA's `iina/config/iina-default-input.conf` and
- * `Preference.swift`, and YouTube's help page on keyboard shortcuts. What YouTube's page does not
- * say (its click and wheel) is the common knowledge every viewer of it has. mpv's chords are
- * characters there and physical keys here: `<` is Shift+Comma on a US layout, as every badge of
- * ours names a key.
- *
- * A leaf: the hotkey table and the stores read it, it reads none of them.
+ * The values are from each player's own source (mpv's `etc/input.conf`, VLC's `src/libvlc-module.c`,
+ * MPC-HC's `AppSettings.cpp`, IINA's `iina-default-input.conf`, YouTube's help page). mpv's chords are
+ * characters there and physical keys here: `<` is Shift+Comma on a US layout.
  */
 
 import type { ClickAction, DoubleAction } from './video-click';
@@ -69,8 +55,8 @@ export const PRESETS: readonly Preset[] = [
   {
     id: 'mpv',
     systems: BOTH,
-    // mpv 0.37 and later: the vertical wheel is the volume (the horizontal one seeks). Up and Down
-    // seek a minute, so the long step is 60 s and the volume is `*` and `/`.
+    // The vertical wheel is mpv's volume (the horizontal one seeks). Up and Down seek a minute, so the
+    // long step is 60 s and the volume is `*` and `/`.
     behavior: { clickOne: 'none', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 60, amplify: true },
     keys: {
       pause: ['Space', 'KeyP'],
@@ -275,8 +261,7 @@ export const PRESETS: readonly Preset[] = [
       back_to_start: ['Period', 'ctrl+KeyC'],
       quit: ['alt+KeyX'],
       screenshot: ['alt+KeyI'],
-      // MPC-HC's Delete (moving the file to the bin) is left unbound like every preset's: removing
-      // a file is a key the viewer binds on purpose (`keys.svelte.ts`), never one a preset brings.
+      // MPC-HC's Delete moves the file to the bin: no preset brings a key that removes a file.
     },
   },
   {
@@ -365,11 +350,9 @@ export function presetKeys(id: string | null | undefined, system: System): Keyma
 }
 
 /**
- * The defaults with a preset under them, in the table's order: an action the preset names gets the
- * preset's chords (those this system can deliver: `usable`), and every other keeps ours less the
- * chords the preset gave to something else. So our own actions keep their keys where the preset
- * leaves them free and are unbound where it does not — never silently dropped from the editor, which
- * lists every action whatever it holds.
+ * The defaults with a preset under them, in the table's order: an action the preset names gets those of
+ * the preset's chords this system can deliver (`usable`), and every other keeps ours less the chords
+ * the preset gave to something else. One left without a key stays in the table.
  */
 export function resolveKeys(
   builtIn: readonly (readonly [string, readonly string[]])[],
@@ -392,10 +375,7 @@ export function resolveKeys(
   return out;
 }
 
-/**
- * The behavior after switching from one preset to another: a setting that still has the old
- * preset's value takes the new one's; one the viewer changed stays. Only the changes are returned.
- */
+/** Only the changes, and only to a setting that still has the old preset's value. */
 export function switchBehavior(current: Behavior, from: Behavior, to: Behavior): Partial<Behavior> {
   const out: Partial<Behavior> = {};
   for (const key of BEHAVIOR_KEYS) {
@@ -404,7 +384,6 @@ export function switchBehavior(current: Behavior, from: Behavior, to: Behavior):
   return out;
 }
 
-/** The settings that differ from the preset's: the viewer's own. */
 export function ownSettings(current: Behavior, preset: Behavior): (keyof Behavior)[] {
   return BEHAVIOR_KEYS.filter((key) => current[key] !== preset[key]);
 }
@@ -416,14 +395,13 @@ export interface Found {
   opensVideo: boolean;
 }
 
-/// Among installed players none of which opens video: the more particular choice first. IINA and mpv
-/// are seldom installed by chance; VLC often is, "just in case".
+/// Among installed players none of which opens video: IINA and mpv are seldom installed by chance, VLC
+/// often is.
 const INSTALLED_ORDER: readonly PresetId[] = ['iina', 'mpv', 'mpc', 'vlc'];
 
 /**
- * Which card onboarding selects first. Version 1's data found: version 1 (`'v1'`, the built-in preset
- * with the import). Else the player that opens video now, else the most particular one installed,
- * else this player's own. Only a preset offered on this system is ever suggested.
+ * Which card onboarding selects first: version 1 where its data was found, else the player that opens
+ * video now, else the first of `INSTALLED_ORDER`, else this player's own.
  */
 export function suggest(found: readonly Found[], system: System, hasV1: boolean): PresetId | 'v1' {
   if (hasV1) return 'v1';
@@ -437,9 +415,8 @@ export function suggest(found: readonly Found[], system: System, hasV1: boolean)
 }
 
 /**
- * The cards in their order: version 1 first where it is found, then the players found (the one
- * opening video first), then the rest as `PRESETS` lists them, and this player's own last — the
- * answer of somebody who has no habit to keep.
+ * Version 1 first where it is found, then the players found (the one opening video first), then the rest
+ * as `PRESETS` lists them, and this player's own last.
  */
 export function cardOrder(found: readonly Found[], system: System, hasV1: boolean): (PresetId | 'v1')[] {
   const offered = presetsFor(system)
@@ -455,10 +432,8 @@ export function cardOrder(found: readonly Found[], system: System, hasV1: boolea
 }
 
 /**
- * Version 1's values for the settings a preset sets, from its stored entries (`importV1.data`): the
- * card for version 1 is this player's own preset with these on top, so the Habits step after it
- * shows what the import will bring. Only what is valid is taken; the import itself (`merge.ts`)
- * decides what is written.
+ * Version 1's values for the settings a preset sets, from its stored entries (`importV1.data`). Only what
+ * is valid is taken; the import itself (`merge.ts`) decides what is written.
  */
 export function behaviorFromV1(entries: Readonly<Record<string, string>>): Partial<Behavior> {
   const out: Partial<Behavior> = {};
@@ -489,10 +464,9 @@ export function behaviorFromV1(entries: Readonly<Record<string, string>>): Parti
 }
 
 /**
- * Version 1's entries without the settings a preset sets: by the time the import runs they are
- * already on screen (the version 1 card wrote them) and the viewer may have changed them in Habits
- * since. The import would take a value equal to this player's default for one not chosen and put
- * version 1's back (`merge.ts`, `takeFields`), so they do not go to it.
+ * Version 1's entries without the settings a preset sets, which are on screen already and may have been
+ * changed in Habits: the import takes a value equal to this player's default for one not chosen, and
+ * would put version 1's back (`merge.ts`, `takeFields`).
  */
 export function withoutBehavior(entries: Readonly<Record<string, string>>): Record<string, string> {
   const out = { ...entries };

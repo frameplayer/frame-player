@@ -1,32 +1,15 @@
 /**
- * What a bug report may not carry, taken out of it.
+ * What a bug report may not carry, taken out of it. The report ends up on a public
+ * tracker, so this runs over the **finished text**: no new log line can opt out.
  *
- * The issue report is assembled from logs nobody wrote with an audience in mind
- * — the Cast wire log is raw CASTV2 JSON, the DLNA one raw SOAP, mpv's names
- * every file it opens — and it ends up on a public issue tracker. So this runs
- * over the **finished text**, not over the fields that are known to be
- * sensitive: a new log line, a new source of lines, a library that starts
- * printing something tomorrow all pass through here on their way out, and none
- * of them can opt out by being added somewhere this file was never told about.
+ * - **Shapes**: a path, a URL, an address, an id, a token, `key=value` where the
+ *   key names a secret, the protocols' name fields (`friendlyName`, `fn=`).
+ * - **Literals**: a name is not a shape (`[cast] unicast: Living Room at …`), so
+ *   the caller passes what the player knows.
  *
- * Two kinds of knowledge, and both are needed:
- *
- * - **Shapes.** A path, a URL, an address, a MAC, a UUID, a long hex id, a
- *   token, `key=value` where the key names a secret, and the fields of the
- *   three protocols that carry a name (`friendlyName`, `fn=`, `<key>name`).
- * - **Literals.** A name is not a shape: in `[cast] unicast: Living Room at …`
- *   nothing around "Living Room" says where it begins. The caller passes what
- *   the player knows — the television names discovery has seen, the file and
- *   its title, the user, the machine — and every occurrence goes.
- *
- * What it keeps on purpose: an extension (the container is half of most
- * playback bugs), a port, loopback addresses, the hosts the player itself
- * talks to, and the shape of a LAN — every address becomes a stable alias
- * (`lan-1`, `lan-2`, …), so "the television at lan-2 fetched from lan-1" still
- * reads as a conversation between two machines.
- *
- * Pure and tested (`redact.test.ts`), because a mistake here is invisible from
- * inside the player and permanent once the issue is posted.
+ * Kept on purpose: an extension, a port, loopback addresses, the hosts the player
+ * itself talks to, and the shape of a LAN, as stable aliases (`lan-1`, …). Pure and
+ * tested (`redact.test.ts`): a mistake here is permanent once the issue is posted.
  */
 
 export type LiteralKind = 'file' | 'title' | 'device' | 'user' | 'home' | 'host' | 'secret';
@@ -38,13 +21,11 @@ export interface Literal {
 
 export interface RedactResult {
   text: string;
-  /// How many replacements of each kind — printed at the end of the report, so
-  /// a reader can see that something was taken out and roughly what.
+  /// How many replacements of each kind, printed at the end of the report.
   counts: Record<string, number>;
 }
 
-/// Hosts the player itself talks to. Their names say which service failed,
-/// which is what a report is for, and say nothing about the viewer.
+/// Hosts the player itself talks to: they say which service failed, nothing about the viewer.
 const KNOWN_HOSTS = [
   'frameplayer.app',
   'github.com',
@@ -59,8 +40,7 @@ const KNOWN_HOSTS = [
 /// …and of those, the ones whose paths are ours too (a release, an endpoint).
 const KNOWN_PATHS = ['frameplayer.app', 'github.com'];
 
-/// Absolute paths that name the system rather than a person: keep them, a
-/// failing framework or library is worth seeing.
+/// Absolute paths that name the system rather than a person.
 const SYSTEM_PREFIXES = [
   '/System/',
   '/usr/',
@@ -73,12 +53,10 @@ const SYSTEM_PREFIXES = [
 ];
 const WINDOWS_SYSTEM = /^[A-Za-z]:[\\/]+(?:Windows|Program Files(?: \(x86\))?)[\\/]/i;
 
-/// Keys whose value is a secret wherever they appear: `key=value`,
-/// `"key": "value"`, `key: value`.
+/// Keys whose value is a secret wherever they appear.
 const SECRET_KEYS =
   'api[_-]?key|apikey|x-api-key|access[_-]?token|refresh[_-]?token|token|auth|authorization|password|passwd|secret|session[_-]?id|transport[_-]?id|cookie|set-cookie|signature|sig|pk|psk|key|user(?:name)?|login|ssid|bssid|deviceid|device[_-]?id|serial(?:number|[_-]?number)?|mac(?:[_-]?address)?';
-/// Keys whose value is a name a person gave something, or the name of what is
-/// being watched.
+/// Keys whose value is a name a person gave something, or the name of what is being watched.
 const NAME_KEYS =
   'friendlyName|deviceName|displayName|name|fn|title|media-title|force-media-title|subtitle|seriesTitle|artist|album|album_artist|comment|description|show|synopsis|filename';
 
@@ -104,15 +82,13 @@ export function redact(text: string, literals: Literal[] = []): RedactResult {
   let out = text;
   // Order matters: a URL holds an address and a path, and a path holds a name.
   out = out.replace(/\bmagnet:\?[^\s"'<>]+/gi, () => (count('magnet'), '<magnet>'));
-  // A URL stops at an escaped bracket too: DIDL-Lite travels inside SOAP as
-  // `&lt;res&gt;http://…&lt;/res&gt;`.
+  // A URL stops at an escaped bracket too: DIDL-Lite travels inside SOAP as `&lt;res&gt;http://…&lt;/res&gt;`.
   out = out.replace(/\b[a-z][a-z0-9+.-]{1,15}:\/\/(?:(?!&lt;|&gt;|&quot;|&#)[^\s"'<>`])+/gi, (m) => {
     const { body, tail } = splitTrailing(m);
     return url(body, ip, count) + tail;
   });
-  // mpv's search for external tracks names each folder it looks in, and the
-  // whole rest of that line is the folder: a last name of several words has no
-  // extension to end at, so the path rule would stop after the first of them.
+  // The whole rest of this line is a folder: a last name of several words has no extension to end at,
+  // so the path rule would stop after the first of them.
   out = out.replace(
     /(\[find_files\] Loading external files in )\S.*$/gm,
     (_m, head: string) => (count('path'), `${head}<path>`),
@@ -159,8 +135,7 @@ export function redact(text: string, literals: Literal[] = []): RedactResult {
   );
   out = out.replace(
     /(?<![\w-])(?=[\w-]{24,}(?![\w-]))(?=[\w-]*\d)(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[\w-]+/g,
-    // A C constant is not a token: `VK_KHR_get_physical_device_properties2` is
-    // half of what mpv says about the GPU, measured in a real report.
+    // A C constant is not a token: `VK_KHR_get_physical_device_properties2` is what mpv says of the GPU.
     (m) => (/^[A-Z][A-Z0-9]*(?:_[A-Za-z0-9]+)+$/.test(m) ? m : (count('token'), '<token>')),
   );
   out = out.replace(/(?<![\w.-])[A-Za-z0-9][\w-]*(?:\.[A-Za-z0-9][\w-]*)*\.local\b/g, () => (count('host'), '<host>.local'));
@@ -189,9 +164,8 @@ function ipAlias(addr: string, aliases: Aliases, count: (k: string) => void): st
   return aliases.get(kind, addr.replace(/%.*$/, ''));
 }
 
-/// `keep` for addresses that say nothing about anyone: loopback, unspecified,
-/// broadcast and multicast (the SSDP and mDNS groups are in every log line of
-/// discovery). `lan` for private and link-local space, `ip` for the rest.
+/// `keep` for addresses that say nothing about anyone: loopback, unspecified, broadcast and multicast
+/// (the SSDP and mDNS groups). `lan` for private and link-local space, `ip` for the rest.
 function ipKind(addr: string): 'keep' | 'lan' | 'ip' {
   if (addr.includes(':')) {
     const a = addr.toLowerCase().replace(/%.*$/, '');
@@ -218,10 +192,9 @@ function isIpv6(s: string): boolean {
   return all.length <= 7 && (s.length > 2 || s === '::');
 }
 
-/// A URL keeps its scheme, its port and — for the player's own services — its
-/// host; an address becomes its alias; the path keeps an extension and, on a
-/// server of ours (loopback or the LAN), its first short segment (`/t/`, `/c/`),
-/// which says *which* server without the token or the name after it.
+/// A URL keeps its scheme, its port and, for the player's own services, its host; the path keeps an
+/// extension and, on a server of ours (loopback or the LAN), its first short segment (`/t/`, `/c/`),
+/// which says *which* server.
 function url(m: string, ip: (a: string) => string, count: (k: string) => void): string {
   const at = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(m);
   if (!at) return m;
@@ -279,10 +252,8 @@ function extensionOf(name: string): string {
   return ext && ext.index > 0 ? `.${ext[1]}` : '';
 }
 
-/// Where a path may begin: the start of a line or after a delimiter — never in
-/// the middle of a word, so `audio/aac` and `src/lib.rs:12` stay as they are.
-/// Unix absolute, home-relative, a Windows drive (also JSON-escaped, `C:\\`)
-/// and a UNC share.
+/// Where a path may begin: the start of a line or after a delimiter, so `audio/aac` and `src/lib.rs:12`
+/// stay. Unix absolute, home-relative, a Windows drive (also JSON-escaped, `C:\\`) and a UNC share.
 const PATH_START = /(?<=^|[\s"'=(\[{,;>|])(?<!&lt;|&gt;|&quot;)(?:~?\/(?=[^\s/])|[A-Za-z]:(?:\\\\|\\|\/)|\\\\(?:\\\\)?(?=\w))/gm;
 /// Characters a path cannot run through in a log line.
 const PATH_STOP = /["'<>|\n\r\t]/;
@@ -290,14 +261,11 @@ const PATH_STOP = /["'<>|\n\r\t]/;
 const PATH_REACH = 32;
 
 /**
- * Paths, by scanning rather than by one expression, because the hard part is
- * where a path *ends*: a film lives in `My Movies/Film (2020)/Film.mkv`,
- * spaces and parentheses included. The end is the first extension followed by
- * the end of a token; failing that, the last token that still continues the
- * path (holds a separator). A path that ends in a folder whose last name has a
- * space keeps the word after the space — the price of not swallowing the rest
- * of every log line, and the reason the caller also passes the home directory
- * and the file as literals.
+ * Paths, by scanning, because the hard part is where one *ends*:
+ * `My Movies/Film (2020)/Film.mkv`. The end is the first extension that ends a
+ * token, or else the last token that holds a separator. A last folder whose name
+ * has a space keeps the word after it, which is why the caller also passes the
+ * home directory and the file as literals.
  */
 function replacePaths(text: string, count: (k: string) => void, known: RegExp | null): string {
   let out = '';
@@ -336,13 +304,9 @@ const STOCK_TRACK_FOLDERS = new Set(['subs', 'subtitles']);
 
 /**
  * The folders handed to mpv's search for external tracks (`sub-file-paths`,
- * `audio-file-paths`), as mpv's log repeats them when the option is set.
- *
- * They are names relative to the video's folder — `Old Phone`, `Dub/Studio` —
- * so nothing about them has the shape of a path, and they are the names of
- * somebody's own folders all the same (measured: a report whose file was
- * hidden and whose neighboring folders were not). The stock names stay: they
- * are the player's, and say the list was set.
+ * `audio-file-paths`), as its log repeats them. They are names relative to the
+ * video's folder, without the shape of a path, and somebody's own all the same.
+ * The stock names stay: they are the player's.
  */
 function replaceTrackFolders(text: string, count: (k: string) => void): string {
   return text.replace(
@@ -363,13 +327,10 @@ function replaceTrackFolders(text: string, count: (k: string) => void): string {
 }
 
 /**
- * The paths the caller named — a file and the folder it is in — as one sticky
- * expression, so that where one of them starts, it ends where it really does
- * rather than where `pathEnd` guesses. The guess runs out of reach on a
- * release's folder (`Show (2019) Season 1 Complete 1080p WEB-DL x265 …` is
- * more tokens than it looks at), and stopping inside it left the rest of the
- * folder's name in the report: the literal pass that follows cannot match a
- * name whose first word has already become `<path>` (measured, issue 67).
+ * The paths the caller named, a file and its folder, as one sticky expression:
+ * where one of them starts it ends where it really does, not where `pathEnd`
+ * guesses. Stopping inside a long folder name would leave the rest in the report,
+ * since the literal pass cannot match a name whose first word is `<path>` already.
  */
 function knownPaths(literals: Literal[]): RegExp | null {
   const paths = new Set<string>();
@@ -392,11 +353,8 @@ function pathEnd(text: string, start: number): number {
   let limit = start;
   while (limit < text.length && !PATH_STOP.test(text[limit])) limit++;
   const span = text.slice(start, limit);
-  // Whole tokens, as far as the last one within reach that still holds a
-  // separator: a folder called `Secret Film (2019)` is three tokens of one
-  // path, and only the third says so (measured: mpv's `find_files` line).
-  // Within reach is `PATH_REACH` tokens, most of which a release's folder name
-  // can take (a dozen was too few: issue 67).
+  // Whole tokens, as far as the last one within `PATH_REACH` that still holds a separator: a folder
+  // called `Secret Film (2019)` is three tokens of one path, and only the third says so.
   const parts = span.split(/(\s+)/);
   let end = parts[0].length;
   for (let i = 1, run = 0; i + 1 < parts.length && i < 2 * PATH_REACH; i += 2) {
@@ -406,8 +364,8 @@ function pathEnd(text: string, start: number): number {
       run = 0;
     }
   }
-  // The last name may have spaces of its own (`Film Name (2020).mkv`): it runs
-  // to the first extension that ends a token, `PATH_REACH` tokens at most.
+  // The last name may have spaces of its own (`Film Name (2020).mkv`): it runs to the first extension
+  // that ends a token.
   const lastSep = Math.max(span.lastIndexOf('/', end - 1), span.lastIndexOf('\\', end - 1));
   const tail = span.slice(lastSep + 1).split(/(\s+)/).slice(0, 2 * PATH_REACH).join('');
   const ext = /\.[A-Za-z0-9]{1,5}(?=$|[\s,;:)\]}]|\.(?:\s|$))/.exec(tail);
@@ -419,18 +377,15 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/// Every literal, longest first so a file's path goes before its name. Names
-/// that are also ordinary words (a user called "media") are matched as whole
-/// words; a path is matched with either separator and either case, as Windows
-/// and a JSON-escaped log line would spell it.
+/// Every literal, longest first. Names that are also ordinary words (a user called "media") are matched
+/// as whole words; a path with either separator and either case, as Windows and a JSON-escaped log line
+/// would spell it.
 function replaceLiterals(text: string, literals: Literal[], count: (k: string) => void): string {
   const expanded: Literal[] = [];
   for (const l of literals) {
     const value = l.value.trim();
-    // A shorter name is part of every other word; a title is held to four,
-    // since three-letter titles are ordinary English words in a log. A secret
-    // goes however short it is down to two characters (a custom header's value
-    // can be), as a whole word only; a single character is in every line.
+    // Three-letter titles are ordinary words in a log, and a shorter name is part of every other word. A
+    // secret goes down to two characters (a custom header's value can be that short).
     if (value.length < (l.kind === 'title' ? 4 : l.kind === 'secret' ? 2 : 3)) continue;
     expanded.push({ kind: l.kind, value });
     if (l.kind === 'file' || l.kind === 'home') {
@@ -447,9 +402,8 @@ function replaceLiterals(text: string, literals: Literal[], count: (k: string) =
       if (parent.length >= 4) expanded.push({ kind: 'file', value: parent });
     }
   }
-  // One expression for all of them, longest first so a file's path wins over
-  // its name: a queue of two hundred episodes is eight hundred literals, and
-  // eight hundred passes over a report of several megabytes is a frozen window.
+  // One expression for all of them: a queue of two hundred episodes is eight hundred literals, and as
+  // many passes over a report of several megabytes is a frozen window.
   const key = (v: string) => v.toLowerCase().replace(/(?:\\{1,2}|\/)+/g, '/');
   const kinds = new Map<string, LiteralKind>();
   for (const l of expanded) {
@@ -467,10 +421,8 @@ function replaceLiterals(text: string, literals: Literal[], count: (k: string) =
   });
 }
 
-/// The protocol fields that carry a name somebody gave something, or the name
-/// of what is playing: XML elements (DLNA's description, DIDL-Lite's
-/// `dc:title`), JSON members (Cast), plist pairs (AirPlay), TXT records and
-/// mpv's own `key: value` dump of a file's tags.
+/// The protocol fields that carry a name: XML elements (DLNA's description, DIDL-Lite's `dc:title`), JSON
+/// members (Cast), plist pairs (AirPlay), TXT records and mpv's own `key: value` dump of a file's tags.
 function replaceNames(text: string, count: (k: string) => void): string {
   let out = text;
   const keys = NAME_KEYS;
@@ -493,11 +445,10 @@ function replaceNames(text: string, count: (k: string) => void): string {
     new RegExp(`("(?:${keys})"\\s*:\\s*")((?:[^"\\\\]|\\\\.)*)(")`, 'gi'),
     (m, a, value: string, b) => (value.trim() ? (count('name'), `${a}<name>${b}`) : m),
   );
-  // fn=X  name=X  title: X — to the end of the field.
+  // fn=X  name=X  title: X, to the end of the field.
   out = out.replace(
-    // An apostrophe is part of a name ("Anna's Bedroom"), so it does not end one.
-    // Not after another word: `Device Name: Apple M3 Max` is the GPU, and
-    // `Driver name:` the driver — measured in mpv's log, and worth keeping.
+    // An apostrophe does not end a name ("Anna's Bedroom"). Not after another word: `Device Name: Apple
+    // M3 Max` is the GPU, and `Driver name:` the driver, both worth keeping.
     new RegExp(`(^|[\\s,;{(\\[])(?<![A-Za-z] )((?:${keys})\\s*[:=]\\s*)([^,;\\n\\r"}\\]]+)`, 'gim'),
     (m, lead: string, key: string, value: string) => {
       const v = value.trim();

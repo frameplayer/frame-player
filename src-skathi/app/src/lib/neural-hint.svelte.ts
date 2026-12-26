@@ -1,11 +1,7 @@
 /**
- * The reminder over the film that AnimeJaNai is chosen and not here: whoever
- * closes the picture panel before the download has begun would otherwise watch
- * the fast model for good and think it is the best one.
- *
- * Once for a film, for a while, and never over an open menu, which has the
- * card. Its button downloads without opening anything, and what comes of it is
- * said in the same place.
+ * The reminder over the film that AnimeJaNai is chosen and not here: once for a
+ * film, for a while, and never over an open menu, which has the card. Its button
+ * downloads without opening anything, and the outcome is said in the same place.
  */
 
 import { installNeural, neural } from './neural.svelte';

@@ -4,10 +4,8 @@ import { redact, type Literal } from './redact';
 
 const r = (text: string, literals: Literal[] = []) => redact(text, literals).text;
 
-/// Every sensitive fragment of a sample must be gone from its redaction —
-/// asserted as absence rather than as an exact string wherever the exact
-/// output is not the point, so a better placeholder later does not fail a test
-/// whose job is to catch a leak.
+/// Every sensitive fragment of a sample must be gone from its redaction: absence rather than an exact string, so a
+/// better placeholder does not fail a test that is there to catch a leak.
 function gone(out: string, ...fragments: string[]) {
   for (const f of fragments) expect(out, `"${f}" leaked`).not.toContain(f);
 }
@@ -255,8 +253,7 @@ describe('what a real report showed', () => {
       `[file] Opening ${file}`,
       `[find_files] Loading external files in D:\\TV\\${folder}\\`,
     ].join('\n');
-    // Both with the file named, as the report names it, and without: a folder
-    // the player was never told about is held to the same reach.
+    // Both with the file named, as the report names it, and without.
     for (const out of [r(text, [{ kind: 'file', value: file }]), r(text)]) {
       gone(out, 'Secret', 'Season', 'Group', 'Multi');
       expect(out).toContain('url="<path>.mkv"');

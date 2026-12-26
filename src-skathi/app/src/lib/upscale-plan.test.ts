@@ -1,7 +1,6 @@
 /**
- * When the upscaler runs, and what a file plays with. The ratio has to agree
- * with the shaders' own `//!WHEN` lines, which were measured against mpv
- * (upscale-plan.ts), or the panel says "active" over a picture nothing touched.
+ * When the upscaler runs, and what a file plays with. The ratio has to agree with the shaders' own `//!WHEN` lines,
+ * measured against mpv, or the panel says "active" over a picture nothing touched.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -48,8 +47,7 @@ describe('upscaleRatio', () => {
   });
 
   it('clips a picture zoomed past the window to the window', () => {
-    // Measured: 1280×720 at zoom 1 in 1600×900 does not engage — the window
-    // part is 1600 wide, not 2560.
+    // Measured: 1280×720 at zoom 1 in 1600×900 does not engage: the window part is 1600 wide, not 2560.
     const r = upscaleRatio(box(1600, 900, -480, -270), { w: 1280, h: 720 }, 0);
     expect(r).toEqual({ x: 1.25, y: 1.25 });
     expect(upscaleEngaged('video', r)).toBe(false);

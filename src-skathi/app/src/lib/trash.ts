@@ -1,26 +1,10 @@
 /**
  * Send the file being watched to the system trash, and move on.
  *
- * How people clear out recordings and downloads while they watch them: seen
- * enough, one key, next episode. Three rules shape it.
- *
- * **The trash, never a delete.** Everything past the key is recoverable from
- * the system's own Trash or Recycle Bin, and the player offers no undo of its
- * own — a second way back that only works while the player is open would be a
- * promise it cannot keep across a restart. `trash.rs` fails rather than
- * falling back to deleting, and a failure is said out loud.
- *
- * **A file on disk, nothing else.** A link, a torrent stream or anything else
- * mpv reaches through a scheme is refused with a message rather than ignored:
- * a key that silently does nothing reads as a key that is not bound.
- *
- * **mpv lets go first.** The file leaves the queue (`removePlaying`), which
- * stops it and starts the next entry — or leaves mpv idle, which is the start
- * screen — and only once `path` has moved off it is the file moved. A torrent
- * next in the queue is opened first, and the file plays until it is: it goes
- * to the trash then, however long the swarm took. On macOS the order would not matter; on Windows an open handle
- * is what makes the Recycle Bin refuse, and mpv holds one for as long as the
- * file plays.
+ * **The trash, never a delete**: the host fails rather than falling back to deleting. **A file on disk, nothing
+ * else**, and anything else is refused with a message. **mpv lets go first**: the file leaves the queue
+ * (`removePlaying`), and only once `path` has moved off it is it trashed, because on Windows an open handle makes
+ * the Recycle Bin refuse.
  */
 
 import { trashFile } from '$host/files';
@@ -35,13 +19,10 @@ import { player } from './player.svelte';
 import { removePlaying } from './playlist.svelte';
 import { isLocalFile } from './source';
 
-/// How long mpv gets to close the file before it is moved anyway. A local file
-/// closes in milliseconds; this is a ceiling for a machine that is busy, not a
-/// wait anybody sees.
+/// How long mpv gets to close the file before it is moved anyway.
 const RELEASE_CEILING_MS = 3000;
 
-/// A few attempts, because on Windows mpv's handle and the storyboard
-/// decoder's can each outlive the `path` change by a moment.
+/// On Windows mpv's handle and the storyboard decoder's can each outlive the `path` change by a moment.
 const TRASH_ATTEMPTS = 5;
 const TRASH_RETRY_MS = 200;
 
@@ -58,13 +39,10 @@ export async function trashCurrentFile() {
   }
   if (busy) return;
   busy = true;
-  // Said before the wait rather than after it: the file has to be closed
-  // first, and a key with nothing on screen for half a second reads as a key
-  // that did not work — which invites the second press.
+  // Before the wait: a key with nothing on screen for half a second invites a second press.
   showOsd(t(IS_MAC ? 'trash.busy_mac' : 'trash.busy_win'), { sticky: true });
   try {
-    // An end-screen countdown still running would fire into the *next* file
-    // the removal is about to open, and skip it.
+    // An end-screen countdown still running would skip the file the removal is about to open.
     cancelAdvance();
     await removePlaying();
     const started = performance.now();
@@ -85,8 +63,7 @@ export async function trashCurrentFile() {
     }
     if (error !== null) throw error;
 
-    // After the file has left mpv, so the position the page commits on the way
-    // out is already written — and is what this takes back out.
+    // After the file has left mpv, so the position the page commits on the way out is already written.
     forgetRecent(path);
     showOsd(t(IS_MAC ? 'trash.done_mac' : 'trash.done_win'), { sub: baseName(path) });
   } catch (e) {

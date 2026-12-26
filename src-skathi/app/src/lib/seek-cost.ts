@@ -9,9 +9,8 @@ export const PROBE_LIMIT_MS = 500;
 export const SLOW_LANDING_MS = 250;
 
 /**
- * The verdict on one file. Measured to the frame, never to the command's return: mpv takes a seek in
- * well under a millisecond and lands it later (0.1 to 0.6 ms against 2.3 to 2.8 s on 2160p HEVC with a
- * keyframe every 12 s), so a clock stopped at the return called every file fast.
+ * The verdict on one file. Measured to the frame, never to the command's return: mpv takes a seek in under
+ * a millisecond and lands it later (2.3 to 2.8 s on 2160p HEVC with a keyframe every 12 s).
  */
 export class SeekCost {
   slow = false;
@@ -39,16 +38,14 @@ export class SeekCost {
 }
 
 /// Seconds of film per second of drag past which the previews are keyframes, and the pace they are exact
-/// again under. An exact seek shows 8 to 10 pictures a second and a keyframe 27 to 29 (1080p H.264 and
-/// 2160p HEVC, a keyframe about every 3 s), so past some 30 s a second the keyframes show more different
-/// pictures; slower than that they would show the same one again. Two bounds, because a mode that
+/// again under. An exact seek shows 8 to 10 pictures a second and a keyframe 27 to 29 (a keyframe about
+/// every 3 s), so past some 30 keyframes show more different pictures. Two bounds, because a mode that
 /// flickered would step the picture back to a keyframe behind the exact frame just shown.
 export const FAST_DRAG = 30;
 export const CALM_DRAG = 15;
 /// The stretch the pace is taken over.
 const PACE_MS = 100;
 
-/// How fast the held playhead moves through the film.
 export class DragPace {
   fast = false;
   private seen: { at: number; now: number }[] = [];

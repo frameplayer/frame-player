@@ -1,6 +1,6 @@
 /**
- * The order of undo. What these guard is silent on screen: a position handed to another file, an
- * origin taken from the middle of a gesture, a redo that survives a newer gesture.
+ * The order of undo: a position handed to another file, an origin taken from the middle of a gesture, a redo that
+ * survives a newer gesture are all silent on screen.
  */
 
 import { describe, expect, it } from 'vitest';

@@ -1,26 +1,12 @@
 /**
- * Onboarding: one panel shown over the player at its first start, with the
- * player itself as the preview of what is being chosen on it.
+ * Onboarding: one panel over the player at its first start, with the player
+ * itself as the preview of what is chosen on it (`demo.svelte.ts`). A new step
+ * is an entry in `onboarding-steps.ts` and a branch in `Onboarding.svelte`.
  *
- * **The steps are a list** (`onboarding-steps.ts`), walked back and forth; a
- * new step is a new entry there and a branch in `Onboarding.svelte`. Which of
- * them a run has is decided as it opens.
- *
- * **Where the viewer comes from** (`from`) is a card per player: version 1 where its data was found,
- * the players this system offers a preset for (`presets.ts`), those found on the machine first, and
- * this player's own. The card the ladder suggests (`suggest`) is chosen when the step is first shown,
- * not before: a run skipped earlier changes nothing. Version 1's import is picked there and runs at
- * the last step's button.
- *
- * While it is up the interface is in its demo state (`demo.svelte.ts`): a sun
- * drawn by mpv under the page where a film would be, the control bar held
- * shown with made-up values, nothing of it recorded anywhere. Leaving, by the
- * panel's button or by skipping, keeps what was chosen (each pick was
- * stored as it was made), stops the sun and brings the start screen back.
- *
- * It starts by itself only where there is nothing to interrupt: at a start
- * with no file, when it has never been finished. A start with a file plays
- * the file, and onboarding waits for the next start without one.
+ * Each pick is stored as it is made, so leaving, by the button or by skipping,
+ * keeps it. The preset `suggest` picks is chosen when `from` is first shown, not
+ * before: a run skipped earlier changes nothing. It opens by itself only at a
+ * start with no file, until it has been finished.
  */
 
 import { mainWindow } from '$host/window';
@@ -72,53 +58,43 @@ import { growWindow, ungrowWindow } from './window-prefs.svelte';
 const DONE_KEY = 'frameplayer.onboardingDone';
 /// The step to open at after the restart an import ends with.
 const RESUME_KEY = 'frameplayer.onboardingResume';
-/// How strong the halo around the sun is (the shader's `sun_glow`): the one
-/// number to turn for a warmer or a darker room. 0 is the thin corona alone.
+/// How strong the halo around the sun is (the shader's `sun_glow`); 0 is the thin corona alone.
 const SUN_GLOW = 1.4;
-/// Where the sun stands, from the window's middle, in the unit its radius is
-/// in (the window's height, or three quarters of its width in a window
-/// narrower than 4:3): left of the middle and low, so the panel at the top
-/// right covers sky and the control bar lies across the disc's lower limb,
-/// which is what shows the glass bending the picture. In the default window
-/// that is where 0.40 of the width and 0.47 of the height were.
+/// Where the sun stands, from the window's middle, in units of the window's height (three quarters of
+/// its width when narrower than 4:3): left and low, so the panel covers sky and the control bar lies
+/// across the disc's lower limb, which shows the glass bending the picture.
 const SUN = `sun_x=-0.166,sun_y=-0.03,sun_r=0.42,sun_detail=1.1,sun_glow=${SUN_GLOW}`;
 
 class Onboarding {
   active = $state(false);
-  /// Between `startOnboarding`'s call and its answer: the demo starting and the window growing,
-  /// before `active`. The menu bar runs nothing then either (app-menu.ts), or a window switch made
-  /// while set-up takes the window over would be saved for the real player.
+  /// The demo is starting and the window growing, before `active`. The menu bar runs nothing then
+  /// either (app-menu.ts), or a window switch would be saved for the real player.
   starting = false;
-  /// The testing switch (the host's `FPUI_ONBOARDING=always`, or a build made
-  /// with it): every start without a file opens it, finished or not.
+  /// The testing switch (the host's `FPUI_ONBOARDING=always`): every start without a file opens it.
   always = $state(false);
   /// This run's steps, in order (decided by `startOnboarding`).
   steps = $state<OnboardingStep[]>(stepsFor({ looks: true }));
   index = $state(0);
-  /// The seek preview held open over the bar, so a choice of its place can
-  /// be seen without a pointer on the seekbar.
+  /// The seek preview held open over the bar, without a pointer on it.
   previewHeld = $state(false);
-  /// A right click while onboarding is up: where the menu that says the real one comes later stands
-  /// (Onboarding.svelte), or nothing.
+  /// Where the menu that answers a right click during onboarding stands (Onboarding.svelte).
   menuAt = $state<{ x: number; y: number } | null>(null);
-  /// macOS, the last step's switch: the player takes its video types when the last step's button
-  /// is pressed (`nextStep`), never earlier and never by skipping.
+  /// macOS: the player takes its video types when the last step's button is pressed (`nextStep`),
+  /// never by skipping.
   takeVideos = $state(true);
   /// Where the viewer comes from: version 1 (`v1`, this player's preset and the import), or a preset.
   origin = $state<PresetId | 'v1'>('frameplayer');
   /// The other players found on this machine (`$host/players`), read as onboarding opens.
   found = $state<FoundPlayer[]>([]);
-  /// Version 1's data was found with something to bring: its card is offered.
   canImport = $state(false);
   /// The `from` step has been shown in this run: its suggestion is not made again.
   originShown = $state(false);
   /// The last step's import is under way (the video types first, then the import): one at a time.
   finishing = $state(false);
-  /// The look step shows every choice of the look and not the four that matter most (`form="live"` of
-  /// LookChoices); the whole of it when the live editor opened the demo (look-live.svelte.ts).
+  /// The look step shows every choice of the look, not the four that matter most (`form="live"` of
+  /// LookChoices); set when the live editor opened the demo (look-live.svelte.ts).
   allLook = $state(false);
-  /// It ended with nothing kept (a copy failed, version 1 started): the last step shows why, and
-  /// the import's switches to try again.
+  /// The import ended with nothing kept: the last step shows why, and the switches to try again.
   importTrouble = $state(false);
 
   get step(): OnboardingStep {
@@ -155,24 +131,18 @@ function markDone() {
   }
 }
 
-/// Whether there is an onboarding to show at all: it is built around a look
-/// the host has to be able to draw.
+/// It is built around a look the host has to be able to draw.
 export function onboardingOffered(): boolean {
   return appearance.host.panel && appearance.caps.panel;
 }
 
-/**
- * Whether a start should open it: never over a file, and once it has been
- * finished only under the testing switch.
- */
 export function onboardingDue(hasFile: boolean): boolean {
   if (hasFile || !onboardingOffered()) return false;
   // A set-up that an import restarted in the middle goes on, done before or not.
   return onboarding.always || !isDone() || resumeWaits();
 }
 
-/// The mirrors a demo answers for (see `holdsMirror`), and the band a torrent
-/// would have on disk.
+/// The mirrors a demo answers for (see `holdsMirror`), and a torrent's buffered band.
 function dressBar() {
   player.duration = DEMO.duration;
   player.mediaTitle = DEMO.title;
@@ -190,24 +160,19 @@ function undressBar() {
 }
 
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
-/// Where along the seekbar the held preview stands: left of the panel, in a
-/// chapter of its own.
+/// Where along the seekbar the held preview stands: left of the panel, in a chapter of its own.
 const HOLD_AT = 0.46;
 /// The pointer is over the demo's seekbar (the shield says so).
 let hovering = false;
 
-/// The preview's frame: one still of the backdrop for every position, since
-/// the thumbnail service has nothing to decode from a synthetic source. The
-/// demo owns the preview whole (`stageThumbs`): no request reaches the service
-/// while it is up, and one sent for the film that was playing before it is
-/// dropped when it answers.
+/// One still for every position: the thumbnail service has nothing to decode from a synthetic
+/// source. `stageThumbs` keeps requests from the service, and drops a late answer for the last film.
 function dressPreview() {
   if (thumbs.available && thumbs.src === DEMO_FRAME && thumbs.base === DEMO_FRAME) return;
   stageThumbs(DEMO_FRAME);
 }
 
-/// The preview at a place along the bar, through the seekbar's own hover: its
-/// size, its clamping at the ends, the time and the chapter are the real ones.
+/// Through the seekbar's own hover, so the size, the clamping, the time and the chapter are real.
 function previewAt(clientX: number) {
   const wrap = seek.wrapEl;
   if (!wrap) return;
@@ -221,9 +186,8 @@ function placeHeld() {
 }
 
 /**
- * Hold the seek preview open at a fixed place over the bar, or let it go, so
- * a choice of its place can be seen without a pointer on the seekbar. A
- * pointer that is on it keeps the preview where the pointer is.
+ * Hold the seek preview open at a fixed place over the bar, or let it go. A
+ * pointer on the bar keeps the preview where the pointer is.
  */
 export function holdPreview(on: boolean, forMs = 0) {
   clearTimeout(holdTimer);
@@ -238,13 +202,10 @@ export function holdPreview(on: boolean, forMs = 0) {
 }
 
 /**
- * The pointer over the demo's seekbar, as the shield reports it: the preview
- * follows it, as over a film's. Nothing else of a hover happens: the bar
- * itself never sees the pointer, so nothing can be pressed. `pressed`: the
- * shield holds a press on the bar (`scrubDemo`), which is a drag to the
- * preview as a film's press is (`seek.held`), so the switch for the preview
- * while dragging does here what it does over a film; the next move without a
- * press clears it, as there.
+ * The pointer over the demo's seekbar, as the shield reports it; the bar itself
+ * never sees the pointer. `pressed` is a drag to the preview (`seek.held`), so
+ * the switch for the preview while dragging works here; the next move without a
+ * press clears it.
  */
 export function hoverPreview(clientX: number, pressed = false) {
   if (!onboarding.active) return;
@@ -254,8 +215,7 @@ export function hoverPreview(clientX: number, pressed = false) {
   if (pressed) seek.held = true;
 }
 
-/// The pointer left the seekbar: the preview goes, or goes back to where a
-/// touched choice is holding it.
+/// Back to where a touched choice is holding the preview, if one is.
 export function leavePreview() {
   if (!hovering) return;
   hovering = false;
@@ -264,11 +224,7 @@ export function leavePreview() {
   else seek.hoverTime = null;
 }
 
-/**
- * A press or a drag on the demo's seekbar: the playhead goes there, with the
- * played part, the time and the chapter, as a film's would. Only the bar's
- * made-up values move: the backdrop has no timeline, and mpv is asked nothing.
- */
+/** A press or a drag on the demo's seekbar: only the made-up values move, mpv is asked nothing. */
 export function scrubDemo(clientX: number) {
   const rect = seek.wrapEl?.getBoundingClientRect();
   if (!onboarding.active || !demo.on || !rect || rect.width <= 0) return;
@@ -277,19 +233,16 @@ export function scrubDemo(clientX: number) {
   player.chapterIndex = demoChapterAt(player.timePos);
 }
 
-/// The Habits step is up: the picture behind the panel obeys the click and the wheel as chosen there,
-/// so they can be tried at once (Onboarding.svelte, `onDemoWheel`).
+/// The Habits step is up: the picture behind the panel obeys the click and the wheel as chosen there.
 export function tryingHabits(): boolean {
   return onboarding.active && demo.on && onboarding.step === 'habits';
 }
 
-/// A pause tried on the Habits step does not outlive it: called whenever the step changes, by any
-/// way (Onboarding.svelte's effect; the buttons, the keys and the test driver alike).
+/// A pause tried on the Habits step does not outlive it: called whenever the step changes, by any way.
 export function leftHabits() {
   if (onboarding.step !== 'habits') void pauseDemo(false);
 }
 
-/// A click tried on the picture that pauses: the demo's own pause, and the OSD a film's would show.
 export function tryPause() {
   if (!tryingHabits()) return;
   const on = !demo.paused;
@@ -297,8 +250,6 @@ export function tryPause() {
   showOsd(t(on ? 'osd.paused' : 'osd.playing'));
 }
 
-/// A wheel tried on the picture that seeks: the demo's playhead moves by so much, as the seekbar's
-/// drag moves it (`scrubDemo`), and the OSD says where it is, as over a film (`showTime`).
 export function tryScrub(by: number) {
   if (!tryingHabits()) return;
   player.timePos = demoSeek(player.timePos + by);
@@ -318,15 +269,12 @@ function dropPreview() {
 
 // ---- The sound steps back while nobody is looking -------------------------
 //
-// The ambience belongs to a window somebody is in front of. Behind another
-// app, minimized or hidden, it is a sound with no visible source, and the one
-// thing that could turn it off is out of reach. So after a moment away it
-// fades out, by the demo's own gain and never by the volume or the mute; a
-// window that cannot be seen at all also stops the demo's clock (the sun is a
-// quarter of a core); coming back undoes both, with a short fade.
+// Behind another app or minimized, the ambience has no visible source and no
+// control in reach: after a moment away it fades out by the demo's own gain,
+// never by the volume or the mute. A window that cannot be seen also stops the
+// demo's clock (the sun is a quarter of a core).
 
-/// How long away before the sound goes: a glance at another window is not
-/// leaving.
+/// A glance at another window is not leaving.
 const AWAY_MS = 1500;
 const FADE_OUT_MS = 600;
 const FADE_BACK_MS = 800;
@@ -344,7 +292,7 @@ async function unseen(): Promise<boolean> {
   return minimized || !visible || document.visibilityState === 'hidden';
 }
 
-/** The window lost or regained its viewer. Exported for the tests. */
+/** Exported for the tests. */
 export function presence(here: boolean) {
   clearTimeout(awayTimer);
   if (!onboarding.active) return;
@@ -394,20 +342,17 @@ function unwatchPresence() {
 }
 
 /**
- * The panel is `by` CSS pixels short of showing its choices whole: the window
- * is asked to be that much taller for as long as onboarding is up
- * (`growWindow`: within the screen, never in fullscreen, given back at the
- * end unless the viewer has sized the window meanwhile). The number is the
- * panel's own measure of itself, since its height is its language's.
+ * Asks for a window `by` CSS pixels taller while onboarding is up
+ * (`growWindow`: within the screen, never in fullscreen, given back at the end
+ * unless the viewer has sized the window meanwhile).
  */
 export async function makeRoom(by: number): Promise<boolean> {
   if (!onboarding.active || by <= 0) return false;
   return growWindow(by);
 }
 
-/// mpv loaded a file while the demo is up: the demo's own source, if it is
-/// (a real one is `yieldToFile`'s). Answers whether it was the demo's: with a
-/// file of the viewer's on its way only mpv knows which of the two it loaded.
+/// mpv loaded a file while the demo is up. Answers whether it was the demo's own: with a file of the
+/// viewer's on its way only mpv knows which of the two it loaded.
 export async function demoFileLoaded(): Promise<boolean> {
   if (!demo.on) return false;
   const path = await getProperty('path', 'string').catch(() => null);
@@ -420,8 +365,8 @@ export async function demoFileLoaded(): Promise<boolean> {
   return true;
 }
 
-/// mpv failed to open something while the demo is up. Answers whether that
-/// was the demo's to deal with: the viewer is told nothing then.
+/// mpv failed to open something while the demo is up. True when that was the demo's to deal with:
+/// the viewer is told nothing then.
 export function demoLoadFailed(): boolean {
   if (demoFailed()) return true;
   // The file set-up was left for did not open: `finishOnboarding` had left the demo's end to it.
@@ -429,10 +374,6 @@ export function demoLoadFailed(): boolean {
   return false;
 }
 
-/**
- * Open it. Whatever is playing is closed first, so that what the bar shows
- * is the demo and nothing of the file's.
- */
 export async function startOnboarding(only?: 'import' | 'look'): Promise<boolean> {
   if (onboarding.active) return true;
   if (!onboardingOffered()) return false;
@@ -451,8 +392,7 @@ async function fileShown() {
 
 async function openOnboarding(only?: 'import' | 'look'): Promise<boolean> {
   const opens = viewerOpens();
-  // The backdrop is something mpv plays, so mpv is created for it if nothing
-  // was opened yet (`startPlayer`); its set-up also says where the shaders are.
+  // The backdrop is something mpv plays; its set-up also says where the shaders are.
   if (!(await startPlayer())) return false;
   const sun = demo.sun;
   // An absolute path on either system (the measuring switch's `shader=`): a drive letter is one too.
@@ -468,9 +408,8 @@ async function openOnboarding(only?: 'import' | 'look'): Promise<boolean> {
     // just closed would be taken below for one opened meanwhile.
     for (let i = 0; i < 50 && player.hasFile; i++) await new Promise((done) => setTimeout(done, 30));
   }
-  // Version 1 is looked for at every opening: the step is there while it has something this player
-  // has not, so after an import it is gone by itself. The settings' own way in (`only`) shows the
-  // step whatever was found, and says what was not.
+  // Looked for at every opening, so after an import the card is gone by itself. `only` shows the
+  // import step whatever was found.
   const [canImport, found] = await Promise.all([
     lookForVersion1().catch(() => false),
     detectPlayers().catch((): FoundPlayer[] => []),
@@ -517,19 +456,17 @@ async function openOnboarding(only?: 'import' | 'look'): Promise<boolean> {
   // window has it already (boot.ts).
   await growWindow(onboardingHeight(IS_MAC ? 'macos' : 'windows', locale(), window.devicePixelRatio) - window.innerHeight, false);
   if (only === 'look') await fileShown();
-  // A file that arrived meanwhile took the demo down (`yieldToFile`). The set-up is then as good as opened
-  // (it is offered again at the next start); the look is asked for over that file (look-live.svelte.ts).
+  // A file that arrived meanwhile took the demo down (`yieldToFile`): the set-up counts as opened and
+  // is offered again at the next start; the look is asked for over that file (look-live.svelte.ts).
   if (!demo.on) return only !== 'look';
   onboarding.active = true;
-  // Up: the step it came back at is not for the next opening. Not before, or a backdrop that did
-  // not start would leave nothing to come back to.
+  // Only now: a backdrop that did not start must leave the step to come back to.
   takeResume();
   overlays.onboarding = true;
   void watchPresence();
   return true;
 }
 
-/** Leave it, by the last step or by skipping: what was picked is kept. */
 export async function finishOnboarding() {
   if (!onboarding.active) return;
   // The look alone is not the setup: whoever has not been through it is still asked.
@@ -539,24 +476,22 @@ export async function finishOnboarding() {
   onboarding.active = false;
   onboarding.menuAt = null;
   overlays.onboarding = false;
-  // Left without the import (skipped, or later): version 1's preview goes back where it was not
-  // changed. After the import's start the overlay is gone already (`finishWithImport`).
+  // Left without the import: version 1's preview goes back. After the import's start the overlay is
+  // gone already (`finishWithImport`).
   revertOverlay();
   dropPreview();
-  // The window back to the height it had, on its way to the start screen.
   void ungrowWindow();
   // The start screen at once, not after mpv has answered the stop.
   enterStartScreen();
   if (!(await stopDemo())) {
-    // A file opened meanwhile has the bar and mpv. If its path is known by now this hands them over;
-    // if it is still on its way, the path's report does, or `demoLoadFailed`.
+    // A file opened meanwhile has the bar and mpv. If its path is still on its way, the path's
+    // report hands them over, or `demoLoadFailed`.
     await yieldToFile(await getProperty('path', 'string').catch(() => null));
     return;
   }
   clearBar();
 }
 
-/// Nothing of the demo's left on the start screen.
 function clearBar() {
   undressBar();
   upscaleForget();
@@ -574,9 +509,8 @@ function goTo(index: number) {
 }
 
 /**
- * The `from` step is on screen: the first time in a run, the card the ladder suggests is chosen
- * (`suggest`) — unless a preset was chosen before (onboarding opened again from the settings), which
- * stays.
+ * The `from` step is on screen: the first time in a run, the card `suggest` picks is chosen, unless
+ * a preset was chosen before (onboarding opened again from the settings).
  */
 function showOrigin() {
   if (onboarding.originShown) return;
@@ -586,9 +520,8 @@ function showOrigin() {
 }
 
 /**
- * A card of the `from` step: a preset, or version 1 — this player's own preset with version 1's
- * values on top while its settings are picked for the import (`behaviorFromV1`), so the Habits step
- * shows what the import will bring.
+ * A card of the `from` step: a preset, or version 1, which is this player's own preset with version
+ * 1's values on top (`behaviorFromV1`), so the Habits step shows what the import will bring.
  */
 export function chooseOrigin(origin: PresetId | 'v1') {
   onboarding.origin = origin;
@@ -619,7 +552,7 @@ function resumeWaits(): boolean {
   }
 }
 
-/** The step to come back at, left where it is: it goes once the screen is up (`takeResume`). */
+/** The step to come back at, left in place until `takeResume`. */
 function resumeStep(): string | null {
   try {
     return localStorage.getItem(RESUME_KEY);
@@ -639,9 +572,8 @@ function takeResume(): string | null {
 }
 
 /**
- * The import step's primary button: what was picked is kept for the next start and the player
- * restarts into it (`import-v1.svelte.ts`). Onboarding comes back at the step after this one; opened
- * for the import alone (the settings' way in), it does not come back.
+ * The import step's primary button. Onboarding comes back at the step after this one, or not at all
+ * when it was opened for the import alone.
  */
 async function importAndRestart() {
   const next = onboarding.steps[onboarding.index + 1];
@@ -657,13 +589,10 @@ async function importAndRestart() {
 
 /**
  * The last step's button with version 1 chosen: the video types are taken, then the import keeps what
- * was picked and restarts the player into it; the set-up is marked done the moment the import is kept
- * (`staged`), so the restart does not bring it back and nothing has to be taken back when it is not.
- * One press at a time, and bound to this opening: a file that interrupted it while the
- * system answered ends it here. Kept without a restart: onboarding ends, the import arrives at the
- * next start. Nothing kept: the step stays, saying why, with the import's switches to try again.
- * What a preset sets goes to the import as it is on screen (`withoutBehavior`): the Habits step's
- * choices are not taken back by version 1's.
+ * was picked and restarts the player. The set-up is marked done the moment the import is kept
+ * (`staged`). `run` binds the press to this opening: a file that interrupted it ends it here. Kept
+ * without a restart, it arrives at the next start; nothing kept, the step stays and says why.
+ * `withoutBehavior`: version 1 does not take back the Habits step's choices.
  */
 async function finishWithImport() {
   if (onboarding.finishing) return;
@@ -686,7 +615,6 @@ async function finishWithImport() {
   if (run === runs && onboarding.active) onboarding.importTrouble = true;
 }
 
-/** Whether the primary button imports rather than moves on: the import alone, or the last step with version 1 chosen. */
 export function importReady(): boolean {
   if (!onboarding.active) return false;
   if (onboarding.step === 'import') return importV1.ready;
@@ -695,7 +623,7 @@ export function importReady(): boolean {
 
 export function nextStep() {
   if (onboarding.last) {
-    // Asked on the last step of the whole set-up, where its switch is: not by an import opened alone.
+    // Its switch is on the last step of the whole set-up, not on an import opened alone.
     if (onboarding.step === 'done' && onboarding.takeVideos && offersDefaultApp()) void makeDefault(false);
     void finishOnboarding();
   } else goTo(moveStep(onboarding.steps, onboarding.index, 1));
@@ -705,7 +633,6 @@ export function prevStep() {
   goTo(moveStep(onboarding.steps, onboarding.index, -1));
 }
 
-/** The panel's primary button and Enter: the next step, and at the end the start screen. */
 export function primaryStep() {
   // Nor while version 1's store is read: what the step offers is not known yet.
   if (!onboarding.active || importV1.busy || onboarding.finishing || (onboarding.step === 'import' && importV1.reading)) return;
@@ -714,10 +641,8 @@ export function primaryStep() {
 }
 
 /**
- * A real file arrived while the demo was up (dropped on the window, opened
- * with the player from outside). The file wins: the demo's shader and its
- * made-up values go, mpv's own are read back, and onboarding is not marked
- * finished, so it is offered again at the next start without a file.
+ * A real file arrived while the demo was up: the file wins, mpv's own values
+ * are read back, and onboarding is not marked finished, so it is offered again.
  */
 export async function yieldToFile(path: string | null) {
   if (!demo.on || !path || isDemoSource(path)) return;
@@ -729,26 +654,21 @@ export async function yieldToFile(path: string | null) {
   onboarding.active = false;
   onboarding.menuAt = null;
   overlays.onboarding = false;
-  // Not finished, so not imported: version 1's preview goes back as at a skip.
   revertOverlay();
   dropPreview();
-  // The made-up film goes from the mirrors now, not when mpv reports the real
-  // one: `resyncState` below keeps a mirror whose property is unavailable, and
-  // a file from the network (a torrent, a link) has neither a duration nor a
-  // position for seconds. Left standing, the demo's numbers were the new
-  // file's to the position recorder, which saved 18:42 of 52:10 against a
-  // 15-minute torrent — and the resume then opened it at its end.
+  // Now, not when mpv reports the real film: `resyncState` keeps a mirror whose property is
+  // unavailable, and a network file has no duration for seconds. The position recorder would save
+  // the demo's numbers as the new file's.
   undressBar();
   player.timePos = 0;
-  // At once, before the film's own fit looks at the window (40 ms from now):
-  // it keeps the area it finds, and that must not be the panel's.
+  // Before the film's own fit looks at the window (in 40 ms): it keeps the area it finds, and that
+  // must not be the panel's.
   await ungrowWindow(false);
   await restoreShaders();
   player.mediaTitle = await getProperty('media-title', 'string').catch(() => null);
   await resyncState();
   void loadChapters();
-  // The file may have been taken up by the thumbnails before the demo let go
-  // of the preview, and letting go has just cut that off.
+  // The film may have been taken up by the thumbnails already, and letting go of the preview cut it off.
   maybeStartThumbs();
   upscaleForget();
   restoreUpscale();

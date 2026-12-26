@@ -1,6 +1,5 @@
 /**
- * The corners and the window buttons as the viewer has them: the state of window-look.ts, and the
- * custom properties the stylesheets read (`--win-r`, `--isl-r`, `--bar-r`).
+ * The state of window-look.ts, and the custom properties the stylesheets read (`--win-r`, `--isl-r`, `--bar-r`).
  */
 import { tick } from 'svelte';
 import { windowCorners } from '$host/window';
@@ -92,9 +91,8 @@ export function initWindowLook() {
     void windowLook.buttons;
     void tick().then(() => window.dispatchEvent(new Event(BAR_MOVED_EVENT)));
   });
-  // The window's own: square in fullscreen, and in the mini player as far round as its small bar
-  // (Overrides.svelte: 6px in, 12px of its own) asks for. The classic bar has no islands to be concentric
-  // with, and keeps the system's corners.
+  // The window's own: square in fullscreen, and in the mini player no rounder than its small bar allows. The
+  // classic bar has no islands to be concentric with, and keeps the system's corners.
   $effect(() => {
     const own = appearance.panel ? windowLook.corners.window : 0;
     void windowCorners(chrome.fullscreen ? 0 : mini.on ? Math.min(own, MINI_CORNER) : own);

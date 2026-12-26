@@ -1,31 +1,23 @@
-/// The window height onboarding is opened at, so that it opens right and nothing is resized in view.
+/// The window height onboarding is opened at, so that nothing is resized in view.
 ///
-/// The panel's own measure of itself (`heights` in Onboarding.svelte, the tallest step) comes only with
-/// the first layout, when the window is on screen; what it comes to is known beforehand, because it is
-/// written in CSS pixels and the face is shipped with the player. So it is measured once and kept here:
-/// per system and, where the face under the language is the system's own, per language; on Windows per
-/// scale of the display too. `makeRoom` still asks for what a number here is short of, and a number
-/// that is off shows as that: the `room` step of FPUI_GLASS_SEQ prints the panel's box.
+/// The panel's own measure (`heights` in Onboarding.svelte) comes only with the first layout, so the
+/// tallest step is measured beforehand and kept here: per system, per language, and on Windows per
+/// scale of the display. `makeRoom` still asks for what a number here is short of. To measure again:
+/// the `room` step of FPUI_GLASS_SEQ prints the panel's box.
 import type { Locale } from './i18n.svelte';
 
 export type System = 'macos' | 'windows';
 
-/// The panel, border to border, CSS px: `other`, and by the display's scale where one was measured.
-/// macOS, 2026-12-02: 539 in every language and theme, at 2x: the look step, the tallest, since its
-/// subtitle was taken out again (585 with it; the done step's picture was lowered to fit under 539, its
-/// Russian card having four lines). 2026-12-05: the done step's switch for the default app (an installed
-/// copy that does not open every video type yet) made that step the tallest in two languages: 565 in
-/// English, 619 in Russian (its label and its line under it take two lines each); Chinese is still the
-/// look step's 539. Without the switch the panel is shorter than the window allows, never cut. Windows, 2026-12-02, at 100 to 300 % in every language and theme: the
-/// look step the tallest at every scale too (the habits step 0.4 to 6.4 px under it, the done step lower);
-/// 539 at 100, 200 and 300 % (boxes land on device pixels there, so the height is the scale's), the rest
-/// as measured. The tallest for a scale not measured.
+/// The panel, border to border, CSS px: `other` (the tallest, for a scale not measured), and by the
+/// display's scale where one was measured. macOS at 2x: the done step with its switch for the default
+/// app is the tallest in Russian and English, the look step in Chinese. Windows at 100 to 300 %: the
+/// look step; the height is the scale's, since boxes land on device pixels.
 type Row = { other: number } & Record<number, number>;
 const MACOS: Record<Locale, Row> = { ru: { other: 619 }, en: { other: 565 }, zh: { other: 539 } };
 const WINDOWS: Row = { other: 539, 1.25: 536.8, 1.5: 536.7, 1.75: 536, 2.25: 537.3, 2.5: 538 };
-/// Russian on Windows, 2026-12-12: the look step's "Size" row (Regular / Compact / Floating) wraps under
-/// its label, 23.3 px more at 150 % (560, measured); the other scales as theirs plus 24, so that a
-/// fraction left over makes the panel a little short of the window rather than resized in view.
+/// Russian on Windows: the look step's "Size" row wraps, 23.3 px more at 150 % (measured). The other
+/// scales as theirs plus 24: a fraction left over makes the panel a little short of the window
+/// rather than resized in view.
 const WINDOWS_RU: Row = Object.fromEntries(Object.entries(WINDOWS).map(([k, v]) => [k, v + 24])) as Row;
 WINDOWS_RU[1.5] = 560;
 const PANEL: Record<System, Record<Locale, Row>> = {

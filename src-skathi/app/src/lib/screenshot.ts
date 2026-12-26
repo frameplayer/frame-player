@@ -1,10 +1,6 @@
 /**
- * Frame export.
- *
- * mpv writes the file itself, so the saved frame is exactly what the VO
- * decoded — including HDR tone mapping, which is what made the StepEngine
- * canvas path unusable for this. `video` is the clean frame (no OSD, no
- * subtitles); `subtitles` burns them in.
+ * Frame export. mpv writes the file itself, so it is what the VO decoded, HDR tone
+ * mapping included. `video` is the clean frame; `subtitles` burns them in.
  */
 
 import { screenshotClipPath, screenshotDir, screenshotToClipboard } from '$host/screenshots';
@@ -17,11 +13,9 @@ import { showOsd } from './osd.svelte';
 import { player } from './player.svelte';
 
 /**
- * Settings for the temp file behind clipboard copy. It exists for a fraction of
- * a second and reaches the clipboard as 8-bit RGBA regardless, so every byte of
- * compression work is thrown away — and 16-bit output (mpv's default for a
- * 10-bit source) doubles both the encode and the decode on the way back, for
- * precision the clipboard cannot carry.
+ * For the temp file behind clipboard copy, which reaches the clipboard as 8-bit
+ * RGBA regardless: compression and mpv's 16-bit output for a 10-bit source would
+ * be wasted time.
  */
 const CLIPBOARD_SHOT_OPTIONS: Record<string, string> = {
   'screenshot-png-compression': '0',
@@ -29,11 +23,7 @@ const CLIPBOARD_SHOT_OPTIONS: Record<string, string> = {
   'screenshot-high-bit-depth': 'no',
 };
 
-/**
- * Runs `write` with those settings and puts the previous ones back — including
- * after a failure, since leaving compression off would silently bloat every
- * frame the user saves afterwards.
- */
+/** Runs `write` with those settings and puts the previous ones back, after a failure too. */
 async function withFastScreenshot(write: () => Promise<unknown>) {
   const previous: [string, string][] = [];
   for (const [key, value] of Object.entries(CLIPBOARD_SHOT_OPTIONS)) {
@@ -52,11 +42,8 @@ async function withFastScreenshot(write: () => Promise<unknown>) {
 
 export async function saveScreenshot(withSubtitles: boolean) {
   if (!player.hasFile) return;
-  // Announced before the work, not after it. A 4K frame is a second of PNG
-  // encoding on mpv's own thread, and until now that second was silent — the
-  // menu closed and nothing happened, which reads as a click that missed.
-  // Sticky, so it cannot fade while the encode is still running; every exit
-  // from here replaces it.
+  // A 4K frame is a second of PNG encoding: announced before the work, and sticky, so every exit from
+  // here must replace it.
   showOsd(t('osd.shot_saving'), { sticky: true });
   try {
     const dir = await screenshotDir();
@@ -65,9 +52,7 @@ export async function saveScreenshot(withSubtitles: boolean) {
       await join(dir, name),
       withSubtitles ? 'subtitles' : 'video',
     ]);
-    // The folder is named in the message on purpose: a frame that silently
-    // lands somewhere unnamed is a frame the user has to go hunting for. It
-    // comes from the path Rust returned, so the two cannot drift apart.
+    // The folder's name comes from the path the host returned, so the two cannot drift apart.
     showOsd(t('osd.shot_saved'), { sub: `${baseName(dir)}/${name}` });
   } catch (e) {
     showOsd(t('osd.shot_failed'));

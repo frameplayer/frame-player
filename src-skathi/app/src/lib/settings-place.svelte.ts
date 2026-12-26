@@ -1,10 +1,7 @@
 /**
- * Where the settings are while they are open, and what the viewer left their window at.
- *
- * `settings-place.ts` is the arithmetic; this is its state. `overlays.svelte.ts` decides the place
- * as the settings open (`openSettings`, the one way in), `SettingsHost.svelte` draws it and reports
- * the window's size and key state here, and whoever must know that the settings are not a layer of
- * the player's window (the surface stack, the bars, `SettingsDialog`'s own layout) reads it.
+ * Where the settings are while they are open, and what the viewer left their window at: the state over
+ * `settings-place.ts`. `openSettings` (`overlays.svelte.ts`) decides the place; `SettingsHost.svelte` draws it
+ * and reports the window's size and key state here.
  *
  * No imports of the page's other state: it is read from `overlays`, which everything imports.
  */
@@ -22,7 +19,7 @@ class SettingsAt {
   /** The place of this opening. Written by `openSettings`; means nothing while they are closed. */
   place = $state<SettingsPlace>('sheet');
   /** The width of the settings' own window, CSS px; null while they are the sheet. `innerWidth` is
-   *  the player's whichever window asks, so a layout that depends on the width reads this. */
+   *  the player's whichever window asks. */
   width = $state<number | null>(null);
   /** The settings' window is the one with the keyboard. */
   key = $state(false);
@@ -38,14 +35,13 @@ class SettingsAt {
   /** The section the settings show, as `SettingsDialog` last said: where the sheet opens when the
    *  settings leave their window for it (`SettingsHost`, fullscreen on macOS). */
   section: string | null = null;
-  /** What the open dialogs show besides the section, as they last said: the settings' search and
-   *  page scroll, and the plugin whose page is open (`SettingsDialog`), the notices' search and open notice (`LicensesDialog`). */
+  /** What the open dialogs show besides the section, as they last said (`SettingsDialog`, `LicensesDialog`). */
   shows: Shown = { query: '', scroll: 0, plugin: null, listScroll: 0, noticesQuery: '', notice: null };
   /** Set as the settings leave their window for the sheet (`SettingsHost`), which makes new dialogs:
    *  what they start from. Each takes its own part once, so a later opening starts afresh. */
   carry: Partial<Shown> | null = null;
-  /** The settings were asked for while the player was in the Dock (macOS), and the player is coming
-   *  back for them (`openSettings`): their window, hidden meanwhile, takes the keyboard as it shows. */
+  /** The player is coming back from the Dock for its settings (macOS, `openSettings`): their window, hidden
+   *  meanwhile, takes the keyboard as it shows. */
   bringing = false;
 }
 
@@ -74,7 +70,6 @@ export function takeCarried<K extends keyof Shown>(...keys: K[]): Pick<Shown, K>
 
 export const settingsAt = new SettingsAt();
 
-/** A request to open: its place, when it is the one that opens them, and its count. */
 export function requested(place: SettingsPlace | null): void {
   if (place) settingsAt.place = place;
   settingsAt.asked++;
@@ -112,9 +107,8 @@ export function canWindow(): boolean {
 }
 
 /**
- * The settings' window has the keyboard right now, asked of the system and not of an event: the
- * player's `blur` and the settings window's `focus` are two events of one change, in no promised
- * order, and a `blur` handler that must know where the keyboard went asks here.
+ * The settings' window has the keyboard right now, asked of the system: the player's `blur` and the settings
+ * window's `focus` come in no promised order.
  */
 export function settingsHaveKey(): boolean {
   if (!settingsAt.root) return false;

@@ -1,16 +1,10 @@
 /**
- * Locale-aware unit formatting: sizes, bitrates, transfer rates, frame rates.
- *
- * Separate from `format.ts`, which is documented as pure and importless — these
- * go through `t()`, so they read reactive state and a component calling one
- * re-renders on a language switch. That is the point: units are labeled at
- * render time rather than baked into the value, so switching the language
- * relabels a panel without waiting for its next refresh.
+ * Locale-aware unit formatting: sizes, bitrates, transfer rates, frame rates. Apart from `format.ts`, which imports
+ * nothing: these go through `t()`, so a component calling one re-renders on a language switch.
  */
 
 import { t } from '$lib/i18n.svelte';
 
-/** Bytes as GB above a gigabyte, MB below it. */
 export function fmtSize(bytes: number): string {
   const gb = bytes / 1024 ** 3;
   return gb >= 1
@@ -18,19 +12,14 @@ export function fmtSize(bytes: number): string {
     : t('info.mb', { value: Math.round(bytes / 1024 ** 2) });
 }
 
-/** A media bitrate, in bits — Mbps above a megabit, kbps below. */
+/** A media bitrate, in bits. */
 export function fmtRate(bitsPerSecond: number): string {
   return bitsPerSecond >= 1_000_000
     ? t('info.mbps', { value: (bitsPerSecond / 1_000_000).toFixed(1) })
     : t('info.kbps', { value: Math.round(bitsPerSecond / 1000) });
 }
 
-/**
- * A download rate, in bytes — the unit a torrent client is read in, and
- * deliberately not the bits `fmtRate` uses for a video bitrate. The two are
- * answering different questions and an eightfold difference between them would
- * be read as one of the figures being wrong.
- */
+/** A download rate, in bytes: the unit a torrent client is read in, and not the bits of `fmtRate`. */
 export function fmtSpeed(bytesPerSecond: number): string {
   return bytesPerSecond >= 1024 ** 2
     ? t('info.mbs', { value: (bytesPerSecond / 1024 ** 2).toFixed(1) })

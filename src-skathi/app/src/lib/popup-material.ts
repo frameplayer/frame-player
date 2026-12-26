@@ -1,14 +1,10 @@
 /// What a menu in a window of its own is made of, per theme: the ONE place to change it.
 ///
-/// `backdrop` is what the window has behind the page: `acrylic` the system's blur material (macOS: a
-/// behind-window blur; Windows: acrylic), `transparent` nothing. `plate` is how much of the theme's own
-/// plate color (`--plate`) covers it. The system's blur cannot be made weaker, so the plate is what decides how
-/// much of the film shows through, and the worst case is a white picture under the menu: measured on screen
-/// (macOS, 2026-12-24, region captures over a white frame) the plate reads #2b2b30 at 0.9, #434348 at 0.8,
-/// #4f4f53 at 0.75, #5a5a5e at 0.7. Glass is 0.8 (the owner's choice over 0.75, darker) with the quieter text
-/// levels a step lighter on a level (app.css, `.popmenu` under the glass theme): 6.8:1 and 5.9:1 there, where
-/// 0.9 with the plates' own levels had been chosen for 6:1 and read as nearly opaque. Under 0.75 the third level
-/// falls below 4.5:1 however light it is made without becoming the second (4.9:1 at 0.75, 4.1:1 at 0.7). The corner and the shadow are the system's and are not set here.
+/// `backdrop`: `acrylic` is the system's blur, which cannot be made weaker. `plate`: how much of the
+/// theme's `--plate` covers it, so what decides how much of the film shows through. The worst case is a
+/// white picture under the menu: there glass at 0.8 reads #434348 on macOS, and the text levels, a step
+/// lighter in a menu (app.css, `.popmenu`), keep 6.8:1 and 5.9:1. Under 0.75 the third falls below
+/// 4.5:1. The corner and the shadow are the system's.
 import type { PopupBackdrop } from '$host/popup-menu';
 import type { Theme } from '$lib/appearance';
 import { IS_WINDOWS } from '$lib/platform';
@@ -24,17 +20,14 @@ export const POPUP_MATERIAL: Record<Theme, PopupMaterial> = {
   minimal: { backdrop: 'transparent', plate: 1 },
 };
 
-/// A run's material for the menus opened after it (the driver's `material:` step, dev/menu-drive.ts), to compare
-/// candidates on screen; null is the theme's. Nothing of the page sets it.
+/// A run's material (the driver's `material:` step, dev/menu-drive.ts); null is the theme's.
 let tried: PopupMaterial | null = null;
 export function tryPopupMaterial(material: PopupMaterial | null): void {
   tried = material;
 }
 
-/// The glass plate on Windows. Its acrylic is darker than macOS's blur by itself (measured over a white frame,
-/// 2026-12-24: 0.8 reads #2d2d32, 0.3 #6c6c6e, where macOS reads #434348 at 0.8), so the plate that looks like
-/// macOS's 0.8 is a lighter one: 0.63 reads #434346 (0.6 #46464a, 0.66 #3f3f43), and the third level of text
-/// keeps 5.9:1 on it, as on a Mac.
+/// The glass plate on Windows, whose acrylic is darker by itself: over a white frame 0.63 reads
+/// #434346, as macOS's 0.8 does, and the third level of text keeps the same 5.9:1.
 export const WINDOWS_GLASS_PLATE = 0.63;
 
 export function popupMaterial(theme: Theme, windows = IS_WINDOWS): PopupMaterial {

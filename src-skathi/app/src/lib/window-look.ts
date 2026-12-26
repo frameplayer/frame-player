@@ -1,12 +1,10 @@
 /**
- * The corners of the window and of what floats in it, and the window buttons' shape on Windows, pure
- * (the state is window-look.svelte.ts).
+ * The corners of the window and of what floats in it, and the window buttons' shape on Windows, pure (the state is
+ * window-look.svelte.ts).
  *
- * **The corners are concentric.** The islands at the top and the control bar stand `EDGE_GAP` in from the
- * window's edges, so their corners share the window's center when their radius is the window's less that
- * gap. One slider sets the window's, from 20 to 26, and the rest follow; a viewer who wants them apart
- * gives each its own (the owner, 2026-12-21). 26 is the default: an island 32 high is then a capsule, and
- * macOS 26 itself rounds a window with a toolbar by 26 (measured).
+ * **The corners are concentric**: the islands and the control bar stand `EDGE_GAP` in from the window's edges, so
+ * their radius is the window's less that gap. 26 is the default: an island 32 high is then a capsule, and macOS 26
+ * itself rounds a window with a toolbar by 26 (measured).
  */
 
 /// What the islands and the bar keep from the window's edges, on every side.
@@ -21,7 +19,7 @@ export type Corners = Record<CornerKey, number>;
 export const ROUND_MIN = 20;
 export const ROUND_MAX = 26;
 export const ROUND_DEFAULT = 26;
-/// Each on its own. An island is a capsule at 16; the bar goes no further than 24 (the owner, 2026-12-21).
+/// Each on its own. An island is a capsule at 16.
 export const CORNER_RANGE: Record<CornerKey, readonly [number, number]> = {
   window: [16, 26],
   islands: [4, ISLAND_H / 2],

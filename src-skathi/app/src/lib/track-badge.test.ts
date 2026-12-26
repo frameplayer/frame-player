@@ -1,7 +1,4 @@
-/**
- * The subtitle button's tag with two subtitles on screen: the pair is the
- * state worth seeing from the bar, and the second one alone is still "on".
- */
+/** The subtitle button's tag with two subtitles on screen; the second one alone is still "on". */
 
 import { describe, expect, it } from 'vitest';
 

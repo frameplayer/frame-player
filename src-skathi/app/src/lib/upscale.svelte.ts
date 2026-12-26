@@ -1,59 +1,11 @@
 /**
- * The upscaler: what enlarges the picture when it is drawn larger than it was
- * decoded, chosen from the context menu's picture panel or stepped through by
- * an unbound hotkey. A neural-network shader of ours that mpv runs (one that
- * reconstructs filmed video, and for animation a light one or a generative one
- * that draws detail in, upscale-plan.ts says what each costs and why), or, on a
- * machine whose graphics driver has one, the driver's own video upscaler (RTX
- * Video Super Resolution, Intel Video Super Resolution), which mpv reaches
- * through its `d3d11vpp` filter. For animation there is a third network, the
- * best of them and too heavy for a shader: AnimeJaNai, which the viewer
- * downloads (neural.svelte.ts) and the host runs behind a filter of our
- * libmpv's (`fphost`). Beside it, as a switch of its own because it
- * is not an upscaler and runs with any of them: RTX Video HDR, the driver
- * turning an SDR picture into HDR.
+ * The upscaler: what enlarges the picture when it is drawn larger than it was decoded, and beside it the SDR-to-HDR
+ * switch (upscale-plan.ts has the arithmetic).
  *
- * **Three scopes, and the narrower wins.** A mode is kept for this file, for
- * its playlist (the folder, the torrent, a plugin's `group` — the key the
- * picture adjustments and the folder track memory use) or, for a film a plugin
- * opened, for everything from that plugin; on `file-loaded` the file's own
- * record beats the playlist's, and that the plugin's (`resolveUpscale`). There
- * is deliberately no global scope: whether a picture is worth enlarging is a
- * property of the source, and an always-on network would be paid for by every
- * 4K film, on battery, for nothing. A season shares that property, and so does
- * a plugin's catalog often enough (all animation, all old television) for the
- * viewer to say it once; it says nothing about their own files, about links or
- * about another plugin. The plugin has no part in it: it neither sees the mode
- * nor sets one. With nothing stored it is off, and the panel speaks about this
- * file. **Moving to a wider scope overwrites what that scope held** and clears
- * the narrower records of this film, rather than asking, as the picture
- * adjustments do: there the two sets of values are both somebody's tuning, here
- * the viewer has just said which mode the season gets. Moving to a narrower one
- * pins the mode on screen there and leaves the wider record for the rest. Off
- * is a record only where a wider scope would turn something on
- * (`upscaleWrites`).
- *
- * **Three things are the player's and not a source's**: which model `anime`
- * runs (a taste, chosen once), the SDR-to-HDR switch (a property of the display
- * and of the viewer) and the grain filter after a driver upscaler (a taste
- * again). Each is kept in one place for every file.
- *
- * **What the machine has is asked, never assumed.** The host says what the
- * driver accepts (`systemUpscalers`), the panel lists a system upscaler and the
- * HDR switch only where it does, and a record that names one this machine
- * lacks plays with nothing (`modeInForce`).
- *
- * **`glsl-shaders` and `vf` are options, so they leak across `loadfile`** like
- * the equalizer: every file gets the list it should have, an empty one
- * included — but only sent when it changes, because changing either makes mpv
- * rebuild the passes or the filter chain. A shader list from the viewer's own
- * mpv.conf is theirs, and the shader modes step aside for it (`userShaders`)
- * rather than replacing it. Our filter carries a label (`VPP_LABEL`), so a
- * filter of the viewer's is never touched.
- *
- * **Whether a shader runs is the shader's decision**, made per frame from the
- * size on screen — see upscale-plan.ts. `engaged` repeats it here so the panel
- * can say "not needed at this size" instead of looking broken.
+ * **Three scopes, and the narrower wins** (`resolveUpscale`): the file, its playlist, the plugin that opened it.
+ * Deliberately no global one: whether a picture is worth enlarging is a property of the source. **`glsl-shaders`
+ * and `vf` leak across `loadfile`**, so every file gets the list it should have, but only sent when it changes,
+ * since either makes mpv rebuild. The viewer's own shader list (`userShaders`) and filters are never touched.
  */
 
 import { demo } from './demo.svelte';
@@ -107,14 +59,12 @@ import {
 
 export type { AnimeModel, UpscaleMode, UpscaleScope };
 
-/// The anime model and the SDR-to-HDR switch: the player's, not a source's.
+/// The player's, not a source's.
 const MODEL_KEY = 'frameplayer.upscale.animeModel';
 const HDR_KEY = 'frameplayer.upscale.rtxHdr';
 const DENOISE_KEY = 'frameplayer.upscale.denoise';
-/// The grain filter after a driver upscaler is switched off for now (the owner,
-/// 2026-12-10): nlmeans after RTX smears the picture more than the grain it
-/// removes. Neither offered nor sent, whatever the viewer left stored; the code
-/// stays for whatever replaces it (ROADMAP-v2 V2-28, "Grain without the blur").
+/// The grain filter after a driver upscaler smears the picture more than the grain it removes: neither offered nor
+/// sent, whatever is stored (docs/ROADMAP-v2.md V2-28).
 const DENOISE_ENABLED = false;
 
 function stored(key: string): string | null {
@@ -139,8 +89,7 @@ function storedModel(): AnimeModel {
 }
 
 class Upscale {
-  /// The mode chosen for the file playing now (its record, its playlist's or its
-  /// plugin's).
+  /// The mode chosen for the file playing now.
   chosen = $state<UpscaleMode>('off');
   /// Where `chosen` came from, and where a change in the panel goes.
   scope = $state<UpscaleScope>('file');
@@ -148,55 +97,37 @@ class Upscale {
   hasFolder = $state(true);
   /// The plugin whose film this is, by its id: the third scope is offered only then.
   plugin = $state<string | null>(null);
-  /// The viewer's mpv.conf sets shaders of its own; the shader modes stay out
-  /// of their way.
+  /// The viewer's mpv.conf sets shaders of its own.
   userShaders = $state(false);
-  /// The network `anime` runs, as the viewer chose it.
   chosenModel = $state<AnimeModel>(storedModel());
-  /// What the driver has, as the host answered; nothing until it has.
+  /// What the driver has; nothing until the host has answered.
   caps = $state<SystemUpscalers>(NO_SYSTEM_UPSCALERS);
-  /// What our VideoToolbox filter says it is doing (`vf-metadata/fpvpp`), read
-  /// while the Apple mode is in force: `active`, `starting` (its session is
-  /// being made, the first one on a Mac loads the model for over a second),
-  /// `passthrough` with a reason, or nothing yet.
+  /// What our VideoToolbox filter says it is doing (`vf-metadata/fpvpp`): `active`, `starting` (the first session
+  /// on a Mac loads the model for over a second), `passthrough` with a reason, or nothing yet.
   apple = $state<{ state: string; reason: string }>({ state: '', reason: '' });
-  /// The SDR-to-HDR switch, as the viewer left it.
   hdr = $state(stored(HDR_KEY) === '1');
-  /// The grain filter after a driver upscaler, as the viewer left it.
   denoise = $state(stored(DENOISE_KEY) === '1');
-  /// The display the window is on: whether it can show HDR at all, and whether
-  /// the picture goes out as HDR now (Windows HDR on, and the viewer's HDR
-  /// output not set to SDR). Read when a file loads, when the panel opens, and
-  /// on a timer while the switch is on. `w`/`h`: its size in device pixels,
-  /// which the driver upscalers enlarge to.
+  /// The display the window is on: whether it can show HDR at all, whether the picture goes out as HDR now, and its
+  /// size in device pixels, which the driver upscalers enlarge to.
   display = $state({ hdrCapable: false, hdrOutput: false, w: 0, h: 0 });
 
-  /// Whether the NVIDIA driver is applying each now, as the host's test frame
-  /// showed; null while unknown. The driver accepts the request with "RTX
-  /// Video Enhancements" switched off in the NVIDIA app and then does nothing,
-  /// which only a comparison of pixels shows.
+  /// Whether the NVIDIA driver is applying each now, as the host's test frame showed; null while unknown. With "RTX
+  /// Video Enhancements" off in the NVIDIA app the driver accepts the request and does nothing.
   applied = $state<{ rtx: boolean | null; rtxHdr: boolean | null }>({ rtx: null, rtxHdr: null });
 
-  /// The peak RTX Video HDR converts to, as the NVIDIA app has it set (read
-  /// with `applied`); null until read, or where it cannot be. The converted
-  /// picture is labeled with it (`vppPeakFilter`; 650, the driver's default,
-  /// while null).
+  /// The peak RTX Video HDR converts to, as the NVIDIA app has it set; null until read, or where it cannot be.
   hdrPeak = $state<number | null>(null);
 
-  /// The mode in force: `chosen`, unless it names a system upscaler this
-  /// machine lacks.
   get mode(): UpscaleMode {
     return modeInForce(this.chosen, this.caps);
   }
 
-  /// The network in force: the choice, unless this player cannot run it. Until
-  /// the host has said, the choice: the light shader would be compiled for the
-  /// moment the question takes.
+  /// The network in force. Until the host has said what it can run, the choice: the light shader would be compiled
+  /// for that moment.
   get model(): AnimeModel {
     return this.chosenModel === 'neural' && neural.known && !neural.supported ? 'fast' : this.chosenModel;
   }
 
-  /// The models the panel lists under `anime`.
   get models(): AnimeModel[] {
     return animeModels(neural.supported);
   }
@@ -207,10 +138,8 @@ class Upscale {
   }
 
   /**
-   * Why AnimeJaNai is not to be had for this picture, or null when it has it
-   * or is about to: the light shader stands in then, and only then, so that a
-   * film does not begin with a shader compiled for the moment the network
-   * takes to load.
+   * Why AnimeJaNai is not to be had for this picture, or null when it has it or is about to: the light shader
+   * stands in only then, or a film would begin with a shader compiled for the moment the network takes to load.
    */
   get neuralOut(): 'missing' | 'hdr' | 'size' | 'format' | 'slow' | 'failed' | null {
     if (!neural.known) return null;
@@ -221,7 +150,6 @@ class Upscale {
     return state === 'slow' || state === 'failed' || state === 'size' || state === 'format' ? state : null;
   }
 
-  /// The modes the panel lists and the hotkey walks.
   get offered(): UpscaleMode[] {
     return offeredModes(this.caps);
   }
@@ -231,8 +159,7 @@ class Upscale {
     return upscaleRatio(player.osd, player.decoded, player.voRotate);
   }
 
-  /// The shader the mode puts in for this source: `anime` with the generative
-  /// model is the light one above 720p (`DETAIL_MAX`).
+  /// The shader the mode puts in for this source.
   get shader(): ShaderMode | null {
     if (this.neuralChosen && !this.neuralOut) return null;
     return shaderFor(this.mode, this.model, player.decoded);
@@ -243,8 +170,7 @@ class Upscale {
     return upscaleEngaged(this.shader, this.ratio);
   }
 
-  /// The factor a driver upscaler enlarges this source by on this display, or
-  /// null when it stays out (`vppScale`, and never for an HDR source).
+  /// The factor a driver upscaler enlarges this source by on this display, or null when it stays out.
   get systemScale(): number | null {
     if (this.mode !== 'rtx' && this.mode !== 'intel') return null;
     if (isHdrTransfer(player.sourceTransfer)) return null;
@@ -252,14 +178,12 @@ class Upscale {
     return vppScale(player.decoded, player.voRotate, this.display);
   }
 
-  /// NVIDIA's upscaler is enlarging this picture now: chosen, taken by the
-  /// source and the display, and not found switched off in the driver.
+  /// NVIDIA's upscaler is enlarging this picture now.
   get rtxOn(): boolean {
     return this.mode === 'rtx' && this.systemScale !== null && this.applied.rtx !== false;
   }
 
-  /// The grain filter has a place in the panel: a driver upscaler is chosen
-  /// and the shader list is ours to add to.
+  /// The grain filter has a place in the panel.
   get denoiseOffered(): boolean {
     return DENOISE_ENABLED && (this.mode === 'rtx' || this.mode === 'intel') && !this.userShaders;
   }
@@ -269,7 +193,6 @@ class Upscale {
     return DENOISE_ENABLED && !this.userShaders && denoiseWanted(this.denoise, this.mode, this.systemScale, this.applied.rtx);
   }
 
-  /// VideoToolbox's scaler takes this source: null until the decoder has said.
   get appleFits(): boolean | null {
     return appleFits(this.caps, player.decoded, player.sourceTransfer);
   }
@@ -279,22 +202,15 @@ class Upscale {
     return hdrConversionWanted(this.hdr, this.caps, this.display.hdrOutput, player.sourceTransfer);
   }
 
-  /// The shader in mpv's list (`denoise`: the grain filter, which follows a
-  /// driver upscaler), as of the last change to it that mpv took —
-  /// which is not always `shader`: the list outlives `loadfile`, and the next
-  /// file's own is sent only once it has loaded, after its first frame may
-  /// already have compiled the previous file's shader.
+  /// The shader in mpv's list, as of the last change that mpv took. Not always `shader`: the list outlives
+  /// `loadfile`, and the next file's own is sent only once it has loaded.
   given = $state<ShaderMode | 'denoise' | null>(null);
 
-  /// One of mpv's render calls has been running for a while: since when, in
-  /// `Date.now()` terms, or 0. Straight from the host (`onRenderBusy`).
+  /// One of mpv's render calls has been running for a while: since when, in `Date.now()` terms, or 0.
   renderBusySince = $state(0);
 
-  /// mpv is compiling our shader and the picture stands still: since when, or
-  /// 0. A long render with one of our shaders in mpv's list is a compile: the
-  /// first run of a shader on this machine, or the pass list rebuilt for a new
-  /// size (a resize, fullscreen). Without one it is something else, and not
-  /// this plate's to explain.
+  /// mpv is compiling our shader and the picture stands still: since when, or 0. A long render with one of our
+  /// shaders in the list is a compile; without one it is something else.
   preparingSince = $derived(this.given && !this.userShaders && !demo.on && player.hasFile ? this.renderBusySince : 0);
 }
 
@@ -302,14 +218,13 @@ export const upscale = new Upscale();
 
 /// Where the shaders are, once `initUpscale` has been told.
 let shaderDir: string | null = null;
-/// The shader files mpv has been given, joined (empty: none), so a file change
-/// that keeps them sends nothing. Undefined when unknown: before the first
-/// send, and after one that failed.
+/// The shader files mpv has been given, joined. Undefined when unknown: before the first send, and after one that
+/// failed.
 let sent: string | undefined;
 /// The same for our video-processor filters, as one chain (`vppChain`).
 let sentFilter: string | null | undefined;
-/// Whether AnimeJaNai's filter is in mpv's list. Undefined when unknown: a new
-/// mpv is given the options the one before it had, `vf` among them.
+/// Whether AnimeJaNai's filter is in mpv's list. Undefined when unknown: a new mpv is given the options the one
+/// before it had, `vf` among them.
 let sentNeural: boolean | undefined;
 /// mpv would not take it: not asked again before the next file or choice.
 let neuralRefused = false;
@@ -317,9 +232,7 @@ let neuralRefused = false;
 let toldWanted = true;
 let toldSpeed = 1;
 
-/// Called once mpv is up: the shader directory (`resource_dir/shaders`),
-/// whether the viewer's own configuration already owns the option, and what
-/// the driver has.
+/// Called once mpv is up, with the shader directory (`resource_dir/shaders`).
 export function initUpscale(dir: string) {
   shaderDir = dir;
   sent = undefined;
@@ -348,30 +261,24 @@ async function lookForMotion() {
   if (player.hasFile) void apply();
 }
 
-/// Where a shader shipped with the player is, or null before the resource
-/// directory is known.
+/// Where a shader shipped with the player is, or null before the resource directory is known.
 export async function shaderFile(name: string): Promise<string | null> {
   return shaderDir ? join(shaderDir, name) : null;
 }
 
-/// The shader list was changed by somebody else (a demo, which clears it on
-/// its way out): what was sent is no longer what mpv has.
+/// The shader list was changed by somebody else (a demo, which clears it on its way out).
 export function upscaleForget() {
   sent = undefined;
   upscale.given = null;
 }
 
-/// The last read of the display started and the last taken: the Windows host
-/// answers from a task, so a slow read may finish after a newer one.
+/// The Windows host answers from a task, so a slow read may finish after a newer one.
 let displayAsked = 0;
 let displayTaken = 0;
 
 /**
- * Read the display: its size, which the driver upscalers enlarge to, and its
- * HDR state, for the SDR-to-HDR switch. Nothing is asked on a machine whose
- * driver has neither.
- * The viewer's "HDR output" setting is mpv's `target-colorspace-hint`, which
- * the host reads as that choice (`no` is SDR on any display).
+ * Read the display: its size and its HDR state. The viewer's "HDR output" setting is mpv's `target-colorspace-hint`
+ * (`no` is SDR on any display).
  */
 export async function refreshUpscaleDisplay() {
   const { rtx, rtxHdr, intel } = upscale.caps;
@@ -400,11 +307,8 @@ export async function refreshUpscaleDisplay() {
 let appliedAsked = 0;
 
 /**
- * Ask the host whether the driver really applies what is switched on here.
- * Asked when one of the two is chosen and when the picture panel opens, since
- * the viewer may flip the switch in the NVIDIA app while the player runs;
- * nothing is asked with neither in use. The same answer carries the peak the
- * conversion is set to there, and a new one relabels the picture.
+ * Ask the host whether the driver really applies what is switched on here, when one of the two is chosen and when
+ * the picture panel opens: the viewer may flip the switch in the NVIDIA app while the player runs.
  */
 export async function refreshUpscaleApplied() {
   const rtx = upscale.mode === 'rtx';
@@ -413,8 +317,7 @@ export async function refreshUpscaleApplied() {
   const seq = ++appliedAsked;
   const st = await systemUpscalersActive();
   if (seq !== appliedAsked) return;
-  // The same answer again is no news: a new object would wake everything that
-  // reads it (the RTX plate among them) for nothing.
+  // A new object would wake everything that reads it for nothing.
   if (st.rtx !== upscale.applied.rtx || st.rtxHdr !== upscale.applied.rtxHdr) {
     upscale.applied = { rtx: st.rtx, rtxHdr: st.rtxHdr };
     // The grain filter follows an upscaler that really runs.
@@ -426,17 +329,14 @@ export async function refreshUpscaleApplied() {
   }
 }
 
-/// How often the display is asked while the switch is on and a file plays:
-/// Windows HDR can be turned on and off under the player (Win+Alt+B), and a
-/// conversion left in for an SDR display is a picture drawn for the wrong one.
+/// How often the display is asked while the switch is on and a file plays: Windows HDR can be turned on and off
+/// under the player (Win+Alt+B).
 const DISPLAY_POLL_MS = 3000;
 
-/// How often our VideoToolbox filter is asked what it is doing while the Apple
-/// mode is in force: it starts its session off the decoder's thread and passes
-/// frames meanwhile, and it can give up on a file (an error from the system).
+/// How often our VideoToolbox filter is asked what it is doing: it starts its session off the decoder's thread, and
+/// it can give up on a file.
 const APPLE_POLL_MS = 1000;
 
-/// Read `vf-metadata/fpvpp`: the filter's state and why it passes frames.
 async function refreshApple() {
   if (upscale.mode !== 'apple' || !player.hasFile || !sentFilter) {
     if (upscale.apple.state) upscale.apple = { state: '', reason: '' };
@@ -450,19 +350,17 @@ async function refreshApple() {
   if (next.state !== upscale.apple.state || next.reason !== upscale.apple.reason) upscale.apple = next;
 }
 
-/// The state `neuralChanged` saw last.
+/// What `neuralChanged` saw last.
 let neuralWas: string | null = null;
-/// Whether the networks were here then.
 let neuralHad = false;
 
-/// The networks came or went, or the engine's state is another one: the
-/// shader standing in goes in or out. On a pause the frame on screen was drawn
-/// before the network was ready, and mpv asks for no other by itself.
+/// The networks came or went, or the engine's state is another one. On a pause the frame on screen was drawn before
+/// the network was ready, and mpv asks for no other by itself.
 function neuralChanged() {
   const now = neural.engine?.state ?? null;
   const ready = now === 'running' && neuralWas !== 'running';
   neuralWas = now;
-  // Their DirectML came or went with them.
+  // Their DirectML came or went with them, which smooth motion may run on.
   if (neural.known && neural.library && neural.installed !== neuralHad) {
     neuralHad = neural.installed;
     // `deleteNeural` asks when it is through.
@@ -482,7 +380,6 @@ function forgetRefusal() {
   neural.engine = null;
 }
 
-/// Tell the engine how large the picture is drawn and how fast it is played.
 function tellNeural() {
   if (!sentNeural) return;
   const wanted = neuralWanted(toldWanted, upscale.ratio);
@@ -490,8 +387,7 @@ function tellNeural() {
   if (player.speed !== toldSpeed) neuralSpeed((toldSpeed = player.speed));
 }
 
-/// The filter found no graphics device to make an engine on, and passes the
-/// frames: it is the one failure the host is not there to tell of.
+/// The filter found no graphics device to make an engine on: the one failure the host is not there to tell of.
 async function refreshNeural() {
   if (!sentNeural || neural.engine) return;
   const refused = await getProperty(`vf-metadata/${NEURAL_LABEL}/refused`, 'string').catch(() => null);
@@ -502,7 +398,7 @@ async function refreshNeural() {
 
 /// Started by the page; returns the stop.
 export function initUpscaleDisplayWatch(): () => void {
-  // Read here so that a new speed, or a new size, is told as it comes.
+  // Read here so that a new speed or size is told as it comes.
   const told = $effect.root(() => {
     $effect(() => {
       void [player.speed, upscale.ratio?.x, upscale.ratio?.y];
@@ -520,15 +416,11 @@ export function initUpscaleDisplayWatch(): () => void {
   });
   const timer = setInterval(() => {
     if (!player.hasFile) return;
-    // The display decides two things: whether the conversion has an HDR output
-    // to write to, and the size a driver upscaler enlarges to (a window moved
-    // from a 4K display to a 1080p one would keep making four times the pixels).
+    // The size too: a window moved from a 4K display to a 1080p one would keep making four times the pixels.
     const scaled = upscale.mode === 'rtx' || upscale.mode === 'intel';
     if (scaled || (upscale.hdr && upscale.caps.rtxHdr)) void refreshUpscaleDisplay();
-    // The source's size and transfer reach this module through the page's
-    // `property` hook, which a mirror repaired by `resyncState` does not call:
-    // a lost event would leave the wrong list in until the next file. Sends
-    // nothing when nothing changed.
+    // The source's size and transfer reach this module through the page's `property` hook, which a mirror repaired
+    // by `resyncState` does not call. Sends nothing when nothing changed.
     void apply();
     void refreshNeural();
     // The power cord may have come or gone.
@@ -546,20 +438,15 @@ export function initUpscaleDisplayWatch(): () => void {
 }
 
 /**
- * Give mpv the shader list the mode calls for on this source. `clr` then
- * `append` rather than one `set`, because `set` splits its value on the
- * platform's path separator and `append` takes one path whole, whatever it
- * contains.
+ * Give mpv the shader list the mode calls for on this source. `clr` then `append` rather than one `set`, which
+ * splits its value on the platform's path separator.
  */
 async function applyShader() {
-  // The generative model is decided by the frame's size, which is 0x0 until
-  // the decoder has said: until then the list is empty, so the first frame
-  // compiles nothing that the real size would replace a moment later.
+  // The generative model waits for the frame's size: until then the list is empty.
   const shader = upscale.neuralChosen && !upscale.neuralOut ? null : shaderToSend(upscale.mode, upscale.model, player.decoded);
-  // A demo's shader list is its own (demo.svelte.ts): the backdrop is drawn by it.
+  // A demo's shader list is its own (demo.svelte.ts).
   if (demo.on) return;
-  // With the conversion the filter's output is RGB, wanted is what decides it:
-  // the format is the filter's whether or not the driver then converts.
+  // The filter's output is RGB whether or not the driver then converts.
   const denoise = upscale.denoiseActive ? (upscale.hdrActive ? 'rgb' : 'yuv') : null;
   const files = shaderFiles(shader, denoise);
   const key = files.join('|');
@@ -578,16 +465,12 @@ async function applyShader() {
 }
 
 /**
- * Give mpv the video-processor filter the mode and the HDR switch call for,
- * and with the conversion the label of its peak (`@fpvppmax`) right after it.
- * `vf add` with a label replaces the filter that carries it, so a change of
- * mode is one rebuild of the chain; `vf remove` of a label that is not there
- * is harmless (`vfCommands`).
+ * Give mpv the video-processor filter the mode and the HDR switch call for, and with the conversion the label of
+ * its peak.
  */
 async function applyFilter() {
-  // VideoToolbox's scaler waits for the size like the generative model: a file
-  // whose size is not known yet keeps what the last one had (`vf` outlives
-  // `loadfile`), so a season of 480p episodes is never rebuilt between two.
+  // A file whose size is not known yet keeps what the last one had, so a season of 480p episodes is never rebuilt
+  // between two.
   const fits = upscale.mode === 'apple' ? upscale.appleFits : true;
   if (fits === null && sentFilter !== undefined) return;
   const filter = vppFilter(upscale.mode, upscale.hdrActive, upscale.systemScale, player.sourceTransfer, fits ?? true);
@@ -611,10 +494,9 @@ async function applyFilter() {
 }
 
 /**
- * AnimeJaNai's filter, first in the chain: the frames it takes are the
- * decoder's own. It stays in while the engine says it is slow, since that is
- * what says so, and passes the frames on. While the size is not known the last
- * file's answer stays, as for VideoToolbox's scaler.
+ * AnimeJaNai's filter, first in the chain: the frames it takes are the decoder's own. It stays in while the engine
+ * says it is slow, since that is what says so, and passes the frames on. While the size is not known the last
+ * file's answer stays.
  */
 async function applyNeural() {
   const fits = neuralFits(player.decoded, player.sourceTransfer);
@@ -645,10 +527,8 @@ async function applyNeural() {
   if (!sentNeural && !neuralRefused) neural.engine = null;
 }
 
-/// One change at a time. A send is several awaited commands, and a second
-/// change begun while the first is between its `clr` and its `append` would
-/// have its own `clr` land first: the list would end with the first change's
-/// shader while `sent` says the second's.
+/// One change at a time: a second one begun between the first's `clr` and its `append` would leave the first's
+/// shader in the list while `sent` says the second's.
 let queue: Promise<void> = Promise.resolve();
 
 function apply(): Promise<void> {
@@ -663,17 +543,10 @@ function apply(): Promise<void> {
 }
 
 /**
- * Say so while mpv compiles the shader. libplacebo compiles a pass inside the
- * render call, on the host's render thread: under D3D11 the first run of
- * ArtCNN is 12 s of FXC, and mpv drops every frame meanwhile, so the picture
- * stands still — stretched to whatever the window has become — while the
- * sound plays, the core answers and the position moves. A compiled shader is
- * kept on disk (`gpu-shader-cache-dir`), so the long one is once on a machine;
- * a resize or fullscreen rebuilds the passes, which a warm cache makes short.
- *
- * Nothing mpv says shows it, so the host times the render call itself and
- * tells the page once one has run past 300 ms, and again when it has returned
- * (`onRenderBusy`, render_watch.rs). Started by the page.
+ * Say so while mpv compiles the shader, inside the render call: under D3D11 the first run of ArtCNN is 12 s of FXC,
+ * and the picture stands still while the sound plays. A compiled shader is kept on disk (`gpu-shader-cache-dir`),
+ * so the long one is once on a machine. Nothing mpv says shows it, so the host times the render call itself
+ * (`onRenderBusy`, render_watch.rs).
  */
 export function initUpscaleWatch(): () => void {
   return onRenderBusy((since) => {
@@ -681,16 +554,13 @@ export function initUpscaleWatch(): () => void {
   });
 }
 
-/// The decoder reported the frame's size, which decides what the generative
-/// model puts in, or its transfer, which decides whether there is anything to
-/// convert to HDR. From the page's `property` hook, on `video-params/w`, `/h`
-/// and `/gamma`.
+/// The decoder reported the frame's size or its transfer. From the page's `property` hook, on `video-params/w`,
+/// `/h` and `/gamma`.
 export function upscaleSourceChanged() {
   if (player.hasFile) void apply();
 }
 
-/// Write the mode on screen to the scope on screen. The widest first: the
-/// narrower records go only once what replaces them is kept.
+/// The widest first: the narrower records go only once what replaces them is kept.
 function save(path: string) {
   const writes = upscaleWrites(upscale.scope, upscale.chosen, upscaleScopes(path).held);
   for (const scope of ['plugin', 'folder', 'file'] as const) {
@@ -699,13 +569,11 @@ function save(path: string) {
   }
 }
 
-/// The file the mode and the scope on screen are of. mpv names the next one
-/// before it has loaded it, and a press meanwhile is about the one shown: it
-/// must not be written for another file, or another plugin.
+/// The file the mode and the scope on screen are of. mpv names the next one before it has loaded it, and a press
+/// meanwhile must not be written for another file.
 let shownFor: string | null = null;
 
-/// Put this file's mode in force: its own, its playlist's, its plugin's, or off. Runs on
-/// `file-loaded`.
+/// Put this file's mode in force. Runs on `file-loaded`.
 export function restoreUpscale() {
   const path = player.filePath;
   if (!path) return;
@@ -734,7 +602,7 @@ export function setUpscale(mode: UpscaleMode) {
   save(path);
 }
 
-/// Which network `anime` runs, for every file.
+/// For every file.
 export function setAnimeModel(model: AnimeModel) {
   // Against the choice, not what stands in for it on a machine that cannot run it.
   if (model === upscale.chosenModel || !upscale.models.includes(model)) return;
@@ -744,7 +612,7 @@ export function setAnimeModel(model: AnimeModel) {
   if (player.hasFile) void apply();
 }
 
-/// Frames between the film's own, for every file (`motion.svelte.ts`).
+/// Smooth motion, for every file (`motion.svelte.ts`).
 export function setMotion(on: boolean) {
   if (!motion.supported || on === motion.on) return;
   keepMotion(on);
@@ -762,7 +630,7 @@ export function deleteNeural(): Promise<void> {
   }).then(lookForMotion);
 }
 
-/// The SDR-to-HDR switch, for every file.
+/// For every file.
 export function setRtxHdr(on: boolean) {
   if (!upscale.caps.rtxHdr || on === upscale.hdr) return;
   upscale.hdr = on;
@@ -772,7 +640,7 @@ export function setRtxHdr(on: boolean) {
   if (player.hasFile) void apply();
 }
 
-/// The grain filter after a driver upscaler, for every file.
+/// For every file.
 export function setDenoise(on: boolean) {
   if (on === upscale.denoise) return;
   upscale.denoise = on;
@@ -799,11 +667,7 @@ function factor(ratio: { x: number; y: number }): string {
   return Math.min(ratio.x, ratio.y).toLocaleString(locale(), { maximumFractionDigits: 1 });
 }
 
-/**
- * What the panel says under a mode that is on: running and by how much, or
- * why not — the window is too small for it to matter (a larger one would
- * engage it), or the video is already as large as the surface it is drawn on.
- */
+/** What the panel says under a mode that is on: running and by how much, or why not. */
 export function upscaleStatus(fullscreen: boolean): string {
   const mode = upscale.mode;
   if (mode === 'apple') return appleStatus();
@@ -820,7 +684,6 @@ export function upscaleStatus(fullscreen: boolean): string {
   return t(fullscreen ? 'upscale.idle_screen' : 'upscale.idle_window');
 }
 
-/// AnimeJaNai's line while it has the picture, or is about to.
 function neuralStatus(fullscreen: boolean): string {
   const state = neural.engine?.state;
   if (state === 'running') return t('upscale.neural_active');
@@ -846,12 +709,11 @@ function appleStatus(): string {
   return t('upscale.apple_note');
 }
 
-/// Said beside the status when the light model stands in for the chosen one,
-/// null otherwise.
+/// Said beside the status when the light model stands in for the chosen one.
 export function upscaleNote(): string | null {
   if (upscale.neuralChosen) {
     const out = upscale.neuralOut;
-    // Without the networks the panel has their download in this place.
+    // The panel has their download in this place.
     if (!out || out === 'missing') return null;
     if (out === 'slow' && player.speed > 1) return t('upscale.neural_slow_speed');
     return t(`upscale.neural_${out}`);
@@ -871,7 +733,7 @@ export function rtxHdrStatus(): string | null {
   return null;
 }
 
-/// The hotkey: the next mode, and a popup saying which and whether it runs.
+/// The hotkey: the next mode, and a popup saying whether it runs.
 export function cycleUpscale() {
   if (!player.hasFile) return;
   // With the shader list the viewer's own, the hotkey walks what is left.

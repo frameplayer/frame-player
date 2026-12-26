@@ -1,13 +1,10 @@
 /**
- * The order of what undo can take back: seeks, and films opened over the one playing.
+ * The order of what undo can take back: seeks, and films opened over the one playing. Pure: no player, no clock, no
+ * storage.
  *
- * Pure: no player, no clock, no storage. `undo-log.ts` says what happened, `undo.ts` carries an
- * entry out and moves it here.
- *
- * - An entry belongs to a source (`sourceId`), so a position is only ever given back to the file it
- *   was in. Entries of another file are stepped over, not applied.
- * - Moving an entry writes down where playback is at that moment, so the way back leads there and
- *   not to where the gesture once ended: undo at 55:00 a seek that landed at 50:00, and redo is 55:00.
+ * - An entry belongs to a source (`sourceId`): entries of another file are stepped over, not applied.
+ * - Moving an entry writes down where playback is at that moment, so the way back leads there and not to where the
+ *   gesture once ended.
  */
 
 /** A gesture that moved the playhead. `run`: gestures of the same kind in quick succession are one entry. */
@@ -30,10 +27,8 @@ export interface FilmEntry<P> {
 export type UndoEntry<P> = SeekEntry | FilmEntry<P>;
 export type UndoDir = 'undo' | 'redo';
 
-/** The gestures that come as a run: key and button steps, and wheel scrubs. */
 export type SeekRun = 'step' | 'scrub';
 
-/** Where a gesture began. */
 export interface Origin {
   id: string;
   pos: number;
@@ -68,7 +63,7 @@ export class UndoStack<P extends { id: string }> {
     ) {
       top.to = to;
       top.at = now;
-      // Not dropped when the run is back where it began: it may go on from there.
+      // Kept even when the run is back where it began: it may go on from there.
       return;
     }
     if (Math.abs(to - origin.pos) < SAME_PLACE_S) return;
@@ -108,8 +103,8 @@ export class UndoStack<P extends { id: string }> {
   }
 
   /**
-   * The entry the key would carry out with `id` playing (null: nothing is). Seeks in another file
-   * are passed over; without one that applies they stay, for when that file plays again.
+   * The entry the key would carry out with `id` playing (null: nothing is). Seeks in another file stay when none
+   * applies, for when that file plays again.
    */
   find(dir: UndoDir, id: string | null): UndoEntry<P> | null {
     if (dir === 'undo') this.settle();
@@ -122,9 +117,8 @@ export class UndoStack<P extends { id: string }> {
   }
 
   /**
-   * The entry was carried out: it goes to the other side, with `here` (where playback was) as the
-   * place that side leads to. What was passed over on the way to it is gone. False when it is no
-   * longer in the list (forgotten meanwhile, or a newer gesture dropped it).
+   * The entry was carried out: it goes to the other side, with `here` (where playback was) as the place that side
+   * leads to. What was passed over is gone. False when it is no longer in the list.
    */
   move(dir: UndoDir, entry: SeekEntry, here: number): boolean;
   move(dir: UndoDir, entry: FilmEntry<P>, here: P | null): boolean;
@@ -157,7 +151,6 @@ export class UndoStack<P extends { id: string }> {
     this.future = this.future.filter(keep);
   }
 
-  /** Every film the list keeps. */
   films(): P[] {
     return [...this.past, ...this.future].flatMap((e) => (e.kind === 'film' ? [e.from, e.to] : []));
   }

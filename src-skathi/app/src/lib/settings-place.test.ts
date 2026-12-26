@@ -90,8 +90,7 @@ describe('choosePlace', () => {
   });
 
   it('keeps the sheet in a player lower than the sheet over a control bar would have needed', () => {
-    // 52 + 122 (a glass bar) + 12 + 414 = 600: under that the sheet used to give the bar way. The
-    // bar is not counted any more, so 490 is enough, with a bar or without.
+    // The control bar is not counted, so 490 is enough, with a bar or without.
     expect(choosePlace({ ...base, windowW: 1000, windowH: 599 })).toBe('sheet');
     expect(choosePlace({ ...base, windowW: 1000, windowH: LEAST.h })).toBe('sheet');
     expect(choosePlace({ ...base, windowW: 1000, windowH: LEAST.h - 1 })).toBe('window');

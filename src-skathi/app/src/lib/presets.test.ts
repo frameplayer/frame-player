@@ -1,10 +1,9 @@
 /**
- * Presets: the tables have to be right against our own action list (a misspelled action id is a key
- * that silently does nothing), and the three rules have to hold — the viewer's own changes survive a
- * switch, our actions keep their keys only where a preset left them free, and the card suggested is
- * the habit most likely to be the viewer's.
+ * Presets: the tables against our own action list (a misspelled action id is a key that silently does nothing), and
+ * the three rules: the viewer's own changes survive a switch, our actions keep their keys only where a preset left
+ * them free, and the card suggested is the likeliest habit.
  *
- * Windows: the keys tested under a preset are its Windows map (VLC's differs on macOS).
+ * The keys tested under a preset are its Windows map (VLC's differs on macOS).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
