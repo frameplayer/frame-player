@@ -1,35 +1,6 @@
-# The Rust half: clippy and the unit tests, on both platforms the player ships for
-# (and on Windows, both architectures).
-#
-# `checks.yml` covers the frontend and the Go services and leaves this out,
-# because the crate needs libmpv and the FFmpeg SDK to compile at all. Both are
-# already fetched rather than built by `release.yml` — Windows from the upstream
-# SDKs behind an actions/cache, macOS from the set the `macOS libs` workflow
-# publishes — so the same two steps make the crate checkable here.
-#
-# Both platforms, not just the cheaper one: most of the `unsafe` in this crate is
-# AppKit and AVFoundation behind `cfg(target_os = "macos")`, and a Windows-only
-# job would not even compile it. The Windows half (`cfg(windows)` in
-# window_shape, net_route, update, webview2) cannot be checked from a Mac at all
-# — reqwest's rustls pulls aws-lc-sys, whose C build wants the Windows SDK — so
-# this is the only place it is compiled before a release.
-#
-# Kept off the critical path in three ways:
-#   - `paths`: a push that touches no Rust does not start it, and that is most of
-#     them. Its own file and `fetch-libs.ps1` are listed because they change what
-#     the job does.
-#   - one job per platform and architecture, clippy then the tests in the same
-#     job. Build scripts and proc macros are shared between `check` and `build`
-#     artifacts, so the expensive host-side work (bindgen over FFmpeg, aws-lc's
-#     C build) happens once — and three caches rather than six matters,
-#     because the repository's 10 GB cache is shared with `release.yml`, whose
-#     caches are the ones a release waits on.
-#   - no debug info (`CARGO_PROFILE_DEV_DEBUG=0`, which the test profile
-#     inherits): nothing here is ever run under a debugger, and it is most of the
-#     size of the target directory and of the cache.
-#
-# The Rust cache is written only from main, so pull requests read it without
-# replacing it with their own variant.
+# Version 1's Rust: clippy and the tests on Windows (x64 and ARM64) and macOS. `cfg(windows)` cannot be
+# compiled from a Mac, nor the AppKit code from Windows: both platforms have to run. No debug info: it
+# is most of the target directory and of the cache.
 name: Rust
 
 on:
@@ -53,18 +24,11 @@ on:
       - 'scripts/macos-libs-key.sh'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
-  # Weekly, whatever was pushed. The `paths` filter is right for a push, but it
-  # means a week with no Rust change checks nothing, while what the job stands
-  # on keeps moving underneath: the hosted runner images, the SDKs fetched from
-  # upstream, the caches being evicted. Without this, the first run to meet any
-  # of that is a release. Monday 03:17 UTC: a quiet hour, and off the full hour
-  # every other scheduled workflow on GitHub asks for.
+  # Weekly: the runner images and the SDKs move without a push. Monday 03:17 UTC.
   schedule:
     - cron: '17 3 * * 1'
 
-# A second push to the same branch makes the first run's answer worthless. The
-# weekly run gives way rather than taking a push's run down with it: a run it
-# would cancel is checking a real change, and the next week will come.
+# The weekly run waits for a push's run instead of canceling it.
 concurrency:
   group: rust-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
@@ -72,19 +36,13 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: '0'
-  # Pinned, unlike the release's `stable`: every Rust release brings clippy
-  # lints of its own, and with `-D warnings` that turns a quiet Thursday into a
-  # red check on code nobody touched. Bumping this is a commit that fixes what
-  # the new lints find (`cargo +<version> clippy` locally shows it first).
+  # Pinned: a new Rust brings new lints, and `-D warnings` makes them errors. Bump it in a commit that
+  # fixes what they find.
   RUST_TOOLCHAIN: '1.100.0'
 
 jobs:
   windows:
-    # Both architectures the release ships, each on a machine of its own kind:
-    # an ARM64 runner builds natively, so bindgen, the C parts of the TLS stack
-    # and the tests all run on the architecture they are for. `windows-11-arm`
-    # costs a public repository nothing, like the others. Neither cancels the
-    # other: a lint that only one of them hits is exactly what this is for.
+    # Each architecture on a machine of its own kind: bindgen and the C parts build natively.
     strategy:
       fail-fast: false
       matrix:
@@ -96,29 +54,26 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: check-windows-${{ matrix.arch }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # The same key as `release.yml`, so the two workflows share one copy and
-      # the download runs only when the script changes. The architecture is part
-      # of it: both runners report `Windows` as their OS, and an ARM64 job
-      # restoring the x64 set would fail at link time, far from the cause. `.cargo/config.toml`
-      # points FFMPEG_DIR and LIBCLANG_PATH at what this puts on disk.
+      # Same key as release.yml, so the two share a copy. `.cargo/config.toml` points FFMPEG_DIR and
+      # LIBCLANG_PATH here.
       - name: Cache native SDKs
         id: sdk-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             src-tauri/lib
@@ -126,8 +81,7 @@ jobs:
             src-tauri/tools
           key: native-sdks-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('scripts/fetch-libs.ps1') }}
 
-      # Authenticated for the reason given in `release.yml`: the anonymous API
-      # allowance is per IP, and a hosted runner shares its address.
+      # The token: the anonymous API allowance is per IP, and a hosted runner shares its address.
       - name: Fetch native SDKs
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         env:
@@ -138,9 +92,7 @@ jobs:
         working-directory: src-tauri
         run: cargo clippy --all-targets --locked -- -D warnings
 
-      # The test binary imports the FFmpeg DLLs. build.rs copies them next to
-      # target/debug/*.exe, but a test binary lives one level down in `deps/`,
-      # where the loader does not look — so they go on PATH instead.
+      # build.rs copies the FFmpeg DLLs beside target/debug/*.exe; a test binary is one level down.
       - name: Test
         working-directory: src-tauri
         shell: bash
@@ -149,35 +101,29 @@ jobs:
           cargo test --locked
 
   macos:
-    # The release builds on macos-26 for the SDK it links against; nothing here
-    # ships, but the same runner keeps the two from disagreeing about a lint
-    # that depends on the SDK's headers.
+    # The release's runner: some lints depend on the SDK's headers.
     runs-on: macos-26
     env:
       FFMPEG_DIR: ${{ github.workspace }}/src-tauri/ffmpeg-macos
       LIBCLANG_PATH: /Library/Developer/CommandLineTools/usr/lib
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: check-macos
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # Twenty-odd megabytes from the public bucket, verified by the script.
-      # Unlike the release this does not fall back to building the set from
-      # source: a set that is not published yet means the `macOS libs` workflow
-      # has not been run after a pinned version changed, and the release will
-      # say the same thing — twenty minutes of compiling here would only hide it.
+      # A set that is not published fails here: run the `macOS libs` workflow, the release needs it too.
       - name: Fetch native libs
         run: scripts/fetch-macos-libs.sh
 
@@ -185,8 +131,7 @@ jobs:
         working-directory: src-tauri
         run: cargo clippy --all-targets --locked -- -D warnings
 
-      # A test binary in target/debug/deps cannot resolve `@executable_path/lib`
-      # (build.rs copies the dylibs beside the app binary, one level up).
+      # build.rs copies the dylibs beside the app binary; a test binary is one level down.
       - name: Test
         working-directory: src-tauri
         run: DYLD_FALLBACK_LIBRARY_PATH="$PWD/lib" cargo test --locked

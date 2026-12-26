@@ -1,23 +1,8 @@
-# Version 2's Rust (src-skathi): clippy and the unit tests, on both platforms it ships for.
-#
-# Until this, the host was compiled in CI only by the release (no clippy, no tests) and by
-# windows-libs-v2.yml's `app` job, which runs only when the Windows library set changes — so a
-# change to `src/windows/` was checked by nobody but the machine it was written on. This is the
-# shape of version 1's rust.yml, for this crate:
-#
-#   - the library sets as the release takes them: `scripts/libs-v2.mjs fetch` from the public libs
-#     bucket, by the hash of what decides them. No secret is read anywhere in this file, so a pull
-#     request from a fork runs it exactly as one from this repository does.
-#   - a set nobody published yet. macOS: built here from source, as the release would (forty
-#     minutes, once per change to its recipe), and not published — macos-libs-v2.yml publishes it.
-#     Windows: never built here (hours); windows-libs-v2.yml builds it and runs this same clippy and
-#     these same tests against it, so the job says so and stops green.
-#   - `paths`: a push that touches nothing the crate compiles does not start it.
-#   - one job per platform, clippy then the tests: build scripts and proc macros are shared between
-#     `check` and `build` artifacts. No debug info (`CARGO_PROFILE_DEV_DEBUG=0`): nothing here runs
-#     under a debugger, and it is most of the target directory and of the cache.
-#
-# The Rust cache is written only from `main`, so pull requests read it without replacing it.
+# Version 2's Rust (src-skathi): clippy and the tests on both platforms, against the library sets the
+# release takes (`scripts/libs-v2.mjs`). No secret is read here, so a fork's pull request runs the same.
+# A set nobody published yet: macOS builds it here (forty minutes) and does not publish it; Windows skips
+# the host, since windows-libs-v2.yml builds the set and runs the same checks against it. No debug info:
+# it is most of the target directory and of the cache.
 name: Rust v2
 
 on:
@@ -37,7 +22,8 @@ on:
       - 'src-skathi/plugin-index-keys.txt'
       - 'src-skathi/patches/**'
       - 'src-skathi/scripts/libs-v2.mjs'
-      # The librqbit crates the crate patches in from the repository root (Cargo.toml, [patch]).
+      - 'src-skathi/scripts/keep-redjs-cache.sh'
+      # Patched in from the repository root (Cargo.toml, [patch]).
       - 'vendor/librqbit/**'
       - 'vendor/librqbit-dht/**'
       - 'vendor/librqbit-dualstack-sockets/**'
@@ -48,13 +34,15 @@ on:
   pull_request:
     branches: [main]
     paths: *paths
-  # No weekly schedule as rust.yml has: GitHub runs a schedule only from the default branch, where
-  # this file is not. A run by hand checks a runner image that moved under a quiet week.
   workflow_dispatch:
+  # Weekly: the runner images move without a push. Monday 03:47 UTC, after rust.yml's.
+  schedule:
+    - cron: '47 3 * * 1'
 
+# The weekly run waits for a push's run instead of canceling it.
 concurrency:
   group: rust-v2-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:
   contents: read
@@ -62,29 +50,49 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: '0'
-  # The libs bucket the release and windows-libs-v2.yml read: a variable, not a secret, with the
-  # same default as libs-v2.mjs for a run that cannot see it.
+  # A variable, not a secret; the default is for a run that cannot see it.
   FP_LIBS_URL: ${{ vars.R2_PUBLIC_URL_LIBS || 'https://libs.frameplayer.app' }}
-  # src-skathi/rust-toolchain.toml's, installed explicitly as release-v2.yml does. Bumping it is a
-  # commit that fixes what the new clippy finds.
+  # src-skathi/rust-toolchain.toml's. Bump it in a commit that fixes what the new clippy finds.
   RUST_TOOLCHAIN: '1.100.0'
 
 jobs:
   windows:
-    # The release's runner, pinned for the same reason (Skathi's C++ parts and the image's LLVM).
+    # The release's runner, pinned as there: Skathi's C++ parts and the image's LLVM.
     runs-on: windows-2025
     timeout-minutes: 120
+    env:
+      # Where redjs, Skathi's JS engine, downloads its native half. Its build script names files in it, so
+      # without the folder a full cache hit still compiles redjs and all above it. In the Rust cache.
+      REDJS_CACHE_DIR: ${{ github.workspace }}\redjs-cache
     defaults:
       run:
         shell: bash
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup toolchain
-        uses: moonrepo/setup-toolchain@v0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          auto-install: true
+          fetch-depth: 2
+
+      # share/ is a crate of its own, and its checks take minutes: only when it or what it is built with
+      # changed. The first parent is the base branch, of a pull request's merge commit and of main's.
+      # A run by hand and the weekly one check it always.
+      - &share
+        name: Is the share crate to be checked
+        id: share
+        shell: bash
+        run: |
+          set -euo pipefail
+          rc=1
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_EVENT_NAME" = push ]; then
+            rc=0
+            git diff --quiet HEAD^1 HEAD -- src-skathi/share src-skathi/.cargo src-skathi/rust-toolchain.toml \
+              vendor/librqbit vendor/librqbit-dht vendor/librqbit-dualstack-sockets .github/workflows/rust-v2.yml || rc=$?
+          fi
+          case "$rc" in
+            0) echo "check=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "check=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::git could not compare with the commit before"; exit 1 ;;
+          esac
 
       - name: Native libraries
         id: libs
@@ -105,23 +113,23 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # With or without the libraries: the networks' engine below is checked either way.
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
 
       - name: Rust cache
         if: steps.libs.outputs.ready == 'true'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-skathi
           key: check-v2-windows
+          cache-directories: redjs-cache
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # As release-v2.yml: the FFmpeg SDK the set carries, the image's LLVM for bindgen and
-      # clang-cl, the STL/Clang mismatch let through, the set's DLLs on PATH for the test binary.
+      # As release-v2.yml: the set's FFmpeg SDK, the image's LLVM for bindgen and clang-cl, the STL/Clang
+      # mismatch let through, the set's DLLs on PATH for the test binary.
       - name: Build environment
         if: steps.libs.outputs.ready == 'true'
         run: |
@@ -141,8 +149,11 @@ jobs:
         working-directory: src-skathi
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      # The thumbnail decoder's tests read FP_TEST_VIDEO: a clip the set's own ffmpeg.exe makes, as
-      # windows-libs-v2.yml does (up to 59 s is asked for).
+      - name: Keep the JS engine for the next run
+        if: steps.libs.outputs.ready == 'true'
+        run: src-skathi/scripts/keep-redjs-cache.sh
+
+      # The thumbnail decoder's tests read FP_TEST_VIDEO (up to 59 s of it).
       - name: Test
         if: steps.libs.outputs.ready == 'true'
         working-directory: src-skathi
@@ -154,19 +165,25 @@ jobs:
           FP_TEST_VIDEO="$(cygpath -w "$clip")"; export FP_TEST_VIDEO
           cargo test --locked
 
-      # The networks' engine (docs/ROADMAP-v2.md, V2-45): a crate of its own, whose tests the host's run does not reach.
+      # Crates of their own, whose tests the host's run does not reach. These need no libraries.
       - name: The networks' engine
-        shell: bash
         working-directory: src-skathi/neural
         run: |
           set -euo pipefail
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
-  # A pull request asks macos-15 alone: GitHub can have no macos-26 to give for hours (2026-12-23), and
-  # it is the oldest system the player runs on. After the merge both are asked: macos-26 is the release's
-  # runner, and macos-15 writes the cache the pull requests read. Both compile with an SDK of the 26
-  # series, which decides some lints and some behavior.
+      - name: The share crate
+        if: steps.share.outputs.check == 'true'
+        working-directory: src-skathi/share
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+  # A pull request asks macos-15 alone: macos-26 can be missing for hours, and macos-15 is the oldest
+  # system the player runs on. On main both: macos-26 is the release's runner, macos-15 writes the cache
+  # pull requests read. Both compile with an SDK of the 26 series, which decides some lints and behavior.
   macos:
     name: macos (${{ matrix.runner }})
     strategy:
@@ -178,11 +195,17 @@ jobs:
     env:
       FFMPEG_DIR: ${{ github.workspace }}/src-skathi/ffmpeg-macos
       LIBCLANG_PATH: /Library/Developer/CommandLineTools/usr/lib
+      # As on Windows, above.
+      REDJS_CACHE_DIR: ${{ github.workspace }}/redjs-cache
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
-      # As release-v2.yml's spare: the image's own is Xcode 16, and with it SDK 15.
+      - *share
+
+      # The image's default is Xcode 16, and with it SDK 15.
       - name: Xcode 26 (macos-15)
         if: matrix.runner == 'macos-15'
         run: |
@@ -191,23 +214,19 @@ jobs:
           sdk="$(xcrun --show-sdk-version)"
           case "$sdk" in 26.*) ;; *) echo "::error::SDK $sdk, not 26"; exit 1 ;; esac
 
-      - name: Setup toolchain
-        uses: moonrepo/setup-toolchain@v0
-        with:
-          auto-install: true
-
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-skathi
           # What one system and SDK compiled is not the other's.
           key: check-v2-macos${{ matrix.runner == 'macos-15' && '-15' || '' }}
+          cache-directories: redjs-cache
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Native libraries
@@ -226,8 +245,7 @@ jobs:
           fi
           echo "libraries: \`$name\`" >> "$GITHUB_STEP_SUMMARY"
 
-      # build.rs compiles the host's own Metal shader; Xcode 26 ships the Metal toolchain as a
-      # component of its own.
+      # build.rs compiles a Metal shader, and Xcode 26 ships that toolchain as a component of its own.
       - name: Metal toolchain
         run: xcrun metal -v >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
@@ -235,9 +253,11 @@ jobs:
         working-directory: src-skathi
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      # A test binary in target/debug/deps cannot resolve the set by its run path, so the loader's
-      # fallback names it (README, "the host's checks"). The thumbnail tests get a clip when the set
-      # carries an ffmpeg CLI.
+      - name: Keep the JS engine for the next run
+        run: src-skathi/scripts/keep-redjs-cache.sh
+
+      # A test binary cannot resolve the set by its run path, so the loader's fallback names it. The
+      # thumbnail tests get a clip when the set carries an ffmpeg CLI.
       - name: Test
         working-directory: src-skathi
         run: |
@@ -251,7 +271,7 @@ jobs:
           fi
           cargo test --locked
 
-      # The scrub engine (docs/ROADMAP-v2.md, V2-42): a crate of its own, whose tests the host's run does not reach.
+      # Crates of their own, whose tests the host's run does not reach.
       - name: The scrub engine
         working-directory: src-skathi/scrub
         run: |
@@ -260,10 +280,42 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
-      # The networks' engine (docs/ROADMAP-v2.md, V2-45), a crate of its own too.
       - name: The networks' engine
         working-directory: src-skathi/neural
         run: |
           set -euo pipefail
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+
+      - name: The share crate
+        if: steps.share.outputs.check == 'true'
+        working-directory: src-skathi/share
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+  # GitHub keeps 10 GB of caches, and an entry replaced by a newer one stays until it is a week unused.
+  # Of main's Rust caches this keeps the newest of each prefix: the key without its last part, the hash
+  # of the lockfile and manifests. The release's caches are among them.
+  caches:
+    name: superseded caches
+    needs: [windows, macos]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Newest first, so every prefix met again is an older entry.
+          list="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&key=v0-rust-&sort=created_at&direction=desc&per_page=100" \
+            --jq '.actions_caches[] | [.id, (.key | sub("-[0-9a-f]{8}$"; "")), .size_in_bytes] | @tsv')"
+          awk -F'\t' 'NF && seen[$2]++' <<< "$list" | while IFS=$'\t' read -r id prefix size; do
+            echo "$prefix: $((size / 1000000)) MB ($id)"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"
+          done

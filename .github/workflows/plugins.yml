@@ -1,22 +1,16 @@
-# The plugin catalog's check (plugins/README.md), and nothing else: a pull request that touches
-# plugins/ runs this and not the player's gates, and the player's workflows ignore plugins/**.
-#
-# What a pull request here brings is somebody else's code, so this runs on `pull_request` (never
-# `pull_request_target`): the token reads and nothing more, and no secret is in reach. The author's
-# sources go through the kit's bundler and their dependencies install with no install scripts
-# (check.mjs). The tools that judge an entry are the base branch's, not the pull request's, and they
-# run in a job where nothing of the pull request's has run before them: the pull request's own tool
-# tests are a job of their own (`tools`), since a step can change what every later step of its job
-# runs (`GITHUB_PATH`, `GITHUB_ENV`, files outside the checkout). A pull request can still rewrite
-# this file or the tools, which is why a change under .github/ or plugins/tools/ is read by a person
-# as a change to the check. The comment is posted by plugins-comment.yml, which never checks out the
-# pull request.
+# The plugin catalog's check (plugins/README.md). A pull request here brings somebody else's code, so:
+#   - `pull_request`, never `pull_request_target`: the token only reads, and no secret is in reach;
+#   - dependencies install with no install scripts (check.mjs);
+#   - the base branch's tools judge an entry, in a job where nothing of the pull request's has run
+#     before them: a step can change what every later step of its job runs (`GITHUB_PATH`, `GITHUB_ENV`).
+#     The pull request's own tool tests are therefore a job apart (`tools`).
+# A pull request can still rewrite this file or the tools: a person reads a change under .github/ or
+# plugins/tools/ as a change to the check. plugins-comment.yml posts the comment.
 name: Plugin catalog
 
 on:
   pull_request:
-    # `edited`: the description carries `Listing: #N`. plugins-approval.yml re-runs this when the
-    # issue's approval changes.
+    # `edited`: the description carries `Listing: #N`.
     types: [opened, synchronize, reopened, edited]
     paths: ['plugins/**', 'src-skathi/plugin-kit/**', '.github/workflows/plugins*.yml']
 
@@ -29,17 +23,16 @@ permissions:
   issues: read
 
 jobs:
-  # The tools' own tests, as the pull request has them: a change to the tools is checked here. Nothing
-  # this job does reaches the judging one.
+  # The tools' own tests, as the pull request has them.
   tools:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: moonrepo/setup-toolchain@v0
+      - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
           auto-install: true
 
@@ -55,14 +48,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The entry's `kit` commit and the base to diff against.
           fetch-depth: 0
           persist-credentials: false
 
-      # The base branch's tools judge the entries, and its toolchain runs them: this comes before
-      # anything is installed or run.
+      # Before anything is installed or run.
       - name: The base branch's tools
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -73,12 +65,11 @@ jobs:
             git checkout "$BASE" -- plugins/tools plugins/schema .prototools
           fi
 
-      - uses: moonrepo/setup-toolchain@v0
+      - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
           auto-install: true
 
-      # The kit each entry is rebuilt with is the one at its `kit` commit, on the base branch;
-      # check.mjs installs that kit's dependencies from its lockfile, frozen, with no install scripts.
+      # Each entry is rebuilt with the kit at its `kit` commit, on the base branch.
       - name: Check the entries
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -88,8 +79,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bun plugins/tools/check.mjs --changed "$BASE" --comment "$RUNNER_TEMP/comment.md"
 
-      # For plugins-comment.yml, which runs with a token that can comment. Uploaded whatever the
-      # check said, so a failure is explained on the pull request too.
+      # For plugins-comment.yml; uploaded when the check fails too.
       - name: Keep the comment
         if: always()
         env:
@@ -101,7 +91,7 @@ jobs:
           printf '%s\n' "$NUMBER" > "$RUNNER_TEMP/out/number"
           printf '%s\n' "$HEAD" > "$RUNNER_TEMP/out/head"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: plugin-catalog-comment

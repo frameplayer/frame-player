@@ -7,8 +7,7 @@ the player does not take.
 
 ## Two homes
 
-Build it on each side (`cargo build --release`), or take it from the artifacts of the "Share lab" workflow (the
-Mac's is a tar, which keeps it runnable).
+Build it on each side (`cargo build --release`).
 
 ```bash
 share-lab net                          # on each side: what this network does to UDP

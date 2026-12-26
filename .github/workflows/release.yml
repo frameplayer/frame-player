@@ -33,7 +33,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -134,11 +134,11 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup toolchain
         if: matrix.arch != 'arm64'
-        uses: moonrepo/setup-toolchain@v0
+        uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
           # Node and bun at exactly the versions `.prototools` pins — the file
           # proto reads on a developer's machine, so CI cannot drift from it.
@@ -164,23 +164,24 @@ jobs:
 
       - name: Setup Node (ARM64)
         if: matrix.arch == 'arm64'
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ steps.pins.outputs.node }}
 
       - name: Setup bun (ARM64)
         if: matrix.arch == 'arm64'
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ steps.pins.outputs.bun }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
           targets: ${{ matrix.rust_target }}
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: ${{ matrix.platform }}
@@ -194,7 +195,7 @@ jobs:
       - name: Cache native SDKs (Windows)
         if: runner.os == 'Windows'
         id: sdk-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             src-tauri/lib
@@ -326,7 +327,7 @@ jobs:
       - name: Restore built app (macOS)
         if: runner.os == 'macOS'
         id: app-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/target/release/bundle/macos
           key: mac-app-${{ github.sha }}-${{ needs.check-version.outputs.version }}
@@ -359,7 +360,7 @@ jobs:
 
       - name: Save built app (macOS)
         if: runner.os == 'macOS' && steps.app-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/target/release/bundle/macos
           key: mac-app-${{ github.sha }}-${{ needs.check-version.outputs.version }}
@@ -392,7 +393,7 @@ jobs:
         run: |
           # The runner's python is externally managed; a plain pip install refuses.
           python3 -m venv "$RUNNER_TEMP/dmgvenv"
-          "$RUNNER_TEMP/dmgvenv/bin/pip" install --quiet dmgbuild
+          "$RUNNER_TEMP/dmgvenv/bin/pip" install --quiet --require-hashes --only-binary :all: -r .github/dmgbuild-requirements.txt
           DMGBUILD="$RUNNER_TEMP/dmgvenv/bin/dmgbuild" scripts/build-dmg.sh
 
       # The image gets a ticket of its own. The app inside it already has one,
@@ -558,7 +559,7 @@ jobs:
             > "dist/platform-darwin-aarch64.json"
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.platform }}
           path: dist
@@ -590,10 +591,10 @@ jobs:
       # this job exists to publish — and the failure would look like the build
       # producing nothing.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           pattern: dist-*
@@ -698,7 +699,7 @@ jobs:
           done
 
       - name: Create Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: v${{ needs.check-version.outputs.version }}
           name: Frame Player v${{ needs.check-version.outputs.version }}
