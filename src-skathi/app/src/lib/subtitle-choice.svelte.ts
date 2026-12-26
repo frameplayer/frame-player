@@ -32,6 +32,14 @@ function named(own: readonly Track[]): Track | undefined {
   return wish && wish !== 'no' ? matchTrack([...own], wish)?.track : undefined;
 }
 
+/** All that its plugin said of the named track is true of this one: another of its language only stands in for it. */
+function isWhole(track: Track | undefined): boolean {
+  const wish = track && filmVariants.subtitle !== null ? wishOfPlugin(filmVariants.subtitle) : null;
+  if (!track || !wish || wish === 'no') return !!track;
+  const alone = (part: Partial<typeof wish>) => !!matchTrack([track], { ...wish, lang: null, title: null, ...part });
+  return (!wish.lang || alone({ lang: wish.lang })) && (!wish.title || alone({ title: wish.title }));
+}
+
 export const subtitles = (): SubtitleMenu<Track> =>
   subtitleMenu({ variants: filmVariants.list, now: filmVariants.now, subtitle: filmVariants.subtitle, files: filmVariants.files.length > 0 }, player.subTracks, {
     may: mayHandOver(),
@@ -90,7 +98,7 @@ export function pickSubtitleVariant(variant: FilmVariant): void {
   void chooseVariant(variant.id);
   if (!stays) return;
   // Its named track may be a file still on its way: the first track is not taken for it.
-  const unnamed = filmVariants.subtitle === null ? !menu.track : filmVariants.subtitle !== false && !named(player.subTracks.filter(isOwn));
+  const unnamed = filmVariants.subtitle === null ? !menu.track : filmVariants.subtitle !== false && !isWhole(named(player.subTracks.filter(isOwn)));
   if (unnamed && namedAgain()) return showOsd(variant.label);
   if (menu.track) {
     if (!menu.track.selected) selectTrack('sub', menu.track);

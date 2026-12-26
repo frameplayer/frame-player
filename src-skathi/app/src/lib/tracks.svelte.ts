@@ -237,9 +237,12 @@ export function namedAgain(): boolean {
   return true;
 }
 
-/// One of the viewer's own files, to the stream that took over. Owed to the film until it is in the list.
+/// One of the viewer's own files, to the stream that took over. Owed to the film until it is in the list: one that
+/// could not be added here is tried again with the next.
 async function attachCarried(path: string, file: CarriedTracks['files'][number]) {
-  await command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).then(() => loadTracks(), () => {});
+  const added = await command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).then(() => true, () => false);
+  if (!added) return;
+  await loadTracks().catch(() => {});
   if (owed?.path === path) owed.files = owed.files.filter((one) => one !== file);
 }
 

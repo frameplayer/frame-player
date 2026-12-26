@@ -359,6 +359,8 @@ let endHandled = false;
 let endWithoutNext = false;
 /// The countdown to the next film was held back, or stopped, for another stream of this one (`switchPending`).
 let endHeld = false;
+/// The same of an offer of it on the credits.
+let offerHeld = false;
 
 /// Take the skip offer — from the button or from Enter, which is why it is a
 /// function and not an inline handler.
@@ -429,7 +431,10 @@ function waitOf(hint: SkipHint): ReturnType<typeof waitFor> {
   // the television in the middle of its hand-over.
   if (playback.session) return button('a cast session');
   // The viewer waits for this film in another voice or with other subtitles.
-  if (hint.entry && switchPending()) return button('another stream of this film is on its way');
+  if (hint.entry && switchPending()) {
+    offerHeld = true;
+    return button('another stream of this film is on its way');
+  }
   if (roomHolds()) return button('a room somebody else drives');
   const { skipIntro, skipCredits, keepFirstIntro, autoAdvance } = playlist;
   return waitFor(hint, { skipIntro, skipCredits, keepFirstIntro, autoAdvance, first: firstEpisode(path), always: alwaysSkips(path) });
@@ -595,6 +600,9 @@ export function holdAdvance() {
 }
 
 onSwitchOver(() => {
+  // Its time on screen ran out meanwhile: the offer is first shown from here, as when the next file comes late.
+  if (offerHeld && !endOfFile.hint) endOfFile.nextLate = playback.position;
+  offerHeld = false;
   if (!endHeld) return;
   endHeld = false;
   if (!endHandled || endOfFile.dismissed || !player.eofReached) return;
@@ -740,6 +748,7 @@ export function resetSkipGuard() {
   endOfFile.auto = null;
   endOfFile.autoRefused = [];
   endOfFile.nextLate = null;
+  offerHeld = false;
   lackedNextAt = null;
   travel = null;
   carriedTo = null;

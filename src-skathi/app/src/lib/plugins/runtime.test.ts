@@ -16,10 +16,11 @@ const blanked: [string[], string][] = [];
 const said: unknown[][] = [];
 vi.mock('$lib/player.svelte', async (orig) => ({
   ...(await orig<typeof import('$lib/player.svelte')>()),
-  loadFiles: vi.fn(async (paths: string[], claim: { stale: boolean }, _play?: boolean, takeOver?: () => Promise<void>) => {
+  loadFiles: vi.fn(async (paths: string[], claim: { stale: boolean }, _play?: boolean, takeOver?: () => Promise<boolean>) => {
     await preparing;
     if (claim.stale) return false;
-    await takeOver?.();
+    // As the player's own: a film plays, and one that takes over when it is told to.
+    if (!takeOver || (await takeOver())) player.paused = false;
     taken.push(!!takeOver);
     full.push(...paths);
     opened.push(...paths.map((path) => path.split('#')[0]));
@@ -2810,6 +2811,69 @@ describe('another stream of the film that plays', () => {
       expect(asked()).toEqual(['tv', 'raw']);
     });
 
+    it('chosen again in the place of one still on its way, shows its subtitles over the Off chosen in between', async () => {
+      await watching({ variants: subs, variant: 'tv' });
+      player.tracksOf = latest();
+      player.subTracks = [track(1, { selected: true })];
+      pickSubtitleVariant(subs[3]);
+      await settle();
+      answers[0](film({ url: OTHER, variants: subs, variant: 'bd' }));
+      await settle();
+      pickSubtitle(null);
+      pickSubtitleVariant(subs[2]);
+      await settle();
+      answers[1](film({ variants: subs, variant: 'tv' }));
+      await settle();
+      const source = pluginSourceOf(latest());
+      expect(source).toMatchObject({ variant: 'tv', subtitle: 1 });
+      expect(source?.carried?.sub).toBeUndefined();
+      expect(source?.picked?.sub).toBeUndefined();
+    });
+
+    it('that mpv cannot open leaves an Off older than it, and not carried out yet, to the stream before', async () => {
+      await watching({ variants: subs, variant: 'a' });
+      pickSubtitleVariant(subs[2]);
+      await settle();
+      answers[0](film({ url: OTHER, variants: subs, variant: 'tv' }));
+      await settle();
+      pickSubtitle(null);
+      pickSubtitleVariant(subs[3]);
+      await settle();
+      // The first loads meanwhile, with its subtitles in the picture.
+      await playerTurns(500);
+      player.tracksOf = latest();
+      settleOff();
+      answers[1](film({ url: OTHER, variants: subs, variant: 'bd' }));
+      await settle();
+      expect(pluginSourceOf(latest())?.picked).toBeUndefined();
+      player.filePath = latest();
+      pluginPropertyChanged('path');
+      expect(replacementFailed()).toBe(true);
+      await settle();
+      expect(pluginSourceOf(latest())).toMatchObject({ variant: 'tv', picked: { sub: 'no' } });
+      await playerTurns(500);
+      player.tracksOf = latest();
+      settleOff();
+      await settle();
+      expect(asked()).toEqual(['tv', 'bd', 'raw']);
+    });
+
+    it('is not taken to be there by another track of its language, while the file its film named is on its way', async () => {
+      await watching({ variants: subs, variant: 'tv', subtitle: { lang: 'en', title: 'Signs' }, subtitles: [{ url: 'https://media.example.org/subs/1.srt', title: 'Signs', lang: 'en' }] });
+      for (const there of [false, true]) {
+        const list = [track(1), ...(there ? [track(2, { title: 'Signs' })] : [])];
+        player.subTracks = list;
+        restoreTrackChoice();
+        pickSubtitle(null);
+        await settle();
+        said.length = 0;
+        player.subTracks = list;
+        pickSubtitleVariant(subs[2]);
+        await settle();
+        expect(words()).toEqual([there ? 'track 2' : 'TV release']);
+      }
+    });
+
     it('stands for the track its number names among its own, whatever file of the viewer’s has that id', async () => {
       const url = 'https://media.example.org/subs/';
       await watching({ variants: subs, variant: 'tv', subtitle: 3, subtitles: [{ url: `${url}1.srt` }, { url: `${url}2.srt` }] });
@@ -3029,6 +3093,105 @@ describe('another stream of the film that plays', () => {
       playlist.entries = [latest(), 'plugin://org.example.shelf/s/2'].map((path, index) => ({ index, path, title: path, named: true }));
       ends();
       expect(endOfFile.advancing).toBe(true);
+    });
+
+    /** mpv at the end of a file: it pauses by itself, and the two reports come in either order. */
+    const mpvEnds = (pauseFirst: boolean) => {
+      const pauses = () => {
+        if (player.paused) return;
+        player.paused = true;
+        pluginPropertyChanged('pause');
+      };
+      if (pauseFirst) pauses();
+      ends();
+      pauses();
+    };
+    /** The stream loads where it was carried to, and plays its last second if nothing holds it. */
+    const loadsAndPlays = async () => {
+      player.eofReached = false;
+      pluginPropertyChanged('eof-reached');
+      resetEnd();
+      await playerTurns(3599);
+      playlist.entries = [latest(), 'plugin://org.example.shelf/s/2'].map((path, index) => ({ index, path, title: path, named: true }));
+      await vi.advanceTimersByTimeAsync(1000);
+      if (!player.paused) mpvEnds(true);
+    };
+
+    it('plays the last second of the stream that comes and goes on from its end: mpv paused at the first one, not the viewer', async () => {
+      for (const pauseFirst of [true, false]) {
+        for (const loads of [true, false]) {
+          await near();
+          void chooseVariant('b');
+          await settle();
+          mpvEnds(pauseFirst);
+          await vi.advanceTimersByTimeAsync(2000);
+          answers[0](film({ url: OTHER, variant: 'b' }));
+          await settle();
+          if (!loads) {
+            player.filePath = latest();
+            pluginPropertyChanged('path');
+            expect(replacementFailed()).toBe(true);
+            await settle();
+          }
+          expect(player.paused).toBe(false);
+          await loadsAndPlays();
+          expect(pluginSourceOf(latest())?.variant).toBe(loads ? 'b' : 'a');
+          expect(endOfFile.advancing).toBe(true);
+          player.eofReached = false;
+          player.paused = false;
+          resetEnd();
+        }
+      }
+    });
+
+    it('stays paused where the viewer paused before they went to the end', async () => {
+      // mpv says nothing of an end that a paused film is taken to: the mirror has it by its sweep alone.
+      for (const said of [false, true]) {
+        await near();
+        player.paused = true;
+        pluginPropertyChanged('pause');
+        await vi.advanceTimersByTimeAsync(1000);
+        if (said) mpvEnds(true);
+        else player.eofReached = true;
+        void chooseVariant('b');
+        await settle();
+        answers[0](film({ url: OTHER, variant: 'b' }));
+        await settle();
+        expect(player.paused).toBe(true);
+        await loadsAndPlays();
+        expect(endOfFile.advancing).toBe(false);
+        player.paused = false;
+      }
+    });
+
+    it('offers the next film again when the wait outlasted the offer on the credits', async () => {
+      await near();
+      playlist.skipCredits = 5;
+      player.filename = '1.mkv';
+      player.duration = 3600;
+      player.chapters = [{ index: 0, time: 0, title: 'Part A' }, { index: 1, time: 3500, title: 'Credits' }] as typeof player.chapters;
+      player.chaptersOf = player.filePath;
+      resetSkipGuard();
+      const plays = async (from: number, to: number) => {
+        for (let at = from; at <= to; at++) {
+          await vi.advanceTimersByTimeAsync(1000);
+          player.timePos = at;
+          noteLocalPosition();
+        }
+      };
+      await plays(3490, 3496);
+      void chooseVariant('b');
+      await settle();
+      await plays(3497, 3525);
+      expect(endOfFile.hint).toBeNull();
+      // Asked for 30 s ago by now.
+      await plays(3526, 3529);
+      expect(endOfFile.hint?.entry).toBeTruthy();
+      expect(endOfFile.auto).not.toBeNull();
+      await plays(3530, 3535);
+      expect(callsOf(now(), 'fpOpen').at(-1)).toMatchObject({ key: '2' });
+      player.chapters = [];
+      player.chaptersOf = null;
     });
 
     it('holds the credits that lead to the next film, and lets them go on after', async () => {

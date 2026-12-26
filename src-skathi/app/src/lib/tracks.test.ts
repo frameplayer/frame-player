@@ -9,6 +9,8 @@ const inside = (type: string, id: number, lang: string) => ({ type, id, lang, ex
 let slow: ((url: string) => Promise<void>) | null = null;
 /** A film's file is not opened any more once the next is. */
 let load = 0;
+/** The file mpv cannot add. */
+let refuses: string | null = null;
 vi.mock('$host/mpv', async (orig) => ({
   ...(await orig<typeof import('$host/mpv')>()),
   command: vi.fn(async (...args: unknown[]) => {
@@ -17,6 +19,7 @@ vi.mock('$host/mpv', async (orig) => ({
     const [url, , , lang] = name === 'async' ? given.slice(1) : (given ?? []);
     const what = name === 'async' ? given[0] : name;
     if (what !== 'sub-add' && what !== 'audio-add') return;
+    if (url === refuses) throw new Error('not added');
     const type = what === 'sub-add' ? 'sub' : 'audio';
     const mine = load;
     const add = () => void (mine === load && inMpv.push({ type, id: inMpv.filter((one) => one.type === type).length + 1, lang: lang ?? null, external: true, 'external-filename': url }));
@@ -57,6 +60,7 @@ beforeEach(() => {
   commands.length = 0;
   inMpv = [];
   slow = null;
+  refuses = null;
   load++;
 });
 
@@ -110,6 +114,16 @@ describe('the tracks a stream hands on', () => {
     expect(commands).not.toContainEqual(['sub-add', ['/films/mine.srt', 'auto']]);
     await vi.waitFor(() => expect(commands).toContainEqual(['sub-add', ['/films/mine.srt', 'auto']]));
     expect(commands.findIndex(([name]) => name === 'async')).toBeLessThan(commands.findIndex(([name]) => name === 'sub-add'));
+  });
+
+  it('take a file that could not be added here on to the next stream', async () => {
+    const mine = { kind: 'sub' as const, path: '/films/mine.srt' };
+    const sub = { lang: null, title: 'mine', codec: null, forced: false, index: 0 };
+    refuses = mine.path;
+    opens({}, { sub, files: [mine] }, [], [track(1, 'de', { selected: true })]);
+    await vi.waitFor(() => expect(commands).toContainEqual(['sub-add', [mine.path, 'auto']]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(tracksToCarry()).toMatchObject({ sub, files: [mine] });
   });
 
   it('give way to what was picked while the stream was on its way', () => {
