@@ -1,0 +1,53 @@
+name: tmp neural crash
+on:
+  push:
+    branches: [fix/v2-neural-test-crash]
+permissions:
+  contents: read
+jobs:
+  loop:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        heap: [plain, plain2, plain3, page]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+      - name: Loop
+        shell: pwsh
+        working-directory: src-skathi/neural
+        run: |
+          cargo test --locked --lib --no-run
+          $exe = (Get-ChildItem target -Recurse -Filter 'frameplayer_neural-*.exe')[0].FullName
+          $name = Split-Path $exe -Leaf
+          $out = "$env:RUNNER_TEMP\out"; $dumps = "$env:RUNNER_TEMP\dumps"
+          mkdir $out, $dumps | Out-Null
+          (Get-Item C:\Windows\System32\DirectML.dll, C:\Windows\System32\d3d10warp.dll, C:\Windows\System32\D3D12Core.dll, C:\Windows\System32\d3d12.dll).VersionInfo | Format-Table FileVersion, FileName | Out-String | Tee-Object "$out\versions.txt"
+          $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$name"
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key DumpFolder $dumps
+          Set-ItemProperty $key DumpType 2 -Type DWord
+          Set-ItemProperty $key DumpCount 4 -Type DWord
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64"
+          if ('${{ matrix.heap }}' -eq 'page') { & "$kit\gflags.exe" /p /enable $name /full }
+          $clock = [Diagnostics.Stopwatch]::StartNew(); $runs = 0; $bad = 0
+          while ($runs -lt 60 -and $clock.Elapsed.TotalMinutes -lt 12) {
+            $runs++
+            & $exe *> "$out\run-$runs.log"
+            if ($LASTEXITCODE -ne 0) { $bad++; "run ${runs}: 0x{0:x8}" -f $LASTEXITCODE } else { Remove-Item "$out\run-$runs.log" }
+          }
+          "$bad of $runs runs failed" | Tee-Object "$out\rate.txt"
+          Start-Sleep 5
+          foreach ($d in Get-ChildItem $dumps -Filter *.dmp) {
+            & "$kit\cdb.exe" -z $d.FullName -y "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$(Split-Path $exe)" -c '.ecxr;r;kn 60;!address @rip;.echo ALLTHREADS;~*kn 40;lm;q' > "$out\$($d.BaseName).txt" 2>&1
+          }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ matrix.heap }}
+          path: ${{ runner.temp }}/out
+          retention-days: 1
