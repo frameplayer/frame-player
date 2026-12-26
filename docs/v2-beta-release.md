@@ -188,7 +188,7 @@ A set is published once, under a hash of what decides it, in the libraries' buck
 
 **Two hosts, one signed feed.** A package is on the GitHub release and in the bucket, because some networks cut long
 transfers from the bucket's host and let the small feed through. Which goes first is `HINT_URL`'s answer by the
-request's country; the rule and its limits are in `.claude/rules/v2-host.md` ("An update's packages come from two
+request's country; the rule and its limits are in `.claude/rules/v2-build.md` ("An update's packages come from two
 hosts"). The bucket is the faster one where both get through (19–36 MB/s against GitHub's 4–29 with stalls). The
 feed stays in the bucket: its address is compiled in, and file names in it may not be URLs.
 
@@ -262,7 +262,7 @@ this before the download.
 ### Where it stands
 
 Built: onboarding's version 1 card, whose import runs at the set-up's last step, and Settings → General → "Import
-from Frame Player 1", which can be repeated. The rule for it is in `.claude/rules/v2-host.md` ("Version 1's data is
+from Frame Player 1", which can be repeated. The rule for it is in `.claude/rules/v2-data.md` ("Version 1's data is
 read only from a copy").
 
 - **Found**: the installed copy on both systems. On Windows also a portable copy, by the magnet candidacy's command

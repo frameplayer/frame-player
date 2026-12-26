@@ -52,7 +52,7 @@
  * core while it writes the file — so the measurement is the reason, and what
  * `async` provably changes is only that the caller (here the libmpv client
  * call) does not wait; in this host that call holds the page's thread for as
- * long as it runs (v2-host). The command then answers before mpv has even
+ * long as it runs (v2-page-host). The command then answers before mpv has even
  * grabbed the frame, so every way out of a capture first waits for a whole
  * JPEG (`posterFrameReady`) — and the close waits for it before `stop` or
  * `loadfile`, or the grab could land after the file is gone.
