@@ -57,8 +57,8 @@ mod tests {
         c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
     }
 
-    /// The system's own answer, on a thread of no apartment and twice. Asked of a system with a desktop.
-    /// The two answers are not compared: a runner's desktop may still be settling its accent.
+    /// The system's own answer, on a thread of no apartment and twice; the two are not compared, since a
+    /// runner's desktop may still be settling its accent.
     #[test]
     fn the_system_says_a_color() {
         let Some(first) = watch(|_| {}) else { return };
@@ -68,7 +68,7 @@ mod tests {
     }
 
     /// The event as the system raises it: several times for one change. The color is a fixed one
-    /// rather than the system's: a runner's desktop answered black, then its real accent, at start.
+    /// rather than the system's, which may still be settling on a runner.
     #[test]
     fn a_change_is_told_once() {
         let Ok(settings) = UISettings::new() else { return };

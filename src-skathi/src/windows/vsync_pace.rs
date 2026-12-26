@@ -1,27 +1,20 @@
-//! When a turn of the layer route starts, in `video-sync=display-resample` (ROADMAP-v2 V2-22).
+//! When a turn of the layer route starts, in `video-sync=display-resample` (docs/native-frames.md).
 //!
-//! `vo_libmpv` has no vsync timestamps: mpv counts each `mpv_render_context_report_swap` as one refresh
-//! and times every frame by that count. A refresh with no report is invisible to it (the frame on screen
-//! stays a refresh longer than mpv thinks), and with frame blending (`interpolation=yes`) the weights of
-//! every later blend are computed for the wrong moment (docs/native-frames.md).
-//! The render thread therefore reports as soon as `mpv_render_context_render` returns (`FPUI_SWAP_AT=present`
-//! for the old place, after the present) and plans its turns here:
+//! `vo_libmpv` has no vsync timestamps: mpv counts each `mpv_render_context_report_swap` as one refresh and
+//! times every frame by that count. A refresh with no report is invisible to it, and with `interpolation=yes`
+//! every later blend is weighted for the wrong moment. So the render thread reports as soon as
+//! `mpv_render_context_render` returns and plans its turns here:
 //!
 //! - A turn starts at its refresh's phase point (half a refresh minus the running render time after the
 //!   vblank, so the present lands near the middle of the refresh), one refresh after the last turn's.
-//! - mpv's update arriving a little after that point still gets the refresh: a turn may start up to
-//!   `late` past it (`FPUI_LATE_MS`, 3 ms by default, never more than a third of a refresh so render and
-//!   present still make the compositor's latch; 0: never late) instead of waiting a whole refresh.
+//! - An update arriving a little late still gets the refresh: a turn may start up to `late` past the point,
+//!   never more than a third of a refresh, so render and present still make the compositor's latch.
 //! - Past that, the refreshes skipped are counted as lost (nothing reported them to mpv).
-//!
-//! `FPUI_PACE_DIV=N` (developer switch, 1–8) turns once every N refreshes and tells mpv the display runs at
-//! its rate / N: a 240 Hz panel paced as a 60 Hz one (each present held for four refreshes by the
-//! compositor), which is how the 60 Hz cadence is measured on a faster display.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// mpv blends frames now (`interpolation=yes` while `video-sync` is a display mode), as the control
-/// thread last read it: every refresh is then drawn, a repeat included, because a repeat is a new blend.
+/// thread last read it: every refresh is then drawn, because a repeat is a new blend.
 pub static BLENDING: AtomicBool = AtomicBool::new(false);
 
 /// Turns paced, refreshes lost between them, turns that started past their phase point.
@@ -29,18 +22,19 @@ pub static TURNS: AtomicU64 = AtomicU64::new(0);
 pub static LOST: AtomicU64 = AtomicU64::new(0);
 pub static LATE: AtomicU64 = AtomicU64::new(0);
 
-/// `FPUI_PACE_DIV`: refreshes per turn, 1 unless set (clamped to 1–8).
+/// `FPUI_PACE_DIV=N` (1–8, 1 unless set): a turn once every N refreshes, with mpv told the
+/// display's rate / N: a 240 Hz panel paced as a 60 Hz one.
 pub fn divisor() -> u64 {
     std::env::var("FPUI_PACE_DIV").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(1).clamp(1, 8)
 }
 
-/// `FPUI_LATE_MS`: how late a turn may start, in ns (3 ms unless set).
+/// `FPUI_LATE_MS`: how late a turn may start, in ns (3 ms unless set; 0: never late).
 pub fn late_from_env() -> u64 {
     let ms: f64 = std::env::var("FPUI_LATE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
     (ms.max(0.0) * 1e6) as u64
 }
 
-/// `FPUI_SWAP_AT=present`: report the swap after the present, as before V2-22.
+/// `FPUI_SWAP_AT=present`: report the swap after the present.
 pub fn report_at_present() -> bool {
     std::env::var("FPUI_SWAP_AT").is_ok_and(|v| v == "present")
 }

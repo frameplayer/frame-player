@@ -1,28 +1,11 @@
-//! The layer under `<sk-layer name="preview">` (ROADMAP-v2 V2-12), Windows: the preview core's frame
-//! (preview.rs) in the seekbar's hover tip, as a visual in Skathi's composition underlay, over the video's
-//! visual and under the page, the way the default `sklayer` route shows playback's swap chain (mpv.rs
-//! `SkVideoLayer`).
+//! The layer under `<sk-layer name="preview">`: the preview core's frame (preview.rs) in the seekbar's hover tip,
+//! or a storyboard cell as its PQ picture, as a visual in Skathi's underlay, over the video's visual and under the
+//! page.
 //!
-//! The picture is a composition swap chain of its own on the core's device, the frame's size and kind: an
-//! SDR frame (any file on an SDR display) 8-bit, read as sRGB as playback's 8-bit chain is; an HDR frame (any
-//! file on an HDR display) R10G10B10A2 in ST 2084 / BT.2020, as playback's HDR10 chain. The core's answer is copied
-//! into it and presented from the core's control thread under the device's lock (`show`), before the hover
-//! is answered, so the page's element never shows a picture older than the answer it was laid out for.
-//!
-//! The visuals: `frame`, in the underlay, untransformed, clipped to the element's box with its corner radii
-//! and faded by its opacity; inside it `visual`, the chain, offset to the box and scaled from the frame's
-//! size to the box's. Placement, as for the video, is set on Skathi's UI thread inside its paint and goes on
-//! screen with Skathi's own commit; only a new chain is committed from here.
-//!
-//! A core that closes leaves its last picture on screen while the element is shown; the chain (and the
-//! core's device it holds) goes at the next hide.
-//!
-//! **The storyboard in HDR** (ROADMAP-v2 V2-12, step 5): while an HDR file plays on an HDR display, the
-//! page shows the storyboard's cells here too, as their PQ pictures (thumbs.rs `thumb_get_pq`), written
-//! into the same chain from a device of the layer's own on Skathi's adapter (`show_cell`). Unlike the Mac,
-//! one chain carries both: a cell and the exact frame replace each other without macOS' 0.14 s fade, and a
-//! change between the core's device and the cells' makes the chain again (also its size: a cell and the
-//! exact frame are rarely the same size), about 1 ms each, measured with no visible frame between.
+//! One composition swap chain carries both, of the picture's size and kind (8-bit sRGB, or HDR10), presented before
+//! the hover is answered, so the element never shows a picture older than its answer; another device or size makes
+//! it again. `frame` is clipped to the element's box with its radii and opacity; inside it `visual`, the chain, is
+//! offset and scaled. Placement goes on screen with Skathi's own commit; only a new chain is committed here.
 
 use std::sync::{Mutex, OnceLock};
 
@@ -52,11 +35,11 @@ struct Tip {
     chain_dev: Option<ID3D11Device>,
     size: (u32, u32),
     hdr: bool,
-    /// The chain is the visual's content: a new chain is not until its first picture is presented and
-    /// `SetContent` took it, so a chain whose first present failed is attached by the next one.
+    /// The chain is the visual's content: not until its first picture is presented and `SetContent`
+    /// took it, so a chain whose first present failed is attached by the next one.
     attached: bool,
     /// The chain holds a presented picture: `attach` puts it on a visual made since (the page mounts the
-    /// element after the first cell of an HDR file is presented), whether or not it was on one before.
+    /// element after the first cell of an HDR file is presented).
     presented: bool,
     /// The element's last placement, `None` hidden.
     placed: Option<skathi::LayerPlacement>,
@@ -84,8 +67,8 @@ fn ms() -> f64 {
     skathi::monotonic_ns() as f64 / 1e6
 }
 
-/// Whether a frame can be shown: the window composes through DirectComposition, so a visual can go under
-/// the page. Known from the video's own layer (mpv.rs `SkVisual`), which attaches long before the first hover.
+/// Whether a frame can be shown: the window composes through DirectComposition. Known from the video's own
+/// layer, which attaches long before the first hover.
 pub fn ready() -> bool {
     VIDEO_COMPOSES.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -98,7 +81,8 @@ pub fn shown() -> Result<(), String> {
     tip().lock().unwrap().failed.clone().map_or(Ok(()), Err)
 }
 
-/// The core closed: its last picture stays while the element is shown.
+/// The core closed: its last picture stays while the element is shown, and the chain (with the
+/// device it holds) goes once hidden.
 pub fn core_closed() {
     let mut t = tip().lock().unwrap();
     t.orphan = true;
@@ -108,14 +92,14 @@ pub fn core_closed() {
 }
 
 /// The page's requests for this layer, by their number (`asked`): the newest asked, the newest exact frame
-/// asked, and the newest whose picture went on the chain (macOS preview_layer.rs, the same rules).
+/// asked, and the newest whose picture went on the chain.
 static ASKED: AtomicU64 = AtomicU64::new(0);
 static EXACT_SEQ: AtomicU64 = AtomicU64::new(0);
 static NEWEST: AtomicU64 = AtomicU64::new(0);
 
-/// The page asks for a picture on this layer, request `seq`, told on the page's thread before the request
-/// goes: a cell (`thumb_show`) or (`exact`) the frame under a resting cursor. A cell asked before the newest
-/// exact frame, or the core's frame once something was asked after it, stays off the chain.
+/// The page asks for a picture on this layer, request `seq`, told before the request goes: a cell
+/// (`thumb_show`) or (`exact`) the frame under a resting cursor. A cell asked before the newest exact frame,
+/// or the core's frame once something was asked after it, stays off the chain.
 pub fn asked(seq: u64, exact: bool) {
     ASKED.fetch_max(seq, Ordering::AcqRel);
     if exact {
@@ -137,12 +121,11 @@ fn cell_gpu() -> Result<Arc<Gpu>, String> {
 }
 
 /// A PQ picture of thumbs.rs (`pq_cell_words`, R10G10B10A2 words), from a worker: a storyboard cell, or
-/// (`exact`) the frame under a resting cursor, written into the chain and presented. `seq` is the page's
-/// request: an older one than the last shown, or one asked before the newest exact frame, is dropped.
+/// (`exact`) the frame under a resting cursor, written into the chain and presented. One older than the
+/// last shown, or asked before the newest exact frame, is dropped.
 ///
-/// `tone`: the file's light goes above the display's peak and mpv tone-maps it (tonemap.rs), so the picture
-/// is mapped the same way first, in place: the preview core's exact frame that follows it, and playback,
-/// are drawn that way. Done before the layer's lock, and only for a request that is still the newest.
+/// `tone`: mpv tone-maps this file (tonemap.rs), so the picture is mapped the same way first, in place,
+/// before the layer's lock and only for a request that is still the newest.
 pub fn show_cell(words: &mut [u32], size: (u32, u32), seq: u64, exact: bool, tone: Option<&super::tonemap::Lut>) -> Result<(), String> {
     if size.0 == 0 || size.1 == 0 || words.len() < (size.0 * size.1) as usize {
         return Err("an empty cell".into());
@@ -160,7 +143,7 @@ pub fn show_cell(words: &mut [u32], size: (u32, u32), seq: u64, exact: bool, ton
     }
     let gpu = cell_gpu()?;
     // Checked under the layer's lock: `thumb_show` runs on a pool of workers, and an older cell that passed
-    // the check first could otherwise reach the chain after a newer one (the Mac draws on one thread).
+    // the check first could otherwise reach the chain after a newer one.
     let mut t = tip().lock().unwrap();
     if (!exact && seq < EXACT_SEQ.load(Ordering::Acquire)) || NEWEST.fetch_max(seq, Ordering::AcqRel) > seq {
         return Ok(());
@@ -259,8 +242,8 @@ impl Tip {
     }
 
     /// A new chain goes on the visual, with the scale for its size, in one commit; so does one that is not
-    /// on it yet (its first present failed, or the visual was not there). An error when the visual refused
-    /// it: the picture is not on screen. With no visual yet, `attach` puts the chain on the one it makes.
+    /// on it yet. An error when the visual refused it: the picture is not on screen. With no visual yet,
+    /// `attach` puts the chain on the one it makes.
     unsafe fn show_chain(&mut self, same: bool) -> Result<(), String> {
         if same && self.attached {
             return Ok(());
@@ -314,9 +297,8 @@ impl Tip {
                     }
                 }
                 if !self.added {
-                    // In front of every sibling in the underlay (`false` with no reference; mpv.rs measured the
-                    // other way round for the backstop), so over the video's visual, which mpv.rs puts right
-                    // over the backstop.
+                    // In front of every sibling in the underlay (`false` with no reference), so over the
+                    // video's visual.
                     self.added = underlay.AddVisual(frame, false, None::<&IDCompositionVisual>).is_ok();
                 }
             }
@@ -379,8 +361,8 @@ impl skathi::Layer for PreviewLayer {
                 eprintln!("[fpui preview] t={:.0}ms attach {}: window {}, visuals made {}", ms(), t.attaches, host.window, made.is_some());
             }
             let Some((frame, clip, visual, fade)) = made else { return };
-            // A chain with a picture goes on the new visual, also one that had no visual to go on when it was
-            // presented; one whose first present failed is not shown yet: the next present attaches it.
+            // A chain with a picture goes on the new visual; one whose first present failed is not shown yet:
+            // the next present attaches it.
             if let Some(chain) = t.chain.clone().filter(|_| t.presented) {
                 t.attached = visual.SetContent(&chain).is_ok();
             }

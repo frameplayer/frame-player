@@ -1,32 +1,11 @@
-//! The storyboard's HDR cells tone-mapped the way playback's mpv maps the picture (ROADMAP-v2 V2-12, step 5),
-//! Windows. A cell (thumbs.rs `thumb_get_pq`) is the file's own PQ signal in BT.2020; the exact frame that
-//! replaces it on the preview layer, and playback, come from mpv drawing to the display's peak. For a file
-//! whose light goes above that peak mpv compresses it, so without this a cell was up to four times brighter
-//! than the frame it hands over to (a 1000-nit gray of a 4000-nit master: 975 nits against 424).
+//! The storyboard's HDR cells tone-mapped the way playback's mpv maps the picture. A cell (thumbs.rs
+//! `thumb_get_pq`) is the file's own PQ signal in BT.2020; for a file whose light goes above the display's peak
+//! mpv compresses it, and an unmapped cell would be far brighter than the exact frame that replaces it.
 //!
-//! What mpv does here, read from libplacebo (v7, API 399, the one this libmpv carries; its shader as mpv's
-//! trace log prints it) and from mpv's options (`--tone-mapping=auto` is libplacebo's `spline`;
-//! `--hdr-compute-peak=no` on both cores, so no measured scene metadata, no dynamic target and no
-//! mastering-peak clip; `--hdr-contrast-recovery=0`). The values are mpv's own, read from playback's core
-//! (`read_params`):
-//!
-//! - **The curve**: `spline` in PQ from the source's range (mastering `max-luma`, else MaxCLL, else 10 000
-//!   nits; HDR10+ `scene-max` widens it) to the target's (`target-peak`), through a knee picked as in
-//!   `st2094_pick_knee`. Sampled into a 256-entry table and read with linear interpolation, as the shader does.
-//! - **Where it applies**: per cone (LMS of the IPT model, in the mastering display's primaries when the
-//!   container holds them), blended toward a chromaticity-preserving gain taken from the curve at the
-//!   pixel's largest RGB channel, by `--hdr-film-strength` (0.3) and how deep into the shoulder the pixel is.
-//!   A channel above the curve's range is clipped by the table's edge: mpv does that even to a 1000-nit
-//!   master on a 1038-nit display (its black point is not the display's, so the curve is not a no-op).
-//! - **The gamut map** (`perceptual`): from the mastering primaries to BT.2020 clipped to them. A no-op for a
-//!   BT.2020 master, but not for P3, the usual one: P3's red lies a hair outside BT.2020, so the map runs, and
-//!   it soft-clips saturated channels above 70 % of the display's peak. Reproduced point by point, with each
-//!   hue's most saturated color (`saturate`, a search) found once per table at 1024 hues.
-//!
-//! All of it is a function of the pixel's three PQ codes, so it is baked into a 3D table over the cell's
-//! 8-bit codes (`Lut`), built once per file and display state and read with tetrahedral interpolation; in
-//! the cubes where interpolating misses (a channel clipping, the gamut map's fold) the model answers per
-//! pixel, memoized. The model (`Model`) is the shader transcribed in `f32`; the table only samples it.
+//! [`Model`] is libplacebo's shader (v7, API 399, the one this libmpv carries) transcribed in `f32`: the
+//! `spline` curve per cone, the film response's gain, the `perceptual` gamut map. Its values are mpv's own
+//! (`read_params`), and a setting it does not reproduce leaves the cells unmapped (`Params::unsupported`).
+//! [`Lut`] bakes it into a 3D table over the cell's 8-bit codes, once per file and display state.
 
 use std::sync::{Arc, Mutex};
 
@@ -261,7 +240,7 @@ struct Tone {
 impl Model {
     pub fn new(p: &Params) -> Model {
         // pl_color_space_nominal_luma_ex: static metadata, clamped to the sane range; MaxCLL only without a
-        // mastering peak; HDR10+ scene maxima instead of both when present.
+        // mastering peak.
         let hdr_min = nits_to_pq(HDR_BLACK);
         let clamp = |v: f32| if v != 0.0 { v.clamp(hdr_min, 1.0) } else { 0.0 };
         let mut in_max = clamp(nits_to_pq(if p.max_luma > 0.0 { p.max_luma } else { p.max_cll }));
@@ -314,8 +293,9 @@ impl Model {
         let rgb2lms = ipt_rgb2lms(&sp);
         let lms2rgb_src = invert(&rgb2lms);
         let lms2rgb_dst = invert(&ipt_rgb2lms(&BT2020));
-        // The gamut map: from the tone-mapping space to the target's primaries, which (no gamut expansion) are
-        // clipped to the source's first; nothing left to do when the two are then the same.
+        // The gamut map: from the tone-mapping space to the target's primaries, clipped to the source's first
+        // (no gamut expansion); nothing left to do when the two are then the same. P3, the usual master, does
+        // need it: its red lies a hair outside BT.2020.
         let gamut = (p.gamut_mode != "clip")
             .then(|| primaries_clip(&BT2020, &sp))
             .filter(|out| compatible(out, &sp) && !(superset(out, &sp) && same(out, &sp)))
@@ -387,9 +367,8 @@ impl Model {
         if self.tone {
             color = self.tone_map(color);
         }
-        // ipt_convert, the gamut map (the shader's 3D table, read at its clamped edges), and back to BT.2020
-        // through LMS: not an identity even without a gamut map, since the round trip goes through PQ,
-        // whose encode clamps a negative cone at zero.
+        // ipt_convert, the gamut map, and back to BT.2020 through LMS: not an identity even without a gamut
+        // map, since the round trip's PQ encode clamps a negative cone at zero.
         let lmspq = apply(&self.rgb2lms, color).map(|v| oetf(v / scale));
         let mut ipt = apply(&LMS2IPT, lmspq);
         if let Some(g) = &self.gamut {
@@ -674,8 +653,8 @@ impl Gamuts {
 
 // ---- the table ----------------------------------------------------------------------------------------
 
-/// Nodes per axis over the cell's 8-bit codes: every fifth code (0, 5, …, 255), so the cell's own codes
-/// on the nodes are exact and the rest interpolated (measured in the tests against the model).
+/// Nodes per axis over the cell's 8-bit codes: every fifth code (0, 5, …, 255), exact on the nodes and
+/// interpolated between.
 const STEP: usize = 5;
 const N: usize = 255 / STEP + 1;
 /// Slots of the memo of the model's answers (8 bytes each).
@@ -826,10 +805,10 @@ impl Lut {
 
 // ---- the state ----------------------------------------------------------------------------------------
 
-/// What playback's mpv maps the playing file with, read from it (mpv.rs, its control thread, every half
-/// second): the file's metadata as mpv has it (`video-params`), the target mpv draws for
-/// (`video-target-params`, which the render API leaves unavailable, else the `target-peak` and
-/// `target-contrast` options, else `display_peak`), and the options. `None`: not a PQ file, or not drawn as PQ.
+/// What playback's mpv maps the playing file with: the file's metadata as mpv has it (`video-params`), the
+/// target mpv draws for (`video-target-params`, which the render API leaves unavailable, else the `target-peak`
+/// and `target-contrast` options, else `display_peak`), and the options. `None`: not a PQ file, or not drawn as
+/// PQ.
 pub fn read_params(text: &dyn Fn(&str) -> Option<String>, num: &dyn Fn(&str, f64) -> f64, flag: &dyn Fn(&str) -> bool, display_peak: f64) -> Option<Params> {
     if text("video-params/gamma").as_deref() != Some("pq") || text("video-target-params/gamma").is_some_and(|g| g != "pq") || text("target-trc").as_deref() != Some("pq") {
         return None;
@@ -868,8 +847,8 @@ pub fn read_params(text: &dyn Fn(&str) -> Option<String>, num: &dyn Fn(&str, f64
     })
 }
 
-/// The playing file, its parameters and the table made for them (`OnceLock`: built once, by the thread
-/// `set_params` starts or by the first cell that cannot wait for it, whichever comes first).
+/// The playing file, its parameters and the table made for them, built once by whichever comes first:
+/// the thread `set_params` starts or a cell that cannot wait for it.
 struct State {
     path: String,
     params: Option<Params>,
@@ -940,8 +919,7 @@ pub fn for_path(path: &str) -> Option<Arc<Lut>> {
     Some(cell.get_or_init(|| Arc::new(Lut::new(params))).clone()).filter(|l| !l.is_noop())
 }
 
-/// `FPUI_PREVIEW_DUMP=<dir>`: a tone-mapped cell as the layer was given it, a 16-bit PNG there (beside the
-/// cell's JPEG, thumbs.rs `dump_pq_cell`, and the core's frames, preview.rs `dump`).
+/// `FPUI_PREVIEW_DUMP=<dir>`: a tone-mapped cell as the layer was given it, a 16-bit PNG there.
 pub fn dump_words(words: &[u32], (w, h): (u32, u32), name: &str) {
     let Some(dir) = std::env::var_os("FPUI_PREVIEW_DUMP") else { return };
     let px: Vec<u16> = words.iter().flat_map(|w| [*w & 1023, (*w >> 10) & 1023, (*w >> 20) & 1023].map(|v| (v << 6 | v >> 4) as u16)).collect();
@@ -962,8 +940,7 @@ mod tests {
         0.2627 * l[0] + 0.6780 * l[1] + 0.0593 * l[2]
     }
 
-    /// The gray ramp of a 4000-nit master on this display, against the exact frame mpv drew (logs of the
-    /// previous run, compare-pb: what the preview core wrote, read back): within 3 %.
+    /// The gray ramp of a 4000-nit master on this display, against the exact frame mpv drew: within 3 %.
     #[test]
     fn gray_of_a_4000_nit_master_as_mpv_draws_it() {
         let m = Model::new(&Params::hdr10(4000.0, 0.0001, 4000.0, None, DISPLAY));
@@ -1033,8 +1010,8 @@ mod tests {
 
     const P3: Prim = [[0.68, 0.32], [0.265, 0.69], [0.15, 0.06], [0.3127, 0.329]];
 
-    /// The color bars of a P3-mastered 1000-nit test film far above its metadata (the 4K bench film), the
-    /// cell's light against the exact frame mpv drew there (RGB nits, BT.2020): luminance within 5 %.
+    /// The color bars of a P3-mastered 1000-nit test film far above its metadata, the cell's light
+    /// against the exact frame mpv drew there (RGB nits, BT.2020): luminance within 5 %.
     #[test]
     fn color_bars_of_a_p3_master_as_mpv_draws_them() {
         let m = Model::new(&Params::hdr10(1000.0, 0.0001, 1000.0, Some(P3), DISPLAY));
