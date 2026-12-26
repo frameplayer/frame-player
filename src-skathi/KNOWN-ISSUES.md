@@ -7,8 +7,7 @@ checked" means just that. Most runs are driven in process, with no synthetic inp
 among what was checked. The full text, with every measurement and dead end, was last in commit `e94526e3`.
 
 Four entries had another number on the branch where they were written: 37, 38, 39 and 40 of a macOS change there are
-40, 41, 42 and 45 here. A few places still cite the old ones: the comments on mpv's property reads (38, read 41), the
-README's rows for `FPUI_PROP_LOG` (38, read 41) and `FPUI_RESIZE_SYNC` (40, read 45).
+40, 41, 42 and 45 here. A few places still cite the old ones: the comments on mpv's property reads (38, read 41).
 
 ## Open
 
