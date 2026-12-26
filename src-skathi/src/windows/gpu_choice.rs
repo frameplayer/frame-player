@@ -1,5 +1,5 @@
 //! Windows: which graphics card the player draws and decodes on (Settings, Video, "Graphics card"). The rule is
-//! `.claude/rules/v2-host.md`, "On Windows a device is made on the card the window is drawn on".
+//! `.claude/rules/v2-picture.md`, "On Windows a device is made on the card the window is drawn on".
 //!
 //! - `graphics.json` in the data folder, needed before there is a page. No file is Automatic. A LUID does not
 //!   outlive a restart of Windows: a card is kept by its PCI ids and its place among cards with the same ones.
