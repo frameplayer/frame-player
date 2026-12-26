@@ -266,12 +266,14 @@ that shape the release:
   `Setup.exe` after the package is appended to it. So the pack runs twice, both times through
   `scripts/pack-windows.sh` with `vpk-sign.mjs` as the sign command:
   1. `build`: the trial pack, whose sign command copies each file vpk asks for into an artifact. Files Windows
-     already trusts (the MSVC runtime) vpk does not ask for.
+     already trusts (the MSVC runtime) vpk does not ask for, nor the ones `SIGN_EXCLUDE` names: the seven FFmpeg
+     DLLs, left unsigned at the service's request. The player, the stub, `Update.exe`, the installer, `libmpv-2.dll`
+     and `ffmpeg.exe` are signed.
   2. `sign-app`: the first call signs them.
   3. `pack-windows`: the same pack, whose sign command puts the signed copy in place of each file, and stops if
      the file is not byte for byte the one that was signed, or if the two packs asked for different files. The
      signed files are checked first (`Get-AuthenticodeSignature`), and every `.exe` and `.dll` of the portable
-     archive after.
+     archive after, but the excluded ones.
   4. `sign-setup`: the second call signs the installer, which carries the package (and with it the signed files).
      The feed does not list it, so nothing else changes.
 - **Names are unique within a call**, of letters, digits, spaces and `. _ - + @ ( )`; at most 20 files a call and
@@ -284,7 +286,8 @@ So a signed release updates an unsigned installation like any other.
 
 What a viewer met while the installer was unsigned, and still meets on an older installer: the browser may call
 the file uncommon; SmartScreen asks (**More info**, then **Run anyway**), once per download; Smart App Control
-blocks it with no way around.
+blocks it with no way around. Smart App Control judges every DLL too, so the unsigned FFmpeg DLLs may still be
+refused where it is on (*not checked*).
 
 ## Migration
 

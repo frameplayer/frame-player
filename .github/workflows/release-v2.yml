@@ -39,6 +39,9 @@ env:
   VPK_VERSION: '1.2.161'
   SENTRY_CLI_VERSION: '4.9.0'
   PACKAGE_ID: FramePlayer2
+  # Windows files vpk leaves unsigned, a .NET regex on the full path: the FFmpeg DLLs, at the signing
+  # service's request. The player, the stub, Update.exe, the installer, libmpv and ffmpeg.exe are signed.
+  SIGN_EXCLUDE: '(^|[\\/])(av(codec|device|filter|format|util)|sw(resample|scale))-[0-9]+\.dll$'
 
 jobs:
   check:
@@ -563,19 +566,20 @@ jobs:
           cp feed/*-Setup.exe setup/FramePlayer2-win-Setup.exe
           cp feed/*-Portable.zip installers/FramePlayer2-win-Portable.zip
 
-      # What an installed copy runs, from the portable archive (the same files as the package's).
+      # What an installed copy runs, from the portable archive (the same files as the package's),
+      # but the ones left unsigned on purpose.
       - name: Check the packed files
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP portable
           Expand-Archive installers/FramePlayer2-win-Portable.zip $dir
-          $files = Get-ChildItem $dir -Recurse -File -Include *.exe, *.dll
+          $files = Get-ChildItem $dir -Recurse -File -Include *.exe, *.dll | Where-Object { $_.FullName -notmatch $env:SIGN_EXCLUDE }
           foreach ($f in $files) {
             $sig = Get-AuthenticodeSignature $f.FullName
             if ($sig.Status -ne 'Valid') { throw "$($f.FullName.Substring($dir.Length)): $($sig.Status)" }
           }
-          "{0} files, every one signed" -f $files.Count
+          "{0} files, every one signed; left unsigned: {1}" -f $files.Count, ((Get-ChildItem $dir -Recurse -File | Where-Object { $_.FullName -match $env:SIGN_EXCLUDE }).Name -join ', ')
 
       - name: Collect
         run: |
