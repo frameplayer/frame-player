@@ -54,7 +54,8 @@ import { opening } from '$lib/open.svelte';
 import { playlist } from '$lib/playlist.svelte';
 import { wire } from '$lib/sync/wire.svelte';
 import { closeTopmost, overlays } from '$lib/overlays.svelte';
-import { beginOpen, player } from '$lib/player.svelte';
+import { beginOpen, player, type Track } from '$lib/player.svelte';
+import { cycleSubtitles, pickSubtitle, pickSubtitleVariant, subtitles, toggleSubtitles } from '$lib/subtitle-choice.svelte';
 
 import { FakeIsolator, type FakeIsolate, type FakePlugin } from './fake-isolator';
 import { pluginLog } from './log';
@@ -63,7 +64,7 @@ import { answerPluginAsk, forgetGestures, initPlugins, installPluginFromFile, lo
 import { connectPlugins, type FilmCookies, type PluginHost, type SurfaceOptions } from './seam';
 import { dropPluginNotice, keepPluginNotice, pluginNotice } from './notice.svelte';
 import { closePluginSection, initPluginSection, openPluginSection, parkPluginSection, pluginSection, setQuery, unparkPluginSection, unwindPluginSection } from './section.svelte';
-import { filmToRead, noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf } from './sources';
+import { filmToRead, noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf, type FilmVariant } from './sources';
 import { filmVariants, offeredVariants } from './variants.svelte';
 import { closeSurface, initPluginSurfaces, openSurface } from './surfaces.svelte';
 import type { Choice } from './grants';
@@ -2561,6 +2562,141 @@ describe('another stream of the film that plays', () => {
     await settle();
     expect(pluginSourceOf(latest())?.carried?.audio).toMatchObject({ lang: 'ru' });
     player.audioTracks = [];
+  });
+
+  describe('with its subtitles', () => {
+    const subs: FilmVariant[] = [
+      { id: 'a', label: 'Dub' },
+      { id: 'raw', label: 'No subtitles', kind: 'subtitle', off: true },
+      { id: 'tv', label: 'TV release', kind: 'subtitle', lang: 'en' },
+      { id: 'bd', label: 'Disc release', kind: 'subtitle' },
+    ];
+    const track = (id: number, over: Partial<Track> = {}): Track => ({ id, lang: 'en', title: null, codec: 'subrip', forced: false, selected: false, secondary: false, label: `track ${id}`, external: false, path: null, channels: null, ...over });
+    /** What is ticked in the subtitle menu. */
+    const ticked = () => {
+      const { chosen } = subtitles();
+      return chosen === 'off' ? 'off' : 'variant' in chosen ? chosen.variant.id : chosen.track.id;
+    };
+    const words = () => said.map(([text]) => text);
+
+    beforeEach(() => {
+      player.subTracks = [];
+      said.length = 0;
+    });
+    afterEach(() => {
+      player.subTracks = [];
+    });
+
+    it('is listed in the subtitle menu alone, as a dub is in the audio one', async () => {
+      await watching({ variants: subs });
+      expect(offeredVariants()).toEqual([]);
+      expect(subtitles().rows.map((v) => v.id)).toEqual(['tv', 'bd']);
+      expect(ticked()).toBe('off');
+      await watching({ variants: subs, variant: 'tv' });
+      expect(offeredVariants().map((v) => v.id)).toEqual(['a']);
+      expect(ticked()).toBe('tv');
+      wire.phase = 'joined';
+      expect(subtitles().rows).toEqual([]);
+      expect(ticked()).toBe('off');
+    });
+
+    it('opens with what its plugin names, or its first ones, over the viewer’s own choice, and with their sound', async () => {
+      for (const [named, plays] of [[undefined, 1], [{ lang: 'fr' }, { lang: 'fr' }], [false, false]] as const) {
+        await watching({ variants: subs });
+        player.tracksOf = latest();
+        player.audioTracks = [track(1, { selected: true, lang: 'ja' })];
+        player.subTracks = [track(1)];
+        pickSubtitleVariant(subs[2]);
+        await settle();
+        expect(asked().at(-1)).toBe('tv');
+        answers[0](film({ url: OTHER, variants: undefined, variant: undefined, audio: { lang: 'en' }, subtitle: named }));
+        await settle();
+        const source = pluginSourceOf(latest());
+        expect(source).toMatchObject({ variant: 'tv', subtitle: plays, carried: { audio: { lang: 'ja' } } });
+        expect(source?.carried).not.toHaveProperty('sub');
+        player.audioTracks = [];
+      }
+    });
+
+    it('goes to the clean stream for Off from subtitles in the picture, and opens it with none', async () => {
+      await watching({ variants: subs, variant: 'tv' });
+      pickSubtitle(null);
+      await settle();
+      expect(asked()).toEqual(['raw']);
+      answers[0](film({ url: OTHER, variants: undefined, variant: undefined, subtitle: { lang: 'en' } }));
+      await settle();
+      expect(pluginSourceOf(latest())).toMatchObject({ variant: 'raw', subtitle: false, carried: { sub: 'no' } });
+      await playerTurns(500);
+      expect(ticked()).toBe('off');
+      // The clean one plays: Off is the track alone.
+      player.subTracks = [track(1, { selected: true })];
+      pickSubtitle(null);
+      await settle();
+      expect(asked()).toEqual(['raw']);
+    });
+
+    it('stays for Off with a track of its own, or with no clean stream to go to', async () => {
+      await watching({ variants: subs, variant: 'tv' });
+      player.subTracks = [track(1, { selected: true })];
+      expect(ticked()).toBe('tv');
+      pickSubtitle(null);
+      await settle();
+      expect(asked()).toEqual([]);
+      await watching({ variants: subs.slice(2), variant: 'tv' });
+      player.subTracks = [];
+      said.length = 0;
+      pickSubtitle(null);
+      await settle();
+      expect(asked()).toEqual([]);
+      expect(words()).toEqual([t('osd.subs_in_picture')]);
+    });
+
+    it('is chosen again by its own track, once that was turned off', async () => {
+      await watching({ variants: subs, variant: 'tv' });
+      player.subTracks = [track(1)];
+      expect(ticked()).toBe('off');
+      commands.length = 0;
+      pickSubtitleVariant(subs[2]);
+      await settle();
+      expect(asked()).toEqual([]);
+      expect(commands).toContain('set');
+      expect(words()).toContain('track 1');
+    });
+
+    it('is not waited for once a track or Off was chosen, and a dub on its way is', async () => {
+      await watching({ variants: [...subs, { id: 'b', label: 'Other dub' }], variant: 'raw' });
+      player.subTracks = [track(1)];
+      pickSubtitleVariant(subs[2]);
+      await settle();
+      pickSubtitle(player.subTracks[0]);
+      answers[0](film({ url: OTHER, variant: 'tv' }));
+      await settle();
+      expect(opened).toHaveLength(1);
+      void chooseVariant('b');
+      await settle();
+      pickSubtitle(player.subTracks[0]);
+      answers[1](film({ url: OTHER, variant: 'b' }));
+      await settle();
+      expect(opened).toHaveLength(2);
+    });
+
+    it('leaves the keys to the tracks, but for on and off over the picture', async () => {
+      await watching({ variants: subs, variant: 'tv' });
+      cycleSubtitles(1);
+      expect(words()).toEqual([t('osd.subs_in_picture')]);
+      toggleSubtitles();
+      await settle();
+      expect(asked()).toEqual(['raw']);
+      answers[0](film({ url: OTHER, variants: subs, variant: 'raw' }));
+      await settle();
+      await playerTurns(500);
+      said.length = 0;
+      cycleSubtitles(1);
+      expect(words()).toEqual([t('osd.subs_in_menu')]);
+      toggleSubtitles();
+      await settle();
+      expect(asked()).toEqual(['raw', 'tv']);
+    });
   });
 
   it('that never loads gives way too', async () => {

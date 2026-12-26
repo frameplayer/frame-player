@@ -100,7 +100,7 @@ let pending: PendingTracks | null = null;
 let delayWriteTimer: ReturnType<typeof setTimeout> | undefined;
 
 /// A plugin's words for a track as the matcher takes them; null for a number.
-function wishOfPlugin(choice: TrackChoice): TrackWish | null {
+export function wishOfPlugin(choice: TrackChoice): TrackWish | null {
   if (choice === false) return 'no';
   if (typeof choice === 'number') return null;
   return { lang: choice.lang ?? null, title: choice.title ?? null, codec: null, forced: null, index: -1 };
@@ -199,8 +199,15 @@ export function restoreTrackChoice() {
   const film = pluginSourceOf(player.filePath);
   // Another stream of the film that was playing: the viewer's own tracks go before both.
   const carried = film?.carried;
-  if (film?.subtitles?.length) void addPluginSubtitles(player.filePath, film.subtitles, film.subtitle, carried?.sub);
-  for (const file of carried?.files ?? []) void command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).catch(() => {});
+  const path = player.filePath;
+  const coming = film?.subtitles?.length ? addPluginSubtitles(path, film.subtitles, film.subtitle, carried?.sub) : null;
+  const addCarried = () => {
+    if (player.filePath !== path) return;
+    for (const file of carried?.files ?? []) void command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).catch(() => {});
+  };
+  // Chosen for its own subtitles, the stream may name them by number, which is their place before the viewer's files.
+  if (coming && carried && carried.sub === undefined) void coming.finally(addCarried);
+  else addCarried();
   const audioHere = film?.audio != null ? wishOfPlugin(film.audio) : trackWishFor(player.filePath, 'audio');
   const subHere = film?.subtitle != null ? wishOfPlugin(film.subtitle) : trackWishFor(player.filePath, 'sub');
   const audio = carried?.audio ?? audioHere;
@@ -374,12 +381,12 @@ export function initTracks() {
  * Closing the menu is the caller's: this is also reached from the hotkeys, where
  * there is no menu to close.
  */
-export function selectTrack(kind: 'audio' | 'sub', track: Track | null) {
+export function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { osd?: boolean } = {}) {
   pending = null;
   if (kind === 'sub') subPicks++;
   // The local switch still happens (the handback and the folder go by it), but when the television
   // refuses the track the refusal is what stays on screen, not the label mpv's switch would show.
-  const quiet = kind === 'audio' && track !== null && castRefusesAudio(track);
+  const quiet = opts.osd === false || (kind === 'audio' && track !== null && castRefusesAudio(track));
   // A pick of one audio track ends a mix: mpv ignores `aid` for as long as a
   // graph is set (measured — the write succeeds and nothing changes).
   if (kind === 'audio' && mixing()) {
@@ -439,7 +446,7 @@ let lastSub: { path: string; id: number } | null = null;
  * Subtitles on or off, from a key: off remembers what was showing, and on
  * brings that back — or the first track, in a file where nothing was on yet.
  * Through `selectTrack`, so it is remembered for the folder and told to a room
- * exactly as a pick from the menu is.
+ * exactly as a pick from the menu is. The keys come through `subtitle-choice.svelte.ts`.
  */
 export function toggleSubs() {
   const list = player.subTracks;
@@ -456,8 +463,8 @@ export function toggleSubs() {
 }
 
 /// The next or previous subtitle track, with "off" as one step of the ring —
-/// the way VLC's key goes round.
-export function cycleSubs(dir: 1 | -1) {
+/// the way VLC's key goes round. `off` is what that step does.
+export function cycleSubs(dir: 1 | -1, off: () => void = () => selectTrack('sub', null)) {
   const list = player.subTracks;
   if (!list.length) {
     showOsd(t('osd.no_subs'));
@@ -465,7 +472,9 @@ export function cycleSubs(dir: 1 | -1) {
   }
   const ring: (Track | null)[] = [null, ...list];
   const at = Math.max(0, ring.findIndex((tr) => (tr ? tr.selected : !list.some((x) => x.selected))));
-  selectTrack('sub', ring[(at + dir + ring.length) % ring.length]);
+  const next = ring[(at + dir + ring.length) % ring.length];
+  if (next) selectTrack('sub', next);
+  else off();
 }
 
 // ---- The second subtitle --------------------------------------------------

@@ -68,12 +68,16 @@ export function audioBadge(tracks: Track[], heard: number[] | null): TrackBadge 
 /// A second subtitle joins the first with a plus, `RU+EN`: the pair is the
 /// state worth seeing from the bar. Shown on its own while the first is off,
 /// because it is still on screen.
-export function subBadge(tracks: Track[]): TrackBadge | null {
-  if (!tracks.length) return null;
+///
+/// A plugin's film may have its subtitles in other streams too (`plugins/subtitle-menu.ts`): those count among what
+/// there is, and the one that plays is tagged as a track is, also when its subtitles are in the picture.
+export function subBadge(tracks: Track[], streams: { total: number; on: { lang?: string; place: number } | null } = { total: tracks.length, on: null }): TrackBadge | null {
+  const { total, on } = streams;
+  if (!total) return null;
   const tag = (track: Track) => trackTag(track) ?? String(tracks.indexOf(track) + 1);
-  const shown = [tracks.find((t) => t.selected), tracks.find((t) => t.secondary)].filter(
-    (track): track is Track => !!track,
-  );
-  if (!shown.length) return { text: String(tracks.length), on: false };
-  return { text: shown.map(tag).join('+'), on: true };
+  const first = tracks.find((t) => t.selected);
+  const second = tracks.find((t) => t.secondary);
+  const shown = [on ? (langTag(on.lang ?? null) ?? String(on.place)) : first && tag(first), second && tag(second)].filter(Boolean);
+  if (!shown.length) return { text: String(total), on: false };
+  return { text: shown.join('+'), on: true };
 }

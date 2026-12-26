@@ -25,13 +25,16 @@ export function variantsAfter(
 }
 
 /**
- * The tracks the replacement opens with. Another variant is another sound: what its plugin names for it is the
- * choice the viewer has just made, over the track that played before. With the same variant the track stays.
+ * The tracks the replacement opens with. Another variant is another sound, or other subtitles, by the menu it is of:
+ * what its plugin names of that kind is the choice the viewer has just made, over the track that played before. The
+ * other kind stays the viewer's, as both do with the same variant. `off`: they chose Off, and no subtitles is the choice.
  */
-export function tracksAfter(carried: CarriedTracks, over: { variantChanged: boolean; audioNamed: boolean }): CarriedTracks {
-  if (!over.variantChanged || !over.audioNamed) return carried;
-  const { audio: _, ...rest } = carried;
-  return rest;
+export function tracksAfter(carried: CarriedTracks, over: { variantChanged: boolean; kind: 'audio' | 'subtitle' | 'off'; audioNamed: boolean; subtitleNamed: boolean }): CarriedTracks {
+  if (over.kind === 'off') return { ...carried, sub: 'no' };
+  if (!over.variantChanged || !(over.kind === 'audio' ? over.audioNamed : over.subtitleNamed)) return carried;
+  const after = { ...carried };
+  delete after[over.kind === 'audio' ? 'audio' : 'sub'];
+  return after;
 }
 
 /** Why a plugin may not replace its stream, or null when it may. `active`: the film that plays or is being opened. */

@@ -80,6 +80,13 @@ describe('the tracks a stream hands on', () => {
     expect(await picked('no')).toBe(false);
   });
 
+  it('leave the number of a stream chosen for its subtitles to its own files: the viewer’s come after them', async () => {
+    const set = opens({ subtitle: 1, subtitles: [{ url: 'https://media.example.org/en.srt', title: 'English', lang: 'en' }] }, { files: [{ kind: 'sub', path: '/films/mine.srt' }] }, [], []);
+    await vi.waitFor(() => expect(commands).toContainEqual(['sub-add', ['/films/mine.srt', 'auto']]));
+    expect(commands.findIndex(([name]) => name === 'async')).toBeLessThan(commands.findIndex(([name]) => name === 'sub-add'));
+    expect(set('sid')).toEqual(['no', '1']);
+  });
+
   it('give way to the plugin’s words where this stream has no such track', () => {
     const set = opens({ audio: { lang: 'en' } }, { audio: { lang: 'ru', title: null, codec: 'aac', forced: false, index: 1 }, files: [] }, [track(1, 'fr', { selected: true }), track(2, 'en')], []);
     expect(set('aid')).toEqual(['2']);

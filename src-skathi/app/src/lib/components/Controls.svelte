@@ -30,6 +30,7 @@
   import { playlist } from '$lib/playlist.svelte';
   import { settingsHaveKey } from '$lib/settings-place.svelte';
   import { filmVariants, offeredVariants } from '$lib/plugins/variants.svelte';
+  import { subtitles } from '$lib/subtitle-choice.svelte';
   import { parseTorrentUrl } from '$lib/source';
   import { audioBadge, playingAudio, subBadge } from '$lib/track-badge';
   import { GLYPHS, type GlyphName } from '$lib/bar-icons';
@@ -91,7 +92,13 @@
   // recomputed there.
   const heard = $derived(audioMix.multi ? audioMix.ticked : null);
   const audioTag = $derived(audioBadge(player.audioTracks, heard));
-  const subTag = $derived(subBadge(player.subTracks));
+  /// With a plugin's film the menu may list other streams beside the tracks, and one of those may be what is on.
+  const subMenu = $derived(subtitles());
+  const subVariant = $derived(subMenu.chosen !== 'off' && 'variant' in subMenu.chosen ? subMenu.chosen.variant : null);
+  const subTotal = $derived(subMenu.rows.length + subMenu.tracks.length);
+  const subTag = $derived(
+    subBadge(player.subTracks, { total: subTotal, on: subVariant && { lang: subVariant.lang, place: subMenu.rows.indexOf(subVariant) + 1 } }),
+  );
   const audioTip = $derived.by(() => {
     const list = player.audioTracks;
     const variant = list.length > 1 ? undefined : offeredVariants().find((v) => v.id === filmVariants.now);
@@ -136,10 +143,11 @@
   }
 
   const subTip = $derived.by(() => {
-    const list = player.subTracks;
+    if (subVariant) return t('osc.variant_tip', { label: t('osc.subs'), variant: subVariant.label });
+    const list = subMenu.tracks;
     const shown = list.find((track) => track.selected);
     if (shown) return t('osc.track_tip', { label: t('osc.subs'), track: shown.label, n: list.indexOf(shown) + 1, total: list.length });
-    return list.length ? t('osc.subs_off_tip', { total: list.length }) : t('osc.subs');
+    return subTotal ? t('osc.subs_off_tip', { total: subTotal }) : t('osc.subs');
   });
 
   // ---- Does the right cluster still fit? ---------------------------------

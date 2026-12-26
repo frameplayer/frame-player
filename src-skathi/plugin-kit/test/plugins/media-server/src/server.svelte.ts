@@ -1,5 +1,5 @@
 // The viewer's server: where it is, the token it gave, and its calls.
-import { app, requestOrigin, secrets, storage } from '@frameplayer/plugin';
+import { app, requestOrigin, secrets, storage, type Film } from '@frameplayer/plugin';
 
 export interface Item {
   id: string;
@@ -73,8 +73,22 @@ class Server {
    * Where a film is, and what the server wants with the request for it. `source` is which server: another one has
    * films under the same keys. The address would do for that, and would then stand in the player's history.
    */
-  film(key: string): { source: string; url: string; headers: Record<string, string> } {
-    return { source: this.id, url: `${this.address}/stream/${key}`, headers: { authorization: `Bearer ${this.token}` } };
+  film(key: string, version = 'clean'): Pick<Film, 'source' | 'url' | 'headers' | 'variants' | 'variant' | 'subtitles' | 'subtitle'> {
+    return {
+      source: this.id,
+      url: `${this.address}/stream/${key}?version=${version}`,
+      headers: { authorization: `Bearer ${this.token}` },
+      // Every translation is a stream of its own here: one in the picture, one a file made for its release.
+      variants: [
+        { id: 'clean', label: 'Original', off: true },
+        { id: 'dub', label: 'Dub', lang: 'fr' },
+        { id: 'tv', label: 'TV release, in the picture', lang: 'en', kind: 'subtitle' },
+        { id: 'disc', label: 'Disc release, original sound', lang: 'en', kind: 'subtitle' },
+      ],
+      variant: version,
+      ...(version === 'disc' ? { subtitles: [{ url: `${this.address}/subs/${key}.srt`, title: 'Disc release', lang: 'en' }], subtitle: 1 } : {}),
+      ...(version === 'tv' ? { subtitle: false } : {}),
+    };
   }
 
   /**

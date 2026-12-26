@@ -21,6 +21,9 @@ describe('a film a plugin opens', () => {
     const r = open({ variants: [{ id: 'a', label: 'Dub\u202e one', lang: 'en' }, { id: 'b' }, { id: 'a', label: 'again' }, { id: 'c', lang: 'fr', url: 'https://x.example/' }], variant: 'b' });
     expect(r.variants).toEqual([{ id: 'a', label: 'Dub one', lang: 'en' }, { id: 'b', label: 'b' }, { id: 'c', label: 'fr', lang: 'fr' }]);
     expect(r.variant).toBe('b');
+    // A kind it does not know is the audio menu's; one stream stands for Off.
+    const kinds = open({ variants: [{ id: 'a', kind: 'audio', off: true }, { id: 'b', kind: 'subtitle', off: true }, { id: 'c', kind: 'angle', off: 1 }] });
+    expect(kinds.variants).toEqual([{ id: 'a', label: 'a', off: true }, { id: 'b', label: 'b', kind: 'subtitle' }, { id: 'c', label: 'c' }]);
     expect(() => open({ variants: 'b' })).toThrow('variants is a list');
     expect(() => open({ variants: [{ label: 'no id' }] })).toThrow('needs an id');
     expect(() => open({ variants: Array.from({ length: 65 }, (_, i) => ({ id: `${i}` })) })).toThrow('no more than 64');

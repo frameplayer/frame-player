@@ -58,6 +58,10 @@ export interface FilmVariant {
   id: string;
   label: string;
   lang?: string;
+  /** The subtitle menu lists it; left out, the audio menu does. */
+  kind?: 'subtitle';
+  /** The stream with no subtitles in its picture, which the subtitle menu's Off leads to: one of a list at most. */
+  off?: true;
 }
 
 /** A track by description, or none: `TrackWish` of the player's, which this leaf cannot import. */
@@ -92,7 +96,7 @@ export interface PluginSource extends FilmId {
   skip?: { intro?: { start: number; end: number }; credits?: { start: number; end: number } };
   /** Which title it is in the public catalogs, for the marks other viewers made (`skip-databases.svelte.ts`). */
   ids?: FilmIds;
-  /** What the audio menu offers of it beside the file's own tracks, and which of them this stream is. */
+  /** What the audio and subtitle menus offer of it beside the file's own tracks, and which of them this stream is. */
   variants?: FilmVariant[];
   variant?: string | null;
   /** The plugin's name, for a room the film is shown to, and its word that the key may be given to others there. */
