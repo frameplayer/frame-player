@@ -17,6 +17,7 @@ import { player } from './player.svelte';
 import { onSeekHover, seek } from './seek.svelte';
 import { seekbarLook, setPreviewText, setSeekbarThickness, timeReadout, toggleRemaining } from './seekbar.svelte';
 import { startScreen } from './start-screen.svelte';
+import { setTitleAlign, titleAlign } from './title-align.svelte';
 import { exitMini, mini } from './window-prefs.svelte';
 import { setRounding, setWindowButtons, windowLook } from './window-look.svelte';
 
@@ -26,6 +27,7 @@ export function lookNow() {
     accent: accent.pick,
     rounding: windowLook.rounding,
     buttons: windowLook.buttons,
+    titleAlign: titleAlign.side,
     icons: barIcons.style,
     rim: glassRim.tinted,
     thickness: seekbarLook.thickness,
@@ -43,6 +45,7 @@ export function restoreLook(l: LookNow) {
   restoreAccent(l.accent);
   setRounding(l.rounding);
   setWindowButtons(l.buttons);
+  setTitleAlign(l.titleAlign);
   setBarIcons(l.icons);
   setGlassRimTint(l.rim);
   setSeekbarThickness(l.thickness);

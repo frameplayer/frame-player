@@ -31,6 +31,7 @@
   import { backToStart } from '$lib/start-screen.svelte';
   import { bars } from '$lib/bars.svelte';
   import { EDGE_GAP } from '$lib/window-look';
+  import { titleAlign } from '$lib/title-align.svelte';
   import { windowLook } from '$lib/window-look.svelte';
   import { sync } from '$lib/sync/apply.svelte';
   import { formatCode } from '$lib/sync/protocol';
@@ -51,6 +52,8 @@
     /// How much room the centered title may take before it would run into the
     /// window buttons — measured by the page, which owns both ends.
     barSide: number;
+    /// What the right cluster takes: all a title that starts at the left has to clear.
+    rightSide: number;
     barTitleText: string;
     titleSlide: string;
     brandEl: HTMLElement | null;
@@ -96,6 +99,7 @@
     noVideo,
     fullscreen,
     barSide,
+    rightSide,
     barTitleText,
     titleSlide,
     brandEl = $bindable(),
@@ -149,11 +153,22 @@
   /// What a side takes, from the window's edge: an island stands in from it, and on macOS the system's
   /// three buttons end at 81px.
   const side = $derived(isles ? Math.max(barSide + EDGE_GAP, IS_MAC ? 97 : 0) : barSide);
+  /// The title starts at the left (title-align.svelte.ts): on macOS after the system's buttons, or at the
+  /// window's edge in fullscreen, which has none; on Windows after the mark, in the player's name's place.
+  const atLeft = $derived(titleAlign.side === 'left' && barTitleText !== '' && !noVideo);
+  const start = $derived(fullscreen ? (isles ? EDGE_GAP : 18) : isles ? 91 : 97);
+  /// What the right side takes from the window's edge, with the gap before it.
+  const end = $derived(rightSide + (isles ? 2 * EDGE_GAP : 16));
   /// The title at the top: unless the viewer moved it into the control bar, and while there is room for
-  /// more than a word of it between the two sides.
+  /// more than a word of it between the two sides, or on its own side alone.
   const titleUp = $derived(
-    !isles || (barTitleText !== '' && appearance.drawn.title !== 'bar' && bars.windowW - 2 * side > 120),
+    !isles ||
+      (barTitleText !== '' &&
+        appearance.drawn.title !== 'bar' &&
+        (atLeft ? bars.windowW - (IS_MAC ? start : 60) - end : bars.windowW - 2 * side) > 120),
   );
+  /// Windows: the title is in the mark's own cluster.
+  const named = $derived(!IS_MAC && atLeft && titleUp);
 
   // ---- the room indicator ----
 
@@ -245,7 +260,16 @@
 
 {#snippet brandGlyphs()}
   <AppMark class="logo" bright shape={markShape} />
-  <span class="appname">{APP_NAME}</span>
+  {#if !named}<span class="appname">{APP_NAME}</span>{/if}
+{/snippet}
+
+{#snippet filmTitle()}
+  <span
+    class="title"
+    class:slide-out-next={titleSlide === 'out-next'}
+    class:slide-out-prev={titleSlide === 'out-prev'}
+    class:slide-prep-next={titleSlide === 'prep-next'}
+    class:slide-prep-prev={titleSlide === 'prep-prev'}>{barTitleText}</span>
 {/snippet}
 
 {#snippet notices()}
@@ -295,7 +319,7 @@
   class:mini
   class:isles
   class:bare={noVideo}
-  style="--bar-side: {side}px"
+  style="--bar-side: {side}px; --bar-start: {start}px; --bar-end: {end}px"
   data-drag-region={IS_MAC || undefined}
   role="presentation"
   onmousedown={onTitlebarMouseDown}
@@ -308,21 +332,17 @@
     <div class="topscrim" class:hdr={hdrPicture.on} aria-hidden="true"></div>
   {/if}
   {#if !IS_MAC}
-    <div class="brand isle isle-brand" data-isle="brand" class:noted={!!news || !!updateAvail} bind:this={brandEl}>
+    <div class="brand isle isle-brand" data-isle="brand" class:named class:noted={!!news || !!updateAvail} bind:this={brandEl}>
       {@render brandMark()}
+      {#if named}{@render filmTitle()}{/if}
       <!-- With the window buttons each on a glass of its own there is no island at the right to hold
            these, and beside the mark they stand where macOS has them. -->
       {#if isles && (news || updateAvail)}<span class="notes">{@render notices()}</span>{/if}
     </div>
   {/if}
-  {#if titleUp}
-  <div class="titlecenter">
-    <span class="isle isle-title" data-isle="title"><span
-      class="title"
-      class:slide-out-next={titleSlide === 'out-next'}
-      class:slide-out-prev={titleSlide === 'out-prev'}
-      class:slide-prep-next={titleSlide === 'prep-next'}
-      class:slide-prep-prev={titleSlide === 'prep-prev'}>{barTitleText}</span></span>
+  {#if titleUp && !named}
+  <div class="titlecenter" class:left={atLeft}>
+    <span class="isle isle-title" data-isle="title">{@render filmTitle()}</span>
   </div>
   {/if}
   <div class="chrome" data-isle="chrome" class:isle={IS_MAC} class:isle-brand={IS_MAC} class:noted={!!news || !!updateAvail} bind:this={chromeEl}>
@@ -973,6 +993,21 @@
     transition: none;
   }
 
+  /* At the left the way is short: 28px would carry the name over the mark or the island's edge. */
+  .topbar .named .title.slide-out-next,
+  .topbar .named .title.slide-prep-prev,
+  .topbar .left .title.slide-out-next,
+  .topbar .left .title.slide-prep-prev {
+    transform: translateX(-10px);
+  }
+
+  .topbar .named .title.slide-out-prev,
+  .topbar .named .title.slide-prep-next,
+  .topbar .left .title.slide-out-prev,
+  .topbar .left .title.slide-prep-next {
+    transform: translateX(10px);
+  }
+
   .topbar .title {
     /* Bounded by what is actually free: the window minus the wider of the two
        side clusters on BOTH sides (the title is centered in the window, so the
@@ -984,7 +1019,7 @@
        dropping the bound and letting it overlap them. */
     max-width: min(calc(var(--win-w) * 0.46), calc(var(--win-w) - 2 * var(--bar-side, 0px)));
     color: #e8e8ec;
-    font-size: 13px;
+    font-size: 14px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -994,6 +1029,37 @@
        shift. */
     padding: 8px 0;
     text-shadow: var(--ui-shadow);
+  }
+
+  /* A title that starts at the left is bounded by its own side alone, up to the right cluster
+     (`--bar-end`), and is no longer than half the window, or 320px of a narrow one. */
+  .titlecenter.left {
+    left: var(--bar-start, 0px);
+    right: var(--bar-end, 0px);
+    justify-content: flex-start;
+  }
+  .titlecenter.left .isle-title {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .topbar .left .title,
+  .topbar .named .title {
+    min-width: 0;
+    max-width: max(calc(var(--win-w) * 0.5), 320px);
+  }
+  .brand.named {
+    max-width: calc(var(--win-w) - 18px - var(--bar-end, 0px));
+  }
+  .brand.named > :global(*) {
+    flex: none;
+  }
+  .brand.named > .title {
+    flex: 0 1 auto;
+  }
+  /* The mark alone is a small thing to press: its reach is the gap round it. */
+  .brand.named .home {
+    margin: -7px;
+    padding: 7px;
   }
 
   .chrome {
@@ -1184,6 +1250,15 @@
     min-width: 0;
     max-width: 100%;
     padding: 0;
+  }
+  .topbar.isles .left .isle-title {
+    max-width: min(100%, max(calc(var(--win-w) * 0.5), 320px));
+  }
+  .topbar.isles .named .title {
+    max-width: max(calc(var(--win-w) * 0.5), 320px);
+  }
+  .topbar.isles .brand.named {
+    max-width: calc(var(--win-w) - 10px - var(--bar-end, 0px));
   }
 
   .topbar.isles .brand:not(.brand-right) {

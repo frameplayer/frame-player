@@ -25,6 +25,7 @@
   import ResizeEdges from '$lib/components/ResizeEdges.svelte';
   import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
   import CastScreen from '$lib/components/CastScreen.svelte';
+  import SpeedPill from '$lib/components/SpeedPill.svelte';
   import SkipButton from '$lib/components/SkipButton.svelte';
   import { skipNotice } from '$lib/skip-notice.svelte';
   import NeuralHint from '$lib/components/NeuralHint.svelte';
@@ -526,6 +527,7 @@
     noVideo={startScreen.showEmpty}
     fullscreen={chrome.fullscreen}
     barSide={chrome.barSide}
+    rightSide={chrome.rightSide}
     barTitleText={title.barTitleText}
     titleSlide={title.titleSlide}
     bind:brandEl={chrome.brandEl}
@@ -593,6 +595,8 @@
   <MiniButton />
 
   <PreciseHint />
+
+  <SpeedPill />
 
   {#if !startScreen.showEmpty}
   <Osc gone={oscGone.on} />
