@@ -32,6 +32,11 @@ describe('a queued torrent’s reference', () => {
     expect(torrentSourceOf(hash)).toBe(one);
     keyOfTorrent(`${bare}&tr=https%3A%2F%2Ftwo.example%2Fannounce`);
     expect(torrentSourceOf(hash)).toBe(one);
+    // Read as the host reads it: the parameter's name may be encoded.
+    const other = `magnet:?xt=urn:btih:${'e'.repeat(40)}`;
+    keyOfTorrent(other);
+    keyOfTorrent(`${other}&%74r=https%3A%2F%2Fone.example%2Fannounce`);
+    expect(torrentSourceOf('e'.repeat(40))).toContain('%74r=');
   });
 
   it('gives a .torrent nobody has read a name of its own, the same one each time', () => {

@@ -12,6 +12,7 @@
  *
  * A leaf: `source.ts` and the queue both ask it.
  */
+import { isBareMagnet } from './magnet';
 
 const REF = /^queued:\/\/torrent\/([0-9a-z]+)\/(\d+|all)$/i;
 
@@ -70,16 +71,13 @@ export function keyOfTorrent(source: string): string {
   return key;
 }
 
-/** A magnet that names no tracker: a swarm behind trackers alone is not found by it. */
-const isBare = (source: string) => /^magnet:/i.test(source) && !/[?&]tr(\.\d+)?=[^&]/i.test(source);
-
 /**
  * Where the torrent `key` is opened from. The first one said stays, unless it names no tracker and this one does.
  * One or the other as it was given, never the trackers of both: a tracker's address may carry a viewer's own key.
  */
 export function noteTorrentSource(key: string, source: string): void {
   const had = sources.get(key.toLowerCase());
-  if (had === undefined || (isBare(had) && !isBare(source))) sources.set(key.toLowerCase(), source);
+  if (had === undefined || (isBareMagnet(had) && !isBareMagnet(source))) sources.set(key.toLowerCase(), source);
 }
 
 export function torrentSourceOf(key: string): string | null {
