@@ -3,7 +3,7 @@ paths:
   - "src-skathi/app/src/lib/appearance*.ts"
   - "src-skathi/app/src/lib/window-look*.ts"
   - "src-skathi/app/src/lib/look-*.ts"
-  - "src-skathi/app/src/lib/bar-motion.ts"
+  - "src-skathi/app/src/lib/{bar-motion,parts}.ts"
   - "src-skathi/app/src/lib/glass-rim.svelte.ts"
   - "src-skathi/app/src/lib/title-align.svelte.ts"
   - "src-skathi/app/src/lib/components/{LookChoices,LookLive,Rounding,AccentPicker,Parts}.svelte"
@@ -25,5 +25,5 @@ are [v2-style](v2-style.md)'s, the islands and the preview's place [ui-bars](ui-
 - **A new value** is a row in the rule table, a name in `LookChoices.svelte` (the one implementation, in three forms: `settings`, `short` for onboarding, `live`), its change in the picture (`look-picture.ts`) and a string in three languages.
 - **The look has a live editor** (`look-live.svelte.ts`): over a film `LookLive.svelte`, beside the picture with the bars held up (`overlays.look`); with no film, onboarding's panel with the look alone (`startOnboarding('look')`), which does not count as the setup done. "As it was" is `restoreLook` of the look at opening, so a choice added to the editor is added to `lookNow`.
 - **The corners are concentric**: one slider for the window's (20 to 26), and the islands' and the bar's are that less the gap (`window-look.ts`, tested; `--win-r`, `--isl-r`, `--bar-r`), or each on its own. The window's is the host's (`corners.m`, macOS), square in fullscreen, at most 18 in the mini player, the system's under the classic bar.
-- **On Windows the window's corners are the system's, and the slider sets the inside alone.** Tried and refused: the system's shadow stays square round a cut window, a shadow in a window of its own trails a resize, a window without the system's frame leaves a gap when snapped, `SetWindowRgn` has jagged edges.
+- **On Windows the window's corners are the system's, and the slider sets the inside alone.** Tried and refused: the system's shadow stays square round a cut window, a shadow in a window of its own trails a resize, a window without the system's frame leaves a gap when snapped, `SetWindowRgn` has jagged edges. Open until Skathi can cut the window and its shadow to a radius.
 - **The look has one picture in the settings, its parts placed by arithmetic** (`LookPicture.svelte`, `look-picture.ts`, tested): each is absolute, so a change moves it from where it was. The panel and the classic bar's shade are two layers that only fade: one box that was both dropped into the panel from the shade's size. It scrolls with the page.

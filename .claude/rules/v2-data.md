@@ -1,6 +1,7 @@
 ---
 paths:
   - "src-skathi/src/{import_v1,guest,guest_ask,guest_save,relaunch,players,credentials,feedback,catalog,file_types}.rs"
+  - "src-skathi/src/macos/default_app.{m,rs}"
   - "src-skathi/app/src/host/{import-v1,new-window,players,default-apps}.ts"
   - "src-skathi/app/src/lib/import-v1/**"
   - "src-skathi/app/src/lib/import-v1.svelte.ts"

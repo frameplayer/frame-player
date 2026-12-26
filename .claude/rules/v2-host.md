@@ -39,7 +39,7 @@ apply here only where they say so under "Two generations".
 - **The page reaches the host only through `app/src/host/`**: `src/lib` and `src/routes` import `$host/*`, never `native:*`, `skathi:*` or `@skathi-native/runtime`. `bun run check-host` (a gate) holds it. → [v2-page-host](v2-page-host.md)
 - **What is built or fetched is ignored by git and never added** (`lib/`, `ffmpeg*/`, `tools/`, `resources/`, `target/`, `runs/`, `app/{.skathi,dist,public,node_modules}/`): add files by explicit path.
 - **A test run never touches the installed player or a viewer's data, and makes no sound**: its own `FPUI_DATA_DIR` and `FPUI_MUTE=1` (`run-macos.sh` sets both), driven through the `FPUI_*` switches, not synthetic input.
-- **No test or development run speaks to a device on the network.** Casting is tested against `src/cast/fake.rs` and `src/dlna/fake.rs` on loopback; a run of the player gets them through `FPUI_CAST_DEVICES`, which starts no discovery (AirPlay's included). Without it the cast menu is not opened.
+- **No test or development run speaks to a device on the network.** Casting is tested against `src/cast/fake.rs` and `src/dlna/fake.rs` on loopback; a run of the player gets them through `FPUI_CAST_DEVICES`, which starts no discovery (AirPlay's included). Without it the cast menu is not opened. AirPlay's session is tested over a scripted backend (`src/airplay/tests.rs`); no run presses the route picker.
 
 ## Commands
 
