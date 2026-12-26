@@ -79,7 +79,7 @@ They go to a file owned by the application, in a format with a version field, so
 
 ### V2-4. Design tokens from the first component (planned)
 
-The accent's and the states' colors are tokens (`app.css`, `.claude/rules/v2-host.md`). Version 1 has 614 color
+The accent's and the states' colors are tokens (`app.css`, `.claude/rules/v2-style.md`). Version 1 has 614 color
 literals in 53 files, and version 2's page began as its copy. The whole plan:
 
 - **Color**: surfaces, text levels, accent, danger, the seek bar's parts.
@@ -168,7 +168,7 @@ what is in them; neither a change of layout nor a preset (V2-7) touches the view
 *Bar width: full or floating*, for the glass and the matte bar (`appearance.ts` `width`, `bar-place.ts`). **One place for the
 whole app, kept as shares of the free travel**, not of the window, so a bar at an edge stays there in any window; within 48px of
 the bottom the gap is kept in pixels, and a place held inside the window is not written back. What may hang on it and what makes
-way for it is `bars.svelte.ts` (`.claude/rules/v2-host.md`). The host hands the glass only the picture's bottom 320 CSS px, so a
+way for it is `bars.svelte.ts` (`.claude/rules/ui-bars.md`). The host hands the glass only the picture's bottom 320 CSS px, so a
 bar standing higher asks for a taller strip (`stripFor`). **Open:** the seek preview of a bar dragged to the top still opens
 upwards, over the title bar.
 
@@ -197,7 +197,7 @@ steps a second before; KNOWN-ISSUES 72, 89, 92). Done when onboarding resizes as
 
 Settings → Video on Windows, with more than one adapter: *Automatic* (the default), then each card by name; "power saving" and
 "high performance" would be the same two cards under vaguer names. It holds from the next start.
-`src-skathi/src/windows/gpu_choice.rs`; the rule is in `.claude/rules/v2-host.md`. **Known limits:**
+`src-skathi/src/windows/gpu_choice.rs`; the rule is in `.claude/rules/v2-picture.md`. **Known limits:**
 
 - A copying decoder named in `mpv.conf` (`d3d11va-copy`, `nvdec-copy`) uses the system's first card. With two cards of one
   vendor the encoder for a television is the vendor's choice of the two.
@@ -388,7 +388,7 @@ Off by default, one design for every maker. **A network finds the motion on a sm
 the film's frame goes through the upscaler that is on; RIFE 4.22-lite (MIT, built in) sees a 1280×720 copy, once a pair at t = 0.5,
 and gives its flow and mask; a shader warps and blends the two enlarged frames for each output time. So the heavy networks run for
 the film's frames only. `src-skathi/neural/src/motion`, libmpv's filter `fpmotion`; the filter's rules, Dolby Vision among them,
-are in `.claude/rules/v2-host.md`. What binds:
+are in `.claude/rules/v2-picture.md`. What binds:
 
 - **720p for the network** is within about 0.7 dB of 1080p, 540p is the step down for a slow machine, 360p wobbles. RIFE's own
   `scale` moves a still picture: give it a smaller picture at scale 1.
@@ -492,7 +492,7 @@ drag). Left: the same on Windows, and the wheel's scrub, which keeps exact frame
 mpv answers a seek with one frame and shows nothing of what it decoded on the way. `src-skathi/scrub/` reads the file itself, keeps
 VideoToolbox busy and shows every picture nearer to the pointer than the one on screen, under the drag, the click, the wheel's scrub
 and the seek keys over a local H.264 or HEVC file in MP4 or MKV: 120 different pictures a second forward and 47 back on 2160p HEVC
-with a keyframe every 12 s, where mpv shows 3 and 1. The rule is in `.claude/rules/v2-host.md`.
+with a keyframe every 12 s, where mpv shows 3 and 1. The rule is in `.claude/rules/v2-picture.md`.
 
 **Left to mpv**: HLG, HDR drawn as SDR, Dolby Vision, a video filter, an ICC profile, a tagged gamma other than BT.1886; links,
 torrents, casting; other codecs and containers. Fully saturated BT.601 colors differ by 5 to 8 levels of 255 (the pass clips where mpv
@@ -668,7 +668,7 @@ Should a control ever be wanted: seconds with Auto, never megabytes.
 ### V2-28. The system's own video upscalers and RTX Video HDR (in the player, 2026-12-10; Intel unverified)
 
 In the "Upscaling" row of the Picture submenu, each only on a machine that has it, in place of the shaders. `upscale-plan.ts`,
-`upscale.svelte.ts`, `src-skathi/src/windows/upscalers.rs`; the filter's rules are in `.claude/rules/v2-host.md`. What was measured:
+`upscale.svelte.ts`, `src-skathi/src/windows/upscalers.rs`; the filter's rules are in `.claude/rules/v2-picture.md`. What was measured:
 
 - **RTX Video Super Resolution** engages on sources of about 310 to 1440 lines, up to 2560 wide (`RTX_SOURCE`), an upscale only.
   1080p24 to 4K costs 16 % of an RTX 5080's 3D engine and 27 W. The strength is the NVIDIA app's.
@@ -798,7 +798,7 @@ fetching ahead of playback and a deadline a slow swarm runs out.
 
 `presets.ts`, `src-skathi/src/players.rs`: Frame Player, mpv, VLC, YouTube on both systems, MPC-HC on Windows, IINA on macOS. A preset
 sets the keys, the click and the double click, the wheel, both seek steps and whether the volume passes 100 %. **It changes behavior,
-never the layout** (the owner), and the viewer's own changes stay on top (`.claude/rules/v2-host.md`). A character another player binds
+never the layout** (the owner), and the viewer's own changes stay on top (`.claude/rules/v2-data.md`). A character another player binds
 is translated to Shift and the US-layout physical key; an action it lacks keeps our key if that is free. Every value is read from the
 player's source (mpv's `etc/input.conf`, VLC's `libvlc-module.c`, MPC-HC's `AppSettings.cpp`, IINA's `iina/config/*.conf`, YouTube's
 help page).

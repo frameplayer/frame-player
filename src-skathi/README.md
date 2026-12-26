@@ -3,7 +3,7 @@
 Version 2 is the player's interface drawn by [Skathi](https://github.com/argon-chat/skathi) instead of a web view,
 with mpv rendering through its render API into the page instead of into a native window behind it. Why and how:
 [docs/ROADMAP-v2.md](../docs/ROADMAP-v2.md) and [docs/native-frames.md](../docs/native-frames.md). Problems seen in
-builds of version 2, and their causes: [KNOWN-ISSUES.md](KNOWN-ISSUES.md). The rules, one paragraph each:
+builds of version 2, and their causes: [KNOWN-ISSUES.md](KNOWN-ISSUES.md). The rules, by area:
 [.claude/rules/v2-host.md](../.claude/rules/v2-host.md). The long text of this file, with its measurements and the
 history of the Skathi pins, was last in commit `3499a36f`.
 
@@ -95,7 +95,7 @@ What this page and host have to know of it:
   same way (`lib/step-glide.ts`, KNOWN-ISSUES 121). A trackpad's swipe on macOS is shared out per frame; `hptr:coast` of
   `FPUI_GLASS_SEQ` feeds one.
 - **Windows 11 can round a window's corners to any radius** (`appWindow.corner`): not taken yet; the title islands'
-  corners wait for it (ui-surfaces.md, "The corners are concentric").
+  corners wait for it (ui-look.md, "The corners are concentric").
 - **`app/sk.config.json` sets `"textRendering": "optimized"`** (DirectWrite): the closest to WebView2's text, against
   Skathi's own "skathi-mode", Windows' default and heavier. On Windows `Overrides.svelte` adds
   `font-dilation: luminance`, which brings light text on dark to Edge's weight. `SK_TEXT_RENDERING=skathi-mode` tries
@@ -126,7 +126,7 @@ Taken from Skathi (imported in `app/src/host/` only, from `skathi:*`):
 | Now Playing and the media keys, Windows | `navigator.mediaSession` (`media-session`) | `host/media-listing.ts`. macOS stays on `now_playing.rs`: the engine lists everything as music, writes the whole listing again, cover and all, at every change, and ties it to the window whose event is being answered |
 | The graphics card (Windows, the viewer's choice) | `gpu_adapters`, `active_gpu_adapter`, `Builder::prepare_data_dir`, `SK_ADAPTER` | `src/windows/gpu_choice.rs`, `host/graphics.ts`. Ours keeps the choice and the mark of a start that never drew: Skathi keeps none, a LUID ends with Windows' session, and `Builder::gpu_preference` is fixed before the single instance is settled |
 | Links and files from the system | Windows: `"singleInstance"`, `Builder::desktop_launch(true)`, `appLaunch` (its `url`, `argv` and `launch` event), `registerProtocol`. macOS: `Builder::on_open_urls` | `host/app.ts`, `host/connect.ts`, `windows/app.rs`, `macos/app.rs`; the rules are under the table |
-| Haptics on a Mac's trackpad | the haptics of the runtime | `host/haptics.ts` `alignmentTick` |
+| Haptics on a Mac's trackpad | `appHaptics` | `host/haptics.ts` `alignmentTick` |
 | Text on the clipboard, the system's language, storage | `navigator.clipboard`, `navigator.language`, `localStorage` | the page; a text field's menu is `FieldMenu.svelte` (the engine has none, nor a way to ask its editor for a paste) |
 
 `SK_SHELL=record` makes `appShell` check a call and answer without opening anything, with a `[shell]` line on stderr
@@ -172,8 +172,8 @@ Not used at all: the tray, global hotkeys and gamepads (their Cargo features are
 `TcpSocket` (`sockets`, off), `skathi:serial`, `skathi:hid`, `skathi:usb`, `skathi:diagnostics`, `Builder::std_module`.
 Touch is Windows' and Wayland's; no touch screen has been tried.
 
-**A window of another process: the guest.** Its rules are in `.claude/rules/v2-host.md`, "Another window of the player
-is another process, and it is a guest". What is where:
+**A window of another process: the guest.** Its rules are in `.claude/rules/v2-data.md`, "Another window of the player
+is another process, and a guest". What is where:
 
 - `src/guest.rs` starts this executable with `FP_GUEST_DIR` (its folder under the cache's `guests/`, which
   `commands::data_dir` and `cache_dir` answer with), `FP_GUEST_ROOT`, `FP_GUEST_ORIGIN` and `FP_GUEST_FILES` (a JSON

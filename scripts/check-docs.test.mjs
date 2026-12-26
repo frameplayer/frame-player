@@ -64,7 +64,8 @@ test('a heading quoted after a document is in it', () => {
 test('every rule path matches a file, and the rule files stay small', () => {
   const rule = (glob, size = 0) => ({ '.claude/rules/x.md': `---\npaths:\n  - "${glob}"\n---\n${'x'.repeat(size)}\n` });
   passes(rule('docs/**'));
-  passes(rule('**/{a,b}.md'));
+  passes(rule('**/{a,ROADMAP}.md'));
+  fails(rule('**/{a,gone}.md'), /the path "\*\*\/gone\.md" matches no file/);
   fails(rule('src/**'), /the path "src\/\*\*" matches no file/);
   fails(rule('docs/*.md', 15_000), /over its ceiling of 15000/);
 });
