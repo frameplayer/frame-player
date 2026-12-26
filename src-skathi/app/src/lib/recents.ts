@@ -5,7 +5,8 @@
  * does the reading and the writing.
  */
 
-import { baseName, displayName, normalizePath, parseEpisode, type EpisodeRef } from './format';
+import { baseName, displayName, normalizePath, parseEpisode, pathUnder, type EpisodeRef } from './format';
+import { isFsRoot, sourceKind } from './privacy';
 
 export type RecentItem = {
   /// The source identity (`sourceId`). Carried beside `path` because the two
@@ -122,6 +123,49 @@ export function seriesOf(
   if (!title) title = baseName(root).replace(/[._]+/g, ' ').trim();
   if (!title) return null;
   return { key: `${normalizePath(root)}\n${fold(title)}`, title, episode };
+}
+
+/** Which card an entry stands on: its series', or its own. */
+function cardKey(item: Pick<RecentItem, 'id' | 'path'>): string {
+  return seriesOf(item)?.key ?? item.id;
+}
+
+/**
+ * Whether an entry is shown on the start screen, by the folders chosen for it (Settings →
+ * Appearance; none chosen: everything is). It hides and nothing else: what may be *kept* about a
+ * file is `isPrivateUnder`'s, and neither asks the other. So where that one refuses what it cannot
+ * place, this one shows it: only a file on disk is judged, by its own path. A torrent, a link and a
+ * plugin's film were opened from a list of their own, are in no folder the viewer chose, and stay.
+ *
+ * A pin is an explicit wish, and it is the card's: every episode of a pinned series stays, or its
+ * card would go on opening the last one pinned.
+ */
+export function shownFrom(
+  folders: readonly string[],
+  pinned: readonly Pick<RecentItem, 'id' | 'path'>[],
+): (item: Pick<RecentItem, 'id' | 'path'>) => boolean {
+  const roots = folders.filter((dir) => dir.trim() !== '');
+  if (!roots.length) return () => true;
+  const kept = new Set(pinned.map(cardKey));
+  return (item) =>
+    sourceKind(item.id) !== 'file' ||
+    roots.some((root) => isFsRoot(root) || pathUnder(item.path, root)) ||
+    kept.has(cardKey(item));
+}
+
+/**
+ * The newest `limit` of the entries that are shown and the newest `limit` of the rest: what is
+ * hidden takes no place from what is shown, and is there when the folders are taken off. The newest
+ * `limit` of them all are always among these, so a choice of folders made and undone costs nothing.
+ */
+export function newestOfEach<T extends { ts: number }>(
+  map: Record<string, T>,
+  limit: number,
+  shown: (id: string, entry: T) => boolean,
+): Record<string, T> {
+  const all = Object.entries(map).sort(([, a], [, b]) => a.ts - b.ts);
+  const keep = new Set([true, false].flatMap((is) => all.filter(([id, v]) => shown(id, v) === is).slice(-limit)).map(([id]) => id));
+  return Object.fromEntries(Object.entries(map).filter(([id]) => keep.has(id)));
 }
 
 /** The entries as cards, newest first. */

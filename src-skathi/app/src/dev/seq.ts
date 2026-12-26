@@ -435,6 +435,8 @@ export function installSeq(): void {
             m.updater.percent = pct ? Number(pct) : null;
             m.updater.ready = !pct;
           });
+          // titlealign:<center|left>: where the film's title starts.
+          else if (act.startsWith('titlealign:')) void import('$lib/title-align.svelte').then((m) => m.setTitleAlign(m.parseTitleAlign(act.slice(11))));
           else if (act.startsWith('winbtn:')) void import('$lib/window-look.svelte').then((m) => m.setWindowButtons(act.slice(7) as never));
           else if (act.startsWith('settings:')) void import('$lib/overlays.svelte').then((m) => {
             if (act.slice(9)) m.openSettings(act.slice(9));

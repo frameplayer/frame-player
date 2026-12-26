@@ -15,9 +15,11 @@
   import { DEMO_FRAME } from '$lib/demo-frame';
   import { borderWidth } from '$lib/dom';
   import { t } from '$lib/i18n.svelte';
-  import { FRAME, PICTURE_H, PICTURE_W, REST_W, TIME_W, TRANSPORT_W, VOLUME_W, lookPicture, type Box } from '$lib/look-picture';
+  import { FRAME, PICTURE_H, PICTURE_W, REST_W, TIME_W, TITLE_W, TRANSPORT_W, VOLUME_W, lookPicture, type Box } from '$lib/look-picture';
   import { LOOK_STILL } from '$lib/look-still';
+  import { IS_MAC } from '$lib/platform';
   import { THICKNESS_PX, seekbarLook, timeReadout } from '$lib/seekbar.svelte';
+  import { titleAlign } from '$lib/title-align.svelte';
 
   let width = $state(0);
   const k = $derived(width / PICTURE_W);
@@ -26,6 +28,9 @@
   const pic = $derived(lookPicture(look, resolve(withPick(appearance.picks, 'bar', 'glass'), appearance.caps), row));
   const line = $derived(barIconLine(barIcons.style, look.width === 'floating'));
   const trackH = $derived((3 * THICKNESS_PX[seekbarLook.thickness].track) / THICKNESS_PX.normal.track);
+
+  const left = $derived(titleAlign.side === 'left');
+  const titleTop = $derived(look.title !== 'bar');
 
   /// The panel's material. Fading out under the classic bar it keeps the one it had.
   let material = $state<BarStyle>(untrack(() => (appearance.look.bar === 'minimal' ? 'glass' : appearance.look.bar)));
@@ -47,6 +52,10 @@
   </svg>
 {/snippet}
 
+{#snippet isle(text: string)}
+  <span class="lp-isle" data-bar={look.bar} style="padding: 0 {px(9)}; line-height: {px(18)}; border-radius: {px(9)}">{text}</span>
+{/snippet}
+
 <div class="lp" class:classic={look.bar === 'minimal'} style="height: {width ? px(PICTURE_H) : 'auto'}; font-size: {px(10.5)}; line-height: {px(14)}" {@attach borderWidth((px) => (width = px))} aria-hidden="true">
   {#if width}
     <img class="lp-film" src={LOOK_STILL} alt="" />
@@ -56,9 +65,13 @@
 
     <!-- The top: the title and the mark, each on glass, or on the classic bar's shade. -->
     <div class="lp-shade top" style="height: {px(44)}"></div>
-    <div class="lp-top" class:gone={look.title === 'bar'} style="top: {px(10)}; left: 0; right: 0"><span class="lp-isle" data-bar={look.bar} style="padding: 0 {px(9)}; line-height: {px(18)}; border-radius: {px(9)}">{t('look.title')}</span></div>
-    <div class="lp-top end" style="top: {px(10)}; right: {px(10)}"><span class="lp-isle" data-bar={look.bar} style="padding: 0 {px(9)}; line-height: {px(18)}; border-radius: {px(9)}">{APP_NAME}</span></div>
-    <div class="lp-part lp-bartitle" class:gone={!titleInBar(look.title)} style="{at(pic.title.x - 60, pic.title.y - 1)}; width: {px(120)}">{t('look.title')}</div>
+    <!-- The title in its two places, each fading where it stands: a text's alignment does not travel. -->
+    <div class="lp-top" class:gone={!titleTop || left} style="top: {px(10)}; left: 0; right: 0">{@render isle(t('look.title'))}</div>
+    <div class="lp-top" class:gone={!titleTop || !left} style="top: {px(10)}; left: {px(10)}">{@render isle(t('look.title'))}</div>
+    <!-- On Windows a title at the left stands in place of the player's name. -->
+    <div class="lp-top end" class:gone={!IS_MAC && titleTop && left} style="top: {px(10)}; right: {px(10)}">{@render isle(APP_NAME)}</div>
+    <div class="lp-part lp-bartitle" class:gone={!titleInBar(look.title) || left} style="{at(pic.title.x - TITLE_W / 2, pic.title.y - 1)}; width: {px(TITLE_W)}">{t('look.title')}</div>
+    <div class="lp-part lp-bartitle left" class:gone={!titleInBar(look.title) || !left} style="{at(pic.titleLeft.x, pic.titleLeft.y - 1)}; width: {px(TITLE_W)}">{t('look.title')}</div>
 
     <div class="lp-part" style={at(pic.elapsed.x, pic.elapsed.y - 1)}>18:42</div>
     <div class="lp-part lp-total" style="{at(pic.total.right - TIME_W, pic.total.y - 1)}; width: {px(TIME_W)}">{timeReadout.remaining ? '−27:23' : '46:05'}</div>
@@ -171,6 +184,10 @@
     text-align: center;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .lp-bartitle.left {
+    text-align: left;
   }
 
   .classic .lp-shade {

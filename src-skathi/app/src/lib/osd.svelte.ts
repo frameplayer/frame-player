@@ -30,6 +30,8 @@ class Osd {
    * the plate back.
    */
   leaving = $state<OsdState | null>(null);
+  /** The plate as laid out, for what has to stand clear of it (SpeedPill.svelte). Null with none mounted. */
+  box = $state.raw<OsdPlateBox | null>(null);
 }
 
 /** The fade-out's length: the transition of `.osd.leaving` in Osd.svelte. */
@@ -52,6 +54,29 @@ function leave() {
 /** Current popup, or null. Read from markup. */
 export function osd(): OsdState | null {
   return state.current;
+}
+
+export interface OsdPlateBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Where the popup's plate is, or null. */
+export const osdBox = (): OsdPlateBox | null => state.box;
+
+/** An attachment of the plate: keeps `osdBox` while it is mounted. The layout's box, not the scaled one. */
+export function measureOsd(el: HTMLElement) {
+  const measure = () => {
+    state.box = { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
+  };
+  const resized = new ResizeObserver(measure);
+  resized.observe(el);
+  return () => {
+    resized.disconnect();
+    state.box = null;
+  };
 }
 
 /** The popup on screen, fading out included, and whether it is fading. Read from markup. */

@@ -17,6 +17,7 @@
   import RtxBadge from '$lib/components/RtxBadge.svelte';
   import Curtain from '$lib/components/Curtain.svelte';
   import Dialogs from '$lib/components/Dialogs.svelte';
+  import FieldMenu from '$lib/components/FieldMenu.svelte';
   import PreciseHint from '$lib/components/PreciseHint.svelte';
   import MiniButton from '$lib/components/MiniButton.svelte';
   import MiniTab from '$lib/components/MiniTab.svelte';
@@ -25,6 +26,7 @@
   import ResizeEdges from '$lib/components/ResizeEdges.svelte';
   import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
   import CastScreen from '$lib/components/CastScreen.svelte';
+  import SpeedPill from '$lib/components/SpeedPill.svelte';
   import SkipButton from '$lib/components/SkipButton.svelte';
   import { skipNotice } from '$lib/skip-notice.svelte';
   import NeuralHint from '$lib/components/NeuralHint.svelte';
@@ -528,6 +530,7 @@
     noVideo={startScreen.showEmpty}
     fullscreen={chrome.fullscreen}
     barSide={chrome.barSide}
+    rightSide={chrome.rightSide}
     barTitleText={title.barTitleText}
     titleSlide={title.titleSlide}
     bind:brandEl={chrome.brandEl}
@@ -555,6 +558,7 @@
   <ResizeEdges />
 
   <Dialogs />
+  <FieldMenu />
 
   {#if announce.toast && startScreen.showEmpty && !chrome.fullscreen && !mini.on}
     <AnnounceToast shown={announce.toast} />
@@ -595,6 +599,8 @@
   <MiniButton />
 
   <PreciseHint />
+
+  <SpeedPill />
 
   {#if !startScreen.showEmpty}
   <Osc gone={oscGone.on} />

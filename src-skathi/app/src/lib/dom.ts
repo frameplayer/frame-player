@@ -7,11 +7,10 @@ import type { Attachment } from 'svelte/attachments';
 /// dialog backdrop hands to `oncontextmenu`, while the page's own
 /// `onContextMenu` has to make the identical text-field exception.
 
-/// The system's own context menu is the only way to copy or paste in a text
-/// field once the app has replaced the menu bar's Copy item (see the macOS menu
-/// notes in docs/rules/window.md), so the player must never take that offer away.
-/// Suppressing it there is how the link field ended up with no way to paste at
-/// all.
+/// A text field has a menu of its own (`FieldMenu.svelte`), the only way to copy
+/// or paste there with the mouse, so the player's must never open over one. It
+/// takes the event before anything of the page's; this is for the fields it
+/// leaves (a disabled one, a slider).
 export function inTextField(e: Event): boolean {
   const target = e.target as HTMLElement | null;
   return !!target?.closest('input, textarea, [contenteditable="true"]');

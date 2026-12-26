@@ -59,6 +59,7 @@ import {
   toggleMute,
   togglePause,
 } from './playback.svelte';
+import { raiseTip, VOLUME_CONTROL } from './tooltip.svelte';
 import { DELAY_STEP, clearAbLoop, cycleAbLoop, cycleLoop, player } from './player.svelte';
 import { copyScreenshot, saveScreenshot } from './screenshot';
 import { endKeyScrub, scrubBy } from './seek.svelte';
@@ -498,7 +499,7 @@ const WHEEL_AXIS_RESET_MS = 400;
 /// everywhere else — scrolling the queue was changing the volume. One list
 /// here rather than a stopPropagation on each surface, because that is a
 /// list nobody sees until the one surface missing from it is found by hand.
-const WHEEL_SURFACES = '.skiprow, .neural-hint, .ctxmenu, .popmenu, .menu, .settings, .settings-backdrop, .roompanel, .looklive, .overlay, .choose-pop, .pn';
+const WHEEL_SURFACES = '.skiprow, .neural-hint, .ctxmenu, .popmenu, .cardmenu, .menu, .settings, .settings-backdrop, .roompanel, .looklive, .overlay, .choose-pop, .pn';
 
 /**
  * Fingers lifted off the trackpad, which macOS reports and Windows does not.
@@ -551,8 +552,15 @@ function wheelOver(target: EventTarget | null): 'seekbar' | 'volume' | null {
   const el = target as HTMLElement | null;
   if (el?.closest('.seekwrap')) return 'seekbar';
   // The slider in the row, or the popup it becomes in a narrow one.
-  if (el?.closest('.volumebar, .volpop')) return 'volume';
+  if (el?.closest(VOLUME_CONTROL)) return 'volume';
   return null;
+}
+
+/// The wheel's volume. Over the volume's own control the readout is that control's tip, up from the first notch and
+/// not after a hover's delay; anywhere else it is the OSD (`osdVolume` asks which).
+function wheelVolume(e: WheelEvent, by: number) {
+  if (playback.can.volume && wheelOver(e.target) === 'volume') raiseTip(e.target);
+  nudgeVolume(by);
 }
 
 /// There is a picture here to zoom: not an idle player, a song, or a film that
@@ -581,7 +589,7 @@ function onDemoWheel(e: WheelEvent) {
   const r = wheel.feed(wheelInput(e), mode, seekSteps.wheelStep, feelOf(e), trying);
   if (!r) return;
   if ('volume' in r) {
-    if (demo.sound) nudgeVolume(r.volume);
+    if (demo.sound) wheelVolume(e, r.volume);
   } else if ('seek' in r) tryScrub(r.seek);
 }
 
@@ -653,7 +661,7 @@ export function onWheel(e: WheelEvent) {
   if (!r) return;
   // A seek, a zoom or a pan can still come out while casting, from a gesture
   // locked before the session began; it has nowhere to go.
-  if ('volume' in r) nudgeVolume(r.volume);
+  if ('volume' in r) wheelVolume(e, r.volume);
   else if ('seek' in r) {
     if (!remote) scrubBy(r.seek);
   } else if (!zooms) return;

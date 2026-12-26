@@ -4,10 +4,13 @@
  */
 
 import { asLayout, asTab, type HomeLayout, type HomeTab } from './home-layout';
+import { shownFrom, type RecentItem } from './recents';
 
 /// Keys of their own: `frameplayer.home`, beta.63's switch of a large card, means nothing any more.
 const LAYOUT_KEY = 'frameplayer.homeLayout';
 const TAB_KEY = 'frameplayer.homeTab';
+/// Not a field of `frameplayer.history`: what is kept there are the privacy rules, and this is none.
+const FOLDERS_KEY = 'frameplayer.homeFolders';
 
 function read(key: string): string | null {
   try {
@@ -25,6 +28,15 @@ function write(key: string, value: string) {
   }
 }
 
+function readFolders(): string[] {
+  try {
+    const list: unknown = JSON.parse(read(FOLDERS_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((dir): dir is string => typeof dir === 'string' && dir.trim() !== '') : [];
+  } catch {
+    return [];
+  }
+}
+
 class Home {
   /// Every card instead of one row of them.
   all = $state(false);
@@ -37,6 +49,8 @@ class Home {
   layout = $state<HomeLayout>(asLayout(read(LAYOUT_KEY)));
   /// The tab of the centered layout, as it was last chosen: it may have nothing to show (`tabIn`).
   tab = $state<HomeTab>(asTab(read(TAB_KEY)));
+  /// The folders whose files the lists show; empty: every file. It hides, and nothing else (`shownFrom`).
+  folders = $state<string[]>(readFolders());
 }
 
 export const home = new Home();
@@ -49,6 +63,17 @@ export function setHomeLayout(layout: HomeLayout) {
 export function setHomeTab(tab: HomeTab) {
   home.tab = tab;
   write(TAB_KEY, tab);
+}
+
+/// Changed through `addHomeFolder` and `removeHomeFolder` (history.svelte.ts), which read the lists again.
+export function setHomeFolders(folders: string[]) {
+  home.folders = folders;
+  write(FOLDERS_KEY, JSON.stringify(folders));
+}
+
+/** Of what the history holds, what the start screen shows. */
+export function shownOnHome(items: readonly RecentItem[]): RecentItem[] {
+  return items.filter(shownFrom(home.folders, items.filter((item) => item.pinned)));
 }
 
 /** Back to what the screen opens on. */
