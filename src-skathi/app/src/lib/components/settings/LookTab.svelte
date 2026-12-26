@@ -1,7 +1,5 @@
 <script lang="ts">
-  /// Settings → Appearance: the linked choices of the look (the same the
-  /// setup shows) under one picture of them, when the bars and the cursor go, the seekbar's look, the
-  /// type, and the home screen.
+  /// Settings → Appearance.
   import LookChoices from '$lib/components/LookChoices.svelte';
   import HomeLayoutCards from '$lib/components/settings/HomeLayoutCards.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
@@ -47,8 +45,7 @@
   <SwitchRow {id} {hint} on={windowPrefs[key]} onclick={() => toggleWindowPref(key)} />
 {/snippet}
 
-<!-- Only where the host can draw more than one look: version 1's window has
-     the classic bar and nothing to choose between. -->
+<!-- Only where the host can draw more than one look. -->
 {#if appearance.caps.panel}
   <div class="set-group">{t('sec.look')}</div>
   <div class="set-panel">
@@ -73,10 +70,7 @@
 <!-- When the bars and the cursor go, and how: the look of the controls over time, beside their look. -->
 <div class="set-group">{t('sec.chrome')}</div>
 <div class="set-panel">
-  <!-- A pill, not a switch: three named places the controls may fade in,
-       and the middle one is the answer for anybody who comes from VLC or
-       MPC. The cursor is the same question asked of the pointer, answered
-       separately so the bar can stay while the pointer goes. -->
+  <!-- The cursor is the same question asked of the pointer, answered apart: the bar can stay while the pointer goes. -->
   <SettingRow id="set.autohide" hint={t('set.autohide_hint')}>
     <div class="segmented">
       {#each AUTO_HIDE_CHOICES as v (v)}
@@ -87,9 +81,8 @@
     </div>
   </SettingRow>
 
-  <!-- One delay for the bars and the cursor, because it is one timer: the
-       pointer resting. Kept on screen under `never` rather than removed — the
-       cursor still reads it there. -->
+  <!-- One timer for the bars and the cursor, the pointer resting. Kept on screen under `never`: the cursor still reads
+       it there. -->
   <SettingRow id="set.hide_delay" hint={t('set.hide_delay_hint')}>
     <div class="segmented">
       {#each HIDE_DELAY_CHOICES as v (v)}
@@ -100,9 +93,7 @@
     </div>
   </SettingRow>
 
-  <!-- How long the going takes, beside when it starts: two rows, the window's and the mini
-       player's, since the mini player's controls over a small picture want a quicker fade
-       (`chrome-fade.ts`). -->
+  <!-- The mini player's own: its controls over a small picture want a quicker fade (`chrome-fade.ts`). -->
   {#snippet fadePills(which: 'fade' | 'miniFade')}
     <div class="segmented">
       {#each CHROME_FADE_CHOICES as v (v)}
@@ -128,7 +119,7 @@
   {@render windowSwitch('barOnOpen', 'set.bar_on_open', t('set.bar_on_open_hint'))}
 </div>
 
-<!-- The control bar's glyphs, outline or solid (bar-icons.ts), the same on every bar. Not in onboarding, which has no room for it. -->
+<!-- The same glyphs on every bar (bar-icons.ts). Not in onboarding, which has no room for it. -->
 <div class="set-group">{t('sec.look_icons')}</div>
 <div class="set-panel">
   <SettingRow id="set.bar_icons" hint={t('set.bar_icons_hint')}>
@@ -161,9 +152,7 @@
   />
 </div>
 
-<!-- The text's face, and whose digits stand in it: "auto" is the text face's own, as the other
-     "auto" choices of the look follow something else (the owner, task 13; «Детали 2» 17). Applies at
-     once, everywhere. -->
+<!-- The text's face, and whose digits stand in it: "auto" is the text face's own. -->
 <div class="set-group">{t('sec.look_type')}</div>
 <div class="set-panel">
   <SettingRow id="set.font" hint={t('set.font_hint')}>
@@ -206,8 +195,7 @@
       {/each}
     </div>
   </SettingRow>
-  <!-- What the lists show, not what is kept: the folders that decide that are on the History tab,
-       and each hint names the other row. -->
+  <!-- What the lists show, not what is kept: that is on the History tab, and each hint names the other row. -->
   <SettingRow id="set.home_folders" hint={t('set.home_folders_hint')} muted={!history.prefs.enabled}>
     {#snippet below()}
       <FolderList
@@ -221,9 +209,8 @@
       />
     {/snippet}
   </SettingRow>
-  <!-- Only while the catalog is on (Settings → Torrents): without it nothing is looked up whatever this
-       says. Its hint says what is sent, as the catalog's does. Turned on here, what the start screen
-       already holds is looked up. -->
+  <!-- Only while the catalog is on (Settings → Torrents): without it nothing is looked up. Turned on here, what the start
+       screen already holds is looked up. -->
   {#if catalog.enabled}
     <SwitchRow
       id="covers.setting"
@@ -236,8 +223,7 @@
       }}
     />
   {/if}
-  <!-- Only in season (holiday-hat.ts): outside it there is nothing to switch. Off holds for this
-       season, and the hint says when the hat comes back. -->
+  <!-- Only in season (holiday-hat.ts); off holds for this season. -->
   {#if holidayHat.season !== null}
     <SwitchRow
       id="set.holiday_hat"

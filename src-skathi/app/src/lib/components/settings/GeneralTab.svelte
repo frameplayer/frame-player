@@ -1,6 +1,4 @@
 <script lang="ts">
-  /// Settings → General: the language, the window, the files the player opens
-  /// (the default app, a portable copy's handler), and the ways into the setup.
   import { portable, refreshHandler, setHandler } from '$lib/portable.svelte';
   import {
     canSetDefault,
@@ -31,13 +29,10 @@
   import { onMount } from 'svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
 
-  // Read whenever the page opens: another application, or the viewer in Finder, may have taken a
-  // type since the last look.
+  // Another application, or the viewer in Finder, may have taken a type since the last look.
   onMount(() => {
     void refreshDefaultApp();
-    // A portable copy's switch shows what the registry says now: another copy
-    // may have taken the file types while this one ran. Read again on opening
-    // and whenever the window comes back to the front; read-only, unlike
+    // What the registry says now: another copy may have taken the file types while this one ran. Read-only, unlike
     // `initPortable`, which also applies the saved preference.
     void refreshHandler();
     const onFocus = () => void refreshHandler();
@@ -81,14 +76,10 @@
   </SettingRow>
 </div>
 
-<!-- The window's own switches, which used to live only in the context menu and
-     the macOS menu bar — somebody looking for "remember the window's position"
-     looks here first. Same state as both menus, so nothing can disagree. -->
 <div class="set-group">{t('sec.window')}</div>
 <div class="set-panel">
   {@render windowSwitch('remember', 'ctx.win_remember')}
-  <!-- What a new picture does to the window: three named outcomes, so a
-       pill rather than the two switches it is stored as (`WindowFit`). -->
+  <!-- Three named outcomes, so a pill rather than the two switches it is stored as (`WindowFit`). -->
   <SettingRow id="ctx.win_fit" hint={t('set.win_fit_hint')}>
     <div class="segmented">
       {#each WINDOW_FIT_CHOICES as v (v)}
@@ -100,8 +91,8 @@
   </SettingRow>
   {@render windowSwitch('alwaysOnTop', 'ctx.win_ontop')}
   {@render windowSwitch('snapMini', 'ctx.win_snap')}
-  <!-- Windows only: on macOS the dark is AppKit's snapshot animation being
-       masked, and without it the title bar shows twice mid-transition. -->
+  <!-- Windows only: on macOS it masks AppKit's snapshot animation, and without it the title bar shows twice
+       mid-transition. -->
   {#if !IS_MAC}
     {@render windowSwitch('fsMask', 'set.fs_mask', t('set.fs_mask_hint'))}
   {/if}
@@ -109,10 +100,8 @@
   {#if windowTransition.fsSpace}
     {@render windowSwitch('fsSpace', 'set.fs_space', t('set.fs_space_hint'))}
   {/if}
-  <!-- Off by default: one window that takes the new file is what most players
-       do. A window opened by another is a copy of the settings that ends with
-       it, so the switch is not offered there, and the note says why nothing
-       changed in it will be kept. -->
+  <!-- A window opened by another is a copy of the settings that ends with it, so the switch is not offered there, and the
+       note says why nothing changed in it will be kept. -->
   {#if newWindowOffered()}
     <SwitchRow
       id="set.new_window"
@@ -126,21 +115,14 @@
   {/if}
 </div>
 
-<!-- What opens the player from outside: the default app for its file types,
-     and a portable copy's own registration. One group, so a question about
-     "which player opens my videos" has one place to look. Not on Windows in a
-     window another player opened, where none of its rows is offered. -->
+<!-- What opens the player from outside. Not on Windows in a window another player opened, where none of its rows is
+     offered. -->
 {#if IS_MAC || !isGuestWindow}
 <div class="set-group">{t('sec.files')}</div>
 <div class="set-panel">
-  <!-- macOS: the host's own count, not what was last asked for (Finder's
-       "Change All…" or another player may have taken a type since), and the
-       player takes the types itself. Windows lets no program choose a
-       default: the button opens the player's own page of Settings → Default
-       apps, where the viewer does. A window another player opened changes no
-       default (its record would go with its folder): on macOS the row only
-       says how things stand, and on Windows, where it is only the button, it
-       is not there. -->
+  <!-- macOS: the host's own count, not what was last asked for, since another player may have taken a type. Windows lets
+       no program choose a default: the button opens the system's page. A window another player opened changes no default
+       (its record would go with its folder): on macOS the row then only says how things stand. -->
   {#if IS_MAC || !isGuestWindow}
   <SettingRow id="set.default_app" hint={IS_MAC ? defaultHint() : t('set.default_app_win_hint')}>
     {#if !IS_MAC}
@@ -169,13 +151,9 @@
       onclick={() => setDefaultAudio(!defaultApp.audio)}
     />
   {/if}
-  <!-- Only a portable copy has this, and only because Windows gives it no
-       choice: a file type is a machine-side registration, so the one thing a
-       folder cannot carry is being found by the system. Off until the viewer
-       turns it on. The switch is the viewer's choice, so it can always be
-       taken back; when another copy has taken the types since, the note
-       under it says so. Not in a window another player opened: the choice
-       would go with its folder, and the host refuses it there. -->
+  <!-- Only a portable copy has this: on Windows a file type is a registration on the machine, the one thing a folder
+       cannot carry. The switch is the viewer's choice, and can be taken back when another copy has the types (the note).
+       Not in a window another player opened: the host refuses it there. -->
   {#if portable.active && !isGuestWindow}
     <SwitchRow
       id="set.handler"
@@ -197,9 +175,6 @@
   </div>
 {/if}
 
-<!-- The way into the interactive setup: the same choices made on a live preview, which is the easier
-     way to make them. A compact row, text and one button of the sheet's own size, since it is a way in
-     and not a setting. Beside the import, which is the same setup's step opened by itself. -->
 {#if onboardingOffered()}
   <div class="set-group">{t('sec.onboarding')}</div>
   <div class="set-panel">
@@ -209,8 +184,7 @@
   </div>
 {/if}
 
-<!-- The import from version 1: the setup's step, opened by itself. It is shown over the demo, so only
-     where the setup itself can be. -->
+<!-- The setup's import step, opened by itself. It is shown over the demo, so only where the setup itself can be. -->
 {#if onboardingOffered()}
   <div class="set-group">{t('sec.import_v1')}</div>
   <div class="set-panel">

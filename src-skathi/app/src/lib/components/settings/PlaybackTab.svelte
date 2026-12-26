@@ -1,6 +1,4 @@
 <script lang="ts">
-  /// Settings → Playback: seeking (the steps, precise seeking, the fast step back), the hover
-  /// preview, the queue.
   import { locale, t, type MessageKey } from '$lib/i18n.svelte';
   import { hintPair } from '$lib/keys.svelte';
   import { playlist, setPlaylistPref } from '$lib/playlist.svelte';
@@ -31,9 +29,8 @@
   };
 </script>
 
-<!-- Precise seeking, one switch per place the bar is held in (ROADMAP-v2 V2-15), and under a switch
-     that is on, where above the bar it begins: a threshold of each place's own, since the mini player's
-     bar sits near the bottom of a small picture and the window's does not. Not in onboarding. -->
+<!-- One switch per place the bar is held in, and under a switch that is on, where above the bar it begins: the mini
+     player's bar sits near the bottom of a small picture and the window's does not. Not in onboarding. -->
 {#snippet preciseSwitch(place: PrecisePlace, label: string)}
   <button
     class="switch"
@@ -100,9 +97,7 @@
 
 <div class="set-group">{t('sec.seek')}</div>
 <div class="set-panel">
-  <!-- Pills rather than a slider: nobody wants a 7-second step, and five
-       round numbers are quicker to hit than a thumb. The key names come from
-       the binding table, because the keys can be moved. -->
+  <!-- Pills rather than a slider: nobody wants a 7-second step. -->
   <SettingRow
     id="set.seek_short"
     hint={t('set.seek_short_hint', {
@@ -127,8 +122,7 @@
     {@render preciseSwitch('mini', t('set.precise_mini'))}
   </SettingRow>
 
-  <!-- Kept by the player, not in mpv.conf: it is not an mpv option but a
-       decision the frame stepper makes per file (frame-step.svelte.ts). -->
+  <!-- Not an mpv option but a decision the frame stepper makes per file (frame-step.svelte.ts), so not in mpv.conf. -->
   <SwitchRow
     id="vset.fast_backstep"
     hint={t('vset.fast_backstep_hint')}
@@ -137,8 +131,7 @@
   />
 </div>
 
-<!-- The hover preview over the seekbar: whether it stays while the knob is dragged, and how exact its
-     frame is. Where it sits and how its text is laid out are the look's (Settings → Appearance). -->
+<!-- Where the preview sits and how its text is laid out are the look's (Settings → Appearance). -->
 <div class="set-group">{t('sec.preview')}</div>
 <div class="set-panel">
   <SwitchRow
@@ -200,8 +193,8 @@
 
 </div>
 
-<!-- When the player skips by itself, one slider per kind, from at once to never: the button alone. The
-     credits' holds only while the next file comes by itself, and stands at the button without that. -->
+<!-- One slider per kind, from at once to never: the button alone. The credits' holds only while the next file comes by
+     itself, and stands at the button without that. -->
 <div class="set-group">{t('sec.skip')}</div>
 <div class="set-panel">
   <SettingRow id="set.skip_intro" hint={t('set.skip_intro_hint')}>
@@ -265,7 +258,6 @@
     line-height: 15px;
   }
 
-  /* The threshold under its switch: the label on the left, the slider and its readout on the right. */
   .precise-start {
     display: flex;
     flex-wrap: wrap;

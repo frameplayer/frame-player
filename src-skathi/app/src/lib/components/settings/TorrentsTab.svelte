@@ -1,6 +1,4 @@
 <script lang="ts">
-  /// Settings → Torrents: the catalog, the swarm's network, and where the data
-  /// is kept.
   import { torrentDir as torrentDirHost } from '$host/torrents';
 
   import { t } from '$lib/i18n.svelte';
@@ -36,22 +34,18 @@
   } from '$lib/catalog.svelte';
 
   interface Props {
-    /// Page-owned because they act on the torrent session, not on a setting:
-    /// one stops the session and rebuilds it, the other deletes data off the
-    /// disk.
+    /// The page's, because they act on the torrent session and its data, not on a setting.
     onToggleSeeding: () => void;
     onTogglePortForward: () => void;
     onSetProxy: (url: string) => void;
     onSetEncryption: (mode: Encryption) => void;
     onSetRoute: (route: Route) => void;
     onClearTorrentCache: () => void;
-    /// The proxy field's text. The dialog's rather than this tab's: an address
-    /// that cannot work is kept in the field and not applied (see `saveProxy`),
-    /// and it has to still be there after a visit to another tab.
+    /// The proxy field's text. The dialog's: an address that cannot work is kept in the field and not
+    /// applied (`saveProxy`), and has to be there after a visit to another tab.
     proxyVal: string;
-    /// Where torrents are written and whether that is the default, as last
-    /// read — the dialog's, so a second visit shows the last answer while it
-    /// asks again.
+    /// Where torrents are written and whether that is the default, as last read: the dialog's, so a second
+    /// visit shows the last answer while it asks again.
     torrentDir: string | null;
     torrentDirDefault: boolean;
   }
@@ -69,9 +63,7 @@
   }: Props = $props();
 
   // ---- Torrents ----
-  /// The three encryption modes, in the order they escalate. A table rather
-  /// than three hand-written buttons: the labels and the values then cannot
-  /// drift apart, which is the whole failure a pill row has.
+  /// In the order they escalate.
   const ENCRYPTION_MODES: readonly {
     id: Encryption;
     label: 'torrent.enc_off' | 'torrent.enc_on' | 'torrent.enc_only';
@@ -81,28 +73,20 @@
     { id: 'only', label: 'torrent.enc_only' },
   ];
 
-  // The same shape as the relay in History: written on leaving rather than on every
-  // keystroke, since applying it tears the session down and a half-typed host
-  // would do that for a value nobody meant to save.
+  // Written on leaving rather than on every keystroke: applying it tears the session down.
   const proxyOk = $derived(proxyLooksValid(proxyVal));
 
   function saveProxy(next: string) {
     const url = next.trim();
     proxyVal = url;
-    // Judged from the local rather than from the derived beside it. A `$derived`
-    // does re-evaluate the moment it is read again, so `proxyOk` here would be
-    // the new value — but that is a rule to lean on knowingly, and this reads
-    // the same either way. A shape that cannot work is kept in the field and
-    // not applied: the session would refuse it, and losing a working proxy over
-    // a typo in progress is worse than waiting for the address to be finished.
+    // A shape that cannot work is not applied: losing a working proxy over a typo in progress is worse
+    // than waiting for the address to be finished.
     if (proxyLooksValid(url)) onSetProxy(url);
   }
 
   // ---- The catalog ----
-  // Same shape as the relay in History and for the same reason: a half-typed host is
-  // a host, and the field has to show what will actually be used rather than
-  // what was typed — an empty entry falls back to the default rather than
-  // turning the feature off, which is what the switch beside it is for.
+  // The field shows what will be used rather than what was typed: an empty entry falls back to the
+  // default, and turning the feature off is the switch's.
   let indexerVal = $state(indexerUrl());
   let indexerKeyVal = $state(indexerApiKey());
   let tmdbVal = $state(tmdbUrl());
@@ -123,49 +107,36 @@
   }
 
 
-  /// Ask the router when the section that shows the answer comes up, and only
-  /// then: it is an SSDP search plus a SOAP round trip, and asking on every
-  /// settings opening would spend it on six tabs out of seven. Re-reads on each
-  /// visit rather than caching, because the answer legitimately changes — a
-  /// mapping appears once the first torrent builds the session. This tab is
-  /// mounted only while it is showing, so mounting is the visit.
+  /// Asked when this tab comes up, which is when it is mounted: it is an SSDP search plus a SOAP round trip,
+  /// and the answer changes (a mapping appears once the first torrent builds the session).
   $effect(() => {
     void refreshPortStatus();
     void readTorrentDir();
     void refreshNet();
   });
 
-  /// Where torrents are written, read from Rust rather than kept here: the
-  /// preference lives beside the data (a dot-file in the state directory) so
-  /// that a command arriving before this dialog has ever been opened still puts
-  /// files in the right place.
+  /// Where torrents are written. Read from the host: the preference lives beside the data, so that a command
+  /// arriving before this dialog has been opened still puts files in the right place.
   async function readTorrentDir() {
     const answer = await torrentDirHost<[string, boolean]>().catch(() => null);
     if (!answer) return;
-    // Assigned one at a time rather than destructured: `check-runes` reads
-    // writes syntactically, and a destructuring assignment is not one it sees —
-    // which would report this state as never written and make the gate a
-    // warning people learn to ignore.
+    // One at a time rather than destructured, which `check-runes` does not see as a write.
     torrentDir = answer[0];
     torrentDirDefault = answer[1];
   }
 
-  /// What the session is built with: a one-run answer to the VPN question
-  /// wins over the setting, and the list has to show what is really in use.
+  /// What the session is built with: a one-run answer to the VPN question wins over the setting.
   const routeNow = $derived<Route>(net.runRoute ?? torrentPrefs.route);
 
-  /// A named interface that is not there right now — unplugged, a VPN that is
-  /// off. Still listed, still selected: silently dropping it would change a
-  /// choice about where traffic goes behind the viewer's back, and a torrent
-  /// refused with "that interface is not connected" is the honest outcome.
+  /// A named interface that is not there right now (unplugged, a VPN that is off). Still listed and selected:
+  /// dropping it would change where traffic goes behind the viewer's back.
   const missingIface = $derived.by(() => {
     const r = routeNow;
     if (r.kind !== 'iface' || !net.view) return null;
     return net.view.interfaces.some((i) => i.name === r.name) ? null : r.name;
   });
 
-  /// Past the VPN: the swarm sees this machine's own address. A named tunnel
-  /// is not that, and neither is an interface that is not there to use.
+  /// The swarm sees this machine's own address.
   const exposed = $derived.by(() => {
     const r = routeNow;
     if (r.kind === 'direct') return true;
@@ -179,8 +150,7 @@
     return net.view?.interfaces.find((i) => i.name === name)?.label ?? name;
   }
 
-  /// Where the system would send the swarm right now, read off the system
-  /// rather than guessed from names — see `net_route::default_route_iface`.
+  /// Where the system would send the swarm right now, as the system answers (`default_route_iface`).
   const routeLine = $derived.by(() => {
     const v = net.view;
     if (!v?.via) return null;
@@ -189,9 +159,7 @@
       : t('torrent.route_via_direct', { name: ifaceLabel(v.via) });
   });
 
-  /// The sentence under the switch. `null` while it is off — a row that is off
-  /// has nothing to report, and a line saying so would be noise on the setting
-  /// most people will never turn on.
+  /// The sentence under the switch; none while it is off.
   const portLine = $derived.by(() => {
     if (!torrentPrefs.portForward) return null;
     if (torrent.portChecking) return t('torrent.port_checking');
@@ -208,12 +176,8 @@
 
 <div class="set-group">{t('sec.catalog')}</div>
 <div class="set-panel">
-  <!-- First in the tab, because "how do I find a release" comes before
-       "what happens to one I have". On by default, but the switch stays:
-       this is the only surface in the player that tells a third party what
-       somebody is *looking for* rather than acting on a file they already
-       hold, which is an argument for a way out rather than for hiding the
-       feature from everyone who never opens this sheet. -->
+  <!-- On by default, with a switch: this is the only surface that tells a third party what somebody is
+       looking for, rather than acting on a file they already hold. -->
   <SwitchRow
     id="catalog.setting"
     hint={t('catalog.setting_hint')}
@@ -221,12 +185,8 @@
     onclick={() => setCatalogEnabled(!catalog.enabled)}
   />
 
-  <!-- Shown only once the catalog is on: an address for a feature nobody
-       has enabled is a question about something that is not happening. -->
   {#if catalog.enabled}
-    <!-- The metadata service first, because it is the one the player itself
-         depends on: without it the panel still works but has no pictures,
-         which is the difference a viewer notices immediately. -->
+    <!-- The metadata service first: without it the panel has no pictures. -->
     <SettingRow id="catalog.tmdb_label" hint={t('catalog.tmdb_hint')}>
       <SetField
         value={tmdbVal}
@@ -238,19 +198,16 @@
 
     <SettingRow id="catalog.indexer_label" hint={t('catalog.indexer_hint')}>
       <div class="indexer">
-      <!-- The placeholder is whatever is *actually* being used when the
-           viewer has set nothing — the service's suggestion, when there is
-           one — and otherwise the shape of the address to paste, which is
-           the one thing the hint cannot show as well as an example can. -->
+      <!-- The placeholder is what is used when nothing is set, the service's suggestion, or else the shape of
+           the address to paste. -->
       <SetField
         value={indexerVal}
         placeholder={catalog.suggested || INDEXER_EXAMPLE}
         label={t('catalog.indexer_label')}
         onsave={saveIndexer}
       />
-      <!-- Its own field because that is where both servers show it: the
-           feed link in one place, the key on the dashboard or in the
-           settings. A key left inside the pasted address works as well. -->
+      <!-- Its own field because both servers show the two in different places. A key left inside the pasted
+           address works as well. -->
       <SetField
         value={indexerKeyVal}
         placeholder={t('catalog.indexer_key')}
@@ -265,15 +222,6 @@
 <div class="set-group">{t('sec.network')}</div>
 <div class="set-panel">
 
-  <!-- Seeding was under the privacy controls, on the argument that it is
-       the same kind of decision as an excluded folder — what leaves this
-       machine. That argument still holds and is not why it moved: a
-       viewer looking for anything about torrents had no section to look
-       in, and found the switch and the cache button by reading a tab
-       named "Основные" to the bottom. The two are here together because
-       they are the whole of what this player decides about a torrent —
-       what goes out, and what stays on the disk. A switch, because it is
-       on/off; the hint carries the legal weight. -->
   <SwitchRow
     id="torrent.seed"
     hint={t('torrent.seed_hint')}
@@ -281,15 +229,9 @@
     onclick={onToggleSeeding}
   />
 
-  <!-- **A pill and not a switch, because the middle value is the answer.**
-       Off / when possible / encrypted only: the middle one prefers MSE and
-       redials in the clear for a peer that will not do it, which is why it is
-       the default and why nobody should have to find this setting. The strict
-       one is for a network where the plaintext handshake is precisely what
-       gets cut — measured against the live Sintel swarm, a magnet still
-       resolved from the swarm in 840 ms and the file streamed at 2.2 MB/s
-       from 24 peers with every unencrypted peer refused, so it is a usable
-       setting rather than a way to sit alone. -->
+  <!-- "On" prefers MSE and redials in the clear for a peer that will not do it, so nobody should have to find
+       this setting. "Only" is for a network that cuts the plaintext handshake, and is usable: a public
+       swarm still streamed 2.2 MB/s from 24 peers. -->
   <SettingRow id="torrent.enc" hint={t('torrent.enc_hint')}>
     <div class="segmented">
       {#each ENCRYPTION_MODES as mode (mode.id)}
@@ -304,16 +246,9 @@
     </div>
   </SettingRow>
 
-  <!-- The only large lever left on peer count, and it is measured rather
-       than believed: of ~30 addresses one tracker's announce returned, 20–22
-       never answered a SYN — peers behind NAT, which can only ever dial us.
-       Public trackers, `numwant`, IPv6 and PEX were all measured and give
-       nothing here.
-
-       It carries a status line because the switch alone would be a claim:
-       librqbit's forwarder reports to nobody, and a router with UPnP
-       disabled swallows the request in silence. "On" and "working" are
-       different facts, so the row says both. -->
+  <!-- The one large lever on peer count: of ~30 addresses an announce returned, 20 to 22 never answered a SYN,
+       peers behind NAT that can only dial us. With a status line, because "on" and "working" differ: a router
+       with UPnP disabled swallows the request in silence. -->
   <SwitchRow
     id="torrent.port"
     hint={t('torrent.port_hint')}
@@ -329,15 +264,8 @@
     {/snippet}
   </SwitchRow>
 
-  <!-- **Which way out the swarm takes**, and a list rather than a switch
-       because "past the VPN" is not always one interface: it is the one the
-       machine would use with no tunnel *now*, and somebody with Wi-Fi and a
-       cable may want the other. Auto is first and the default — the system's
-       own choice, which is what every release before this one did.
-
-       The line above the list says where the traffic goes right now, as the
-       system answers it; the red line below says what leaving the VPN costs,
-       and is shown only while it is being paid. -->
+  <!-- Which way out the swarm takes. A list, because "past the VPN" is not always one interface. The line above
+       it says where the traffic goes right now, as the system answers. -->
   <SettingRow id="torrent.route" hint={t('torrent.route_hint')} top>
     {#snippet more()}
       {#if routeLine}
@@ -393,9 +321,8 @@
     </div>
   </SettingRow>
 
-  <!-- The question asked at the first torrent of a run when the system route
-       is a tunnel. A switch here because "remember" in that dialog is the
-       only other way to turn it off, and there has to be a way back. -->
+  <!-- "Remember" in the dialog that asks is the only other way to turn it off, and there has to be a way
+       back. -->
   <SwitchRow
     id="torrent.vpn_ask_setting"
     hint={t('torrent.vpn_ask_setting_hint')}
@@ -403,24 +330,12 @@
     onclick={() => setVpnAsk(!torrentPrefs.vpnAsk)}
   />
 
-  <!-- **The other control that decides where the traffic goes**, and a
-       field rather than a list because the address is somebody's own — a
-       VPN provider's SOCKS5 endpoint, a VPS — and there is nothing sensible
-       to guess on their behalf. Written on leaving it, like the relay and the
-       indexer above, and for the same reason: a half-typed host is a host,
-       and this one costs the running torrent to apply.
-
-       The hint carries what the proxy does *not* cover, because both halves
-       are found the hard way otherwise — the DHT and the UDP trackers keep
-       their own sockets, and BitTorrent inside a SOCKS5 tunnel is still
-       plaintext BitTorrent, so a network filtering on the protocol rather
-       than on the destination sees exactly what it saw before. -->
+  <!-- The hint says what the proxy does not cover: the DHT and the UDP trackers keep their own sockets, and
+       BitTorrent inside a SOCKS5 tunnel is still plaintext to a network that filters on the protocol. -->
   <SettingRow id="torrent.proxy" hint={t('torrent.proxy_hint')}>
     {#snippet more()}
-      <!-- Only the shape, and only for a value that cannot work at all:
-           `http://…` is what people paste out of habit and librqbit takes
-           SOCKS5 alone. Whether the proxy is *running* is the session's
-           question, and it answers it by refusing to start. -->
+      <!-- Only the shape: librqbit takes SOCKS5 alone. Whether the proxy is running, the
+           session answers by refusing to start. -->
       {#if !proxyOk}
         <div class="link-error">{t('torrent.proxy_bad')}</div>
       {/if}
@@ -434,13 +349,8 @@
   </SettingRow>
 </div>
 
-  <!-- **A setting rather than a question asked at the first torrent.** The
-       player has to work with nothing configured, and stopping somebody who
-       wants to watch an episode to ask about storage is a modal at the worst
-       moment — qBittorrent asks because it *is* a download manager. What the
-       default costs is discoverability: the cache directory is one the system
-       may empty and nobody browses by hand, so the path is printed here in
-       full and the folder button on the start screen opens it. -->
+  <!-- A setting rather than a question at the first torrent: the player has to work with nothing configured.
+       The default is a cache directory the system may empty, so its path is printed in full. -->
 <div class="set-group">{t('sec.storage')}</div>
 <div class="set-panel">
   <SettingRow id="torrent.dir" hint={t('torrent.dir_hint')}>
@@ -450,28 +360,9 @@
       {/if}
     {/snippet}
     {#snippet below()}
-    <!-- **Shaped as a field with its action inside it**, rather than as a
-         row of text with a button underneath. What it shows is a value that
-         can be changed, which is what a field looks like — and the excluded
-         folders' row, borrowed here first, is built for a *list*: short, and
-         inset by an icon it needs to distinguish one entry from the next.
-         There is one entry here and a label above it saying what it is. -->
     <div class="torrent-dir">
-      <!-- The container is rtl so the ellipsis eats the head of the path
-           rather than its tail — the meaningful part of a path is its last
-           components — and `bdi` isolates the direction, or the slashes,
-           being neutral characters, drift and "/Users/…" draws as "Users/…/". -->
       <span class="torrent-dir-path" title={torrentDir ?? ''}><bdi>{torrentDir ?? ''}</bdi></span>
-      <!-- **Both actions belong to the field, so both sit in it.** This was a
-           `.btn-outline` in `.link-actions` first — which is a dialog
-           *footer*: full size, pushed to the bottom right, reading as the
-           main action of the page rather than as an undo for one control.
-           Beside the picker it is unmistakably about this path, and the pair
-           needs no explanation of what it resets. One word for the same
-           reason the delay stepper's reset is one: the noun is already in the
-           label above, and a sentence here would squeeze the path.
-           Quieter than the picker on purpose — choosing is the action, going
-           back to the default is the correction. -->
+      <!-- Both actions belong to the field. The reset is one word, or it would squeeze the path. -->
       {#if !torrentDirDefault && !isGuestWindow}
         <button
           class="torrent-dir-reset"
@@ -497,8 +388,7 @@
     {/snippet}
   </SettingRow>
 
-  <!-- Streaming a torrent writes the pieces to disk, so a few films fill
-       a directory the viewer never chose to fill. -->
+  <!-- Streaming a torrent writes the pieces to disk, into a directory the viewer never chose to fill. -->
   <SettingRow id="torrent.cache_clear" hint={t('torrent.cache_hint')}>
     <button class="btn-danger" aria-label={t('torrent.cache_clear')} onclick={onClearTorrentCache}>
       {t('set.clear_action')}
@@ -507,21 +397,17 @@
 </div>
 
 <style>
-  /* The key sits under the address as the second half of one setting. */
   .indexer {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
-  /* The look of `.link-input`, with the path's two actions inside it. The right
-     side is the gap around the buttons; the left is the field's own 12px. */
+  /* The look of `.link-input`, with the path's two actions inside it. */
   .torrent-dir {
     display: flex;
     align-items: center;
-    /* Tighter than the 8px it was: this gap now also falls *between* the two
-       chips, and at 8px they read as two separate offers rather than as one
-       pair of actions belonging to the path beside them. */
+    /* The gap also falls between the two buttons, which read as one pair. */
     gap: 6px;
     padding: 4px 4px 4px 12px;
     border: 1px solid var(--line-hi);
@@ -532,8 +418,7 @@
   .torrent-dir-path {
     flex: 1;
     min-width: 0;
-    /* The tail is cut: Skathi has no `direction`, which version 1 used to cut
-       the start and keep a path's last components. */
+    /* The tail is cut, not the start: Skathi has no `direction`. The title has the whole path. */
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -542,8 +427,7 @@
     font-size: 13px;
   }
 
-  /* Inner radius = outer minus the gap, the concentric rule a rounded
-     box inside another rounded box has to obey or the two curves fight. */
+  /* Inner radius = outer minus the gap. */
   .torrent-dir-pick {
     flex: none;
     height: 28px;
@@ -562,9 +446,7 @@
     color: var(--fg);
   }
 
-  /* The picker's twin, one step quieter: same box, no fill until the pointer
-     arrives. Two filled chips side by side would be two equal offers, and they
-     are not — one chooses, the other undoes. */
+  /* No fill until the pointer arrives: one of the two chooses, the other undoes. */
   .torrent-dir-reset {
     flex: none;
     height: 28px;
@@ -583,8 +465,7 @@
     color: var(--fg);
   }
 
-  /* A live readout, not a second sentence of the hint: the color of a state
-     that is right once the router has confirmed the mapping. */
+  /* The router has confirmed the mapping. */
   .port-state.ok {
     color: var(--ok);
   }

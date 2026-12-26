@@ -1,8 +1,6 @@
 <script lang="ts">
-  /// Settings → Casting: the cache casting keeps for files a television cannot
-  /// play as they are, the conversions allowed without asking
-  /// (`convert-memory.ts`), and the server a room of "watching together" goes
-  /// through.
+  /// Settings → Casting: the cache casting keeps for files a television cannot play as they are, the conversions allowed
+  /// without asking (`convert-memory.ts`), and the server a room goes through.
   import { castCacheSize, castClearCache } from '$host/cast';
 
   import SetField from '$lib/components/settings/SetField.svelte';
@@ -21,8 +19,7 @@
   import { fmtSize } from '$lib/units';
 
   interface Props {
-    /// The cache's size on disk, as last read. The dialog's rather than this
-    /// tab's, so a second visit shows the last answer while it asks again.
+    /// As last read. The dialog's, so a second visit shows the last answer while it asks again.
     castCacheBytes: number | null;
   }
 
@@ -42,7 +39,7 @@
     castCacheBytes = await castCacheSize().catch(() => null);
   }
 
-  // This tab is mounted only while it is showing, so mounting is the visit.
+  // Mounted only while it is showing.
   $effect(() => {
     void refreshCastCacheSize();
   });
@@ -69,16 +66,12 @@
   }
 
   // ---- Watching together ----
-  // Written when the field is left rather than on every keystroke: a half-typed host is a
-  // host, and storing it means the room dialog would try to open it if the
-  // viewer left the sheet without blurring the field.
+  // Written when the field is left rather than on every keystroke: a half-typed host is a host.
   let relayVal = $state(relayUrl());
 
   function saveRelay(next: string) {
     setRelayUrl(next);
-    // Read back rather than kept: `setRelayUrl` trims and drops a trailing
-    // slash, and an empty entry falls back to the default — so the field has to
-    // show what will actually be used, not what was typed.
+    // Read back: `setRelayUrl` trims and drops a trailing slash, and an empty entry falls back to the default.
     relayVal = relayUrl();
   }
 </script>
@@ -132,19 +125,9 @@
 
 <div class="set-group">{t('sec.together')}</div>
 <div class="set-panel">
-  <!-- Watching together needs a server both ends agree on, and this is where
-       it lives rather than in the room dialog: practically nobody runs their
-       own, so a field on the way into every room was asking a question with
-       one answer. The room dialog points here when the address turns out to
-       be wrong, which is the only moment it matters.
-
-       Beside casting rather than under the history: both are watching on
-       another screen than this one, and the history tab is one story of what
-       is remembered and erasing it.
-
-       Empty means the default — `setRelayUrl` removes the key rather than
-       storing a blank — so the placeholder is the address itself and
-       clearing the field restores it instead of turning the feature off. -->
+  <!-- Here rather than in the room dialog, since practically nobody runs their own; the room dialog points here when the
+       address turns out to be wrong. Empty means the default (`setRelayUrl` removes the key), so the placeholder is the
+       address itself. -->
   <SettingRow id="sync.relay_label" hint={t('sync.relay_hint')}>
     <SetField
       value={relayVal}
