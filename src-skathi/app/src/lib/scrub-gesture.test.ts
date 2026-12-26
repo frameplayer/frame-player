@@ -1,5 +1,5 @@
 /** The wheel's scrub and a drag under the scrub engine's pictures: what mpv is sent, and when it plays. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sent: string[] = [];
 const props: Record<string, unknown> = {};
@@ -27,11 +27,12 @@ vi.mock('$host/settings-window', () => ({
   windowToFront: () => false,
 }));
 
-import { seekBy, seekFraction, togglePause } from './playback.svelte';
+import { playback, seekBy, seekFraction, togglePause } from './playback.svelte';
+import { seekChapter } from './player/chapters';
 import { player } from './player.svelte';
 import { sourceId } from './source';
 import { noteSeekLanded, undoStack } from './undo-log';
-import { endKeyScrub, endScrub, onSeekCancel, onSeekDown, onSeekMove, onSeekUp, resetSeekProbe, scrubBy, seek } from './seek.svelte';
+import { endKeyScrub, endScrub, initSeek, noteSeekReport, onSeekCancel, onSeekDown, onSeekMove, onSeekUp, resetSeekProbe, scrubBy, seek } from './seek.svelte';
 
 const bar = {
   matches: () => false,
@@ -68,6 +69,9 @@ async function answered() {
   sent.length = 0;
   vi.clearAllMocks();
 }
+
+/** A gesture's last seek has run its course: the next test's fake clock drops the timers still set. */
+afterEach(async () => void (await vi.advanceTimersByTimeAsync(5000)));
 
 describe('under the engine', () => {
   it('the wheel sends mpv one seek, and holds it until that has landed', async () => {
@@ -115,6 +119,133 @@ describe('under the engine', () => {
     expect(seek.value).toBeGreaterThan(500);
     onSeekCancel();
     expect(seek.value).toBe(100);
+  });
+});
+
+describe('the end of a gesture', () => {
+  const report = (pos: number) => {
+    player.timePos = pos;
+    noteSeekReport();
+  };
+
+  it('the knob waits for playback to come to the wheel\'s place', async () => {
+    await answered();
+    scrubBy(50);
+    await vi.advanceTimersByTimeAsync(0);
+    endScrub();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(props.pause).toBe(false);
+    // mpv has taken the seek and is still where it was.
+    report(100.04);
+    expect(seek.settling).toBe(true);
+    report(150);
+    expect(seek.settling).toBe(false);
+  });
+
+  it('without the engine too, with a preview still on its way', async () => {
+    host.scrubOpen.mockResolvedValueOnce(false);
+    scrubBy(50);
+    await vi.advanceTimersByTimeAsync(0);
+    endScrub();
+    expect(seek.settling).toBe(true);
+    await vi.advanceTimersByTimeAsync(510);
+    expect(seeks()).toEqual(['seek 150 absolute+exact', 'seek 150 absolute+exact']);
+    expect(seek.settling).toBe(true);
+    report(150);
+    expect(seek.settling).toBe(false);
+  });
+
+  it('the knob goes to where playback is when it never comes to the place', async () => {
+    await answered();
+    scrubBy(50);
+    endScrub();
+    player.timePos = 130;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seek.settling).toBe(false);
+    expect(seek.value).toBe(130);
+  });
+
+  it('another seek lets the knob go', async () => {
+    await answered();
+    scrubBy(50);
+    endScrub();
+    expect(seek.settling).toBe(true);
+    seekBy(5);
+    expect(seek.settling).toBe(false);
+  });
+
+  it('a drag that rested on its place does not hold the knob', async () => {
+    await answered();
+    onSeekDown(at(10));
+    onSeekMove(at(60));
+    await vi.advanceTimersByTimeAsync(700);
+    // mpv lands on the first frame at or after the place.
+    report(600.02);
+    onSeekUp(at(60));
+    expect(seeks()).toEqual(['seek 600 absolute+exact']);
+    report(600.06);
+    expect(seek.settling).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(props.pause).toBe(false);
+  });
+
+  it('nor does a seek to where the film already is, a frame off', async () => {
+    await answered();
+    player.timePos = 150.02;
+    scrubBy(-0.02);
+    endScrub();
+    report(150.06);
+    expect(seek.settling).toBe(false);
+  });
+
+  it('and so does a chapter', async () => {
+    initSeek({ stepMode: () => false, cancelStep: () => {}, flushStepThenCancel: () => {}, schedulePrewarm: () => {}, useStepEngine: false });
+    player.chapters = [{ index: 0, title: 'One', time: 300 }];
+    await answered();
+    scrubBy(50);
+    endScrub();
+    expect(seek.settling).toBe(true);
+    seekChapter(0);
+    expect(seek.settling).toBe(false);
+    player.chapters = [];
+  });
+
+  it('the wheel\'s own mute is gone from the volume bar at once', async () => {
+    props.mute = false;
+    player.muted = false;
+    player.volume = 50;
+    scrubBy(10);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(props.mute).toBe(true);
+    player.muted = true;
+    expect(playback.muted).toBe(false);
+    endScrub();
+    expect(playback.muted).toBe(false);
+    expect(props.mute).toBe(false);
+  });
+});
+
+describe('a click on the bar', () => {
+  it('shows the picture of the place and none on the way, and does not pause', async () => {
+    await answered();
+    onSeekDown(at(60));
+    // The hand is not quite still.
+    onSeekMove(at(61));
+    onSeekUp(at(61));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.scrubGo.mock.calls).toEqual([[610, 100, true]]);
+    expect(seeks()).toEqual(['seek 610 absolute+exact']);
+    expect(props.pause).toBe(false);
+  });
+
+  it('dragged on, it is a drag', async () => {
+    await answered();
+    onSeekDown(at(60));
+    onSeekMove(at(64));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.scrubGo.mock.calls).toEqual([[640, 100, false]]);
+    expect(props.pause).toBe(true);
+    onSeekCancel();
   });
 });
 

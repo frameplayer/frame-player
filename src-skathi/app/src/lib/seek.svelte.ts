@@ -51,7 +51,8 @@ let hooks: SeekHooks = {
 
 export function initSeek(config: SeekHooks) {
   // A service's chapter is sought to by time, past the same gate.
-  gateChapterSeeks(frameStepBeforeSeek);
+  // Any chapter is the newer word on where the knob belongs.
+  gateChapterSeeks(frameStepBeforeSeek, () => (seek.landing = null));
   hooks = config;
 }
 
@@ -65,6 +66,13 @@ const PREVIEW_TEXT = 27;
 const PREVIEW_CHAPTER = 17;
 /// Below this the popup is the time alone: a picture a few dozen pixels wide reads as broken.
 const PREVIEW_MIN_W = 48;
+
+/// The knob's place `to`, sent to at `at` (ms) from `was`.
+interface Landing {
+  to: number;
+  was: number;
+  at: number;
+}
 
 class Seek {
   /// Where the knob sits: a gesture's while one runs (`dragging`, `scrubbing`, `settling`), else `time-pos`'s.
@@ -92,8 +100,18 @@ class Seek {
   frameW = $state(PREVIEW_MAX_W);
   wrapEl = $state<HTMLElement | null>(null);
 
-  /// Holds the knob at the released position until the final seek lands.
-  settling = $state(false);
+  /// A resume holds the knob while its film opens (`resume.svelte.ts`).
+  private opening = $state(false);
+  /// A gesture's last seek is on its way (`holdKnob`).
+  landing = $state.raw<Landing | null>(null);
+  /// Holds the knob where it was put until playback is there.
+  get settling(): boolean {
+    return this.opening || this.landing !== null;
+  }
+  set settling(on: boolean) {
+    this.opening = on;
+    this.landing = null;
+  }
   /// A wheel scrub is running.
   scrubbing = $state(false);
   /// The scrub muted mpv for itself, which the volume bar must not show: it reads `playback.muted`.
@@ -109,6 +127,9 @@ export const seek = new Seek();
 let dragResume = false;
 /// The drag has moved at all — a plain click must not touch playback.
 let seekMoved = false;
+/// Where the bar was pressed, and how far (px) a pointer strays from there in a click: a hand moves it a little.
+let pressX = 0;
+const CLICK_SLOP_PX = 3;
 
 function seekFrac(e: PointerEvent): number {
   const el = seek.wrapEl ?? (e.currentTarget as HTMLElement);
@@ -138,7 +159,44 @@ function watchSeekCost(id: number, startedAt: number, target: number) {
   void waitPlaybackSettled(PROBE_LIMIT_MS).then(() => cost.landed(id, performance.now() - startedAt));
 }
 
+/// How long the knob waits for playback to come to it, and for the position after mpv's word that it has.
+const HOLD_MS = 4000;
+const REPORT_MS = 300;
+
+/// The gesture's last seek, `sent`, goes to `to`: the knob stays there until mpv reports the place. The command
+/// is answered while mpv is still where it was, and the knob would go back there for a moment.
+function holdKnob(to: number, sent: Promise<unknown>) {
+  const mine: Landing = { to, was: player.timePos, at: performance.now() };
+  if (arrived(mine)) return;
+  seek.landing = mine;
+  void sent
+    .then(() => waitPlaybackSettled(HOLD_MS))
+    .then(() => new Promise((done) => setTimeout(done, REPORT_MS)))
+    .then(() => {
+      // mpv landed somewhere else: a film with a picture every few seconds, the end of an A–B loop.
+      if (seek.landing !== mine) return;
+      seek.landing = null;
+      if (!seek.settling && !seek.dragging && !seek.scrubbing) seek.value = player.timePos;
+    });
+}
+
+function arrived({ to, was, at }: Landing): boolean {
+  const pos = player.timePos;
+  const played = ((performance.now() - at) / 1000) * Math.max(1, player.speed);
+  // A short jump begins within these bounds: then it is there once nearer to the place than to the start. Not from a
+  // start that is the place itself, a frame off.
+  const near = pos > to - 0.3 && pos < to + played + 0.5;
+  return near && (Math.abs(was - to) < 0.1 || Math.abs(pos - to) <= Math.abs(pos - was));
+}
+
+/// mpv has reported a position. Called before the knob is given it.
+export function noteSeekReport() {
+  if (seek.landing && arrived(seek.landing)) seek.landing = null;
+}
+
 export function issueSeek(pos: number, exact: boolean): Promise<unknown> {
+  // The newer word on where the knob belongs.
+  seek.landing = null;
   forgetPendingChapter();
   // A frame-stepping session hands mpv back first, or the seek is lost to the one the turn queues. Null
   // outside a session, which keeps this synchronous. A turn mpv refused drops this seek, which would run
@@ -238,15 +296,18 @@ export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   // Before the origin is read: undo goes back to where the held key had brought the film.
   endKeyScrub();
   began.drag = whereNow();
+  seek.landing = null;
   seek.dragging = true;
   seek.held = true;
+  pressX = e.clientX;
   seek.precise = false;
   seekMoved = false;
   dragShownAt = null;
   dragShownExact = false;
   pace.reset();
   dragResting = false;
-  void armEngine();
+  // From where the film is: a keyframe farther off than that would flash up before the first picture.
+  void armEngine(began.drag?.pos ?? null);
   const frac = seekFrac(e);
   const prefs = precisePrefs[place];
   seek.preciseOn = prefs.on;
@@ -350,7 +411,10 @@ export function onSeekMove(e: PointerEvent) {
     onSeekHover(e);
     return;
   }
-  if (!seekMoved) beginDragPause();
+  if (!seekMoved) {
+    if (Math.abs(e.clientX - pressX) < CLICK_SLOP_PX) return;
+    beginDragPause();
+  }
   seekMoved = true;
   seek.value = dragFrac(e) * player.duration;
   pace.move(seek.value, performance.now());
@@ -384,8 +448,6 @@ export function onSeekUp(e: PointerEvent) {
   // were exact already.
   seek.dragging = false;
   clearTimeout(dragSettleTimer);
-  // Or `time-pos` writes the old (preview) position into the knob.
-  seek.settling = true;
   // The exact frame is already shown (the cursor rested before release): a superfluous seek looks like a
   // jump to another frame.
   const alreadyThere =
@@ -394,11 +456,14 @@ export function onSeekUp(e: PointerEvent) {
   // the answer.
   shareSeek(seek.value);
   noteSeek(began.drag, seek.value);
-  // The engine's picture of the place, a click's included, until mpv's seek has landed.
-  if (!alreadyThere) engine.go(player.filePath ?? '', seek.value);
+  // The engine's picture of the place until mpv's seek has landed. A click has no way there to show: a keyframe
+  // on it would be a flash of another picture.
+  if (!alreadyThere) engine.go(player.filePath ?? '', seek.value, !seekMoved);
   engine.end(!alreadyThere);
-  void (alreadyThere ? Promise.resolve() : issueSeek(seek.value, true)).finally(() => {
-    seek.settling = false;
+  const sent = alreadyThere ? Promise.resolve() : issueSeek(seek.value, true);
+  // Or `time-pos` writes the old (preview) position into the knob.
+  if (!alreadyThere) holdKnob(seek.value, sent);
+  void sent.finally(() => {
     if (dragResume) {
       dragResume = false;
       void setProperty('pause', false);
@@ -543,6 +608,7 @@ export function seekRelative(delta: number, exact = false): boolean {
   // opens undo has written this very step down.
   if (!seek.scrubbing) scrubTarget = null;
   const from = whereNow()?.pos ?? player.timePos;
+  seek.landing = null;
   if (hooks.stepMode()) hooks.flushStepThenCancel();
   // A relative seek after the turn is still right: mpv adds it to the absolute one the turn queued.
   const settle = frameStepBeforeSeek();
@@ -616,6 +682,7 @@ export function seekPercent(percent: number) {
   // The newer word wins over a finished scrub's seek still waiting. One still going on keeps its target,
   // which its end writes down for undo.
   if (!seek.scrubbing) scrubTarget = null;
+  seek.landing = null;
   const settle = frameStepBeforeSeek();
   const shown = !settle && engineJump(target, false);
   const exact = shown || wantExact(true);
@@ -700,6 +767,7 @@ export function scrubBy(deltaSeconds: number) {
   scrubTarget = Math.min(range.max, Math.max(range.min, base + deltaSeconds));
 
   if (!seek.scrubbing) {
+    seek.landing = null;
     began.scrub = whereNow();
     seek.scrubbing = true;
     void armEngine(base);
@@ -783,6 +851,7 @@ function pumpScrubSeek() {
   // Previews while the gesture runs; the last seek after it is exact, since that frame stays.
   const exact = wantExact(seek.scrubbing);
   const sent = issueSeek(scrubTarget, exact);
+  if (!seek.scrubbing) holdKnob(scrubTarget, sent);
   // Behind the seek, not once it has landed: a pause pressed meanwhile is the viewer's.
   if (!seek.scrubbing) letGo();
   void sent
@@ -812,8 +881,12 @@ export function endScrub() {
   // A film's target still on its way as a preview is sent once more, exactly. A song's plays there already, and
   // again would be heard.
   if (preview && !soundOnly(player)) scrubSeekedTo = null;
+  // Until that one goes out, or for good where nothing more is sent.
+  if (preview && scrubTarget !== null) holdKnob(scrubTarget, Promise.resolve());
   if (scrubUnmute) {
     scrubUnmute = false;
+    // At once in the mirror too, or the volume bar is drawn at zero until mpv reports it.
+    player.muted = false;
     void setProperty('mute', false);
   }
   seek.gestureMuted = false;

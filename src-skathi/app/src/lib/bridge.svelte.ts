@@ -53,7 +53,7 @@ import {
 } from './player.svelte';
 import { dropPosters, forgetFolder, loadPlaylist, queueFolder } from './playlist.svelte';
 import { applyResume, prepareResume, resumeLoadFailed } from './resume.svelte';
-import { resetSeekProbe, seek } from './seek.svelte';
+import { noteSeekReport, resetSeekProbe, seek } from './seek.svelte';
 import { backBufferFor, parseTorrentUrl } from './source';
 import { armVideoReady, enterStartScreen, startGround, startScreen } from './start-screen.svelte';
 import { fileArrived, fileOpenFailed, fileOpening, quietUi } from './chrome.svelte';
@@ -202,6 +202,7 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
       if (player.paused) maybeRecordPosition(true);
       break;
     case 'time-pos':
+      noteSeekReport();
       // While a gesture owns the position, it sets the knob: mpv still reports the old position or
       // a keyframe's, and the knob would bounce between that and the finger.
       if (!seek.dragging && !step.on && !seek.scrubbing && !seek.settling) seek.value = player.timePos;
