@@ -10,12 +10,12 @@ import { bars } from './bars.svelte';
 import { observedSize } from './dom';
 
 class Corner {
-  /// The size of what stands there. The width is the widest it has been while it says the same: a
-  /// countdown's digits change it every second, and the place is not chosen again for that.
+  /// The size of what stands there. The width is the widest it has been while it says the same, so
+  /// that a countdown's digits do not choose the place again every second.
   w = $state(0);
   h = $state(0);
 
-  /// Beside whatever the room's panel takes there (`side`), or null: the styles' own place.
+  /// Null: the styles' own place. `side` is whatever the room's panel takes there.
   at(side: number): Spot | null {
     return barPlace.on ? cornerSpot(bars, this, side) : null;
   }
@@ -27,9 +27,8 @@ class Corner {
 
 export const corner = new Corner();
 
-/// On the box that stands there: its size is measured before it is painted, and taken from the observer's
-/// report as it changes (no box is read during a live resize). `says` names what the box says: with
-/// another one (a countdown called off, a download begun) the next report's width counts, narrower or not.
+/// On the box that stands there; no box is read during a live resize. `says` names what the box
+/// says: with another one the next report's width counts, narrower or not.
 export function standsInCorner(el: HTMLElement, says: string) {
   let fresh = false;
   corner.w = el.offsetWidth;

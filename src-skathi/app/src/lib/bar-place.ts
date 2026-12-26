@@ -1,46 +1,33 @@
 /**
- * Where the floating control bar stands, pure (the state is bar-place.svelte.ts).
+ * Where the floating control bar stands, pure (the state is bar-place.svelte.ts). One place for the
+ * whole app, the window and fullscreen alike.
  *
- * The floating bar (appearance.ts, `width: 'floating'`) is a panel of its own
- * width, in the middle of the window 10px over its bottom until the viewer
- * drags it. The decisions of 2026-12-12 (ROADMAP-v2 V2-33):
- *
- * - **One place for the whole app**, the window and fullscreen alike, kept
- *   across launches: not per file, not per window.
- * - **Kept as shares of the free travel, not of the window.** `x` is how far
- *   along the room the bar has to move sideways (0 at the left margin, 1 at the
- *   right), so a bar put against an edge stays against it in a window of any
- *   width; a share of the window (IINA's way) moves it off the edge as the
- *   window grows. Upwards the same, from the title bar's margin to the bottom
- *   margin, except while the bar stands **docked** near the bottom: then the
- *   gap under it is kept in px, so a bar 10px over the bottom is 10px over it in
- *   a tall 4:3 window and in a flat 2.39:1 one.
- * - **Held inside the window, and the held place is not written back**: a file
- *   of another shape that makes the window smaller does not lose the place the
- *   viewer chose for a bigger one.
- * - **Snaps** to the window's middle line (8px) and to its home gap. Nothing
- *   snaps to the side edges.
+ * - **Kept as shares of the free travel, not of the window**, so a bar put against an edge stays
+ *   against it in a window of any width. While it stands **docked** near the bottom the gap under
+ *   it is kept in px instead, the same in a tall window and a flat one.
+ * - **Held inside the window, and the held place is not written back**: a smaller window does not
+ *   lose the place chosen for a bigger one.
  */
 
 import type { Density } from './appearance';
 import { EDGE_GAP } from './window-look';
 
-/// The bar's own width, by its density: 520 compact, 560 with the times above the seekbar. Never wider
-/// than the window less 10px a side, where it is the panel across the window again.
+/// By density; with the times above the seekbar it is wider. Never wider than the window less 10px
+/// a side.
 export const FLOAT_W: Record<Density, number> = { compact: 520, regular: 560 };
 const SIDE = EDGE_GAP;
 /// What the bar keeps clear of the window's edges (and of the title bar) wherever it is dragged.
 export const MARGIN = EDGE_GAP;
-/// The home place's gap under the bar: the panel across the window stands as far in, and so does this.
 export const HOME_GAP = EDGE_GAP;
-/// It was 16 until 2026-12-21: a bar kept there was at home, and is.
+/// What older profiles have stored for home.
 const OLD_HOME_GAP = 16;
 /// Under this gap the bar is docked at the bottom and its gap is kept in px.
 export const DOCK = 48;
-/// How close to the middle line, or to the home gap, a drag is taken to it.
+/// How close to the middle line, or to the home gap, a drag is taken to it, in px. Nothing snaps to
+/// the side edges.
 export const SNAP = 8;
-/// A bar whose bottom edge is in the window's lower part covers what is drawn there (the subtitles):
-/// the share of the window's height that is that part.
+/// The share of the window's height that is its lower part, where the bar covers what is drawn
+/// there (the subtitles).
 export const LOW_SHARE = 0.35;
 
 export interface BarPos {
@@ -52,12 +39,13 @@ export interface BarPos {
   y: number;
 }
 
-/// The window event the bar's moves are announced by (shell/glass-content.ts listens): no resize says so.
+/// No resize says so; shell/glass-content.ts listens.
 export const BAR_MOVED_EVENT = 'fp-bar-moved';
 /** A drag of the bar has begun: the glass is given the whole picture until it ends (shell/glass-content.ts). */
 export const BAR_DRAG_EVENT = 'fp-bar-drag';
-/** The bar is on its way to another layout (bar-motion.ts), `detail` the highest its top gets, in px from the
- *  window's: the glass is given the picture up to there. BAR_MOVED_EVENT says it has arrived. */
+/** The bar is on its way to another layout (bar-motion.ts), `detail` the highest its top gets, in px
+ *  from the window's: the glass is given the picture up to there. BAR_MOVED_EVENT says it has
+ *  arrived. */
 export const BAR_MOVING_EVENT = 'fp-bar-moving';
 
 export const HOME: BarPos = { x: 0.5, gap: HOME_GAP, y: 1 };
@@ -78,7 +66,6 @@ export interface Placed {
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 const share = (v: number) => (Number.isFinite(v) ? clamp(v, 0, 1) : 0.5);
 
-/** The floating bar's width in a window this wide. */
 export function floatWidth(density: Density, winW: number): number {
   return Math.max(0, Math.min(FLOAT_W[density], winW - 2 * SIDE));
 }
@@ -86,7 +73,6 @@ export function floatWidth(density: Density, winW: number): number {
 function travel(win: Win, barW: number, barH: number) {
   return {
     x: win.w - barW - 2 * MARGIN,
-    // From the top margin (under the title bar) to the bottom margin.
     y: win.h - win.top - barH - 2 * MARGIN,
   };
 }
@@ -101,8 +87,8 @@ export function place(pos: BarPos, win: Win, barW: number, barH: number): Placed
 }
 
 /**
- * The place a drag has the bar at: `left` and `bottom` as the pointer would put them. Held inside the
- * window, snapped, and turned into what is kept.
+ * The place a drag has the bar at, held inside the window, snapped, and turned into what is kept.
+ * `left` and `bottom` are where the pointer would put it.
  */
 export function fromDrag(
   left: number,
@@ -126,12 +112,11 @@ export function fromDrag(
     const topOf = win.h - b - barH;
     pos = { x, gap: null, y: free.y > 0 ? share((topOf - win.top - MARGIN) / free.y) : 1 };
   }
-  // which guides hold the bar: the middle line (not where the bar has no room to move at all) and the home gap
+  // Which guides hold the bar, but not the middle line where it has no room to move at all.
   const snaps = { x: centered && free.x > 0, y: atGap };
   return { pos, placed: { left: Math.round(l), bottom: Math.round(b), width: barW }, centered, snaps };
 }
 
-/** Whether a bar standing `bottom` over the window's bottom edge is in its lower part. */
 export function isLow(bottom: number, winH: number): boolean {
   return bottom <= winH * LOW_SHARE;
 }
@@ -147,9 +132,9 @@ export interface Spot {
 
 /**
  * Where the skip button (and what shares its place) stands while the bar floats: the window's lower
- * right corner, so that it hangs on nothing when the bar goes, and does not move when it comes. Only
- * where the bar, as laid out, takes that corner does the button stand over the bar, still at the
- * window's edge. `side` is what the room's panel takes at the right, `reach` 0 without a bar.
+ * right corner, so that it does not move as the bar comes and goes, and over the bar only where the
+ * bar, as laid out, takes that corner. `side` is what the room's panel takes at the right, `reach`
+ * 0 without a bar.
  */
 export function cornerSpot(
   bar: { insetR: number; reach: number; below: number },

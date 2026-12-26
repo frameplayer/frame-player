@@ -1,14 +1,8 @@
 /**
- * The bridge between mpv's state and the interface: what happens in the rest
- * of the player when a property changes, a file finishes loading, a load is
- * about to start or playback (re)starts — the hooks `initPlayer` is given — and
- * the Windows taskbar's progress bar, which those reports drive.
- *
- * Out of the page's script, where this was "Bridge between mpv state and the
- * page". The player module knows nothing about the UI and takes these hooks
- * rather than reaching back; this is the one place that knows both, which is
- * why its import list is long. Effects are not a substitute for the `property`
- * hook — see the `$effect` rule in docs/rules/frontend.md.
+ * The bridge between mpv's state and the interface: the hooks `initPlayer` is given, and the
+ * Windows taskbar's progress bar, which those reports drive. The player module knows nothing about
+ * the UI; this is the one place that knows both. Effects are not a substitute for the `property`
+ * hook: see the `$effect` rule in docs/rules/frontend.md.
  */
 
 import { demoGivesWay, demoTaken } from './demo.svelte';
@@ -78,8 +72,8 @@ import { restoreUpscale, upscaleSourceChanged } from './upscale.svelte';
 import { scheduleShape } from './window-prefs.svelte';
 import { resetZoom } from './zoom.svelte';
 
-/// The accent's strength at the middle of the casting screen's glow, as app.css `.cast-ground` writes it (a
-/// quarter; white, which at a quarter is a gray fog, less): what the macOS cover is given to draw the same.
+/// The accent's strength at the middle of the casting screen's glow, as app.css `.cast-ground`
+/// writes it (white less, for at a quarter it is a gray fog): the macOS cover draws the same.
 export const CAST_GLOW = { color: 0.26, white: 0.12 } as const;
 
 /** The file playing before the last `filename` change; null at the start screen. */
@@ -88,19 +82,15 @@ let lastFilename: string | null = null;
 /// Throttles the Windows taskbar progress bar to about once a second.
 let lastTaskbarUpdate = 0;
 
-/// How long a torrent outlives its file before it is released: the gap
-/// between one file and the next is far shorter, and this is the start
-/// screen's own wait (`enterStartScreen`, which releases it too).
+/// How long a torrent outlives its file before it is released: longer than the gap between one file
+/// and the next, and the start screen's own wait (`enterStartScreen`, which releases it too).
 const RELEASE_GRACE_MS = 300;
 let releaseTimer: ReturnType<typeof setTimeout> | undefined;
 
-/// Release the torrent `hash` unless, by the end of the grace, mpv is playing
-/// one of its files again, another torrent has taken its place, or a newer
-/// open has claimed it (a resolve under way, its picker up, or a load of it
-/// under way — the keep set's own rule), whose
-/// `torrent.info` this would otherwise clear. What the host keeps does not
-/// depend on this (`keepTorrents` is derived from what is open); it is the
-/// page's own record of the torrent it follows.
+/// Release the torrent `hash` unless, by the end of the grace, mpv is playing one of its files
+/// again, another torrent has taken its place, or a newer open has claimed it, whose `torrent.info`
+/// this would clear. This is the page's own record of the torrent it follows; what the host keeps
+/// is `keepTorrents`.
 function releaseUnlessReplaced(hash: string) {
   clearTimeout(releaseTimer);
   releaseTimer = setTimeout(() => {
@@ -123,17 +113,14 @@ export const playerHooks: PlayerHooks = {
     demoGivesWay();
     // Its button ("try again") would open over what is being opened now.
     dropPluginNotice();
-    // Whatever opens now replaces mpv's playlist: the queued folder's look
-    // must not write into the new one (`filesOpened` watches again for one file).
+    // Whatever opens now replaces mpv's playlist: the queued folder's look must not write into the
+    // new one.
     forgetFolder(false, run);
-    // Opening another file while casting ends the session first: mpv is
-    // about to start playing locally, and two playbacks at once — one
-    // here, one on the TV — is never what a viewer meant. The exception
-    // is the session moving itself along the queue, which opens the next
-    // episode on purpose and hands it over (`castFollowing`).
+    // Two playbacks at once, here and on the television, is never what a viewer meant. The
+    // exception is the session moving itself along the queue (`castFollowing`).
     if (cast.active && !castFollowing()) {
       await endCast({ osd: t('cast.stopped'), resumeLocal: false });
-      // The television takes its time, and the place and the rest below may be a newer open's by now.
+      // The television takes its time: a newer open may have begun.
       if (run.stale) return;
     }
     cancelStep();
@@ -142,21 +129,16 @@ export const playerHooks: PlayerHooks = {
     cancelLoadFailure();
     syncNoteLoadStarting();
     opening.busy = isNetworkSource(path);
-    // Primes the knob and points mpv's `start` at the resume position,
-    // which is why this hook is awaited: `start` is a load-time option and
-    // has to land before `loadfile`. The curtain is awaited beside it for
-    // its own reason — the picture on screen has to be dark before mpv
-    // is handed the file that replaces it — and the two wait together
-    // rather than in turn.
-    // The external-track folders join them: `sub-file-paths` and
-    // `audio-file-paths` are read when the file opens, like `start`.
+    // Awaited: mpv's `start` and the external-track folders are read when the file opens, so they
+    // have to land before `loadfile`, and the picture on screen has to be dark before the file that
+    // replaces it.
     await Promise.all([prepareResume(path, run), raiseCurtain(), pointAtExternalTracks(path)]);
   },
   property: onPlayerProperty,
   fileLoaded: onFileLoaded,
   handingOver: noteFilmOpened,
-  // Opening ONE file queues the rest of its folder; opening several is an
-  // explicit selection and is left exactly as it was given.
+  // Opening ONE file queues the rest of its folder; several are an explicit selection, left as
+  // given.
   filesOpened: (videos) => {
     if (videos.length === 1) void queueFolder(videos[0]);
     else {
@@ -164,12 +146,10 @@ export const playerHooks: PlayerHooks = {
       void loadPlaylist();
     }
   },
-  // A demo that could not open with its sound plays without it, and says
-  // nothing: the failure is not one of anything the viewer opened.
   loadFailed: () => {
-    // A plugin's episode queued by reference, which mpv moved onto by itself: asked of its plugin, not failed.
+    // A plugin's episode queued by reference, which mpv moved onto by itself: asked of its plugin.
     if (queuedRefFailed()) return;
-    // Another stream of a plugin's film that did not open: the film goes back to the one it had.
+    // Another stream of a plugin's film: the film goes back to the one it had.
     const returning = pluginStreamReturns();
     if (replacementFailed()) {
       clearTimeout(startScreen.emptyTimer);
@@ -177,10 +157,9 @@ export const playerHooks: PlayerHooks = {
     }
     // And that one did not open either: the start screen, held back until now, has its turn.
     if (returning && player.filename === null && !startScreen.showEmpty) startScreen.emptyTimer = setTimeout(enterStartScreen, 300);
-    // Read before `fileOpenFailed`, which is the end of the attempt. A room
-    // is told when what failed was its film — and when it was a file of the
-    // viewer's own, the way back to the room's film is run once the failure
-    // has been said (`syncNoteLoadFailed`).
+    // Read before `fileOpenFailed`, which ends the attempt. Where the room's film gave way to a
+    // file of the viewer's own, the way back to it is run once the failure has been said
+    // (`syncNoteLoadFailed`).
     const backToRoom = syncNoteLoadFailed(opening.attempting);
     // A plugin's film that never loaded is over for its plugin too.
     pluginLoadFailed();
@@ -197,28 +176,23 @@ export const playerHooks: PlayerHooks = {
     noteLanding();
     noteSeekLanded();
     notePlaying();
-    // Frames are being produced, which is the one thing the curtain is
-    // waiting to hear and the picture's own properties may not say: a
-    // file of the same shape as the last can change none of them. The
-    // window looks again and reports (`settled`).
+    // A file of the same shape as the last can change none of the picture's properties, so the
+    // window is made to look again and report to the curtain (`settled`).
     if (curtain.on) scheduleShape();
-    // Before the waiters are released: a restart nobody stepping asked
-    // for is a seek that the frame stepper has to turn forward after.
+    // Before the waiters are released: a restart nobody stepping asked for is a seek that the frame
+    // stepper has to turn forward after.
     frameStepNoteRestart();
     notePlaybackRestart();
-    // The one event that means frames are actually being produced, which
-    // is what a room has to be told about — a file mpv has merely been
-    // handed looks identical from every other angle.
+    // The one event that means frames are being produced, which is what a room has to be told.
     syncNotePlaybackRestart();
   },
 };
 
-/// Reactions to mpv property changes that are not the player module's own
-/// business: the seekbar knob, the taskbar, the start screen, the title
-/// slide. Runs after the mirror is updated, so `player.x` is already fresh.
+/// Reactions to mpv property changes that are not the player module's own business. Runs after the
+/// mirror is updated, so `player.x` is already fresh.
 function onPlayerProperty(name: ObservedName, data: unknown) {
-  // A plugin's film: its plugin is told what it does (plugins/playback.svelte.ts). Before the rest,
-  // which lets go of the file's position when the file goes.
+  // A plugin's film (plugins/playback.svelte.ts). Before the rest, which lets go of the file's
+  // position when the file goes.
   pluginPropertyChanged(name, data);
   switch (name) {
     case 'pause':
@@ -228,15 +202,11 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
       if (player.paused) maybeRecordPosition(true);
       break;
     case 'time-pos':
-      // While a gesture owns the position, the gesture sets the knob.
-      // Otherwise it jitters: mpv still reports the old position (a seek is
-      // in flight) or one that landed on a keyframe, and the knob bounces
-      // between the finger and the lagging value.
+      // While a gesture owns the position, it sets the knob: mpv still reports the old position or
+      // a keyframe's, and the knob would bounce between that and the finger.
       if (!seek.dragging && !step.on && !seek.scrubbing && !seek.settling) seek.value = player.timePos;
-      // Releases the skip button's mute and pre-decodes the next poster. In
-      // the `property` hook rather than an $effect for the usual reason: both
-      // must run on a position report, not whenever one of the values they
-      // read happens to change.
+      // In this hook rather than an $effect: it must run on a position report, not whenever one of
+      // the values it reads changes.
       noteLocalPosition(seek.dragging || seek.scrubbing || seek.settling);
       if (performance.now() - lastTaskbarUpdate > 1000) updateTaskbarProgress();
       break;
@@ -253,48 +223,33 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
       const hadFile = lastFilename !== null;
       lastFilename = player.filename;
       if (player.filename === null) {
-        // mpv's first report, made as it is created by the first open: nothing
-        // went away, and the open that created it is still on its way (a
-        // torrent may be waiting for its file to be picked). Nothing to undo.
+        // mpv's first report, made as it is created by the first open: nothing went away, and that
+        // open is still on its way.
         if (!hadFile) break;
         updateTaskbarProgress();
-        // the file is gone (switched or closed) — commit the last position
+        // The file is gone: commit the last position.
         flushPosition();
         dropPosters();
-        // Nothing is playing, so nothing may still be talking to a swarm:
-        // uploading to strangers after the film is closed is not something a
-        // video player gets to do quietly. The pieces stay on disk, so
-        // re-opening the magnet continues rather than starting over.
-        //
-        // Not at once, though: `filename` is also null for the moment between
-        // one file's end and the next one's start, and the next one may be
-        // this torrent's own — a magnet opened over a playing file or the
-        // onboarding demo, the next episode of a season. Releasing there
-        // pauses the swarm and clears `torrent.info` under the file that has
-        // just been handed to mpv, which then opens on a stalled stream with
-        // no buffer map and no readout. So the release waits as long as the
-        // start screen does, and is skipped when what plays by then is a
-        // file of the same torrent.
+        // Nothing is playing, so nothing may still be uploading to a swarm. Not at once: `filename`
+        // is also null between one file's end and the next one's start, and the next may be this
+        // torrent's own, which would open on a stalled stream with `torrent.info` cleared under it.
         if (torrent.info) releaseUnlessReplaced(torrent.info.info_hash);
-        // Not when the picker is already up: `backToStart` raises it before
-        // issuing the stop, and re-running this would rebuild the recents
-        // list a second time — visible, because the cards would reshuffle
-        // under the cursor as the posters arrive again.
-        // Nor while a plugin's film changes its stream, or goes back to the one it had.
-        // The mini player is left there too and not here: between two files of a queue it stays.
+        // Not when the start screen is already up (`backToStart` raises it before the stop): a
+        // second run would reshuffle its cards under the cursor. Nor while a plugin's film changes
+        // its stream. The mini player is left there and not here: between two files of a queue it
+        // stays.
         if (!startScreen.showEmpty && !pluginStreamReturns()) startScreen.emptyTimer = setTimeout(enterStartScreen, 300);
       } else {
         startScreen.showEmpty = false;
         if (!hadFile) quietUi();
         fileArrived();
-        // the pause lets media-title update before the slide
         setTimeout(() => slideTitle(), 120);
       }
       break;
     }
     case 'eof-reached':
-      // Decoding backward, the start of the file is mpv's end: the frame
-      // stepper reaching the first frame is not the film being over.
+      // Decoding backward, the start of the file is mpv's end: the frame stepper reached the first
+      // frame.
       if (frameStep.reverse) break;
       if (player.eofReached) onReachedEnd();
       else resetEnd();
@@ -303,22 +258,17 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
       void loadPlaylist();
       break;
     case 'media-title':
-      // Free: yt-dlp resolved it, mpv passed it on. Recording it here is what
-      // keeps the recent-links list readable without asking anyone anything.
-      // Only a title: with none of its own mpv answers the file name here, and
-      // remembered, that name came back from `resolveTitle` as if the site had
-      // said it.
+      // Free: mpv passed on what yt-dlp resolved, and it keeps the recent-links list readable. Only
+      // a title of its own: without one mpv answers the file name here, and `resolveTitle` would
+      // return it as the site's.
       if (player.ownTitle && player.filePath) rememberTitle(player.filePath, player.ownTitle);
       break;
     case 'path':
-      // The net under `raiseCurtain`: a file that reached mpv by a way that
-      // does not pass through one of our verbs.
-      // A real file over onboarding's demo: the file wins.
+      // The net under `raiseCurtain`, for a file that reached mpv by a way that is not one of our
+      // verbs. A real file over onboarding's demo wins.
       void yieldToFile(player.filePath);
       if (player.filePath) curtainFileStarted();
       frameStepFileChanged();
-      // The seek-back buffer for where this file's bytes come from — see
-      // `backBufferFor`.
       void setProperty('demuxer-max-back-bytes', backBufferFor(player.filePath)).catch(() => {});
       resetSeekProbe();
       resetSkipGuard();
@@ -328,8 +278,7 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
     case 'playlist-pos':
       if (player.playlistPos !== title.lastPlaylistPos) {
         title.slideDir = player.playlistPos > title.lastPlaylistPos ? 'next' : 'prev';
-        // Consumed by the next slideTitle: mpv reports the new position
-        // before the new filename, so the flag is always set in time.
+        // Consumed by the next slideTitle: mpv reports the new position before the new filename.
         title.playlistStepped = true;
         title.lastPlaylistPos = player.playlistPos;
         void checkReorder(player.playlistPos, player.filePath);
@@ -338,10 +287,8 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
   }
 }
 
-/// A position change is a step only if another file comes with it. Asked of
-/// mpv rather than the queue mirror, which reloads after the move. The path is
-/// the one playing when the position moved: in a real step the entry there is
-/// the next file, so the flag stays for its slide.
+/// A position change is a step only if another file comes with it. Asked of mpv rather than the
+/// queue mirror, which reloads after the move; `path` is the one playing when the position moved.
 async function checkReorder(pos: number, path: string | null) {
   if (!path || pos < 0) return;
   const at = await getProperty(`playlist/${pos}/filename`, 'string').catch(() => null);
@@ -354,9 +301,8 @@ function onFileLoaded() {
   pluginFileLoaded();
   thumbsFileLoaded();
   upNextFileLoaded();
-  // The demo's own load, landing while a file of the viewer's is being opened, is not that file's
-  // arrival: the attempt stands, or its failure would have no name, and so does the position mpv was
-  // told to start it at.
+  // The demo's own load may land while a file of the viewer's is being opened. It is not that
+  // file's arrival: the attempt stands, and so does the position mpv was told to start it at.
   const unsure = demoTaken();
   void demoFileLoaded().then((demos) => {
     if (!unsure || demos) return;
@@ -370,43 +316,35 @@ function onFileLoaded() {
     noteOpened();
   }
   resetZoom(true);
-  // Rotation and aspect are global mpv options: a phone clip turned upright
-  // would still be turned for the next episode. Loop points and track delays
-  // likewise, and the subtitle frame-rate stretch.
+  // Rotation, aspect, loop points, track delays and the subtitle frame-rate stretch are global in
+  // mpv and would outlive the file.
   resetPicture();
   restoreCrop();
   restoreAdjust();
   restoreUpscale();
   resetAbLoop();
   applyTiming();
-  // Subtitles the torrent itself carries. `sub-auto` finds nothing here —
-  // there is no local file to look beside — so without this they sit in the
-  // torrent unreachable while the viewer searches OpenSubtitles for something
-  // already on their own disk.
+  // Subtitles the torrent itself carries: `sub-auto` finds no local file to look beside.
   void attachTorrentSubtitles();
   restoreTrackChoice();
   resetEnd();
   void loadPlaylist();
   queueFileLoaded();
   resolveTitleIfMissing();
-  // Releases the knob, clears mpv's sticky `start`, and seeks only if the
-  // load did not already begin at the resume point.
+  // Releases the knob, clears mpv's sticky `start`, and seeks only if the load did not already
+  // begin at the resume point.
   if (!unsure) applyResume();
-  // Last, and deliberately: it reads the title and the duration, which are
-  // what the room shows, and both are worth more once the rest has run.
+  // Last: it reads the title and the duration, which the rest may still change.
   void syncNoteFileLoaded();
 }
 
 function updateTaskbarProgress() {
-  // On macOS this is a bar over the Dock icon — not done there, just noise.
+  // On macOS this would be a bar over the Dock icon.
   if (IS_MAC) return;
   lastTaskbarUpdate = performance.now();
   const win = mainWindow;
-  // **While casting the position lives on the television.** mpv sits paused
-  // on the file it handed over, so reading its mirrors here pinned the bar to
-  // the moment of the handoff and painted it "paused" for the whole session —
-  // `player.paused` being true is what makes the handover work in the first
-  // place. `playback` is the answer to that for every reader at once.
+  // `playback`, not `player`: while casting mpv sits paused on the file it handed over, and the
+  // position lives on the television.
   const time = playback.position;
   const total = playback.duration;
   const paused = playback.paused;
@@ -422,52 +360,31 @@ function updateTaskbarProgress() {
     .catch(() => {});
 }
 
-/// The seekbar follows the TV while casting. Guarded on `seek.dragging` so the
-/// gesture owns the knob, exactly like the time-pos observer's guard — and
-/// safe as an $effect (which the observer guard is not) because on a drag
-/// release `cast.time` is already the optimistic release position, so the
-/// re-run cannot yank the knob backwards. `remote`, not `active`: while the
-/// prepare rung runs, local playback continues and time-pos owns the knob —
-/// two writers on one seekbar is the jitter bug in a new costume.
+/// The seekbar follows the TV while casting. Safe as an $effect because on a drag release
+/// `cast.time` is already the optimistic release position. `remote`, not `active`: while the
+/// prepare rung runs local playback continues, and time-pos owns the knob.
 export function initCastFollow() {
   $effect(() => {
     const time = cast.time;
     if (!cast.remote) return;
     if (!seek.dragging) seek.value = time;
-    // **The taskbar has no other driver while casting.** It is refreshed from
-    // mpv's property events, and with the local player parked `time-pos` never
-    // arrives — so the bar was set once, at the handoff, and sat there for the
-    // whole session. This poll is the only thing that knows the television
-    // moved. Unthrottled on purpose: it runs at the cast poll's 2 Hz, which is
-    // what the observer's 1 s throttle exists to cut a ~10 Hz local report
-    // down to, and a skipped run would leave the bar the wrong color across a
-    // pause. Inside the `remote` guard for a reason that is easy to miss: the
-    // update reads mpv's mirrors on the local branch, so calling it here
-    // unconditionally would make this effect depend on `time-pos` and re-run
-    // ten times a second all through ordinary playback. Leaving the session
-    // hands the bar back to those same property events, which is where it
-    // belongs — the handback's seek and unpause both fire one.
+    // The taskbar has no other driver while casting: with the local player parked `time-pos` never
+    // arrives. Inside the `remote` guard, for on the local branch the update reads mpv's mirrors,
+    // and this effect would re-run ten times a second through ordinary playback.
     updateTaskbarProgress();
   });
-  // No frame of the local player is shown while the television plays: the one under the casting screen is
-  // where the cast started, paused. The page draws the ground itself (shell/Root.svelte); this is the host's
-  // half, for where the page is not drawn (a fullscreen transition on macOS). Off again with the session, as
-  // the handback's seek brings the picture to where the television was.
-  // The cover is the casting screen's ground (app.css `.cast-ground`), given the accent in force: a change of
-  // it while the television plays is drawn there at once.
-  // The start screen is covered the same way, in its own plain color: mpv, once it has played a film, still
-  // holds that film's last frame under the start screen, and a fullscreen change there hid the page and moved
-  // that frame (start-screen.svelte.ts `startGround`). Windows is told, for its transition, that there is no
-  // picture (`fsPicture`), and takes the color (`ground`) to cover the window while the page catches up with
-  // the one-step change; it ignores the casting screen's call, the page's ground being enough there.
-  // A song is covered as the start screen is, in its screen's own ground: the cover's blur where the host can
-  // draw one (macOS, `windowPictureWash`), its mean color on Windows, where the cover stands for a few frames.
+  // What the host shows where the page is not drawn (a fullscreen transition): never the local
+  // player's last frame. While casting it is the casting screen's ground with the accent in force,
+  // under the start screen its plain color (mpv still holds the last film's frame there), for a
+  // song its cover's blur, or that blur's mean color on Windows. Windows also learns that there is
+  // no picture (`fsPicture`), and ignores the casting screen's call: the page's own ground is
+  // enough there.
   $effect(() => {
     const colors = accent.colors;
     const song = !cast.remote && audioGround();
     const ground = song || (!cast.remote && startGround());
     fsPicture.none = ground;
-    // No `data-theme` without the panel bar: the root's base, the glass theme's.
+    // Without the panel bar there is no `data-theme`: the root's base, the glass theme's.
     const theme = appearance.host.panel ? appearance.look.theme : 'glass';
     const wash = washOver(startBase(theme, blackGround.on), song ? audioScreen.wash : null);
     void windowPictureWash({ width: WASH_W, pixels: wash.pixels }).catch(() => {});

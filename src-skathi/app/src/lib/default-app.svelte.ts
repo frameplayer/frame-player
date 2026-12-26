@@ -1,14 +1,10 @@
 /**
- * The player as the default app for its file types: what the settings row, the context menu's item
- * and onboarding's last step read and do.
- *
- * macOS sets it from here (`$host/default-apps`): every video type in one action, the audio ones
- * too when asked, and the applications that had them written down by the host so a restore gives
- * them back. Windows lets nobody but the viewer choose, so there the action is to open the player's
- * own page of Settings → Default apps.
+ * The player as the default app for its file types. macOS sets it from here (`$host/default-apps`),
+ * and the host writes down the applications that had them so a restore gives them back. Windows
+ * lets nobody but the viewer choose, so there the action opens Settings → Default apps.
  *
  * The state is the host's answer, read again after every change and whenever a surface that shows
- * it opens: another application, or the viewer in Finder, may have taken a type since.
+ * it opens: another application may have taken a type since.
  */
 
 import { isGuestWindow } from '$host/new-window';
@@ -35,9 +31,7 @@ function readAudio(): boolean {
 }
 
 class DefaultApp {
-  /// The host's last answer; null until the first.
   state = $state<DefaultAppState | null>(null);
-  /// A change or a read is under way.
   busy = $state(false);
   /// The settings' "also audio" switch.
   audio = $state(readAudio());
@@ -47,14 +41,13 @@ export const defaultApp = new DefaultApp();
 
 /**
  * Whether the player can be made the default from here (macOS, an installed copy). Not from a
- * window another player opened: the record of what to give back is kept in the data folder, and
- * that window's goes when it closes (the host refuses there too).
+ * window another player opened: the record of what to give back is in the data folder, which goes
+ * with that window.
  */
 export function canSetDefault(): boolean {
   return IS_MAC && !isGuestWindow && !!defaultApp.state?.available;
 }
 
-/** Every type asked for is the player's: the video ones, and the audio ones with the switch on. */
 export function isDefault(state: DefaultAppState | null = defaultApp.state, audio = defaultApp.audio): boolean {
   if (!state?.available || !state.allVideo) return false;
   return !audio || state.audio.ours >= state.audio.types;
@@ -79,8 +72,8 @@ export function setDefaultAudio(on: boolean) {
 }
 
 /**
- * The player takes the video types, and the audio ones with `audio`. True when every type it was
- * asked for is its own afterwards; the reason for any that is not goes to the console.
+ * The player takes the video types, and the audio ones with `audio`. True when every one is its own
+ * afterwards; the reason for any that is not goes to the console.
  */
 export async function makeDefault(audio: boolean): Promise<boolean> {
   if (defaultApp.busy) return false;

@@ -1,44 +1,20 @@
 /**
- * The look of the interface as seven linked choices, pure.
+ * The look of the interface as seven linked choices, pure. Each is either **picked** by the viewer
+ * or **follows**: the bar follows the theme, the rest have a default of their own. Only picks are
+ * stored, so a later version may change what follows what without overriding anybody.
  *
- * A theme, the control bar's style, how wide the bar is, where the seek
- * preview sits, where the bar's transport stands, how dense the bar is and
- * where the film's title is shown. Each is either **picked** by the viewer or
- * **follows**: until somebody picks a value by hand, a choice takes whichever
- * value fits the ones above it, and moves when they move. Picking the minimal
- * theme takes the bar and the preview with it; a preview picked by hand stays
- * where it was put through every later change of theme.
- *
- * What follows goes one way: the theme has a constant default and the bar
- * follows the theme; the rest have a default of their own. The density does
- * not follow the width: a floating bar has the times above the seekbar as the
- * wide one has (the owner, 2026-12-21; it was compact until then).
- *
- * The transport's place and the density were one choice of three (`centered`,
- * `left`, `compact`) until they were seen to be two questions: a compact bar
- * has a transport too, and it can stand in the middle or first. A profile
- * stored with the one choice is read as the two (`parsePicks`).
- *
- * Only picks are stored. A value that follows is not written anywhere, so a
- * later version may change what follows what without overriding anybody.
- *
- * Some values cannot be together (`CLASHES`): the classic bar has no edge for a
- * preview to sit across, a compact bar has no line for the title. **The last
- * pick wins** and the one in its way waits: it is kept, is not in force, and
- * comes back by itself once nothing is in its way (the owner, 2026-12-21; the
- * choice higher in the chain won until then, and the lower one's button was
- * disabled). So the picks are kept in the order they were made, which is the
- * order of the object's keys.
+ * Some values cannot be together (`CLASHES`). **The last pick wins** and the one in its way waits:
+ * it is kept, is not in force, and comes back by itself once nothing is in its way. So the picks
+ * are kept in the order they were made, which is the order of the object's keys.
  */
 
 export const THEMES = ['glass', 'matte', 'minimal'] as const;
 export type Theme = (typeof THEMES)[number];
 
 /// What the start screen stands on in each theme: app.css `--base` under `:root` (glass) and under
-/// `html[data-theme=…]`. The macOS host paints it natively over the video layer through a fullscreen change
-/// made from the start screen (bridge.svelte.ts, `windowPictureCovered`), where the page is hidden, and the Windows
-/// host over the whole window until the page is drawn at the window's new size; a change in
-/// app.css is a change here (appearance.test.ts holds the two together).
+/// `html[data-theme=…]`; appearance.test.ts holds the two together. The host paints it natively
+/// where the page is not drawn: through a fullscreen change on macOS (bridge.svelte.ts,
+/// `windowPictureCovered`), until the page is drawn at the new size on Windows.
 export const START_BASE: Record<Theme, string> = {
   glass: '#0e0e13',
   matte: '#17171c',
@@ -55,10 +31,9 @@ export function startBase(theme: Theme, black: boolean): string {
 export const BAR_STYLES = ['glass', 'matte', 'minimal'] as const;
 export type BarStyle = (typeof BAR_STYLES)[number];
 
-/// How wide a panel bar is. `full`: across the window, 10px in from its sides;
-/// `floating`: a narrower panel of its own width, in the middle of the window
-/// until the viewer drags it elsewhere (bar-place.ts). The classic bar is
-/// always across the window.
+/// `full`: across the window, 10px in from its sides; `floating`: a narrower panel, in the middle
+/// of the window until the viewer drags it elsewhere (bar-place.ts). The classic bar is always
+/// across the window.
 export const WIDTHS = ['full', 'floating'] as const;
 export type Width = (typeof WIDTHS)[number];
 
@@ -115,8 +90,7 @@ export const VALUES: { [K in AppearanceKey]: readonly Appearance[K][] } = {
   title: TITLES,
 };
 
-/// What the host can draw. Without a panel bar (version 1's window, or a host
-/// started with the glass off) there is one look, and everything resolves to it.
+/// What the host can draw. Without a panel bar there is one look, and everything resolves to it.
 export interface Caps {
   panel: boolean;
 }
@@ -131,8 +105,7 @@ const BAR_FOR_THEME: Record<Theme, BarStyle> = {
   minimal: 'minimal',
 };
 
-/// What the rest are until somebody picks: no theme or bar implies a value of its own today.
-/// The preview above the bar on every bar: the owner, task 14 (`near` was the panels' until then).
+/// What the rest are until somebody picks: no theme or bar implies a value of its own.
 const REST: Omit<Appearance, 'theme' | 'bar'> = {
   width: 'full',
   preview: 'above',
@@ -215,14 +188,13 @@ export function movedBy(before: Picks, after: Picks, caps: Caps = { panel: true 
   };
 }
 
-/** What a choice would be if it followed: the value its reset returns it to. */
+/** The value a reset returns the choice to. */
 export function followed<K extends AppearanceKey>(picks: Picks, key: K, caps: Caps = { panel: true }): Appearance[K] {
   const rest = { ...picks };
   delete rest[key];
   return resolve(rest, caps)[key];
 }
 
-/** Whether a choice follows (nothing picked for it). */
 export function follows(picks: Picks, key: AppearanceKey): boolean {
   return pick(picks, key) === undefined;
 }
@@ -232,7 +204,6 @@ export function withPick<K extends AppearanceKey>(picks: Picks, key: K, value: A
   return { ...withoutPick(picks, key), [key]: value };
 }
 
-/** The picks with one returned to following. */
 export function withoutPick(picks: Picks, key: AppearanceKey): Picks {
   const rest = { ...picks };
   delete rest[key];
@@ -242,8 +213,8 @@ export function withoutPick(picks: Picks, key: AppearanceKey): Picks {
 // ---- Storage ----------------------------------------------------------------
 
 export const APPEARANCE_KEY = 'frameplayer.appearance';
-/// The seek preview's place as the build before the linked choices kept it:
-/// written only on a click, so its presence was already a pick.
+/// The key the seek preview's place was kept in before the linked choices: written only on a click,
+/// so its presence is a pick.
 export const LEGACY_PREVIEW_KEY = 'frameplayer.previewPlace';
 
 /** Stored text to picks; anything that is not a known value is no pick. */
@@ -269,13 +240,13 @@ export function parsePicks(text: string | null): Picks {
 
 /// Written with the picks since they are kept in the order of picking.
 const ORDERED = 2;
-/// The order that gives a profile from before that what it showed: the choice higher in the chain won.
+/// The order that gives such a profile what it showed: the choice higher in the chain won there.
 const OLD_ORDER: readonly AppearanceKey[] = ['preview', 'transport', 'width', 'density', 'theme', 'bar'];
 
 /**
- * The picks of a profile from before the last pick won. What such a viewer sees must not change, so they
- * are put in the order of the old chain, and a bar that floats keeps the density it followed the width to
- * (the owner, 2026-12-21: the new default is for who turns it on from now on).
+ * The picks of a profile stored before `ORDERED`. What such a viewer sees must not change, so they
+ * are put in the order of the old chain, and a bar that floats keeps the compact density it had
+ * there.
  */
 function reorder(picks: Picks): Picks {
   const out: Picks = {};
@@ -285,12 +256,9 @@ function reorder(picks: Picks): Picks {
 }
 
 /**
- * The one layout choice of the first builds with looks, as the two it became.
- * What the viewer saw stays: `compact` was a compact bar with the transport
- * in the middle, and the middle is where the transport follows to, so only
- * the density is a pick; `left` and `centered` were picks of the transport on
- * a regular bar, which is where the density follows to. A key of the new
- * shape beside it wins (the caller spreads it over this).
+ * A profile's one layout choice as the two it became. What the viewer saw stays: only the value
+ * that differs from what the other choice follows to is a pick. A key of the new shape beside it
+ * wins in `parsePicks`.
  */
 export function splitLayout(layout: unknown): Picks {
   if (layout === 'compact') return { density: 'compact' };
@@ -308,17 +276,13 @@ export function serializePicks(picks: Picks): string {
 }
 
 /**
- * The picks of a profile written before the linked choices.
- *
- * What such a viewer sees must not change: each value they had becomes a pick
- * **only where it differs** from what the choice would resolve to anyway, so
- * a viewer on the defaults keeps following and one who moved something keeps
- * it. `legacy` is whatever the old keys held; unknown values are no value.
+ * The picks of a profile written before the linked choices. What such a viewer sees must not
+ * change: a value becomes a pick **only where it differs** from what the choice would resolve to
+ * anyway, so a viewer on the defaults keeps following.
  */
 export function migrate(legacy: Partial<Record<AppearanceKey, string | null>>, caps: Caps = { panel: true }): Picks {
   let picks: Picks = {};
-  // In the chain's own order: whether a later value differs depends on the
-  // earlier picks.
+  // In the chain's own order: whether a later value differs depends on the earlier picks.
   for (const key of APPEARANCE_KEYS) {
     const v = legacy[key];
     if (typeof v !== 'string' || !(VALUES[key] as readonly string[]).includes(v)) continue;

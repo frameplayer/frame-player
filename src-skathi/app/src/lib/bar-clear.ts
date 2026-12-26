@@ -1,20 +1,15 @@
 /**
- * Keeping a subtitle line off the control bar, wherever the bar stands.
+ * Keeping a subtitle line off the control bar, wherever the bar stands. The floating bar can be
+ * dragged up, so a line keeps clear of the **band** the bar covers: one that stands clear on either
+ * side stays where the viewer put it, and one the bar would cover goes to the nearer side that has
+ * room.
  *
- * The floating bar (bar-place.ts) can be dragged up off the window's bottom,
- * and the picture under it is then as free as the picture over it. So what a
- * line keeps clear of is the **band** the bar covers, not everything from its
- * top edge down: a line that stands clear on either side stays where the viewer
- * put it, and one the bar would cover goes to the nearer side that has room.
+ * **Room is counted in two lines of text, not by the cue on screen** (unless the viewer dropped the
+ * line there): otherwise a one-line cue would stand under the bar and the two-line one after it
+ * jump over it. `sublines.lua` reports the heights (`Room`).
  *
- * **Room is counted in lines of text, not by the cue on screen.** Two lines,
- * unless the viewer dropped the line there themselves: measured by the cue, a
- * one-line cue would stand under the bar and the two-line one after it jump over
- * it. `sublines.lua` reports how tall one and two lines are in the style in
- * force (`Room`).
- *
- * Pure: the arithmetic is tested. A position is whatever the caller counts in
- * (`sub-pos` for the main line, CSS pixels for the second), growing downwards.
+ * A position is whatever the caller counts in (`sub-pos` for the main line, CSS pixels for the
+ * second), growing downwards.
  */
 
 /// What `user-data/sublines/room` says, as fractions of the window's height.
@@ -29,8 +24,8 @@ export interface Room {
   plain: boolean;
 }
 
-/// `user-data/sublines/room`, or null while nothing has been measured. mpv
-/// keeps `user-data` as a node, so the string arrives in quotes.
+/// Null while nothing has been measured. mpv keeps `user-data` as a node, so the string arrives in
+/// quotes.
 export function parseRoom(value: string): Room | null {
   const parts = value.trim().replace(/^"|"$/g, '').trim().split(/\s+/).map(Number);
   if (parts.length !== 5 || parts.some((n) => !Number.isFinite(n))) return null;
@@ -108,8 +103,7 @@ export function sameRule(a: Rule | null, b: Rule | null, step: number): boolean 
   );
 }
 
-/// Whether two answers are near enough to be one: each is a property write that
-/// re-renders the subtitle.
+/// Each new answer is a property write that re-renders the subtitle.
 export function sameSides(a: Sides | null, b: Sides | null, step: number): boolean {
   if (a === null || b === null) return a === b;
   const near = (x: number | null, y: number | null) =>

@@ -1,32 +1,28 @@
 /**
- * When the start screen's poster is taken from the picture on screen — the
- * pure half of `frame-poster.ts`, fed one
- * tick a second and tested, because a schedule is the kind of thing that
- * breaks quietly: a frame taken every second, or never again after a pause.
+ * When the start screen's poster is taken from the picture on screen: the pure half of
+ * `frame-poster.ts`, fed one tick a second.
  *
- * A first frame early, then one every couple of minutes of playback, and one
- * whenever the picture stands paused at a new place; a refused frame (Rust
- * found it degenerate) is tried again early a few times, then at the slow rate.
+ * A first frame early, then one every couple of minutes of playback, and one whenever the picture
+ * stands paused at a new place. A refused frame (the host found it degenerate) is tried again early
+ * a few times, then at the slow rate.
  */
 
-/// Seconds of playback before the first frame, and between tries while none
-/// has been kept: past the opening of a resumed film, and long enough that a
-/// link abandoned at once costs nothing.
+/// Seconds of playback before the first frame, and between tries while none has been kept: a link
+/// abandoned at once costs nothing.
 export const FIRST_AFTER_S = 30;
-/// Tries at the early rate before falling back to the slow one — a stream
-/// whose picture is black throughout is not worth a frame every half minute.
+/// Tries at the early rate: a picture that is black throughout is not worth a frame every half
+/// minute.
 export const FIRST_TRIES = 3;
 /// Seconds of playback between refreshes once a frame is kept.
 export const REFRESH_S = 120;
-/// How long a pause must stand before its frame is taken: a pause pressed and
-/// released again, or a seek still landing, is not where the film was left.
+/// How long a pause must stand before its frame is taken: a seek still landing is not where the
+/// film was left.
 export const PAUSE_SETTLE_S = 2;
 /// A paused frame closer than this to the last one taken is the same scene.
 export const MOVED_S = 5;
 /// The history's own floor (`persistPosition`): before it the film has no card.
 export const MIN_POS_S = 15;
 
-/// One file's schedule. A new file gets a new clock.
 export class PosterClock {
   /// Seconds of playback since the last try.
   private sincePlay = 0;
@@ -37,12 +33,9 @@ export class PosterClock {
   private pausedAt: number | null = null;
   private pausedFor = 0;
 
-  /// One second of the file, paused or playing at `pos`: whether to take a
-  /// frame now. `settled` is false while mpv is seeking or waiting for the
-  /// network: the picture on screen is then not the one at `pos` — a pause and
-  /// a seek on a link not yet buffered there would otherwise keep the old place's
-  /// frame for the new one — so the pause's wait starts again once it lands,
-  /// and a stalled second is not a second of playback.
+  /// One second of the file, paused or playing at `pos`: whether to take a frame now. `settled` is
+  /// false while mpv is seeking or waiting for the network: the picture on screen is then not the
+  /// one at `pos`, so the pause's wait starts again, and the second does not count as playback.
   tick(paused: boolean, pos: number, settled = true): boolean {
     if (!settled) {
       this.pausedAt = null;
@@ -50,8 +43,7 @@ export class PosterClock {
       return false;
     }
     if (paused) {
-      // Moving the playhead while paused restarts the wait: the frame wanted
-      // is the one the pause finally stands on.
+      // Moving the playhead while paused restarts the wait.
       if (this.pausedAt === null || Math.abs(pos - this.pausedAt) > 0.5) {
         this.pausedAt = pos;
         this.pausedFor = 0;
@@ -77,10 +69,9 @@ export class PosterClock {
     this.failures = 0;
   }
 
-  /// Whether a frame at `pos` is worth taking as the file closes: not when the
-  /// last kept one is this very place (a pause the schedule already took).
-  /// Where the file starts counting is the history's to say (`positionKept`,
-  /// which knows the duration: a short clip starts before `MIN_POS_S`).
+  /// Whether a frame at `pos` is worth taking as the file closes: not when the last kept one is
+  /// this very place. Where the file starts counting is the history's to say (`positionKept`): a
+  /// short clip starts before `MIN_POS_S`.
   worthAtClose(pos: number): boolean {
     return this.shotAt === null || Math.abs(pos - this.shotAt) >= 1;
   }

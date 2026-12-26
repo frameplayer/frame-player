@@ -1,16 +1,14 @@
 /**
- * The border a cover brings with it. Many covers are drawn with a thin line round them, and the round corners
- * of the audio screen's card cut that line off at each corner. Such a cover stands a little inside its card,
- * on the line's own color (`AudioScreen.svelte`), and the line goes round whole.
- *
- * How far inside is what the line lacks: its thickness is measured, and a border thick enough to clear the
- * corners by itself (a plain ground is one) is left as it is. A cover with no border fills its card.
+ * The border a cover brings with it. The round corners of the audio screen's card cut a thin line
+ * off at each corner, so such a cover stands a little inside its card, on the line's own color
+ * (`AudioScreen.svelte`). How far inside is what the line lacks: a border thick enough to clear the
+ * corners by itself is left as it is, and a cover with no border fills its card.
  */
 
 /// Places read along each side.
 const ALONG = 64;
-/// How deep a border is measured, of the picture's side. One that goes on past this is a frame or a plain ground,
-/// and is left alone.
+/// How deep a border is measured, of the picture's side. One that goes on past this is a frame or a
+/// plain ground.
 const DEEP = 0.1;
 /// The most pixels a side is read at: more than any card of ours has.
 const SIZE = 1000;
@@ -28,8 +26,8 @@ export interface CoverEdge {
 /// One side of a picture from its edge inwards: rows of `ALONG` pixels (RGBA), the outermost first.
 export type Side = Uint8ClampedArray;
 
-/// The color the four sides begin with and how many rows deep it goes on every one of them; null where their
-/// outermost rows are not of one color.
+/// The color the four sides begin with and how many rows deep it goes on every one of them; null
+/// where their outermost rows are not of one color.
 export function borderOf(sides: readonly Side[], along = ALONG): { color: string; depth: number } | null {
   const row = along * 4;
   // The middle value and not the mean: a few pixels of something else do not move it.
@@ -55,8 +53,8 @@ export function borderOf(sides: readonly Side[], along = ALONG): { color: string
   return depth > 0 ? { color: `rgb(${mid.join(', ')})`, depth } : null;
 }
 
-/// The border of `cover`, or null for none, and for a picture that cannot be read. An `ImageBitmap` and not an
-/// `<img>`: it is let go of at once, where an element keeps its picture decoded until it is collected.
+/// Null for none, and for a picture that cannot be read. An `ImageBitmap` is let go of at once,
+/// where an `<img>` keeps its picture decoded until it is collected.
 export async function coverEdge(cover: Blob): Promise<CoverEdge | null> {
   let picture: ImageBitmap | null = null;
   try {
@@ -72,8 +70,8 @@ export async function coverEdge(cover: Blob): Promise<CoverEdge | null> {
 function readEdge(img: ImageBitmap): CoverEdge | null {
   const side = Math.min(img.width, img.height);
   if (side < 2) return null;
-  // Drawn once: every `drawImage` costs as much as the whole picture (2 ms for a cover of 1000 px, measured), and
-  // this is the page's own thread. Not smoothed: a line is a few pixels, and would be mixed with the picture.
+  // Drawn once: every `drawImage` costs as much as the whole picture (2 ms for a cover of 1000 px),
+  // on the page's own thread. Not smoothed: a line of a few pixels would be mixed with the picture.
   const size = Math.min(side, SIZE);
   const canvas = document.createElement('canvas');
   canvas.width = size;

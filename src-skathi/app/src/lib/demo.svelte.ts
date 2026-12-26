@@ -1,18 +1,11 @@
 /**
- * The demo state: the interface shown as if a film were playing, over a
- * picture that is nobody's file. Onboarding uses it as its live preview.
+ * The demo state: the interface shown as if a film were playing, for onboarding's live preview. mpv
+ * plays a synthetic source with a shader over it, so the backdrop goes down the path of a real
+ * video; what the control bar says meanwhile is made up here.
  *
- * Underneath, mpv plays a synthetic source (a black picture that never ends)
- * with a shader that draws over it, so the backdrop goes down the path of a
- * real video: the same layer, the same glass over it. What the control bar
- * says meanwhile is made up here, since that source has no length, no title
- * and no chapters worth showing.
- *
- * **Nothing of it may be remembered.** To the rest of the player a demo is a
- * file like any other, and a file is recorded: its position, its title, the
- * system's Now Playing, the window's title. Each of those asks `demo.on` or
- * `isDemoSource` first. The mirrors hold the made-up values against mpv's own
- * reports (`holdsMirror`), so nothing downstream needs to know which is which.
+ * **Nothing of it may be remembered**: whatever records a file (the position, the title, Now
+ * Playing) asks `demo.on` or `isDemoSource` first. The mirrors hold the made-up values against
+ * mpv's own reports (`holdsMirror`).
  *
  * A leaf: it imports mpv's commands and nothing of the player's.
  */
@@ -23,36 +16,28 @@ import { command, getProperty } from '$host/mpv';
 import { demoAudioGraph, demoFileGraph, type DemoSound } from './demo-audio';
 import { sunArg, sunPicture, SUN_LEVELS, type Sun } from './demo-sun';
 
-/// The source: libavfilter's `color`, an endless black picture whose size
-/// and frame rate are the backdrop's level (`demo-sun.ts`); the frame rate is
-/// the shader's clock. Its shape is not the picture's: the demo stretches it
-/// over the window (`keepaspect=no`) and the shader lays the picture out in
-/// the window's own pixels, so there is no letterbox in a window of any shape.
+/// The source, whose size and frame rate are the backdrop's level (`demo-sun.ts`). Its shape is not
+/// the picture's: the demo stretches it over the window (`keepaspect=no`) and the shader lays the
+/// picture out in the window's own pixels.
 const PREFIX = 'av://lavfi:';
 function picture(sun: Sun): string {
   return `${PREFIX}${sunPicture(sun)}`;
 }
 
-/// The source with a sound under the picture: the same graph with a second
-/// output, the ambience (`demo-audio.ts`): the shipped loop read from `file`,
-/// or a synthetic candidate. One source, so the picture and the sound start,
-/// pause and stop together, and stopping the demo is still one `stop`. The
-/// shipped loop without its file is a silent demo.
+/// The source with a sound as a second output (`demo-audio.ts`). One source, so the picture and the
+/// sound start, pause and stop together. The shipped loop without its file is a silent demo.
 function demoSource(sun: Sun, audio: DemoSound, file: string | null): string {
   const bare = picture(sun);
   if (audio === 'file') return file ? `${bare}[out0];${demoFileGraph(file, 'out1')}` : bare;
   return audio ? `${bare}[out0];${demoAudioGraph(audio, 'out1')}` : bare;
 }
 
-/// Whether a path is the demo's. By prefix, so a stored value or a late event
-/// is recognized whatever the size in it was.
+/// By prefix, so a stored value or a late event is recognized whatever the size in it was.
 export function isDemoSource(path: string | null | undefined): boolean {
   return !!path && path.startsWith(PREFIX);
 }
 
-/// What the bar shows. An invented name in the shape of a release's, a place
-/// a third of the way in, chapters, and a band of "downloaded" ahead of the
-/// playhead, so every part of the seekbar has something to draw.
+/// What the bar shows: something for every part of the seekbar to draw.
 export const DEMO = {
   title: 'Solar.Surface.Close-Up.2160p.HDR10.mkv',
   position: 18 * 60 + 42,
@@ -69,26 +54,18 @@ export const DEMO = {
 
 class Demo {
   on = $state(false);
-  /// The ambience a demo plays: the shipped loop unless the host's
-  /// `FPUI_ONBOARDING_AUDIO` says otherwise (`off`, or a synthetic candidate's
-  /// name to compare it with). It is only the source's graph: nothing here
-  /// touches the volume or the mute, which stay the viewer's own. The sound
-  /// arrives by the graph's own fade and is as loud as the viewer's volume
-  /// makes a quiet recording.
+  /// The ambience a demo plays, unless the host's `FPUI_ONBOARDING_AUDIO` says otherwise. It is
+  /// only the source's graph: nothing here touches the viewer's volume or mute.
   audio = $state<DemoSound>('file');
-  /// mpv has the demo's sound: its track is selected. Not the same as having
-  /// asked for one. A file that is missing, a build of FFmpeg without one of
-  /// the graph's filters, an output device that would not open: each leaves a
-  /// silent demo, and none of them is the viewer's to be told about.
+  /// mpv has the demo's sound: its track is selected. A missing file, an FFmpeg without one of the
+  /// filters, an output device that would not open: each leaves a silent demo, and the viewer is
+  /// not told.
   heard = $state(false);
-  /// How finely the backdrop is drawn (`demo-sun.ts`): the default level
-  /// unless the host's `FPUI_ONBOARDING_SUN` says otherwise.
+  /// How finely the backdrop is drawn, unless the host's `FPUI_ONBOARDING_SUN` says otherwise.
   sun = $state<Sun>(sunArg(''));
 
-  /// Whether a demo with a sound is up. Then the volume is worth having: the
-  /// slider, the mute button, the wheel and the volume keys act as they do
-  /// over a film, on the viewer's real volume, which is kept afterwards like
-  /// any other change of it. Without one they are as inert as the rest.
+  /// Whether a demo with a sound is up: the volume's controls then act on the viewer's real volume,
+  /// as over a film. Without one they are as inert as the rest.
   get sound(): boolean {
     return this.on && this.heard;
   }
@@ -98,8 +75,8 @@ class Demo {
 
 export const demo = new Demo();
 
-/// The mirrors a demo answers for itself. `time-pos` is not held but moved:
-/// the playhead creeps on from the made-up position, as a film's would.
+/// The mirrors a demo answers for itself. `time-pos` is not held but moved: the playhead creeps on
+/// from the made-up position.
 const HELD = new Set(['duration', 'media-title', 'chapter', 'chapter-list/count']);
 
 /// Whether mpv's report of this property stays out of its mirror.
@@ -107,11 +84,9 @@ export function holdsMirror(name: string): boolean {
   return demo.on && HELD.has(name);
 }
 
-/// The made-up position the source's zero stands for. It moves when the
-/// viewer drags the demo's playhead (`demoSeek`); mpv is never asked to seek,
-/// the source has nowhere to go.
+/// The made-up position the source's zero stands for. It moves when the viewer drags the demo's
+/// playhead (`demoSeek`); mpv is never asked to seek.
 let origin: number = DEMO.position;
-/// mpv's last report of its own position.
 let mpvAt = 0;
 
 /// A demo's position for mpv's: the source counts from zero.
@@ -120,60 +95,50 @@ export function demoPosition(mpvPos: number): number {
   return Math.max(0, Math.min(DEMO.duration - 1, origin + mpvPos));
 }
 
-/// Put the demo's playhead at a time of its made-up film. It creeps on from
-/// there. Answers the position the bar should show.
+/// Put the demo's playhead at a time of its made-up film. Answers the position the bar should show.
 export function demoSeek(to: number): number {
   origin = Math.max(0, Math.min(DEMO.duration - 1, to)) - mpvAt;
   return demoPosition(mpvAt);
 }
 
-/// The chapter a time of the made-up film lies in.
 export function demoChapterAt(time: number): number {
   let at = 0;
   for (const c of DEMO.chapters) if (c.time <= time) at = c.index;
   return at;
 }
 
-/// The unit the backdrop is laid out in: the window's height, or this much of
-/// its width where that is less (the shader's own `min(h, 0.75 w)`).
+/// The unit the backdrop is laid out in: the window's height, or this much of its width where that
+/// is less (the shader's own `min(h, 0.75 w)`).
 const LAYOUT_UNIT = 0.75;
 
-/// Tell the host that the picture is laid out in the window, from its middle,
-/// in that unit, or that it no longer is. A fullscreen transition holds one
-/// frame and scales it; for a film that is fitted into the changing box, and
-/// for this picture it has to be scaled about the middle by the unit's ratio
-/// instead, or the last held frame and the first new one differ and the
-/// transition ends on a jump. Not every host has the call.
+/// Tell the host that the picture is laid out in the window, from its middle, in that unit, or that
+/// it no longer is. A fullscreen transition scales one held frame, and for this picture it has to
+/// do so about the middle by the unit's ratio, or it ends on a jump. Not every host has the call.
 function laidOut(on: boolean) {
   void windowPictureLaidOut({ unit: on ? LAYOUT_UNIT : 0 }).catch(() => {});
 }
 
-/// The shader list, its options and `keepaspect` as they were before the
-/// demo: a viewer's own, from their mpv.conf, come back when it ends.
+/// What the viewer had before the demo (their mpv.conf's), put back when it ends.
 let saved: { shaders: string; opts: string; keepaspect: string } | null = null;
 
-/// The source's packets are raw frames, 16 MB each for the clip: mpv's own limit of 150 MiB is ten
-/// of them, a third of a second. An audio output that buffers more than that found no sound behind
-/// the full queue, took the track for ended and restarted it, over and over, and the picture ran at
-/// three quarters of its speed with no frame counted as dropped (measured on Windows with
-/// `audio-buffer=0.3` and with `ao=null`). So there is room for what the output asks, and nothing
-/// is read ahead beyond it. Options of this file only: the next one has the viewer's own.
+/// The source's packets are raw frames, 16 MB each for the clip, and mpv's own limit of 150 MiB
+/// holds a third of a second: an audio output that buffers more finds no sound behind the full
+/// queue and restarts the track over and over. Options of this file only.
 const QUEUE = 'demuxer-max-bytes=800MiB,demuxer-readahead-secs=0';
 function load(source: string): Promise<unknown> {
   pending = true;
   return command('loadfile', [source, 'replace', '-1', QUEUE]);
 }
 
-/// The demo's source was asked for and mpv has not loaded it yet: only then is a failure to open the
-/// demo's own. `leaving`: the demo is being stopped, and what fails is `rinse`'s.
+/// `pending`: the demo's source was asked for and mpv has not loaded it yet; only then is a failure
+/// to open the demo's own. `leaving`: the demo is being stopped, and what fails is `rinse`'s.
 let pending = false;
 let leaving = false;
 
-/// The viewer is opening a file. From here, before mpv has been handed it, the demo asks mpv for
-/// nothing more: any load or stop of its own could land after the file's and take its place.
+/// The viewer is opening a file: from here the demo asks mpv for nothing more, or a load of its own
+/// could land after the file's and take its place.
 let taken = false;
 
-/// Whether the demo may still ask mpv for anything.
 const ours = () => demo.on && !taken && !leaving;
 
 /// The page is about to load a file of the viewer's (`beforeLoad`).
@@ -182,8 +147,8 @@ export function demoGivesWay() {
   if (demo.on) taken = true;
 }
 
-/// How many files of the viewer's were on their way so far: another number than before some wait is a file
-/// asked for during it, which `demo.on` cannot tell of before the demo starts.
+/// How many files of the viewer's were on their way so far: another number than before some wait is
+/// a file asked for during it.
 let opens = 0;
 export const viewerOpens = () => opens;
 
@@ -192,43 +157,32 @@ export function demoTaken(): boolean {
   return demo.on && taken;
 }
 
-/// The shader of the sun that needs no clip: what is drawn when the clip does not open.
+/// Drawn when the clip does not open: the shader of the sun that needs none.
 let spare: string | null = null;
 
-/// Whether the source now loading was asked for with a sound: what a failure
-/// to open it is answered by.
+/// Whether the source now loading was asked for with a sound (`demoFailed`).
 let withSound = false;
 
-/// The demo's own gain, an audio filter of its own beside whatever the viewer
-/// has: what lets the sound step back while the player is not being looked at
-/// (`demoGain`) without the volume or the mute being touched. Named, so that
-/// it can be told a level and taken out again.
+/// The demo's own gain, an audio filter beside whatever the viewer has, so the sound can step back
+/// (`demoGain`) without touching the volume. Named, so that it can be told a level and taken out
+/// again.
 const GAIN = 'fpdemo';
 let gain = 1;
-/// The sound waits for its picture: a host that can say when the demo's first
-/// frame is on screen (`window_picture_gate`) has the demo start silent, and
-/// the sound comes in when that frame is there (`window_picture_shown`). mpv
-/// starts the audio when the first frame is queued, and the frame is drawn
-/// after that: by the time of a shader's first compile, and behind a window
-/// that is not up yet at a start, the music played to nothing for a second or
-/// two. A host without the call answers nothing and the sound starts with the
-/// source, as it did.
+/// The sound waits for its picture: mpv starts the audio when the first frame is queued, a second
+/// or two before it is drawn, so the demo starts silent until the host says that frame is on screen
+/// (`windowPictureShown`). A host without the call starts the sound with the source.
 let held = false;
 /// The level asked for meanwhile (`demoGain`), given when the wait ends.
 let wanted = 1;
-/// How long the sound takes to come in once its picture is there.
 const SOUND_IN_MS = 600;
 let gainTimer: ReturnType<typeof setInterval> | undefined;
-/// The demo was paused from here (a window nobody can see), not by anybody's
-/// choice: the one pause that is undone from here.
+/// The demo was paused from here (a window nobody can see): the one pause that is undone from here.
 let parked = false;
 
 /**
- * Take the demo's sound to a level (0..1 of itself) over `ms`, in steps too
- * small to be heard as steps: 25 ms apart, so a fade of half a second is
- * twenty of them, each a twentieth of a sound whose peaks are under a quarter
- * of full scale. The level reaches mpv's filter chain, which runs a fifth of
- * a second ahead of the output: the fade is heard that much later, whole.
+ * Take the demo's sound to a level (0..1 of itself) over `ms`, in 25 ms steps, too small to be
+ * heard as steps. mpv's filter chain runs a fifth of a second ahead of the output, so the fade is
+ * heard that much later.
  */
 export function demoGain(to: number, ms: number) {
   clearInterval(gainTimer);
@@ -260,9 +214,8 @@ export function demoGainNow(): number {
 }
 
 /**
- * Stop the demo's clock while its window cannot be seen, or start it again.
- * The sun costs a quarter of a core to draw, for nobody. Only a pause made
- * here is undone here.
+ * Stop the demo's clock while its window cannot be seen, or start it again: the sun costs a quarter
+ * of a core to draw. Only a pause made here is undone here.
  */
 export async function parkDemo(on: boolean) {
   if (!demo.on || parked === on) return;
@@ -271,10 +224,9 @@ export async function parkDemo(on: boolean) {
 }
 
 /**
- * The viewer's pause of the demo, from a click tried on the Habits step: the sun and its sound stop
- * where they are (mpv's pause of the source, as a film's), and go on when it is undone. Undone on every
- * way out of that step (Onboarding.svelte's step change, `finishOnboarding`, `yieldToFile`); a park
- * while it holds leaves it paused on the way back.
+ * The viewer's pause of the demo, from a click tried on the Habits step. Undone on every way out of
+ * that step (Onboarding.svelte's step change, `finishOnboarding`, `yieldToFile`); a park while it
+ * holds leaves it paused on the way back.
  */
 export async function pauseDemo(on: boolean) {
   if (!demo.on || demo.paused === on) return;
@@ -291,10 +243,8 @@ async function dropGain() {
 }
 
 /**
- * mpv loaded the demo's source. Whether it has a sound is read, not assumed:
- * the track is there and selected, or the demo is a silent one. Read again a
- * moment later, because an output device that will not open drops the track
- * after the file has loaded.
+ * Whether the loaded source has a sound is read, not assumed, and read again a moment later: an
+ * output device that will not open drops the track after the file has loaded.
  */
 export async function demoLoaded() {
   pending = false;
@@ -308,12 +258,10 @@ export async function demoLoaded() {
 }
 
 /**
- * mpv could not open the demo's source. With a sound in it, the sound is the
- * likeliest reason (the file is gone, this FFmpeg lacks a filter the graph
- * names): the picture is asked for again alone, and nothing is said. Answers
- * whether the failure was taken care of. A clip that does not open either way
- * gives its place to the sun its shader draws alone. A file of the viewer's
- * that did not open (`taken`) is never the demo's to deal with: they are told.
+ * mpv could not open the demo's source. With a sound in it, the sound is the likeliest reason: the
+ * picture is asked for again alone. A clip that does not open either way gives its place to the sun
+ * its shader draws. Answers whether the failure was taken care of; a file of the viewer's that did
+ * not open (`taken`) never is.
  */
 export function demoFailed(): boolean {
   if (!demo.on) return false;
@@ -348,9 +296,8 @@ function drawSpare(): boolean {
 }
 
 /**
- * Start the backdrop. The shader goes in before the file, so the first frame
- * mpv shows is already drawn by it. The list is replaced, not added to:
- * `glsl-shaders` is an option, it outlives the file that set it, and an
+ * Start the backdrop. The shader goes in before the file, so the first frame is already drawn by
+ * it. The list is replaced, not added to: `glsl-shaders` outlives the file that set it, and an
  * upscaler left from the last film would run over the sun.
  */
 export async function startDemo(shader: string, opts = '', audioFile: string | null = null, without: string | null = null) {
@@ -386,8 +333,8 @@ export async function startDemo(shader: string, opts = '', audioFile: string | n
       await command('af', ['remove', `@${GAIN}`]).catch(() => {});
       await command('af', ['add', `@${GAIN}:lavfi=[volume=${held ? '0.0' : '1.0'}]`]).catch(() => {});
     }
-    // A file of the viewer's came while this was set up: the demo's load would take its place. Once it is
-    // shown (`yieldToFile`) nobody comes back for what was set after that.
+    // A file of the viewer's came while this was set up: the demo's load would take its place, and
+    // once it is shown (`yieldToFile`) nobody comes back for what was set after that.
     if (!ours()) {
       if (!demo.on) {
         saved = was;
@@ -413,10 +360,8 @@ export async function startDemo(shader: string, opts = '', audioFile: string | n
   }
 }
 
-/// mpv's shader list and the picture's shape back to what they were. `set`
-/// takes the list in the form the property was read in. Called before a real
-/// file is shown: a film stretched to the window would be the demo's option
-/// outliving it. Once for a demo: by a second call the list is the film's.
+/// mpv's shader list and the picture's shape back to what they were, before a real file is shown.
+/// Once for a demo: by a second call the list is the film's.
 export async function restoreShaders() {
   if (!saved) return;
   const was = saved;
@@ -425,7 +370,6 @@ export async function restoreShaders() {
   await command('set', ['keepaspect', was.keepaspect]).catch(() => {});
   await command('set', ['glsl-shaders', was.shaders]).catch(() => {});
   await command('set', ['glsl-shader-opts', was.opts]).catch(() => {});
-  // The demo's gain and its own pause go the same way, for the same reason.
   await dropGain();
   if (parked || demo.paused) {
     parked = false;
@@ -435,16 +379,15 @@ export async function restoreShaders() {
   withSound = false;
 }
 
-/// A black picture of nothing at a thousand frames a second: what `rinse` plays.
+/// A thousand tiny frames a second, for `rinse`.
 const RINSE = `${PREFIX}color=c=black:s=16x16:r=1000`;
 const RINSE_MS = 250;
 
 /**
  * Have mpv let go of the clip's raw frames. At the end of a file it puts the packets still queued
- * into a pool for the next one, with their data, and frees that only as new packets are asked for
- * (demux/packet_pool.c). After set-up nothing is played: the start screen kept up to 400 MB of
- * frames until the first film (measured on macOS). So a source whose packets are many and tiny goes
- * through first; a second's read-ahead of it is more than the pool can hold.
+ * into a pool for the next one and frees them only as new packets are asked for
+ * (demux/packet_pool.c), up to 400 MB held by the start screen. A source of many tiny packets goes
+ * through first: a second of it is more than the pool can hold.
  */
 async function rinse() {
   if (!demo.sun.clip) return;
@@ -452,12 +395,9 @@ async function rinse() {
   await new Promise((done) => setTimeout(done, RINSE_MS));
 }
 
-/// Stop it and leave mpv as it was found: its shaders back, nothing loaded.
-/// The flag goes last, after mpv has let go of the source, so the reports of
-/// its going are still a demo's.
-///
-/// Answers false when a file was opened meanwhile: mpv, its options and the
-/// bar are that file's then, and the rest is `yieldToFile`'s, run or still to run.
+/// Stop it and leave mpv as it was found. The flag goes last, so the reports of the source's going
+/// are still a demo's. Answers false when a file was opened meanwhile: mpv, its options and the bar
+/// are that file's then, and the rest is `yieldToFile`'s.
 export async function stopDemo(): Promise<boolean> {
   if (!demo.on) return false;
   leaving = true;
@@ -468,7 +408,7 @@ export async function stopDemo(): Promise<boolean> {
   return letGo();
 }
 
-/// The demo's end without a word to mpv's player: its options back, and the flag.
+/// The demo's end without a stop: mpv's options back, and the flag.
 export async function letGo(): Promise<boolean> {
   await restoreShaders();
   if (!demo.on) return false;

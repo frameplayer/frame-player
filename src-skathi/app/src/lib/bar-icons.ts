@@ -1,20 +1,11 @@
 /**
- * The control bar's glyphs: one drawing in two styles, and how thick its line is.
+ * The control bar's glyphs: one drawing in two styles, and how thick its line is. `outline` is a
+ * line about as heavy as what stands beside it, with the small masses filled; `solid` fills the
+ * large shapes and the repeat's arrowheads too. Every path is drawn for this player and copied from
+ * no icon font. The rest of the page draws the outline too (glyphs.ts).
  *
- * `outline` is the style of every bar: a line about as heavy as what stands beside it (the 6px seekbar, its
- * knob, the filled transport), with round ends and joins, and the small masses filled. `solid` is the same
- * drawing with the large shapes (the subtitle card, the screen of the cast glyph, the gear) and the repeat's
- * arrowheads filled. The viewer picks one in Settings → Appearance, and it holds on every bar.
- *
- * There were two unrelated sets before 2026-12-14: Material's filled glyphs on the minimal bar, and thin
- * lines (1.75 units) on the panels, which read as weaker than everything round them. The owner chose this
- * drawing from five on the bar. Every path is drawn for this player and copied from no icon font.
- *
- * A glyph is at most two paths, one filled and one stroked, so a component draws any of them the same way
- * and a mask (the track tag's hole) can be put on the pair. A hole inside a filled path winds against it:
- * the paths need no fill rule.
- *
- * The rest of the page draws the outline too, with the glyphs the bar has none of (glyphs.ts).
+ * A glyph is at most two paths, one filled and one stroked, so a component draws any of them the
+ * same way. A hole inside a filled path winds against it: the paths need no fill rule.
  */
 
 export const BAR_ICON_STYLES = ['outline', 'solid'] as const;
@@ -23,15 +14,13 @@ export type BarIconStyle = (typeof BAR_ICON_STYLES)[number];
 /// Written only for `solid`: absent is the default.
 export const BAR_ICONS_KEY = 'frameplayer.barIcons';
 
-/// `thin` and `classic` are what the two sets before these were stored as: a picked `classic`, the filled
-/// set, is `solid` now, and `thin` the outline.
+/// `classic` and `thin` are stored by older profiles: the filled set and the outline.
 export function parseBarIconStyle(text: string | null): BarIconStyle {
   return text === 'solid' || text === 'classic' ? 'solid' : 'outline';
 }
 
-/// The line's thickness in the glyph's 24-unit box. Thinner on the floating bar, a lighter panel with
-/// 20px glyphs: 1.5px there, 1.9 on the bar across the window. The filled style's is a step heavier, to
-/// stand beside its shapes.
+/// The line's thickness in the glyph's 24-unit box. Thinner on the floating bar, a lighter panel
+/// with 20px glyphs: 1.5px there, 1.9 on the bar across the window.
 const LINE: Record<BarIconStyle, number> = { outline: 2.1, solid: 2.2 };
 const FLOATING_LIGHTER = 0.3;
 export function barIconLine(style: BarIconStyle, floating: boolean): number {
@@ -64,8 +53,7 @@ export type GlyphName =
   | 'fullscreen'
   | 'fullscreenExit';
 
-/// What the two styles draw alike: small masses (the speaker, the headphones' cups, the transport) are
-/// filled in both, since at 20px their outlines fall apart into hairlines.
+/// Small masses are filled in both styles: at 20px their outlines fall apart into hairlines.
 const SHARED = {
   leveling: {
     fill: 'M6 9.4h0a1.1 1.1 0 0 1 1.1 1.1v3a1.1 1.1 0 0 1-1.1 1.1h-0a1.1 1.1 0 0 1-1.1-1.1v-3a1.1 1.1 0 0 1 1.1-1.1zM10 7.6h0a1.1 1.1 0 0 1 1.1 1.1v6.6a1.1 1.1 0 0 1-1.1 1.1h-0a1.1 1.1 0 0 1-1.1-1.1v-6.6a1.1 1.1 0 0 1 1.1-1.1zM14 7.6h0a1.1 1.1 0 0 1 1.1 1.1v6.6a1.1 1.1 0 0 1-1.1 1.1h-0a1.1 1.1 0 0 1-1.1-1.1v-6.6a1.1 1.1 0 0 1 1.1-1.1zM18 9.4h0a1.1 1.1 0 0 1 1.1 1.1v3a1.1 1.1 0 0 1-1.1 1.1h-0a1.1 1.1 0 0 1-1.1-1.1v-3a1.1 1.1 0 0 1 1.1-1.1z',
@@ -108,7 +96,7 @@ export const GLYPHS: Record<BarIconStyle, Record<GlyphName, Glyph>> = {
       fill: 'M3 9.8A1.2 1.2 0 0 1 4.2 8.6L6.38 8.6A0.6 0.6 0 0 0 6.77 8.46L10.23 5.55A1.2 1.2 0 0 1 12.2 6.47L12.2 17.53A1.2 1.2 0 0 1 10.23 18.45L6.77 15.54A0.6 0.6 0 0 0 6.38 15.4L4.2 15.4A1.2 1.2 0 0 1 3 14.2z',
       line: 'M16.2 9.5l5 5M21.2 9.5l-5 5',
     },
-    // Six soft teeth round a ring: eight sharp ones were the busiest glyph of the bar.
+    // Six soft teeth round a ring: more or sharper ones are too busy at this size.
     more: {
       line: 'M8.1 5.2A2.43 2.43 0 0 0 9.21 3.81L9.29 3.53A1.63 1.63 0 0 1 10.85 2.38L13.15 2.38A1.63 1.63 0 0 1 14.71 3.53L14.79 3.81A2.43 2.43 0 0 0 15.9 5.2L15.94 5.22A2.43 2.43 0 0 0 17.69 5.49L17.98 5.42A1.63 1.63 0 0 1 19.75 6.19L20.9 8.19A1.63 1.63 0 0 1 20.69 10.11L20.49 10.33A2.43 2.43 0 0 0 19.84 11.98L19.84 12.02A2.43 2.43 0 0 0 20.49 13.67L20.69 13.89A1.63 1.63 0 0 1 20.9 15.81L19.75 17.81A1.63 1.63 0 0 1 17.98 18.58L17.69 18.51A2.43 2.43 0 0 0 15.94 18.78L15.9 18.8A2.43 2.43 0 0 0 14.79 20.19L14.71 20.47A1.63 1.63 0 0 1 13.15 21.62L10.85 21.62A1.63 1.63 0 0 1 9.29 20.47L9.21 20.19A2.43 2.43 0 0 0 8.1 18.8L8.06 18.78A2.43 2.43 0 0 0 6.31 18.51L6.02 18.58A1.63 1.63 0 0 1 4.25 17.81L3.1 15.81A1.63 1.63 0 0 1 3.31 13.89L3.51 13.67A2.43 2.43 0 0 0 4.16 12.02L4.16 11.98A2.43 2.43 0 0 0 3.51 10.33L3.31 10.11A1.63 1.63 0 0 1 3.1 8.19L4.25 6.19A1.63 1.63 0 0 1 6.02 5.42L6.31 5.49A2.43 2.43 0 0 0 8.06 5.22zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z',
     },

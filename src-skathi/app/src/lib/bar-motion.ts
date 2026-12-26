@@ -1,27 +1,15 @@
 /**
- * The control bar moving from one layout to another: the transport's place, the density, the width
- * (appearance.svelte.ts `apply`; a change of the bar's material is a fade there, not this).
+ * The control bar moving from one layout to another (appearance.svelte.ts `apply`). The new layout
+ * is the bar's at once, and what is drawn travels to it, each part by a transform of its own, so
+ * whatever measures the bar has the final numbers from the first frame.
  *
- * The new layout is the bar's at once, and what is drawn travels to it from where it was: each button
- * and readout by a transform of its own, the two sliders and the panel by their width as well. So
- * everything that measures the bar (bars.svelte.ts, the pointer's targets) has the final numbers from
- * the first frame, and nothing is laid out again for the page around it.
+ * Not plain moves: the panel, whose material goes to `.oscplate` for the move because `.osc`'s box
+ * must not be animated (Overrides.svelte, `data-moving`); a slider, animated by width since a
+ * scaled knob would be an oval; a glyph of another size, scaled by the two glyphs' ratio.
  *
- * Three things are not plain moves:
- * - the panel. Its material is on `.osc`, whose box must not be animated, so for the length of the move
- *   `.oscplate` has it (Overrides.svelte, `data-moving`) and `.osc` has none. At rest the plate is not
- *   drawn at all.
- * - a slider. Scaled, its knob would be an oval, so its width is animated: the seekbar's track hangs out
- *   of its own row (`flex: none`), the volume's gives its margin what its width takes, and neither moves
- *   a neighbor.
- * - a glyph of another size. The button is scaled by the two glyphs' ratio.
- *
- * A second choice half-way starts from what is on screen: the boxes read are the drawn ones. A script
- * that reads boxes inside the bar would read the travel too: it asks `barMoving()` and is called by
- * `onBarLaidOut` when there is a layout to read.
- *
- * `document.startViewTransition` was measured and is not this: Skathi draws the glass out of it
- * (2026-12-14).
+ * A script that reads boxes inside the bar would read the travel: it asks `barMoving()` and is
+ * called by `onBarLaidOut`. `document.startViewTransition` does not do: Skathi draws the glass out
+ * of it.
  */
 import { BAR_DRAG_EVENT, BAR_MOVED_EVENT, BAR_MOVING_EVENT } from './bar-place';
 
@@ -84,7 +72,7 @@ export function partFrames(kind: PartKind, from: PartBox, to: PartBox, margin: n
   return [a, b];
 }
 
-/** The parts that travel, by selector under `.osc`. A popup's and a folded panel's own buttons are not among them. */
+/** A popup's and a folded panel's own buttons are not among them. */
 const PARTS: [string, PartKind][] = [
   ['.seekrow > .time', 'whole'],
   ['.controls > .cluster > button', 'whole'],
@@ -129,8 +117,8 @@ function parts(osc: HTMLElement): [Element, PartKind][] {
   return PARTS.flatMap(([selector, kind]) => [...osc.querySelectorAll(selector)].map((el): [Element, PartKind] => [el, kind]));
 }
 
-/** Whether the seekbar is held, in the player (SeekBar.svelte) or over the set-up's demo (Onboarding.svelte's
- *  shield): the track must not travel under a pointer that seeks by it. */
+/** Whether the seekbar is held, in the player (SeekBar.svelte) or over the set-up's demo
+ *  (Onboarding.svelte's shield): the track must not travel under a pointer that seeks by it. */
 export function seekHeld(osc: HTMLElement): boolean {
   return osc.querySelector('.seekwrap.held') !== null || document.querySelector('[data-scrubbing]') !== null;
 }
@@ -165,8 +153,8 @@ export function stopBarMotion(): void {
 }
 
 /**
- * Takes the bar to the layout `write` puts in place. `laidOut` resolves when the page has rendered for it,
- * before anything is painted (Svelte's `tick`).
+ * Takes the bar to the layout `write` puts in place. `laidOut` resolves when the page has rendered
+ * for it, before anything is painted (Svelte's `tick`).
  */
 export async function moveBar(osc: HTMLElement, write: () => void, laidOut: () => Promise<void>): Promise<void> {
   const from = shoot(osc);
@@ -174,14 +162,13 @@ export async function moveBar(osc: HTMLElement, write: () => void, laidOut: () =
   write();
   const mine: Move = { osc, running: [] };
   await laidOut();
-  // What fits the row is decided from its boxes (Controls.svelte), and may take a slider out of it; and
-  // the seekbar's track has its place only once that is laid out, so the readers are asked twice: the
-  // open preview is placed on the track (SeekBar.svelte), and placed on the old one the first time.
+  // Twice: what fits the row is decided from its boxes (Controls.svelte) and may take a slider out
+  // of it, and the open preview is placed on the seekbar's track, which has its place only after
+  // that.
   for (let pass = 0; pass < 2; pass++) {
     for (const read of readers) read();
     await laidOut();
   }
-  // Another choice, or the bar's removal, between the two.
   if (move || !osc.isConnected) return;
 
   const opts: KeyframeAnimationOptions = { duration: BAR_MOTION_MS, easing: EASE };
@@ -220,16 +207,14 @@ export async function moveBar(osc: HTMLElement, write: () => void, laidOut: () =
   if (move === mine) stopBarMotion();
 }
 
-/** Where the seek preview is drawn now. */
 export function tipBox(tip: HTMLElement): PartBox {
   return box(tip);
 }
 
 /**
- * Takes the seek preview from where it was drawn to where its new place has it (the place is a choice,
- * SeekBar.svelte). Its plate, which one place has and another not, comes and goes by the stylesheet's
- * own transition (Overrides.svelte): Skathi reports no color in a computed style to animate from.
- * Null when it stands where it stood.
+ * Takes the seek preview from where it was drawn to where its new place has it; null when it stands
+ * where it stood. Its plate comes and goes by the stylesheet's own transition (Overrides.svelte):
+ * Skathi reports no color in a computed style to animate from.
  */
 export function glideTip(tip: HTMLElement, was: PartBox): Animation | null {
   const frames = partFrames('tip', was, box(tip));

@@ -1,66 +1,40 @@
 /**
- * The demo's sound: a quiet ambience under the onboarding backdrop, inside
- * the same synthetic source mpv is already playing, as a second output of its
- * filter graph.
+ * The demo's sound: a quiet ambience under the onboarding backdrop, as a second output of the
+ * filter graph mpv is already playing. Pure: names in, a graph out.
  *
- * Pure: names in, a graph out. `demo.svelte.ts` appends it to the source.
+ * **What plays is a file** (`AMBIENCE_FILE`), decoded once and repeated as samples (`aloop`), so
+ * the join is exact; `amovie`'s own `loop=0` seeks the file and is not. It is held in memory: 18 MB
+ * as 16-bit samples.
  *
- * **What plays is a file** (`AMBIENCE_FILE`, shipped beside the backdrop's
- * shader): one loop of the project's own render, 96 s of Opus. The graph
- * reads it once and repeats the decoded samples (`aloop`), which is what
- * makes the join exact: the decoder never restarts, so the loop is the
- * decoded file laid end to end, and its last sample meets its first as they
- * did in the render. `amovie`'s own `loop=0` is not that: it seeks the file
- * back, and what came out after the first pass was not the file from its
- * start (measured: a step of 0.033 at the join against 0.015 for the largest
- * anywhere else, and the passes after it out of line with the first). The
- * price is the loop held in memory, 18 MB as 16-bit samples; half of what the
- * decoder's floats would take, and the rounding is 46 dB under the codec's
- * own error.
+ * **The synthetic candidates** (`DEMO_AUDIO`, by the host's switch) are graphs of `sine` sources,
+ * far cheaper than one `aevalsrc`, moved by `volume` with `eval=frame`. Every period is a divisor
+ * of `LOOP_S`, so the sound repeats exactly.
  *
- * **The synthetic candidates stay for comparison** (`DEMO_AUDIO`, by the
- * host's switch): each a filter graph written here as text, nothing shipped.
- * How one is built, and why this way:
- * - **Oscillators are `sine` sources**, one per voice and ear. They are
- *   integer table oscillators and cost next to nothing; one `aevalsrc` with
- *   the same voices as an expression is evaluated per sample by an
- *   interpreter and cost several times more for the same sound.
- * - **Movement is `volume` with `eval=frame`**: a gain recomputed once per
- *   audio frame from a slow expression of `t`. Every period used is a divisor
- *   of `LOOP_S`, and every frequency a multiple of `1 / LOOP_S`, so the whole
- *   sound repeats exactly every `LOOP_S` seconds; live it simply never ends.
- * - **Space is `aecho`**, a few feedback-free taps: there is no reverb
- *   filter that needs no impulse response file.
- *
- * Either kind **starts silent**: `afade` over `FADE_S` from the first sample,
- * so the sound arrives after the picture and never as an edge. And either is
- * quiet by construction (the file -24 LUFS with peaks under -13 dBFS, the
- * graphs -31): the viewer's own volume applies on top and is not touched.
+ * Either starts silent (`FADE_S`) and is quiet by construction; the viewer's own volume applies on
+ * top.
  */
 
 export const DEMO_AUDIO = ['drone', 'pad', 'deep'] as const;
 export type DemoAudio = (typeof DEMO_AUDIO)[number];
 
-/// The period after which a candidate's tones repeat, seconds.
+/// In seconds.
 export const LOOP_S = 80;
-/// How long the sound takes to arrive.
+/// In seconds.
 export const FADE_S = 3;
 const RATE = 48000;
 
-/// What a demo plays: the shipped loop, one of the synthetic candidates, or
-/// nothing.
+/// The shipped loop, one of the synthetic candidates, or nothing.
 export type DemoSound = 'file' | DemoAudio | null;
 
 /// The shipped loop, beside the backdrop's shader (`src-skathi/shaders`).
 export const AMBIENCE_FILE = 'onboarding-ambience.ogg';
-/// Its length in samples at `RATE`: 96 s. `aloop` is told it, and a file of
-/// another length would be cut or padded to it.
+/// In samples at `RATE`: 96 s. `aloop` is told it, and a file of another length would be cut or
+/// padded.
 export const AMBIENCE_SAMPLES = 4_608_000;
 
 /**
- * What the host's switch asks for: nothing set is the shipped loop, `off` (or
- * `0`, `none`, `no`) silence, a candidate's name that candidate. Anything
- * else is the default, as a misspelled switch should be.
+ * What the host's switch asks for: nothing set is the shipped loop, `off` (or `0`, `none`, `no`)
+ * silence, a candidate's name that candidate, anything else the default.
  */
 export function demoAudioArg(value: string | null | undefined): DemoSound {
   const v = (value ?? '').trim().toLowerCase();
@@ -69,22 +43,16 @@ export function demoAudioArg(value: string | null | undefined): DemoSound {
 }
 
 /**
- * A path as a filter graph takes one, where it is an option's value. Two
- * layers read it and each takes its own escapes off: the option parser (`\`,
- * `'` and the `:` that would end the value) and before it the graph parser
- * (`\`, `'`, and the `[ ] , ;` that would end the filter). An install path
- * is the viewer's own: a space, a comma or an apostrophe in a folder's name
- * must not be what silences the demo.
+ * A path as a filter graph takes one, where it is an option's value. Two layers each take their own
+ * escapes off: the option parser (`\`, `'`, `:`) and before it the graph parser (`\`, `'`, `[ ] ,
+ * ;`).
  */
 export function graphPath(path: string): string {
   const option = path.replace(/[\\':]/g, (c) => `\\${c}`);
   return option.replace(/[\\'[\],;]/g, (c) => `\\${c}`);
 }
 
-/**
- * The shipped loop's graph, ending in the pad `out`: the file decoded once,
- * as 16-bit stereo, repeated without end, arriving by a fade.
- */
+/** The shipped loop's graph, ending in the pad `out`. */
 export function demoFileGraph(path: string, out = 'out1'): string {
   return (
     `amovie=${graphPath(path)},aformat=sample_fmts=s16:channel_layouts=stereo,` +
@@ -102,11 +70,11 @@ interface Voice {
   hz: number;
   /// 0..1, of the oscillator's own level (an eighth of full scale).
   level: number;
-  /// A slow swell: its period in seconds (a divisor of `LOOP_S`), where in
-  /// the period it peaks (0..1), and how deep it goes (0 none, 1 to silence).
+  /// A slow swell: its period in seconds (a divisor of `LOOP_S`), where in the period it peaks
+  /// (0..1), and how deep it goes (0 none, 1 to silence).
   swell?: { period: number; at: number; depth: number };
-  /// A window instead of a swell: heard around `at` (0..1 of `period`),
-  /// silent for the rest, the wider the smaller `sharp` is.
+  /// A window instead of a swell: heard around `at` (0..1 of `period`), silent for the rest, the
+  /// wider the smaller `sharp` is.
   window?: { period: number; at: number; sharp: number };
 }
 
@@ -135,8 +103,8 @@ function noise(color: 'brown' | 'pink', seed: number, band: string, level: numbe
 
 interface Recipe {
   voices: Voice[];
-  /// How far apart the two ears are tuned, as a fraction of the frequency:
-  /// the slow beating between them is what makes a sine a pad.
+  /// How far apart the two ears are tuned, as a fraction of the frequency: the slow beating makes a
+  /// sine a pad.
   spread: number;
   /// Noise layers per ear: (ear) => graph pieces and their labels.
   noise?: (ear: 0 | 1, tag: string) => { graph: string; label: string }[];
@@ -144,9 +112,8 @@ interface Recipe {
   finish: string;
 }
 
-/// The chords of `pad`: four, a quarter of the loop each, each heard for half
-/// the loop around its own quarter so that two overlap at any moment and
-/// their powers sum to one (cos² + sin²).
+/// Four chords, each heard for half the loop around its own quarter, so that two overlap at any
+/// moment and their powers sum to one (cos² + sin²).
 const CHORDS: number[][] = [
   [220.0, 261.63, 329.63, 493.88], // A minor, add 9
   [174.61, 220.0, 261.63, 329.63], // F major 7
@@ -155,8 +122,8 @@ const CHORDS: number[][] = [
 ];
 
 const RECIPES: Record<DemoAudio, Recipe> = {
-  // A warm drone: a low fifth with its octaves, each pair of ears a fraction
-  // of a hertz apart, the upper partials breathing at their own slow rates.
+  // A warm drone: a low fifth with its octaves, the upper partials breathing at their own slow
+  // rates.
   drone: {
     spread: 0.0016,
     voices: [
@@ -170,8 +137,7 @@ const RECIPES: Record<DemoAudio, Recipe> = {
     ],
     finish: 'lowpass=f=1200,aecho=0.9:0.7:310|470:0.28|0.2,volume=0.33',
   },
-  // An airy pad: four chords a third of an octave up from the drone's range,
-  // each fading into the next, with a breath of filtered pink noise over it.
+  // An airy pad: four chords fading into one another, with a breath of filtered pink noise.
   pad: {
     spread: 0.0022,
     voices: CHORDS.flatMap((chord, k) =>
@@ -186,8 +152,7 @@ const RECIPES: Record<DemoAudio, Recipe> = {
     ],
     finish: 'lowpass=f=3200,aecho=0.9:0.75:260|430|690:0.34|0.25|0.17,volume=0.39',
   },
-  // Deep: a rumble of brown noise under a sub tone, and a few high partials
-  // that come and go one at a time.
+  // Deep: a rumble of brown noise under a sub tone, and a few high partials that come and go.
   deep: {
     spread: 0.0012,
     voices: [
@@ -209,8 +174,8 @@ const RECIPES: Record<DemoAudio, Recipe> = {
 };
 
 /**
- * A candidate's filter graph, ending in the pad `out`: stereo, 48 kHz.
- * `fade: false` leaves the arrival out, for a file that is to loop.
+ * A candidate's filter graph, ending in the pad `out`: stereo, 48 kHz. `fade: false` is for a file
+ * that is to loop.
  */
 export function demoAudioGraph(name: DemoAudio, out = 'out1', { fade = true }: { fade?: boolean } = {}): string {
   const recipe = RECIPES[name];

@@ -1,24 +1,23 @@
 /**
- * How finely the demo's backdrop is drawn: the size and rate of the synthetic
- * source under it, which shader draws the sun, and that shader's options.
- * Pure: the demo asks, the host's `FPUI_ONBOARDING_SUN` may answer otherwise.
+ * How finely the demo's backdrop is drawn: the size and rate of the synthetic source, the shader
+ * over it and its options. The host's `FPUI_ONBOARDING_SUN` may choose otherwise.
  */
 
 import { graphPath } from './demo-audio';
 
 export interface Sun {
-  /// The synthetic source's size. A shader hooked on the source runs once per
-  /// pixel of it; one hooked on the output ignores it.
+  /// A shader hooked on the source runs once per pixel of it; one hooked on the output ignores this
+  /// size.
   width: number;
   height: number;
-  /// The source's frame rate: the backdrop's clock, and how often it is drawn.
+  /// The backdrop's clock, and how often it is drawn.
   fps: number;
   /// The shader's file in the resources' `shaders/`, or an absolute path.
   shader: string;
   /// More options for the shader (`name=value,...`), after the demo's own.
   opts: string;
-  /// A clip to play under the shader instead of the empty picture: a file in
-  /// the resources' `shaders/`, or an absolute path; '' for none.
+  /// A clip to play under the shader: a file in the resources' `shaders/`, or an absolute path; ''
+  /// for none.
   clip: string;
 }
 
@@ -31,16 +30,11 @@ const BASE: Sun = { width: 1280, height: 720, fps: 30, shader: SUN_SOURCE, opts:
 
 /**
  * The named levels.
- * - `star` (the default): a clip of a star rendered beforehand
- *   (docs/onboarding-star.md), placed in the window by a shader that draws the
- *   surface's finest layer and the far light itself, per window pixel.
- * - `detail`: no clip, the sun drawn whole by its shader. The slow structure at the source's 1280x720, the
- *   fine layers and every edge per window pixel, so the picture is as sharp
- *   as the window is large and costs by its size. What a clip that does not
- *   open falls back to.
- * - `source`: everything at the source's size, scaled to the window as a
- *   video is. What it was until the fullscreen window showed its blocks; the
- *   cheapest, and the one to fall back on.
+ * - `star` (the default): a clip rendered beforehand (docs/onboarding-star.md), placed in the
+ *   window by a shader that draws the finest layer and the far light itself, per window pixel.
+ * - `detail`: no clip; the fine layers and every edge per window pixel, so it costs by the window's
+ *   size. What a clip that does not open falls back to.
+ * - `source`: everything at the source's size, scaled to the window: the cheapest.
  * - `1080`, `1440`: `source` from a larger source, for comparing.
  */
 export const SUN_LEVELS: Record<string, Partial<Sun>> = {
@@ -54,10 +48,9 @@ export const SUN_LEVELS: Record<string, Partial<Sun>> = {
 export const SUN_DEFAULT = 'star';
 
 /**
- * The switch's value as a level: a level's name, then any of `size=WxH`,
- * `fps=N`, `shader=<file or path>` and the shader's own `sun_*=value`, comma
- * separated (`1080,fps=60`, `sun_freeze=20`). What it does not understand it
- * ignores, so a typing mistake is the default and not a black window.
+ * The switch's value as a level: a level's name, then any of `size=WxH`, `fps=N`, `shader=<file or
+ * path>`, `clip=<file or path>` and the shader's own `sun_*=value`, comma separated
+ * (`1080,fps=60`). What it does not understand it ignores.
  */
 export function sunArg(value: string | null | undefined): Sun {
   const sun: Sun = { ...BASE, ...SUN_LEVELS[SUN_DEFAULT] };
@@ -89,10 +82,10 @@ export function sunArg(value: string | null | undefined): Sun {
   return sun;
 }
 
-/// libavfilter's endless black picture of that size and rate, or the clip without end. `clip`
-/// is its absolute path by now (`openOnboarding`). `movie` seeks back by itself at the end, and the
-/// timestamps are counted afresh so that they go on rising over the join. Two decoding threads: one
-/// per core is its default, and each holds frames of 15 MB (250 MB of them in all, measured).
+/// libavfilter's endless black picture, or the clip without end (`clip` is its absolute path by
+/// now). `movie` seeks back by itself at the end, and the timestamps are counted afresh so that
+/// they go on rising over the join. Two decoding threads: the default, one per core, holds 250 MB
+/// of frames.
 export function sunPicture(sun: Sun): string {
   if (sun.clip) return `movie=${graphPath(sun.clip)}:loop=0:dec_threads=2,setpts=N/(${sun.fps}*TB)`;
   return `color=c=black:s=${sun.width}x${sun.height}:r=${sun.fps}`;

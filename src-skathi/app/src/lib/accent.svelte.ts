@@ -1,10 +1,9 @@
 /**
  * The accent in force: the viewer's choice, the system's color, and the tokens written over the
- * sheet's on the root element (the rules and the colors are `accent.ts`, pure and tested).
+ * sheet's on the root element. The rules and the colors are `accent.ts`, pure and tested.
  *
  * Written by a call and not by an effect: `shell/look.ts` applies the stored choice before the page
- * is mounted, so the first frame is already in it, and a choice changes every window of the player in
- * the same frame, since each reads the tokens from the one root.
+ * is mounted, so the first frame is already in it.
  */
 
 import { systemAccent, systemAccentChanged } from '$host/system';
@@ -46,7 +45,6 @@ function store() {
   try {
     localStorage.setItem(ACCENT_KEY, JSON.stringify(accent.pick));
   } catch {
-    // the choice simply will not survive a restart
   }
 }
 
@@ -79,7 +77,7 @@ export function setSystemAccent(color: unknown) {
   apply();
 }
 
-/** Before the first paint: the stored choice, with the system's color if that is what was chosen. */
+/** Before the first paint. */
 export function startAccent() {
   setSystemAccent(systemAccent());
   systemAccentChanged.on(setSystemAccent);

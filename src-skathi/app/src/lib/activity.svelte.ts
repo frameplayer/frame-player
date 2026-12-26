@@ -1,16 +1,11 @@
 /**
- * The daily activity report (ROADMAP-v2 V2-25): when the player says it was used. What is sent and
- * how is the host's (`src/activity.rs`); this side decides when.
+ * When the player says it was used; what is sent and how is the host's (`src/activity.rs`). The
+ * report is on from the first start, and its switch is in Settings → About.
  *
- * Two rules:
- *
- * - **In use means in front of somebody.** The window has the focus, at the start, when it gets it,
- *   or at the hourly look that a window left open over midnight needs. A player in the background or
- *   the tray is not being used, whatever it downloads.
- * - **Off means no request**, from the moment of the press: the host is told as well (`activityAllow`).
- *
- * The report is on from the first start; the switch, and the last report exactly as it went, are in
- * Settings → About. The home screen once carried a note about it, and gave it up for room (2.0.0-beta.117).
+ * - **In use means in front of somebody**: the window has the focus, at the start, when it gets it,
+ *   or at the hourly look that a window left open over midnight needs.
+ * - **Off means no request**, from the moment of the press: the host is told as well
+ *   (`activityAllow`).
  *
  * A window another player opened is the same installation: it neither asks nor reports.
  */
@@ -45,7 +40,6 @@ export function readStored(raw: string | null, usedBefore: boolean): Stored {
 
 class Activity {
   on = $state(true);
-  /// The last report as it was sent, for the settings.
   last = $state.raw<ActivityReport | null>(null);
 }
 
@@ -61,8 +55,7 @@ function save() {
   }
 }
 
-/// What every version before this one left behind: the version it was (`whats-new.svelte.ts`), or an
-/// onboarding that was finished.
+/// What a version before the first one that counts left behind.
 const TRACES = ['frameplayer.last-seen-version', 'frameplayer.onboardingDone'];
 
 /** Before the window is shown, and before this start leaves traces of its own. */
