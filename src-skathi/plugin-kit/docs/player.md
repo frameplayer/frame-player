@@ -178,7 +178,8 @@ What a plugin can count on, and what it is held to. Every limit here is the play
     in the picture; one of `kind: 'subtitle'` is then the menu's Off and has no row of its own. The mark may stand on a
     variant of the audio menu instead. Without one, Off leaves subtitles in the picture where they are.
     `playback` hears a `track` with `place: null` first, and then `open` is asked for that variant.
-  - **`variant` is still one id**, of the stream that plays, whichever menu lists it. While a subtitle variant plays, the
+  - **`variant` is still one id**, of the stream that plays, whichever menu lists it, and not always the entry ticked: with
+    another track of that stream on, or none, the subtitle menu ticks that track, or Off. While a subtitle variant plays, the
     audio menu ticks no variant but the stream's own track, and the other way round. A service with a stream for every
     pair of dub and subtitles gives each menu the streams that make sense beside the one that plays.
   - The subtitle keys go through the tracks of the stream that plays and load no other; the on/off key does what Off does.

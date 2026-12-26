@@ -8,7 +8,7 @@
 import { cast } from '../cast/state.svelte';
 import { wire } from '../sync/wire.svelte';
 
-import { pluginRef, type FilmId, type FilmVariant, type TrackChoice } from './sources';
+import { pluginRef, type FilmId, type FilmVariant, type PluginSource, type TrackChoice } from './sources';
 
 class FilmVariants {
   list = $state.raw<readonly FilmVariant[]>([]);
@@ -16,19 +16,29 @@ class FilmVariants {
   now = $state<string | null>(null);
   /** What its plugin says of the subtitles of the stream that plays: which is on, and whether it brings files. */
   subtitle = $state.raw<TrackChoice | null>(null);
-  files = $state(false);
+  files = $state.raw<readonly string[]>([]);
+  /** Off was chosen while the stream was on its way: carried out once its tracks are known (`subtitle-choice.svelte.ts`). */
+  offKept = $state(false);
+  /** The subtitle variant left for this stream by Off. */
+  left: string | null = null;
+  /** The viewer's request for another variant under way: the end of the film turns to no other meanwhile. */
+  asked: object | null = null;
   /** The film they are of, by its reference: another may be on its way to mpv while they are still shown. */
   of: string | null = null;
 }
 
 export const filmVariants = new FilmVariants();
 
-export function showVariants(film: (FilmId & { variants?: FilmVariant[]; variant?: string | null; subtitle?: TrackChoice | null; subtitles?: readonly unknown[] }) | null): void {
+export function showVariants(film: (FilmId & Partial<Pick<PluginSource, 'variants' | 'variant' | 'subtitle' | 'subtitles' | 'picked' | 'left'>>) | null): void {
   filmVariants.list = film?.variants ?? [];
   filmVariants.now = film?.variant ?? null;
   filmVariants.subtitle = film?.subtitle ?? null;
-  filmVariants.files = !!film?.subtitles?.length;
-  filmVariants.of = film ? pluginRef(film) : null;
+  filmVariants.files = film?.subtitles?.map((file) => file.url) ?? [];
+  filmVariants.offKept = film?.picked?.sub === 'no';
+  filmVariants.left = film?.left ?? null;
+  const of = film ? pluginRef(film) : null;
+  if (of !== filmVariants.of) filmVariants.asked = null;
+  filmVariants.of = of;
 }
 
 /**

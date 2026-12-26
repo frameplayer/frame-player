@@ -39,7 +39,8 @@ import {
   trackChoiceFor,
   trackWishFor,
 } from './history.svelte';
-import { pluginSourceOf, pluginTrackPicked, type CarriedTracks, type TrackChoice } from './plugins/sources';
+import { withPicked } from './plugins/handover';
+import { pluginSourceOf, pluginTrackPicked, subtitleAttached, type CarriedTracks, type TrackChoice } from './plugins/sources';
 import { onDeviceOffset, output } from './audio-output.svelte';
 import { locale, t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
@@ -198,16 +199,17 @@ export function restoreTrackChoice() {
   // option for the file (`plugins/film.ts`), and there is nothing to look for.
   const film = pluginSourceOf(player.filePath);
   // Another stream of the film that was playing: the viewer's own tracks go before both.
-  const carried = film?.carried;
+  const carried = withPicked(film?.carried, film?.picked);
   const path = player.filePath;
   const coming = film?.subtitles?.length ? addPluginSubtitles(path, film.subtitles, film.subtitle, carried?.sub) : null;
-  const addCarried = () => {
+  const addCarried = (kind: 'audio' | 'sub') => {
     if (player.filePath !== path) return;
-    for (const file of carried?.files ?? []) void command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).catch(() => {});
+    for (const file of carried?.files ?? []) if (file.kind === kind) void command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).catch(() => {});
   };
-  // Chosen for its own subtitles, the stream may name them by number, which is their place before the viewer's files.
-  if (coming && carried && carried.sub === undefined) void coming.finally(addCarried);
-  else addCarried();
+  addCarried('audio');
+  // A subtitle named by its number is counted before the viewer's files.
+  if (coming && typeof film?.subtitle === 'number') void coming.finally(() => addCarried('sub'));
+  else addCarried('sub');
   const audioHere = film?.audio != null ? wishOfPlugin(film.audio) : trackWishFor(player.filePath, 'audio');
   const subHere = film?.subtitle != null ? wishOfPlugin(film.subtitle) : trackWishFor(player.filePath, 'sub');
   const audio = carried?.audio ?? audioHere;
@@ -408,13 +410,16 @@ export function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { 
   if (player.filePath && wish) rememberTrack(player.filePath, kind, wish);
   // A plugin's film: its service is told, to remember the choice where the viewer watches it next.
   if (player.filePath && pluginSourceOf(player.filePath)) {
-    pluginTrackPicked({
-      kind: kind === 'audio' ? 'audio' : 'subtitle',
-      place: track?.id ?? null,
-      ...(track?.lang ? { lang: track.lang } : {}),
-      ...(track?.title ? { title: track.title } : {}),
-      ...(track?.external ? { external: true } : {}),
-    });
+    pluginTrackPicked(
+      {
+        kind: kind === 'audio' ? 'audio' : 'subtitle',
+        place: track?.id ?? null,
+        ...(track?.lang ? { lang: track.lang } : {}),
+        ...(track?.title ? { title: track.title } : {}),
+        ...(track?.external ? { external: true } : {}),
+      },
+      wish ?? 'no',
+    );
   }
   // Moved from the second slot to the first: the second is empty now, and the
   // next episode should not bring the track back into both.
@@ -622,17 +627,18 @@ export async function addSecondSubFile() {
 /// shell (`withFileDialog`); what is ours is that the result becomes a track of
 /// this file.
 export async function addTrackFile(kind: 'sub' | 'audio') {
-  viewerAttaches();
-  await withFileDialog(() => pickAndAttachTrack(kind));
+  await withFileDialog(() => pickAndAttachTrack(kind, () => viewerAttaches(kind)));
 }
 
 /**
  * A track the viewer attached themselves (a file, a drop, a download) is selected by mpv as it comes: a choice
  * of theirs, which ends a restore still waiting, a plugin's subtitles included, as a pick from the menu does.
+ * A subtitle also ends the wait for a stream with others.
  */
-export function viewerAttaches() {
+export function viewerAttaches(kind: 'sub' | 'audio') {
   pending = null;
   subPicks++;
+  if (kind === 'sub') subtitleAttached();
 }
 
 // ---- Delays ---------------------------------------------------------------

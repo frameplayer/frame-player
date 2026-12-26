@@ -65,7 +65,7 @@ export interface FilmVariant {
 }
 
 /** A track by description, or none: `TrackWish` of the player's, which this leaf cannot import. */
-type TrackWords = { lang: string | null; title: string | null; codec: string | null; forced: boolean | null; index: number } | 'no';
+export type TrackWords = { lang: string | null; title: string | null; codec: string | null; forced: boolean | null; index: number } | 'no';
 
 /** The viewer's tracks as they stand when one stream takes over from another (`tracks.svelte.ts`). */
 export interface CarriedTracks {
@@ -105,6 +105,10 @@ export interface PluginSource extends FilmId {
   /** This opening took over from another of the same film (`handover.ts`): the session it replaced, and the viewer's tracks. */
   replaces?: number;
   carried?: CarriedTracks;
+  /** What the viewer picked while it was on its way: newer than what is carried, and than what its plugin names. */
+  picked?: { audio?: TrackWords; sub?: TrackWords };
+  /** It was opened for the subtitle menu's Off: the variant left for it, which the on/off key goes back to. */
+  left?: string;
   /** The plugin that opened it was removed: another one under its id hears nothing of it. */
   orphan?: boolean;
   /**
@@ -263,16 +267,23 @@ export interface PickedTrack {
   external?: boolean;
 }
 
-let trackHeard: ((track: PickedTrack) => void) | null = null;
+let trackHeard: ((track: PickedTrack, words: TrackWords) => void) | null = null;
+let attachedHeard: (() => void) | null = null;
 
-/** Who passes a track the viewer picked on to the film's plugin. Once, at start. */
-export function onPluginTrackPicked(hear: (track: PickedTrack) => void): void {
+/** Who passes a track the viewer picked on to the film's plugin, and hears of a subtitle file they attach. Once, at start. */
+export function onPluginTrackPicked(hear: (track: PickedTrack, words: TrackWords) => void, attached: () => void): void {
   trackHeard = hear;
+  attachedHeard = attached;
 }
 
 /** The viewer picked a track in the player (`tracks.svelte.ts`). Nothing when no plugin's film plays. */
-export function pluginTrackPicked(track: PickedTrack): void {
-  trackHeard?.(track);
+export function pluginTrackPicked(track: PickedTrack, words: TrackWords): void {
+  trackHeard?.(track, words);
+}
+
+/** The viewer attached a subtitle file of their own (`tracks.svelte.ts`). */
+export function subtitleAttached(): void {
+  attachedHeard?.();
 }
 
 /** mpv's options for a file a plugin opened; null for any other file. */

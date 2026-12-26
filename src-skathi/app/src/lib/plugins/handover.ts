@@ -37,6 +37,16 @@ export function tracksAfter(carried: CarriedTracks, over: { variantChanged: bool
   return after;
 }
 
+/** The viewer's tracks with what they picked since. */
+export const withPicked = (tracks: CarriedTracks | undefined, picked: PluginSource['picked']): CarriedTracks | undefined => (picked ? { ...(tracks ?? { files: [] }), ...picked } : tracks);
+
+/** Of what was picked for a stream that never played, what still stands for the one opened in its place with `carried`. */
+export function pickedStill(picked: PluginSource['picked'], carried: CarriedTracks | undefined): PluginSource['picked'] {
+  if (!picked) return undefined;
+  const { audio, sub } = picked;
+  return { ...(audio && carried?.audio === audio ? { audio } : {}), ...(sub && carried?.sub === sub ? { sub } : {}) };
+}
+
 /** Why a plugin may not replace its stream, or null when it may. `active`: the film that plays or is being opened. */
 export function replaceRefused(
   active: Pick<PluginSource, 'plugin' | 'source' | 'key' | 'session'> | null,

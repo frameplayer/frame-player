@@ -171,8 +171,9 @@ export interface Film {
    */
   variants?: FilmVariant[];
   /**
-   * Which of `variants` this stream is, by its id: the one ticked in the menu of its `kind`. With variants of both
-   * kinds it is still one id, of the stream that plays; the other menu then ticks a track of that stream, or Off.
+   * Which of `variants` this stream is, by its id: one id, whichever menu lists it. It says what plays, not what is
+   * ticked. The audio menu ticks it when it is of that menu; the subtitle menu ticks it while its own subtitles are
+   * on, and else the track that is on, or Off.
    */
   variant?: string;
   /**

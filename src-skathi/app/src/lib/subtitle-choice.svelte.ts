@@ -5,10 +5,12 @@
  * The keys go over the tracks of the stream that plays and load no other, with one exception: the on/off key turns
  * off subtitles in the picture as the menu's Off does, where there is a stream without them, and brings them back.
  */
+import { untrack } from 'svelte';
+
 import { showOsd } from './osd.svelte';
 import { t } from './i18n.svelte';
 import { matchTrack, player, type Track } from './player.svelte';
-import { chooseVariant, comingVariant, dropSubtitleSwitch } from './plugins/playback.svelte';
+import { chooseVariant, comingVariant, dropSubtitleSwitch, streamIncoming } from './plugins/playback.svelte';
 import type { FilmVariant } from './plugins/sources';
 import { subtitleMenu, type SubtitleMenu } from './plugins/subtitle-menu';
 import { filmVariants, mayHandOver } from './plugins/variants.svelte';
@@ -17,28 +19,29 @@ import { cycleSubs, selectTrack, toggleSubs, wishOfPlugin } from './tracks.svelt
 
 function named(own: readonly Track[]): Track | undefined {
   const choice = filmVariants.subtitle;
-  if (typeof choice === 'number') return own.find((track) => track.id === choice);
+  if (typeof choice === 'number') {
+    // Its own tracks first, then its files in their order: ids go on past them, over files of the viewer's too.
+    const inside = own.filter((track) => !track.external);
+    const file = filmVariants.files[choice - inside.length - 1];
+    return inside.find((track) => track.id === choice) ?? own.find((track) => track.external && track.path === file);
+  }
   const wish = choice === null ? null : wishOfPlugin(choice);
   return wish && wish !== 'no' ? matchTrack([...own], wish)?.track : undefined;
 }
 
 export const subtitles = (): SubtitleMenu<Track> =>
-  subtitleMenu({ variants: filmVariants.list, now: filmVariants.now, subtitle: filmVariants.subtitle, files: filmVariants.files }, player.subTracks, {
+  subtitleMenu({ variants: filmVariants.list, now: filmVariants.now, subtitle: filmVariants.subtitle, files: filmVariants.files.length > 0 }, player.subTracks, {
     may: mayHandOver(),
     own: (track) => !(track.external && track.path && isLocalFile(track.path)),
     named,
   });
 
-/** The variant left by the on/off key, for the next press of it. */
-let left: { of: string | null; id: string } | null = null;
-
 /** No subtitles: the track off, and from subtitles in the picture to the stream without them, where there is one. */
 function turnOff(menu: SubtitleMenu<Track>): void {
   dropSubtitleSwitch();
-  const coming = comingVariant();
-  // Another stream may already be loading, of whose tracks nothing is known yet.
-  const inPicture = coming === filmVariants.now ? menu.inPicture : menu.rows.some((v) => v.id === coming);
-  if (menu.clean && inPicture) {
+  // Another stream is loading, of whose tracks nothing is known yet: it opens with none, and `settleOff` sees to the rest.
+  if (streamIncoming()) return selectTrack('sub', null);
+  if (menu.clean && menu.inPicture) {
     selectTrack('sub', null, { osd: false });
     void chooseVariant(menu.clean.id, true);
   } else if (menu.inPicture) {
@@ -49,16 +52,33 @@ function turnOff(menu: SubtitleMenu<Track>): void {
   }
 }
 
+/** Off, chosen while the stream that now plays was on its way: carried out in its picture too, once its tracks are read. */
+export function settleOff(): void {
+  if (!filmVariants.offKept || !player.filePath || player.tracksOf !== player.filePath) return;
+  filmVariants.offKept = false;
+  const menu = subtitles();
+  if (menu.inPicture) turnOff(menu);
+}
+
+/** Start the standing look for it. From a component's initialization. */
+export function initSubtitleChoice(): void {
+  $effect(() => {
+    if (filmVariants.offKept && player.tracksOf === player.filePath) untrack(settleOff);
+  });
+}
+
 /** A track of the subtitle menu, or Off. */
 export function pickSubtitle(track: Track | null): void {
   if (!track) return turnOff(subtitles());
   dropSubtitleSwitch();
+  filmVariants.left = null;
   selectTrack('sub', track);
 }
 
 /** A variant of the subtitle menu. The one that plays is chosen again by its track, or by none over its picture. */
 export function pickSubtitleVariant(variant: FilmVariant): void {
   const menu = subtitles();
+  filmVariants.offKept = false;
   const stays = variant.id === menu.playing?.id && comingVariant() === variant.id;
   // Of the one that plays, this calls off what was on its way.
   void chooseVariant(variant.id);
@@ -74,12 +94,9 @@ export function pickSubtitleVariant(variant: FilmVariant): void {
 /** The on/off key. */
 export function toggleSubtitles(): void {
   const menu = subtitles();
-  if (menu.inPicture) {
-    left = menu.clean && menu.playing ? { of: filmVariants.of, id: menu.playing.id } : null;
-    return turnOff(menu);
-  }
-  const back = menu.chosen === 'off' && left?.of === filmVariants.of && filmVariants.now === menu.clean?.id ? menu.rows.find((v) => v.id === left?.id) : undefined;
-  left = null;
+  if (menu.inPicture) return turnOff(menu);
+  const back = menu.chosen === 'off' ? menu.rows.find((v) => v.id === filmVariants.left) : undefined;
+  filmVariants.left = null;
   if (back) return pickSubtitleVariant(back);
   if (!player.subTracks.length && menu.rows.length) return void showOsd(t('osd.subs_in_menu'));
   dropSubtitleSwitch();

@@ -19,7 +19,7 @@ export interface MenuTrack {
 }
 
 export interface SubtitleMenu<T extends MenuTrack> {
-  /** The variants listed, the one that plays among them; none when there is nothing to choose between. */
+  /** The variants listed, the one that plays among them; none when there is nothing to choose or to say. */
   rows: readonly FilmVariant[];
   /** The tracks listed under them. */
   tracks: readonly T[];
@@ -49,10 +49,12 @@ export function subtitleMenu<T extends MenuTrack>(
   const listed = film.variants.filter((v) => v.kind === 'subtitle' && !v.off);
   const clean = film.variants.find((v) => v.off) ?? null;
   const at = listed.find((v) => v.id === film.now) ?? null;
-  const rows = by.may && listed.length && (listed.length > 1 || !at || clean) ? listed : [];
+  const own = at ? tracks.filter(by.own) : [];
+  const burned = !!at && (film.subtitle === false || (!own.length && !film.files));
+  // The only one, playing: nothing to choose, but subtitles in the picture are still what is on.
+  const rows = by.may && listed.length && (listed.length > 1 || !at || clean || burned) ? listed : [];
   const playing = rows.length ? at : null;
-  const own = playing ? tracks.filter(by.own) : [];
-  const inPicture = !!playing && (film.subtitle === false || (!own.length && !film.files));
+  const inPicture = !!playing && burned;
   const track = playing && !inPicture ? (by.named(own) ?? own[0] ?? null) : null;
   const on = tracks.find((one) => one.selected);
   return {

@@ -37,6 +37,7 @@ import { startsWellBefore } from './skip-asked';
 import { jumpToChapter, openEntry, playback, seekToTime } from './playback.svelte';
 import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './player.svelte';
 import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbor, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
+import { filmVariants } from './plugins/variants.svelte';
 import { step } from './step-engine.svelte';
 import { wire } from './sync/wire.svelte';
 
@@ -621,7 +622,8 @@ export function onReachedEnd() {
     if (next) await ensurePoster(next.path);
     if (prev) await ensurePoster(prev.path);
   })();
-  if (!next || !playlist.autoAdvance || roomHolds()) return;
+  // Nor while the viewer waits for this film in another voice or with other subtitles: the end comes again with it.
+  if (!next || !playlist.autoAdvance || roomHolds() || filmVariants.asked) return;
   endOfFile.advancing = true;
   endOfFile.seq++;
   clearTimeout(advanceTimer);

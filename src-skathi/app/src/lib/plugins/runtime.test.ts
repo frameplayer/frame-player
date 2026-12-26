@@ -48,14 +48,16 @@ import { open as openDialog } from '$host/dialogs';
 import { APP_NAME } from '$lib/app-name';
 import { beforeQuit } from '$lib/before-quit';
 import { catalog } from '$lib/catalog.svelte';
+import { endOfFile, onReachedEnd, resetEnd } from '$lib/endscreen.svelte';
 import { ownRecordOf, persistPosition } from '$lib/history.svelte';
 import { t } from '$lib/i18n.svelte';
 import { opening } from '$lib/open.svelte';
 import { playlist } from '$lib/playlist.svelte';
 import { wire } from '$lib/sync/wire.svelte';
+import { viewerAttaches } from '$lib/tracks.svelte';
 import { closeTopmost, overlays } from '$lib/overlays.svelte';
 import { beginOpen, player, type Track } from '$lib/player.svelte';
-import { cycleSubtitles, pickSubtitle, pickSubtitleVariant, subtitles, toggleSubtitles } from '$lib/subtitle-choice.svelte';
+import { cycleSubtitles, pickSubtitle, pickSubtitleVariant, settleOff, subtitles, toggleSubtitles } from '$lib/subtitle-choice.svelte';
 
 import { FakeIsolator, type FakeIsolate, type FakePlugin } from './fake-isolator';
 import { pluginLog } from './log';
@@ -2097,7 +2099,7 @@ describe('a film of a plugin’s', () => {
   it('says to its plugin which track the viewer picked', async () => {
     await start();
     playing(latest(), 12, 100);
-    pluginTrackPicked({ kind: 'subtitle', place: 2, lang: 'en', title: 'English', external: false });
+    pluginTrackPicked({ kind: 'subtitle', place: 2, lang: 'en', title: 'English', external: false }, 'no');
     await settle();
     expect(callsOf(now(), 'fpPlayback').at(-1)).toMatchObject({ type: 'track', track: { kind: 'subtitle', place: 2, lang: 'en' } });
   });
@@ -2680,6 +2682,149 @@ describe('another stream of the film that plays', () => {
       expect(opened).toHaveLength(2);
     });
 
+    /** `variant` chosen and stopped on its way into mpv; what lets it go on. */
+    async function onItsWay(variant: FilmVariant) {
+      let ready = () => {};
+      preparing = new Promise((resolve) => (ready = resolve));
+      pickSubtitleVariant(variant);
+      await settle();
+      answers.at(-1)!(film({ url: OTHER, variants: subs, variant: variant.id }));
+      await settle();
+      return async () => {
+        preparing = undefined;
+        ready();
+        await settle();
+      };
+    }
+
+    it('is not asked for after a hand-over once a track was chosen, and a dub is', async () => {
+      for (const [next, wanted] of [['bd', ['tv']], ['a', ['tv', 'a']]] as const) {
+        await watching({ variants: subs, variant: 'raw' });
+        player.subTracks = [track(1)];
+        const go = await onItsWay(subs[2]);
+        void chooseVariant(next);
+        pickSubtitle(player.subTracks[0]);
+        await go();
+        expect(asked().slice(-wanted.length)).toEqual(wanted);
+        expect(asked().at(-1)).toBe(wanted.at(-1));
+      }
+    });
+
+    it('takes what was chosen while it was on its way: a track, or Off, its picture’s subtitles included', async () => {
+      await watching({ variants: subs, variant: 'raw' });
+      player.subTracks = [track(1)];
+      pickSubtitleVariant(subs[2]);
+      await settle();
+      answers[0](film({ url: OTHER, variants: subs, variant: 'tv' }));
+      await settle();
+      pickSubtitle(player.subTracks[0]);
+      expect(pluginSourceOf(latest())?.picked?.sub).toMatchObject({ lang: 'en' });
+      pickSubtitle(null);
+      expect(pluginSourceOf(latest())?.picked?.sub).toBe('no');
+      // Nothing more is asked for until its tracks are known.
+      await settle();
+      expect(asked()).toEqual(['tv']);
+      await playerTurns(500);
+      settleOff();
+      expect(asked()).toEqual(['tv']);
+      player.subTracks = [];
+      player.tracksOf = latest();
+      settleOff();
+      await settle();
+      expect(asked()).toEqual(['tv', 'raw']);
+      settleOff();
+      expect(filmVariants.offKept).toBe(false);
+    });
+
+    it('asks for no clean stream for Off when the one on its way has a track, nor when it is chosen again', async () => {
+      for (const again of [false, true]) {
+        // From subtitles in the picture too: they go with their stream.
+        await watching({ variants: subs, variant: 'bd' });
+        pickSubtitleVariant(subs[2]);
+        await settle();
+        answers[0](film({ url: OTHER, variants: subs, variant: 'tv' }));
+        await settle();
+        pickSubtitle(null);
+        if (again) pickSubtitleVariant(subs[2]);
+        await settle();
+        expect(asked().at(-1)).toBe('tv');
+        expect(pluginSourceOf(latest())?.picked?.sub).toBe(again ? undefined : 'no');
+        const requests = asked().length;
+        await playerTurns(500);
+        player.subTracks = again ? [] : [track(1)];
+        player.tracksOf = latest();
+        settleOff();
+        await settle();
+        expect(asked()).toHaveLength(requests);
+        player.subTracks = [];
+      }
+    });
+
+    it('that mpv cannot open leaves the Off chosen meanwhile to the stream before', async () => {
+      await watching({ variants: subs, variant: 'bd' });
+      pickSubtitleVariant(subs[2]);
+      await settle();
+      answers[0](film({ url: OTHER, variants: subs, variant: 'tv' }));
+      await settle();
+      pickSubtitle(null);
+      player.filePath = latest();
+      pluginPropertyChanged('path');
+      expect(replacementFailed()).toBe(true);
+      await settle();
+      expect(pluginSourceOf(latest())).toMatchObject({ variant: 'bd', picked: { sub: 'no' } });
+      await playerTurns(500);
+      player.tracksOf = latest();
+      settleOff();
+      await settle();
+      expect(asked()).toEqual(['tv', 'raw']);
+    });
+
+    it('stands for the track its number names among its own, whatever file of the viewer’s has that id', async () => {
+      const url = 'https://media.example.org/subs/';
+      await watching({ variants: subs, variant: 'tv', subtitle: 3, subtitles: [{ url: `${url}1.srt` }, { url: `${url}2.srt` }] });
+      const files = filmVariants.files;
+      expect(files).toHaveLength(2);
+      const outside = (id: number, path: string) => track(id, { external: true, path });
+      player.subTracks = [track(1), outside(2, files[0]), outside(3, '/films/mine.srt'), outside(4, files[1])];
+      expect(subtitles().track?.id).toBe(4);
+    });
+
+    it('is not waited for once the viewer attached a subtitle file, and is after one of sound', async () => {
+      for (const [kind, opens] of [['sub', 1], ['audio', 2]] as const) {
+        await watching({ variants: subs, variant: 'raw' });
+        opened.length = 1;
+        pickSubtitleVariant(subs[2]);
+        await settle();
+        viewerAttaches(kind);
+        answers[0](film({ url: OTHER, variants: subs, variant: 'tv' }));
+        await settle();
+        expect(opened).toHaveLength(opens);
+      }
+    });
+
+    it('is not gone back to by the key in another opening of the film', async () => {
+      await watching({ variants: subs, variant: 'tv' });
+      toggleSubtitles();
+      await settle();
+      answers[0](film({ url: OTHER, variants: subs, variant: 'raw' }));
+      await settle();
+      await playerTurns(500);
+      expect(filmVariants.left).toBe('tv');
+      await watching({ variants: subs, variant: 'raw' });
+      const requests = asked().length;
+      toggleSubtitles();
+      await settle();
+      expect(asked()).toHaveLength(requests);
+      expect(words().at(-1)).toBe(t('osd.subs_in_menu'));
+    });
+
+    it('is chosen in the menu before the menu is closed, which takes its kind away', () => {
+      const [source] = Object.values(import.meta.glob('../components/TrackMenu.svelte', { query: '?raw', import: 'default', eager: true })) as string[];
+      const body = source.slice(source.indexOf('function pickVariant'));
+      expect(body.indexOf('pickSubtitleVariant(')).toBeGreaterThan(0);
+      expect(body.indexOf('pickSubtitleVariant(')).toBeLessThan(body.indexOf('close()'));
+    });
+
     it('leaves the keys to the tracks, but for on and off over the picture', async () => {
       await watching({ variants: subs, variant: 'tv' });
       cycleSubtitles(1);
@@ -2745,6 +2890,24 @@ describe('another stream of the film that plays', () => {
     answers[0](film({ url: OTHER, variant: 'b' }));
     await settle();
     expect(opened).toHaveLength(1);
+  });
+
+  it('holds the next film’s countdown while it is asked for, and no longer', async () => {
+    playlist.autoAdvance = true;
+    await watching();
+    playlist.entries = [latest(), 'plugin://org.example.shelf/s/2'].map((path, index) => ({ index, path, title: path, named: true }));
+    player.playlistPos = 0;
+    player.playlistCount = 2;
+    void chooseVariant('b');
+    await settle();
+    onReachedEnd();
+    expect(endOfFile.advancing).toBe(false);
+    resetEnd();
+    // Called off: the end is an end again.
+    void chooseVariant('a');
+    onReachedEnd();
+    expect(endOfFile.advancing).toBe(true);
+    resetEnd();
   });
 
   it('is not followed as an end: the place a second before the end, and no turn of the next film', async () => {

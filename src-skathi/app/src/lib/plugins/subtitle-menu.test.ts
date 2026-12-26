@@ -29,7 +29,9 @@ describe('the subtitle menu of a film with subtitle variants', () => {
     expect(menu('dub', [track(1, true)], { variants: [dub] })).toEqual({ rows: [], tracks: [1], chosen: 1, inPicture: false, clean: null });
     expect(menu('tv', [track(1, true)], { may: false })).toEqual({ rows: [], tracks: [1], chosen: 1, inPicture: false, clean: null });
     // The one that plays, and nothing else to choose.
-    expect(menu('tv', [], { variants: [dub, tv] }).rows).toEqual([]);
+    expect(menu('tv', [track(1, true)], { variants: [dub, tv] })).toMatchObject({ rows: [], tracks: [1], chosen: 1 });
+    // Its subtitles in the picture are still what is on.
+    expect(menu('tv', [], { variants: [dub, tv] })).toMatchObject({ rows: ['tv'], chosen: 'tv', inPicture: true, clean: null });
     // Off is something else to choose.
     expect(menu('tv', [], { variants: [raw, tv] }).rows).toEqual(['tv']);
     expect(menu('dub', [], { variants: [dub, tv] }).rows).toEqual(['tv']);

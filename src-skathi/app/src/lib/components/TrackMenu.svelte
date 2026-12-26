@@ -26,6 +26,7 @@
     toggleMixTrack,
   } from '$lib/tracks.svelte';
   import { chooseVariant } from '$lib/plugins/playback.svelte';
+  import type { FilmVariant } from '$lib/plugins/sources';
   import { filmVariants, offeredVariants } from '$lib/plugins/variants.svelte';
   import { pickSubtitleVariant, subtitles } from '$lib/subtitle-choice.svelte';
   import Glyph from './start/Glyph.svelte';
@@ -62,6 +63,13 @@
   const variants = $derived(subs ? subs.rows : offeredVariants());
   const variantOn = $derived(subs ? (subs.chosen !== 'off' && 'variant' in subs.chosen ? subs.chosen.variant.id : null) : filmVariants.now);
   const tracks = $derived(subs ? subs.tracks : player.audioTracks);
+
+  function pickVariant(variant: FilmVariant) {
+    // Before `close`: with the menu closed `kind` is null, and `subs` with it.
+    if (subs) pickSubtitleVariant(variant);
+    else void chooseVariant(variant.id);
+    close();
+  }
 
   /// Several audio tracks can play at once — see "Several audio tracks at once"
   /// in tracks.svelte.ts. The switch is offered only where there is something
@@ -198,7 +206,7 @@
           class:sel={variant.id === variantOn}
           aria-pressed={variant.id === variantOn}
           data-tip={variant.label}
-          onclick={() => { close(); if (subs) pickSubtitleVariant(variant); else void chooseVariant(variant.id); }}
+          onclick={() => pickVariant(variant)}
         >
           {@render choice(variant.label, variant.id === variantOn)}
         </button>
