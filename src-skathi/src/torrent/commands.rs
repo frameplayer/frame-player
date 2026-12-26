@@ -1,8 +1,7 @@
 // ---- Commands --------------------------------------------------------------
 //
-// Version 1's Tauri commands, as plain functions over the one service of the
-// process. `torrent_module.rs` decides how each is answered (on the network
-// runtime, never on the page's thread or a Skathi worker).
+// Plain functions over the one service of the process. `torrent_module.rs` decides how each is
+// answered (on the network runtime, never on the page's thread or a Skathi worker).
 
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
@@ -12,8 +11,7 @@ use super::session::{Encryption, SessionPrefs};
 use super::storage::{clear_all, file_disk_size};
 use super::{FileRef, LocalFile, TorrentInfo, TorrentOnDisk, TorrentService, TorrentStatus};
 
-/// The process's torrent service: built empty on first use, and the session in
-/// it is still lazy (`ensure_session`), so asking for this costs nothing.
+/// The process's torrent service. Asking for it costs nothing: the session in it is lazy.
 pub fn service() -> &'static Arc<TorrentService> {
     static SERVICE: OnceLock<Arc<TorrentService>> = OnceLock::new();
     SERVICE.get_or_init(|| Arc::new(TorrentService::default()))
@@ -35,47 +33,40 @@ pub async fn torrent_add(
     service().clone().add_until(&dirs, source, &prefs, canceled).await
 }
 
-/// Returns true if a running session had to be torn down to apply this — the
-/// frontend turns that into "the current torrent stopped", since it did.
+/// Returns true if a running session had to be torn down to apply this, as do the four below: the page
+/// then says that the current torrent stopped.
 pub async fn torrent_set_seeding(
     seeding: bool,
 ) -> Result<bool, String> {
     Ok(service().set_seeding(seeding).await)
 }
 
-/// Returns true if a running session had to be torn down — see `set_port_forward`.
 pub async fn torrent_set_port_forward(
     on: bool,
 ) -> Result<bool, String> {
     Ok(service().set_port_forward(on).await)
 }
 
-/// Returns true if a running session had to be torn down — see `set_proxy`.
 pub async fn torrent_set_proxy(
     url: String,
 ) -> Result<bool, String> {
     Ok(service().set_proxy(url).await)
 }
 
-/// Returns true if a running session had to be torn down — see `set_encryption`.
 pub async fn torrent_set_encryption(
     mode: Encryption,
 ) -> Result<bool, String> {
     Ok(service().set_encryption(mode).await)
 }
 
-/// Returns true if a running session had to be torn down — see `set_route`.
 pub async fn torrent_set_route(
     route: crate::net_route::Route,
 ) -> Result<bool, String> {
     Ok(service().set_route(route).await)
 }
 
-/// What the router says about the BitTorrent port.
-///
-/// Asked rather than assumed: librqbit's forwarder is fire-and-forget, so
-/// "the switch is on" says nothing about whether a packet ever reached the
-/// router — and on a router with UPnP disabled, which is common, it never does.
+/// What the router says about the BitTorrent port. Asked rather than assumed: librqbit's forwarder
+/// reports to nobody.
 pub async fn torrent_port_status(
     on: bool,
 ) -> Result<crate::upnp::PortStatus, String> {
@@ -87,8 +78,7 @@ pub async fn torrent_port_status(
     }
     let port = service().listen_port().await;
     if port == 0 {
-        // Nothing is mapped and nothing failed: the session that would ask for
-        // a mapping is built on the first torrent, and there has not been one.
+        // Nothing is mapped and nothing failed: the session is built on the first torrent.
         return Ok(crate::upnp::PortStatus {
             state: "no_session".into(),
             ..Default::default()
@@ -130,12 +120,12 @@ pub async fn torrent_prefetch(
 const WINDOWS_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// The opening (`kind` "intro") or the ending song ("credits") of a torrent's file still downloading, found
-/// against `others` (other episodes, tried in order) in the windows only (`windows.rs`): those pieces asked of the
-/// swarm first and waited for, then read where they are, never in a hole. `ahead`: `file` is the next episode,
-/// and its credits' window is fetched too, for when it plays — after its opening is matched, so a slow tail never
-/// holds that answer back. For credits the neighbors already present are compared first, and only then is the
-/// first of `others` pulled. `duration`: the episode playing's, which stands for every episode's when their bytes
-/// are told apart. One turn for the whole search (`take_turn`): a newer search ends every pull of this one.
+/// against `others` (other episodes, tried in order) in the windows only (`windows.rs`), never in a hole.
+///
+/// `ahead`: `file` is the next episode, and its credits' window is fetched too, after its opening is matched.
+/// For credits the neighbors already present are compared first, and only then is the first of `others` pulled.
+/// `duration`: the episode playing's, which stands for every episode's when their bytes are told apart. One turn
+/// for the whole search (`take_turn`): a newer search ends every pull of this one.
 pub async fn torrent_skip_find(
     kind: String,
     file: FileRef,
@@ -159,16 +149,14 @@ pub async fn torrent_skip_find(
         let Some(neighbor) = service.pull(first, duration, &[part], deadline, turn).await? else { return Ok(None) };
         let span = match_windows(part, mine, vec![neighbor]).await?;
         if ahead {
-            // The next episode's credits' minutes, for when it plays: fetched under this search's turn, after its
-            // answer, and given up as any pull is.
+            // Under this search's turn, after its answer, and given up as any pull is.
             crate::net_runtime::spawn(async move {
                 let _ = service.pull(&file, duration, &[Part::Tail], deadline, turn).await;
             });
         }
         return Ok(span);
     }
-    // The neighbors whose tails are here already go first: a first one still downloading does not keep them
-    // from being compared.
+    // A first neighbor still downloading does not keep the others from being compared.
     let mut ready = Vec::new();
     let mut first_ready = false;
     for (i, other) in others.iter().enumerate() {
@@ -213,15 +201,14 @@ pub async fn torrent_release(
     Ok(())
 }
 
-/// The torrents the page has open, by info hash: what keeps the session up
-/// (`TorrentService::keep`); `playing` is mpv's current file (info hash and
-/// file index), `None` for none.
+/// What the page has open (`TorrentService::keep`); `playing` is mpv's current file (info hash and
+/// file index).
 pub fn torrent_keep(info_hashes: Vec<String>, playing: Option<(String, usize)>) {
     let playing = playing.map(|(h, i)| (h.to_ascii_lowercase(), i));
     service().keep(info_hashes.into_iter().map(|h| h.to_ascii_lowercase()).collect(), playing);
 }
 
-/// Blocking: it measures every folder (`torrent_module.rs` runs it on the blocking pool).
+/// Blocking: it measures every folder.
 pub fn torrent_list_blocking() -> Result<Vec<TorrentOnDisk>, String> {
     let dirs = TorrentService::download_dir()?;
     Ok(service().list(&dirs))
@@ -242,20 +229,9 @@ pub async fn torrent_forget(
     service().forget(&dirs, &path).await
 }
 
-/// Delete everything the torrent cache holds.
-///
-/// Streaming writes the pieces to disk, so a few films fill a cache directory
-/// the viewer never chose to fill. Offered next to the thumbnail cache in
-/// settings, for the same reason.
-///
-/// **This used to delete every entry in the directory, files included**, which
-/// was exactly right while that directory was ours alone and is a way to erase
-/// somebody's film library the moment they can point it at one. It now removes
-/// only what `is_ours` vouches for: a torrent folder we created, in a root we
-/// know. Loose files are swept in `state` and nowhere else — in the cache
-/// directory a stray file is our own leftover, and in a chosen root it is
-/// theirs.
-/// Blocking: a walk and a delete of the whole cache (run on the blocking pool).
+/// Delete everything the torrent cache holds, and only what `is_ours` vouches for: a torrent folder we
+/// created, in a root we know. Loose files are swept in `state` and nowhere else; in a chosen root
+/// they are the viewer's. Blocking.
 pub fn torrent_clear_cache_blocking() -> Result<u64, String> {
     Ok(clear_all(&TorrentService::download_dir()?))
 }
@@ -269,20 +245,15 @@ pub async fn torrent_forget_files(
     service().forget_files(&dirs, &path, &names).await
 }
 
-/// Where new torrents go. `null` puts them back in the cache directory.
-///
-/// The previous root is remembered rather than forgotten, so a season
-/// downloaded before the change stays findable and deletable — nothing is
-/// moved by choosing a new one.
+/// Where new torrents go. `None` puts them back in the cache directory. The previous root is
+/// remembered, so what was downloaded there stays findable; nothing is moved.
 pub fn torrent_set_dir(path: Option<String>) -> Result<(), String> {
-    // A window opened by another player keeps its torrents in its own folder, which goes with it:
-    // in a folder of the viewer's choosing it would share a root with the first player's session,
-    // and clearing the cache there would take that player's films (guest.rs).
+    // A guest's folder goes with its window. In a chosen one it would share a root with the first
+    // player's session, and clearing the cache there would take that player's films (guest.rs).
     if crate::guest::is_guest() {
         return Err("a window opened by another player keeps its torrents in its own folder".into());
     }
-    // Nor does the first player keep its torrents among the guests' folders: one goes when its
-    // window closes, with everything in it, and what is in it meanwhile is that window's session.
+    // Nor does the first player keep its torrents among the guests' folders, which go with them.
     if path.as_deref().is_some_and(|path| crate::guest::holds(std::path::Path::new(path))) {
         return Err("this folder is a temporary one of the player's own windows".into());
     }
@@ -296,23 +267,14 @@ pub fn torrent_dir() -> Result<(String, bool), String> {
     Ok((dirs.root.to_string_lossy().into_owned(), default))
 }
 
-/// The folder a torrent's data lies in, when there is one on disk.
+/// The folder a torrent's data lies in, when there is one on disk. Asked only whether that folder is
+/// private: the loopback URL names no folder, and `torrent_local_path` answers nothing until the file
+/// is on disk, too late for a cast that is about to be told its title.
 ///
-/// Asked only whether that folder is private (an excluded folder in the watch
-/// history's settings), never read from or served: the loopback URL mpv holds
-/// names no folder, and `torrent_local_path` answers nothing until the file is
-/// on disk, which for a torrent still starting is exactly when a cast and the
-/// system's Now Playing are about to be told its title. The folder is found in
-/// whichever root it lies in (the viewer can change the root, and data stays
-/// where it was written).
-///
-/// **Only a folder that exists is answered, never the one `add` would create.**
-/// A guess is wrong in the two cases that matter: a torrent added from a
-/// `.torrent` address has no hash until it is added, so librqbit wrote it under
-/// its own name in the state directory, and a root that went missing (or whose
-/// record could not be read) is no longer searched. Either way the guess names
-/// the current root, which may be public while the data is not. `None` is
-/// "not known", and the page treats that as private.
+/// **Only a folder that exists is answered, never the one `add` would create**: a torrent added from a
+/// `.torrent` address lies under its own name in the state directory, and a root that went missing is
+/// no longer searched, so a guess may name a public root while the data is private. `None` is "not
+/// known", which the page treats as private.
 pub fn torrent_folder(info_hash: String) -> Result<Option<String>, String> {
     let dirs = TorrentService::download_dir()?;
     Ok(torrent_folder_in(&dirs, &info_hash))
@@ -325,20 +287,11 @@ pub(super) fn torrent_folder_in(dirs: &Dirs, info_hash: &str) -> Option<String> 
     find_folder(&dirs.roots, info_hash).map(|f| f.to_string_lossy().into_owned())
 }
 
-/// The file of a torrent as it sits on disk, **without loading the session**.
+/// The file of a torrent as it sits on disk, **without loading the session**: for a card's poster on
+/// the start screen, which must not join a swarm to draw a thumbnail. The cached `.torrent` gives the
+/// file's name and length, the hash the folder.
 ///
-/// The start screen needs this and only this: a path it can decode a poster
-/// from, for a card whose entry is a `torrent:` id. Going through
-/// `torrent_local_path` would mean adding the torrent — a DHT-joining,
-/// peer-connecting session — to draw a thumbnail, which is the opposite of the
-/// rule that nothing opens until it is asked for.
-///
-/// Everything needed is already on disk: the cached `.torrent` gives the file's
-/// relative name and its length, the hash gives the folder, and completeness is
-/// the same allocated-blocks measure `torrent_list` uses to report size. An
-/// incomplete file is refused rather than returned, because its holes read back
-/// as **zeros** — a poster decoded from one is a black rectangle presented as a
-/// frame of the film.
+/// An incomplete file is refused: its holes read back as zeros, and a poster from one is black.
 pub fn torrent_offline_file(
     info_hash: String,
     index: usize,
@@ -363,10 +316,8 @@ pub fn torrent_offline_file(
             return None;
         }
     };
-    // `validate` is what turns the parsed info dict into something that can be
-    // walked: it computes the piece lengths, detects the name encoding and
-    // refuses a torrent whose file names climb out of their own folder — the
-    // same check librqbit runs before it will add one.
+    // `validate` computes the piece lengths, detects the name encoding and refuses a torrent whose
+    // file names climb out of their own folder.
     let info = parsed.info.data.validate().ok()?;
 
     // Single-file torrents have no file list; the torrent itself is the file.
@@ -391,11 +342,9 @@ pub fn torrent_offline_file(
         );
         return None;
     }
-    // On Windows this holds because the storage marks every file sparse before
-    // its first write (torrent_storage.rs); a file written without that — by
-    // another program, say — is allocated whole and passes as complete, which
-    // is why the caller still treats a poster that fails to decode as "no
-    // poster yet" rather than as an error.
+    // On Windows this holds because the storage marks every file sparse before its first write
+    // (torrent_storage.rs). A file written by another program passes as complete, so the caller treats
+    // a poster that fails to decode as "no poster yet".
     let allocated = file_disk_size(&path, &meta);
     let complete = allocated + (length / 64) >= length;
     if !complete {

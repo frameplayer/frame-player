@@ -1,20 +1,11 @@
-//! The minutes of a torrent's file the Skip button listens to, fetched before the rest of it.
+//! The minutes of a torrent's file the Skip button listens to, fetched before the rest of it: the opening is
+//! found in a file's first `intro::HEAD_SECONDS` and the ending song in its last `intro::TAIL_SECONDS`.
 //!
-//! The opening is found in a file's first `intro::HEAD_SECONDS` and the ending song in its last
-//! `intro::TAIL_SECONDS` (`intro.rs`), so a season's next episode needs only those bytes, not all of them, for its
-//! opening to be known before it plays. `window_spans` says which bytes they are, from the file's length and the
-//! length of the episode playing (episodes of a season are about as long as each other); `pull` asks the swarm
-//! for them first, the way playback asks for what it reads next (a stream of librqbit's placed at the first
-//! missing piece, moved on as pieces arrive); and `present` answers whether every piece under them has arrived.
+//! **A hole is never read**: the file is sparse at full length, and a stretch that has not arrived reads as
+//! zeros. Nothing is decoded until the pieces under the spans are verified (`first_missing`), and the decoding
+//! reads through `torrent::present`, which refuses any byte outside them.
 //!
-//! **A hole is never read.** librqbit makes every file at full length, sparse, and reading a stretch that has
-//! not arrived returns zeros rather than failing: a fingerprint of zeros finds nothing, or worse. So nothing is
-//! decoded until the pieces under the spans are verified (`first_missing`), and the decoding reads through
-//! `torrent::present`, which refuses any byte outside them: an estimate that fell short ends that fingerprint,
-//! it does not read the hole.
-//!
-//! One search at a time, the newest winning: an earlier one's pulls stop at their next look (`PULLS`). A search
-//! takes its turn once (`take_turn`) and keeps it across its pulls, so an older search never takes it back.
+//! One search at a time, the newest winning: an earlier one's pulls stop at their next look (`PULLS`).
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
