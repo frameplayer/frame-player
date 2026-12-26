@@ -4,7 +4,7 @@
 //
 // A call that waits on a server is started and answered by the module's `done` event, so that no worker of
 // Skathi's waits on the network.
-import type { CatalogUpdate, DevLink, Fetched as NativeFetched, Info as NativeInfo, Labels, Level, Permission, RemoteFilm } from 'native:plugins';
+import type { CatalogUpdate, DevLink, Fetched as NativeFetched, Info as NativeInfo, Level, Permission, RemoteFilm } from 'native:plugins';
 
 import { call } from './calls';
 import { plugins } from './native';
@@ -13,7 +13,6 @@ export type PluginInfo = NativeInfo;
 export type PluginFetched = NativeFetched;
 export type PluginDevLink = DevLink;
 export type PluginCatalogUpdate = CatalogUpdate;
-export type PluginLabels = Labels;
 export type PluginLevel = Level;
 export type PluginPermission = Permission;
 export interface PluginInspection {
@@ -27,13 +26,6 @@ export interface PluginCode {
   locales: Record<string, Record<string, string>>;
   hash: string;
 }
-/** By FFmpeg's codec names. */
-export interface Codecs {
-  video: string[];
-  audio: string[];
-  subtitle: string[];
-}
-
 type Module = NonNullable<typeof plugins>;
 
 const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (message: string) => void }>();
@@ -136,9 +128,6 @@ export const pluginFilmProxy = (id: string): Promise<string> => ask('filmProxy',
 export const blankPluginLog = (values: string[], url: string): Promise<void> => ask('blankLog', (h) => h.blankLog(values, url));
 /** Since the last time, for the plugin's own log. */
 export const pluginRefusals = (id: string): Promise<string[]> => ask('refusals', (h) => h.refusals(id));
-export const pluginCodecs = (): Promise<Codecs> => ask('capabilities', (h) => h.capabilities());
-
-export type PluginRemoteFilm = RemoteFilm;
 
 /**
  * By the sound a plugin's film shares with other episodes of the same plugin; null for none. Only the minutes

@@ -173,7 +173,7 @@
   /// too. A gesture is followed whether or not the bar is up (the wheel and the digit keys). Only the drawing
   /// waits: `seek.value` and `player.timePos` stay exact for every other reader.
   /// `data-glass-shown` is a developer driver holding the bar shown over the idle state
-  /// (`FPUI_GLASS_SHOWN`; Overrides.svelte draws it).
+  /// (the `hold` step of `FPUI_GLASS_SEQ`, `FPUI_GLASS_SHOWN`; Overrides.svelte draws it).
   let held = 0;
   const barValue = $derived.by(() => {
     const live = seek.value;

@@ -12,6 +12,7 @@ import { mkdir, mkdtemp, readFile, readdir, writeFile, rm } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import sharp from 'sharp'
 
 const run = promisify(execFile)
 const CHROME =
@@ -201,6 +202,9 @@ const shot = async (html, out, size) => {
     `file://${file}`,
   ])
   await rm(dir, { recursive: true, force: true })
+  /* A palette of 256 colors: less than half the bytes. Quality 100, because at
+     90 the indigo glow shows rings and speckles. */
+  await writeFile(out, await sharp(await readFile(out)).png({ palette: true, quality: 100, effort: 10 }).toBuffer())
   console.log('wrote', out)
 }
 

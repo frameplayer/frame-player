@@ -27,18 +27,6 @@ class PopupMenu {
 
 export const popupMenu = new PopupMenu();
 
-/** The viewer's choice, kept. */
-export function setPopupMenu(on: boolean): void {
-  popupMenu.wanted = on;
-  try {
-    // Only a choice against the default is kept, so the default can change under those who made none.
-    if (on === DEFAULT_ON) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, on ? '1' : '0');
-  } catch {
-    /* storage refused: the choice lasts for this run */
-  }
-}
-
 /** A run's choice (the developer switch): nothing is stored. */
 export function setPopupMenuForced(on: boolean): void {
   popupMenu.wanted = on;

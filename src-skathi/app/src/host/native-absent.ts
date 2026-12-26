@@ -30,4 +30,3 @@ export const isolator = {
   supports: (_level: string) => ({ available: false, reason: 'no host', jit: false, wasm: false, memoryLimit: 'none', taskTime: false }),
   create: (_options: unknown): Promise<never> => Promise.reject(new Error('no host')),
 };
-export class IsolateError extends Error {}

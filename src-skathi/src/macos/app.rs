@@ -669,14 +669,6 @@ impl MpvModule {
         crate::glass::mode().to_string()
     }
 
-    pub fn glass_drive(&self) -> String {
-        std::env::var("FPUI_GLASS_DRIVE").unwrap_or_default()
-    }
-
-    pub fn glass_cycle(&self) -> String {
-        std::env::var("FPUI_GLASS_CYCLE").unwrap_or_default()
-    }
-
     /// Any `FPUI_GLASS_*` switch the page's test drivers read, and onboarding's: `FPUI_ONBOARDING`
     /// (`always`: at every start without a file) and `FPUI_ONBOARDING_AUDIO` (a candidate's name:
     /// the demo's ambient sound, off unless set).

@@ -33,8 +33,3 @@ export function notYet<R>(feature: Feature, id: string, neutral: unknown = null)
   count(id);
   return neutral instanceof Refusal ? Promise.reject(neutral.message) : Promise.resolve(neutral as R);
 }
-
-export function neverReports(feature: Feature): () => void {
-  void feature;
-  return () => {};
-}
