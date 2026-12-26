@@ -88,6 +88,8 @@
     // A press outside gives the keyboard back to the player: a field of the
     // panel would go on taking its keys.
     const onPress = (e: PointerEvent) => {
+      // The menu of one of its fields is drawn over the panel, outside it in the page.
+      if ((e.target as HTMLElement | null)?.closest('.cardmenu')) return;
       const held = document.activeElement as HTMLElement | null;
       if (held?.closest('.roompanel input') && !(e.target as HTMLElement | null)?.closest('.roompanel')) held.blur();
       // A member's menu goes with a press anywhere but on it or its button.

@@ -127,6 +127,24 @@ export function hideTooltip(target?: EventTarget | null) {
   pressed = anchor;
 }
 
+/// The volume: its slider in the bar, or the popup it is in a narrow one.
+export const VOLUME_CONTROL = '.volumebar, .volpop';
+
+/// Shows at once the tip that names the value of the control under `target`, which is being changed there without a
+/// press (the wheel).
+export function raiseTip(target: EventTarget | null) {
+  const el = target instanceof Element ? target.closest('[data-tip]') : null;
+  if (held || !el || !dragsValue(el) || (el === shown && tips.tooltip)) return;
+  pressed = null;
+  clearTimeout(tipTimer);
+  waitingIn = null;
+  hovered = el;
+  place(el);
+}
+
+/// The volume's own tip is on screen, and says every change of it: the OSD would say it twice.
+export const volumeTipUp = (): boolean => !!tips.tooltip && !!shown?.closest(VOLUME_CONTROL);
+
 /// The drag that held a tip ended at this point: down unless the pointer is
 /// still over its anchor, where an ordinary hover keeps it.
 function releaseHeld(x: number, y: number) {

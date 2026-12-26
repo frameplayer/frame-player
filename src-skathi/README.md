@@ -214,7 +214,7 @@ Taken from Skathi (imported in `app/src/host/` only, from `skathi:*`):
 | The path of a dropped file | `appFiles.getPathForFile` | `host/window.ts` |
 | The display kept on while a film plays: not on pause, for a sound file, while a television plays it or with the window out of sight | `navigator.wakeLock` (the `power` feature) | `host/awake.ts`, decided in `lib/keep-awake.svelte.ts` |
 | The process above other programs while something plays (Windows, the viewer's switch) | none of Skathi's: `SetPriorityClass` in `src/windows/priority.rs` | `host/priority.ts`, decided in `lib/play-priority.svelte.ts` |
-| Text on the clipboard, the language of the system, storage | `navigator.clipboard.writeText`, `navigator.language`, `localStorage` | the page |
+| Text on the clipboard, the language of the system, storage | `navigator.clipboard.writeText` and `readText` (a text field's menu, `FieldMenu.svelte`: the engine has none, nor a way to ask its editor for a paste), `navigator.language`, `localStorage` | the page |
 
 `SK_SHELL=record` makes `appShell` check a call and answer without opening anything: a test run
 that clicks a link sets it. Since `1b22a3a3` every recorded call is a `[shell]` line on stderr, in a

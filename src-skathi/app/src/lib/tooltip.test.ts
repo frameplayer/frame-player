@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { initTooltips, tips } from './tooltip.svelte';
+import { initTooltips, raiseTip, tips, VOLUME_CONTROL, volumeTipUp } from './tooltip.svelte';
 
 type Listener = (e: unknown) => void;
 const listeners = new Map<string, Listener>();
@@ -89,4 +89,27 @@ it('gives way to the next anchor at once', async () => {
   expect(tips.tooltip).toBeNull();
   await vi.advanceTimersByTimeAsync(500);
   expect(tips.tooltip?.text).toBe('two');
+});
+
+it('comes up at once for the wheel over the volume, and says then that it is up', async () => {
+  vi.stubGlobal('Element', class {});
+  vi.stubGlobal('HTMLElement', Element);
+  const el: Record<string, unknown> = Object.assign(Object.create(Element.prototype), row('Volume: 50').el);
+  el.hasAttribute = (name: string) => name === 'data-tip-drag';
+  el.closest = (selector: string) => (selector === '[data-tip]' || selector === VOLUME_CONTROL ? el : null);
+  expect(volumeTipUp()).toBe(false);
+  move(nowhere, el);
+  raiseTip(el as unknown as EventTarget);
+  expect(tips.tooltip?.text).toBe('Volume: 50');
+  expect(volumeTipUp()).toBe(true);
+  // The hover's own delay does not bring it a second time.
+  const up = tips.tooltip;
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(tips.tooltip).toBe(up);
+  move(el, nowhere);
+  expect(volumeTipUp()).toBe(false);
+  // An ordinary button's tip is not raised by a wheel over it.
+  el.hasAttribute = () => false;
+  raiseTip(el as unknown as EventTarget);
+  expect(tips.tooltip).toBeNull();
 });
