@@ -50,7 +50,8 @@ apply here only where they say so under "Two generations".
 cd src-skathi/app && bun run gates
 # a development run: background, muted, no focus, data in src-skathi/runs/NAME/data
 MPV_LIB_DIR=$PWD/src-skathi/lib src-skathi/scripts/run-macos.sh NAME clip.mp4
-# the host's checks (an isolated target dir while anything else builds); for the tests: `cargo test --locked`
-cd src-skathi && FFMPEG_DIR=$PWD/ffmpeg-macos LIBCLANG_PATH=/Library/Developer/CommandLineTools/usr/lib \
-  DYLD_FALLBACK_LIBRARY_PATH=$PWD/lib CARGO_TARGET_DIR=/some/tmp/target-v2 cargo clippy --locked --all-targets -- -D warnings
+# the host's checks on macOS (an isolated target dir while anything else builds)
+cd src-skathi && export FFMPEG_DIR=$PWD/ffmpeg-macos LIBCLANG_PATH=/Library/Developer/CommandLineTools/usr/lib \
+  DYLD_FALLBACK_LIBRARY_PATH=$PWD/lib CARGO_TARGET_DIR=/some/tmp/target-v2
+cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
 ```

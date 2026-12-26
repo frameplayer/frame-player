@@ -36,8 +36,6 @@ const CEILINGS = {
 
 /** Quotes known to lead nowhere, by the file they are in. Remove an entry with its correction. */
 const PENDING = {
-  'src-skathi/README.md': ['The corners are concentric'],
-  'docs/ROADMAP-v2.md': ['The cutover', 'A second launch…'],
   'src-skathi/src/cast/convert.rs': ['Converting for the television'],
 };
 

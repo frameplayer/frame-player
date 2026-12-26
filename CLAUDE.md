@@ -128,8 +128,8 @@ cd src-tauri && FFMPEG_DIR=$PWD/ffmpeg-macos LIBCLANG_PATH=/Library/Developer/Co
 `-q` drops the few hundred `Checking` lines and keeps every warning and error.
 
 Version 2 (`src-skathi/`) is its own bun project and its own crate, and the root's
-gates do not reach it — its build, run and check commands are under "Commands" in
-`.claude/rules/v2-host.md`. The three page checks are one script each for both
+gates do not reach it: run and check commands are in
+`.claude/rules/v2-host.md`, the build's in `v2-build.md`. The three page checks are one script each for both
 pages: `node scripts/check-runes.mjs [dir]` (and `check-imports`, `css-orphans`)
 takes the tree to check, `src` by default.
 
