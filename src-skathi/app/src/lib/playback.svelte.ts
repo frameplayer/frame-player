@@ -71,7 +71,7 @@ import { nextSpeed } from './speed';
 import { t } from './i18n.svelte';
 import type { ActionId } from './keys.svelte';
 import { dismissOsd, osdSeq, showOsd } from './osd.svelte';
-import { volumeTipUp } from './tooltip.svelte';
+import { showVolumeOsd } from './volume-osd';
 import {
   type Chapter,
   applySpeed,
@@ -538,8 +538,7 @@ export function openEntry(entry: PlaylistEntry) {
  * want the same one.
  */
 export function osdVolume(v: number) {
-  if (volumeTipUp()) return;
-  showOsd(t('osd.volume', { value: Math.round(v) }), { progress: Math.min(1, v / VOLUME_SCALE) });
+  showVolumeOsd(v, Math.min(1, v / VOLUME_SCALE));
 }
 
 /// Set the volume outright: the slider. Silent on purpose — the bar is its own

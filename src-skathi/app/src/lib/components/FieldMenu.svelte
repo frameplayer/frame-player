@@ -22,8 +22,9 @@
     ]);
 
   async function paste(el: TextField, at: { start: number; end: number }, then?: () => void) {
+    const { value } = el;
     const text = await navigator.clipboard.readText().catch(() => '');
-    if (!text || !el.isConnected) return;
+    if (!text || !el.isConnected || el.value !== value) return;
     // The same text again changes nothing, and is still what was asked to be opened.
     if (editField(el, text, at, 'insertFromPaste') || el.value === cleanText(text, false)) then?.();
   }
@@ -41,17 +42,20 @@
 
   function rowsFor(el: TextField, pastes: boolean): MenuRow[] {
     const at = selectionOf(el);
+    const { value } = el;
+    /// `at` is a place in this text: a field written to under the open menu (a plugin's) has another one there.
+    const ifSame = (act: () => void) => () => void (el.value === value && act());
     const none = at.start === at.end;
     const whole = () => ({ start: 0, end: el.value.length });
     const offer = pasteOffer(el);
     const rows: MenuRow[] = [];
     if (!isSecret(el)) {
       rows.push(
-        { name: t('field.cut'), off: none || el.readOnly, act: () => void cut(el, at) },
-        { name: t('field.copy'), off: none, act: () => void navigator.clipboard.writeText(el.value.slice(at.start, at.end)).catch(() => {}) },
+        { name: t('field.cut'), off: none || el.readOnly, act: ifSame(() => void cut(el, at)) },
+        { name: t('field.copy'), off: none, act: ifSame(() => void navigator.clipboard.writeText(value.slice(at.start, at.end)).catch(() => {})) },
       );
     }
-    rows.push({ name: t('field.paste'), off: !pastes || el.readOnly, act: () => void paste(el, at) });
+    rows.push({ name: t('field.paste'), off: !pastes || el.readOnly, act: ifSame(() => void paste(el, at)) });
     if (offer) rows.push({ name: offer.label, off: !pastes || offer.off, act: () => void paste(el, whole(), offer.run) });
     rows.push({ name: t('field.select_all'), parted: true, off: !el.value, act: () => el.select() });
     return rows.map((row) => ({ ...row, act: () => (close(), row.act()) }));
