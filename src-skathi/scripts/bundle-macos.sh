@@ -32,8 +32,7 @@ node "$here/scripts/payload-version.mjs" check "$version"
 rm -rf "$app"
 mkdir -p "$c/MacOS" "$c/Frameworks" "$c/Helpers" "$c/Resources/vulkan/icd.d"
 
-# A binary's run paths, one per line. `otool -l` prints each as `path <dir> (offset N)`, and the directory
-# may hold spaces (a checkout under "Frame Player v2"), so the whole of it is taken, not awk's second field.
+# A binary's run paths, one per line, whole: the directory may hold spaces, which awk's second field would cut.
 rpaths() {
   otool -l "$1" | awk '/cmd LC_RPATH/{getline;getline;sub(/^[[:space:]]*path /,"");sub(/ [(]offset [0-9]+[)]$/,"");print}'
 }
@@ -84,14 +83,11 @@ cp "$here/icons/icon.icns" "$c/Resources/icon.icns"
 # The file types the player opens and the type declarations they need (file-types.json, one list
 # with the default-app commands and the Windows registration).
 doc_types=$(node "$here/scripts/file-types.mjs" plist)
-# LSEnvironment: MallocLargeCache=0 stops the allocator keeping freed large blocks (decoded
-# frames, pictures; a 4K frame is ~12 MB) as cached memory the process is still charged for. Measured
-# on an M-series Mac: the start screen ~265 -> ~185 MB, 1080p ~840 -> ~720 MB, 4K with seeking
-# ~1000 -> ~830 MB, with no measurable CPU cost and no dropped frames. The allocator reads it
-# before main(), so it has to come from the launch; LaunchServices applies it to Finder, Dock and
-# `open` launches, Velopack's restart included (it relaunches through /usr/bin/open). A copy run
-# from a terminal does not get it and behaves as before. Undocumented: a macOS that drops the
-# variable just keeps the cache again.
+# LSEnvironment: MallocLargeCache=0 stops the allocator keeping freed large blocks (a 4K frame is ~12 MB) as
+# cached memory the process is still charged for. On an M-series Mac: the start screen ~265 -> ~185 MB, 1080p
+# ~840 -> ~720 MB, 4K with seeking ~1000 -> ~830 MB, no measurable CPU cost, no dropped frames. It is read
+# before main(), so it has to come from the launch: LaunchServices applies it to Finder, Dock and `open`
+# launches, Velopack's restart included; a copy run from a terminal goes without. Undocumented.
 cat > "$c/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

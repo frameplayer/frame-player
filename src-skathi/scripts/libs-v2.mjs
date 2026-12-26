@@ -1,6 +1,4 @@
-// Version 2's native library sets, published once and fetched by the hash of what decides them: the
-// shape of version 1's macos-libs.yml (scripts/macos-libs-key.sh, fetch-macos-libs.sh), for the two
-// sets version 2 needs, in one script that runs on both systems.
+// Version 2's native library sets, one per system, published once and fetched by the hash of what decides them.
 //
 //   node src-skathi/scripts/libs-v2.mjs key   macos|windows        # the set's name
 //   node src-skathi/scripts/libs-v2.mjs fetch macos|windows        # download, check, unpack into src-skathi/
@@ -9,10 +7,9 @@
 //                                                                  # 1 when the bucket says it is not (404),
 //                                                                  # 2 when nobody could ask (network, 5xx)
 //
-// macOS: src-skathi/lib and src-skathi/ffmpeg-macos, built by `scripts/build-macos-libs-v2.sh`. The
-//   name hashes scripts/build-macos-libs-v2.sh (whole-line comments and blank lines taken out, as
-//   version 1's key does: a reworded note must not ask for a forty-minute rebuild) and the patches it
-//   applies, mpv's, libplacebo's and FFmpeg's (verbatim).
+// macOS: src-skathi/lib and src-skathi/ffmpeg-macos, built by `scripts/build-macos-libs-v2.sh`. The name hashes
+//   that script (whole-line comments and blank lines taken out: a reworded note must not ask for a forty-minute
+//   rebuild) and the patches it applies, mpv's, libplacebo's and FFmpeg's (verbatim).
 // Windows: src-skathi/lib-win (libmpv-2.dll, the FFmpeg DLLs, ffmpeg.exe and the MSVC runtime: what
 //   ships beside the executable) and src-skathi/ffmpeg (the FFmpeg SDK the thumbnail decoder is built
 //   against), built by scripts/build-windows-libs.ps1 in .github/workflows/windows-libs-v2.yml. The name

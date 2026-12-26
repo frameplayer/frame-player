@@ -1,8 +1,6 @@
-// Holds the built payload to the Skathi crate it will run on. The payload records the
-// @skathi-native/runtime it was built with (`"runtime":{"version":…,"protocol":…}` in its manifest);
-// a payload from another Skathi version than the crate is refused at start ("the app was built with
-// @skathi-native/runtime …"), and on macOS a stale bun cache once shipped a 0.8.5 payload against a
-// 0.9.0 library that way. Run after `bun run payload`, before the payload is staged or packed:
+// Holds the built payload to the Skathi crate it will run on: one built with another @skathi-native/runtime
+// (`"runtime":{"version":…,"protocol":…}` in its manifest) is refused at start. Run after `bun run payload`,
+// before the payload is staged or packed:
 //
 //   node src-skathi/scripts/check-payload.mjs [path/to/app.skpk]
 //

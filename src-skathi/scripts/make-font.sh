@@ -1,9 +1,8 @@
 #!/bin/sh
 # Rebuilds fonts/onest.woff2 from the upstream variable font.
 #   src-skathi/scripts/make-font.sh Onest[wght].ttf      (github.com/google/fonts, ofl/onest)
-# One file for every script the interface is in, not one per unicode-range as a browser would like it:
-# Skathi draws a weight of one subset with another's glyphs when several subsets share a name (with
-# Google's four files every 500 and 600 was garbage, 400 was right; Skathi 0.10, macOS, 2026-12-01).
+# One file for every script the interface is in, not one per unicode-range: Skathi draws a weight of one
+# subset with another's glyphs when several subsets share a name (400 is right, 500 and 600 are garbage).
 # Needs fonttools and brotli (pip). Weights 300 to 700: nothing else is used.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)

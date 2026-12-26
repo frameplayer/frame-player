@@ -1,8 +1,8 @@
-// The file types of `../file-types.json` as the keys of a macOS Info.plist: CFBundleDocumentTypes
-// (one entry per group, its rank and its content types), UTImportedTypeDeclarations (the
-// identifiers the system has none of) and UTExportedTypeDeclarations (the player's own: a plugin package). bundle-macos.sh writes what this prints into the bundle's
-// Info.plist, between the dictionary's other keys; the default-app commands (src/macos/default_app.rs)
-// and the Windows registration (src/file_types.rs) read the same file, so the three cannot drift.
+// The file types of `../file-types.json` as the keys of a macOS Info.plist: CFBundleDocumentTypes (one entry
+// per group), UTImportedTypeDeclarations (identifiers the system has none of) and UTExportedTypeDeclarations
+// (the player's own: a plugin package). bundle-macos.sh writes what this prints into the bundle's Info.plist;
+// the default-app commands (src/macos/default_app.rs) and the Windows registration (src/file_types.rs) read the
+// same file, so the three cannot drift.
 //
 //   node src-skathi/scripts/file-types.mjs plist
 import { readFileSync } from 'node:fs';

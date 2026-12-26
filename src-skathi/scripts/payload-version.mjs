@@ -1,8 +1,7 @@
-// One version for a build: the number the settings show is the payload's (`app.getVersion()`, the
-// `"version"` of the config the payload was built from), and the number a package carries is given
-// later, to bundle-macos.sh and to `vpk pack -v`. Only the second used to be a beta's, so every
-// beta said "Version 2.0.0". FP_VERSION, set for the payload's build, is now written into the payload,
-// and the packaging steps refuse a payload that carries another number.
+// One version for a build. The settings show the payload's (`app.getVersion()`, the `"version"` of the config
+// it was built from); a package carries the one given to bundle-macos.sh and to `vpk pack -v`. FP_VERSION, set
+// for the payload's build, is written into the payload, and the packaging steps refuse one that carries
+// another.
 //
 //   node src-skathi/scripts/payload-version.mjs publish            # what `bun run payload` runs after stage.mjs
 //   node src-skathi/scripts/payload-version.mjs read [file.skpk]   # prints the payload's version
