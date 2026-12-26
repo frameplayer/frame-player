@@ -20,10 +20,7 @@
 //                               onto and each mark the engine moves, with the wall clock (w=, ms)
 //   FPUI_GLASS_MENU_AIM=trace[,engine][,nodwell]   Skathi draws the pointer's path (and the wedge's safe zone) in the owner
 //                               level; engine: the engine's default wedge judges the aim instead of its motion policy
-//                               (host/popup-menu.ts popupAim); nodwell: the same, since the pin 9d8757e3 (it was the rest
-//                               on another row that our own aim added to the wedge, and the wedge alone has none). Named
-//                               FPUI_MENU_AIM until it was found that the host hands the page only FPUI_GLASS_* and
-//                               FPUI_ONBOARDING* switches.
+//                               (host/popup-menu.ts popupAim); nodwell: the same
 import { popupAim, popupTrace } from '$host/popup-menu';
 import { appWindow, mpv, optional } from '$host/native';
 import { setPopupMenuForced } from '$lib/popup-menu.svelte';
@@ -80,7 +77,7 @@ export function installMenuDrive(): void {
       const menus = [...document.querySelectorAll('.popmenu, .ctxmenu')].map((el) => `${el.className.replace(/svelte-\S+/g, '').trim().replace(/\s+/g, '.')}[${el.querySelectorAll('[data-active]').length ? 'active:' + (el.querySelector('[data-active]')?.textContent ?? '').trim().slice(0, 24) : ''}]`);
       log(`state popup=${pm.popupMenu.on} focused=${appWindow.isFocused()} hasFocus=${document.hasFocus?.()} active=${a?.tagName}.${String(a?.className).replace(/svelte-\S+/g, '').trim()} ctx=${JSON.stringify(o.overlays.ctxAt)} menus=${JSON.stringify(menus)} bars=${document.querySelector('.osc')?.classList.contains('hidden') ? 'hidden' : 'shown'} lang=${document.documentElement.getAttribute('data-lang') ?? document.documentElement.lang} theme=${document.documentElement.getAttribute('data-theme')} adjust=${JSON.stringify(pa.adjust.values)} volume=${await p.getProperty('volume', 'double').catch(() => -1)} paused=${await p.getProperty('pause', 'flag').catch(() => null)} counters=${JSON.stringify(await counters())}`);
     };
-    // How long an opening takes to the page's second frame after it, and what it does to the film.
+    // To the page's second frame after an opening, and what it does to the film.
     const bench = async (times: number, period: number) => {
       const before = await counters();
       const two: number[] = [];
@@ -112,7 +109,7 @@ export function installMenuDrive(): void {
       }) ?? document.querySelector('.popmenu:not(.sub), .ctxmenu:not(.submenu)');
       if (!target) return;
       const init = { bubbles: true, clientX: p.x, clientY: p.y, movementX: p.x - last.x, movementY: p.y - last.y };
-      // The entry is said before the engine hears of it, so that what it does follows in the log.
+      // Said before the engine hears of it, so that what it does follows in the log.
       const list = tracing ? topRows() : [];
       if (tracing) {
         const now = list.indexOf(target as HTMLElement);
@@ -150,8 +147,8 @@ export function installMenuDrive(): void {
         sink?.(line);
       };
     }
-    // The pointer swept up and down over the rows at a hand's speed, a move each 8 ms on a schedule of its own: how late
-    // each move ran is how far the page's thread fell behind the pointer.
+    // A move each 8 ms on a schedule of its own: how late each ran is how far the page's thread fell behind
+    // the pointer.
     const sweep = (n1: number, n2: number, perRow: number, ms: number, fx: number) => {
       const a = pointAt(n1, fx, 0.5);
       const b = pointAt(n2, fx, 0.5);
@@ -195,7 +192,7 @@ export function installMenuDrive(): void {
         const el = (sel: string) => document.querySelector(sel) as HTMLElement | null;
         log(`step ${act}`);
         if (head === 'ctx') o.overlays.ctxAt = arg === 'off' ? null : ({ x: Number(rest[0]), y: Number(rest[1]), sub: rest[2] || undefined } as never);
-        // material:<backdrop>:<plate> | material:off: the next menus' material (lib/popup-material.ts tryPopupMaterial).
+        // The next menus' material (lib/popup-material.ts tryPopupMaterial).
         else if (head === 'material')
           void import('$lib/popup-material').then((m) =>
             m.tryPopupMaterial(arg === 'off' ? null : { backdrop: rest[0] as never, plate: Number(rest[1]) }),
@@ -209,8 +206,7 @@ export function installMenuDrive(): void {
         else if (head === 'mmove') el(arg)?.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: 10 }));
         else if (head === 'wheel') el(arg)?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, deltaMode: 0 }));
         else if (head === 'click') el(arg)?.click();
-        // pover:<selector> / povern:<n>:<selector>: a pointerover on the element (the tooltips listen for it; the
-        // engine's own comes from a real pointer).
+        // A pointerover, which the tooltips listen for; the engine's own comes from a real pointer.
         else if (head === 'pover' || head === 'povern') {
           const target = head === 'pover' ? el(arg) : (document.querySelectorAll(rest.slice(1).join(':'))[Number(rest[0])] as HTMLElement | undefined);
           target?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
@@ -237,13 +233,13 @@ export function installMenuDrive(): void {
           const p = pointAt(Number(rest[0]), Number(rest[1]), Number(rest[2]));
           if (p) moveTo(p);
         } else if (head === 'shover') {
-          // The pointer onto the n-th row of the open submenu, at that fraction of its box: what the engine sends that
-          // level's root (a mouseover when the row changes, then a move).
+          // What the engine sends that level's root: a mouseover when the row changes, then a move.
           const [n, fx, fy] = rest.map(Number);
           const row = [...document.querySelectorAll<HTMLElement>('.popmenu.sub [role="menuitem"], .ctxmenu.submenu .menu-item')][n];
           const r = row?.getBoundingClientRect();
           if (row && r) {
-            // With a movement: without one the engine takes it for a menu opened under a still pointer, and the keys keep the row.
+            // With a movement: without one the engine takes it for a menu opened under a still pointer, and
+            // the keys keep the row.
             const init = { bubbles: true, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, movementX: 1 };
             if (row !== under) {
               under = row;
@@ -261,7 +257,7 @@ export function installMenuDrive(): void {
           sweep(n1, n2, perRow, ms, fx);
         } else if (head === 'levels') levels();
         else if (head === 'leave') {
-          // The pointer gone from the top level (to the submenu's window): what the engine sends the level's root.
+          // To the submenu's window: what the engine sends the level's root.
           under = null;
           document.querySelector('.popmenu:not(.sub), .ctxmenu:not(.submenu)')?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
         }

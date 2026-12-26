@@ -1,5 +1,5 @@
 // The `queue:` steps of FPUI_GLASS_SEQ: the queue and the saved playlists driven through the functions their
-// buttons call, and read back in `[queue]` lines. `add` takes no comma and no `@`, as every step of the sequence.
+// buttons call. `add` takes no comma and no `@`, as every step of the sequence.
 import { tick } from 'svelte';
 
 import { overlays } from '$lib/overlays.svelte';

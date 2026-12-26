@@ -5,14 +5,11 @@ import { startCover } from '$host/window';
 
 /// A start with a file given to the process (Windows): the page's base is black until the file is open.
 ///
-/// Until a file is open the page is opaque in the app's dark base (`.player.no-video`), so that neither the
-/// desktop nor an empty video layer shows. The page learns of a file given on the command line after its first
-/// frame, so that frame was the dark base and the next the video layer's black: a step of color in a window that
-/// has just appeared (measured: two desktop frames of the base, KNOWN-ISSUES 51). The host knows before the page
-/// runs (`startedWithFile`), so the root carries `data-start-file` from before the first frame and the base is
-/// black under it (Overrides.svelte), until the picture is the window's or three seconds have passed (a file
-/// that did not open leaves the start screen, whose base is the dark one). A host without the call, macOS, sets
-/// nothing.
+/// The page learns of such a file after its first frame, which would show the dark base and then step to the
+/// video layer's black (KNOWN-ISSUES 51). The host knows before the page runs (`startedWithFile`), so the root
+/// carries `data-start-file` from before the first frame (Overrides.svelte), until the picture is the window's
+/// or three seconds have passed (a file that did not open leaves the start screen, whose base is the dark
+/// one).
 export function installStartBase(): void {
   let withFile = false;
   try {
@@ -32,26 +29,19 @@ export function installStartBase(): void {
 }
 
 export function installStartCover(): void {
-  // The start's cover (Windows), for a start that opens onboarding. Its first second showed the page's parts one
-  // after another: the bar as it is before the glass has its picture and the title strip, then the panel as
-  // onboarding took the page over with the bars changing under it, and the sun a second later, when mpv's first
-  // frame had been rendered (every desktop frame of a start, KNOWN-ISSUES 48). A black box over the whole page
-  // from before its first frame, which is what the demo's own sky will be, gone in one step once the page has
-  // its onboarding and the host has presented the demo's picture (two presents after mpv's playback-restart,
-  // then two more frames of the page), or 1.5 s after the page's first frame whatever happened. The pointer
-  // goes through it.
+  // For a start that opens onboarding, whose first second shows the page's parts one after another
+  // (KNOWN-ISSUES 48): a black box over the whole page from before its first frame, gone in one step once the
+  // page has its onboarding and the host has presented the demo's picture (two presents, then two more frames
+  // of the page), or 1.5 s after the page's first frame whatever happened.
   //
-  // The glass bar's first draw is drawn over everything, the box too, until the glass has its picture (a pale
-  // plate for up to 200 ms, measured), and it is that first draw that builds the glass's pipeline: 1.4 s of this
-  // thread, which onboarding has always spent before its window showed. So the bar stays out of sight under the
-  // box, and a 4 px element with the bar's own effect (Overrides.svelte `.start-glass`) is what the first frame
-  // draws in its place: the pipeline is built where it was, and the bar's first frame after the box finds it.
+  // The glass bar's first draw is drawn over everything, the box too, until the glass has its picture, and it
+  // is that draw that builds the glass's pipeline: 1.4 s of this thread. So the bar stays out of sight under
+  // the box, and a 4 px element with the bar's own effect (Overrides.svelte `.start-glass`) builds the
+  // pipeline in its place.
   //
-  // Only a start that is going to open onboarding: no file given to the process, and onboarding not finished or
-  // always on (onboarding.svelte.ts decides; this reads the same things before the page has run). A film opened
-  // from the system and the start screen have no cover; a film has the same element once its picture has settled
-  // in the window, with the bars held for it (chrome.svelte.ts `warmupEffect`).
-  // FPUI_GLASS_START_COVER=0: none.
+  // Only a start that is going to open onboarding: this reads what onboarding.svelte.ts decides by, before
+  // the page has run. A film has the same element once its picture has settled in the window
+  // (chrome.svelte.ts `warmupEffect`). FPUI_GLASS_START_COVER=0: none.
   const presents = (): number => {
     try {
       return optional.picturePresents?.() ?? -1;

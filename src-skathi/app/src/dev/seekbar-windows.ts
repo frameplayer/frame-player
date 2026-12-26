@@ -1,13 +1,11 @@
-// The Windows host's seekbar drivers: FPUI_GLASS_SCRUB and FPUI_GLASS_HOVER there.
 import { IS_WINDOWS, mpv } from '$host/native';
 
 export function installSeekbarDriversWindows(): void {
-  // FPUI_GLASS_SCRUB and FPUI_GLASS_HOVER are each host's own drivers under one name: the measurement scripts of
-  // each system (kept outside the repository) are written against its own, so both stay, chosen by the platform.
-  // Windows: FPUI_GLASS_SCRUB=<n> drags / FPUI_GLASS_HOVER=<n> sweeps: the seekbar's own pointer handlers (seek.svelte.ts) called
-  // with pointer-like objects at the bar's coordinates, every FPUI_GLASS_SCRUB_MS (default 50) from 10 % to 60 % of
-  // the bar in 2 % steps; the bar is held shown by `data-glass-shown`. FPUI_GLASS_SCRUB_LEAD=<s> before the first
-  // (default 4), 3 s between gestures.
+  // The Windows drivers under these two names; the macOS ones are in seekbar-macos.ts, which says why.
+  // FPUI_GLASS_SCRUB=<n> drags / FPUI_GLASS_HOVER=<n> sweeps: the seekbar's own pointer handlers
+  // (seek.svelte.ts) called with pointer-like objects, every FPUI_GLASS_SCRUB_MS (default 50) from 10 % to 60
+  // % of the bar in 2 % steps, the bar held shown. FPUI_GLASS_SCRUB_LEAD=<s> before the first (default 4), 3
+  // s between gestures.
   const scrub = Number(mpv.glassEnv('FPUI_GLASS_SCRUB'));
   const hover = Number(mpv.glassEnv('FPUI_GLASS_HOVER'));
   if (IS_WINDOWS && (scrub > 0 || hover > 0)) {
@@ -18,8 +16,7 @@ export function installSeekbarDriversWindows(): void {
       const ev = (f: number) => {
         const el = s.seek.wrapEl!;
         const r = el.getBoundingClientRect();
-        // The seekbar's handlers also look for the hover preview inside their element (seek.svelte.ts): without
-        // `querySelector` the first move threw and the driver stopped after its `start` line.
+        // The seekbar's handlers also look for the hover preview inside their element.
         const target = { setPointerCapture() {}, releasePointerCapture() {}, getBoundingClientRect: () => el.getBoundingClientRect(), matches: (q: string) => el.matches(q), querySelector: (q: string) => el.querySelector(q) };
         return { clientX: r.left + r.width * f, clientY: r.top + r.height / 2, pointerId: 1, button: 0, currentTarget: target, target: el } as unknown as PointerEvent;
       };

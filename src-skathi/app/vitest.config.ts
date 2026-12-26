@@ -1,11 +1,4 @@
-/**
- * Version 2's unit tests: the page's own (`src/lib`, the pure end of it, as
- * version 1 tests its page), the host layer's and the shell's (`src/host`, `src/shell`). Separate from
- * `vite.config.ts`, which is the Skathi build's and is read by `sk`.
- *
- * Run from this folder (`bun run test`); the repository root's run is version
- * 1's tests and does not come here.
- */
+/** Version 2's unit tests, run from this folder. Separate from `vite.config.ts`, which `sk` reads. */
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
