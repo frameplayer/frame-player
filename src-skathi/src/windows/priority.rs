@@ -25,7 +25,7 @@ use windows::Win32::System::Threading::{
     THREAD_QUERY_LIMITED_INFORMATION, THREAD_SET_INFORMATION,
 };
 
-/// `FPUI_MMCSS=0`: the threads stay at a program's ordinary priority, as before, for comparing.
+/// `FPUI_MMCSS=0`: the threads stay at a program's ordinary priority, for comparing.
 static WANTED: LazyLock<bool> = LazyLock::new(|| std::env::var("FPUI_MMCSS").map_or(true, |v| v != "0"));
 
 /// The calling thread's place in the multimedia scheduler, given back when dropped. Not `Send`: only the

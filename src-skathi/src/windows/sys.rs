@@ -1,7 +1,5 @@
-//! The Windows calls behind the player's small commands: the open dialog, the clipboard, the
-//! Recycle Bin, the mouse. The macOS port's `sys.rs` also holds AppKit probes (window, panel,
-//! synthetic events, Now Playing read-back); those have no Windows side and answer `null` in
-//! `main.rs`.
+//! The Windows calls behind the player's small commands (the open dialog, the clipboard, the
+//! Recycle Bin, the mouse, the display) and the subclass on the window's messages.
 
 use std::os::windows::ffi::OsStrExt;
 
@@ -21,8 +19,8 @@ fn wide(s: &str) -> Vec<u16> {
     std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
 
-/// The system's file dialog (`plugin:dialog|open`); empty when canceled. Runs on a thread of its
-/// own with a single-threaded apartment, as the shell's dialog wants; the caller is a task thread.
+/// The system's file dialog; empty when canceled. On a thread of its own with a single-threaded
+/// apartment, as the shell's dialog wants; the caller is a task thread.
 pub fn open_panel(multiple: bool, directories: bool) -> Vec<String> {
     std::thread::spawn(move || unsafe {
         if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
@@ -59,7 +57,7 @@ pub fn open_panel(multiple: bool, directories: bool) -> Vec<String> {
 }
 
 /// The PNG mpv wrote, on the clipboard: as a DIB (what every program pastes) and as "PNG" (what
-/// keeps the bytes). The player decodes to RGBA for arboard; this is the same result by hand.
+/// keeps the bytes).
 pub fn clipboard_png(bytes: Vec<u8>) -> Result<(), String> {
     let rgba = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).map_err(|e| e.to_string())?.to_rgba8();
     let (w, h) = (rgba.width() as i32, rgba.height() as i32);
@@ -153,10 +151,10 @@ pub fn pointer_place() -> Option<(i32, i32)> {
     Some((p.x, p.y))
 }
 
-/// Whether the display the window `hwnd` is on can show HDR, and whether Windows has HDR on for it now:
-/// `(supported, enabled)`, `None` when the system does not say (no window yet, a display it cannot match).
-/// Version 1's `hdr_status_impl` as it is: the window's monitor matched to its DisplayConfig path by GDI
-/// device name, then the 24H2 color mode, or before 24H2 the advanced color state (which *is* HDR there).
+/// Whether the display the window is on can show HDR, and whether Windows has HDR on for it now:
+/// `(supported, enabled)`, `None` when the system does not say. The window's monitor is matched to its
+/// DisplayConfig path by GDI device name, then the 24H2 color mode, or before 24H2 the advanced color
+/// state (which *is* HDR there).
 pub fn hdr_status(hwnd: isize) -> Option<(bool, bool)> {
     use windows_sys::Win32::Devices::Display::{
         DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
@@ -165,8 +163,8 @@ pub fn hdr_status(hwnd: isize) -> Option<(bool, bool)> {
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
 
     // Win11 24H2+: the exact display mode (SDR/WCG/HDR). On 24H2 the older GET_ADVANCED_COLOR_INFO also
-    // reports auto color management (ACM) on SDR panels, which is not HDR. windows-sys 0.61 has no struct for
-    // it yet, so it is declared here after SDK 10.0.26100 (wingdi.h).
+    // reports auto color management on SDR panels, which is not HDR. windows-sys 0.61 has no struct for it:
+    // declared after SDK 10.0.26100 (wingdi.h).
     const GET_ADVANCED_COLOR_INFO_2: i32 = 15;
     const COLOR_MODE_HDR: i32 = 2;
     #[repr(C)]
@@ -244,10 +242,10 @@ pub fn hdr_status(hwnd: isize) -> Option<(bool, bool)> {
     None
 }
 
-/// A mouse move at the pointer's own place, posted to the window when the pointer is over its client area and
-/// nothing else is on top there: no pointer moves and no other window hears of it. The engine then chooses the
-/// cursor again (`pointer_refresh`, app.rs). With the button held the move says so, as the system's would.
-/// Under `FPUI_PTR_TEST` the place is the one last fed in process (rz.rs), since the real pointer is elsewhere.
+/// A mouse move at the pointer's own place, posted to the window when the pointer is over its client area with
+/// nothing on top: no pointer moves and no other window hears of it. The engine then chooses the cursor again.
+/// With the button held the move says so, as the system's would. Under `FPUI_PTR_TEST` the place is the one
+/// last fed in process (rz.rs).
 pub fn pointer_refresh(hwnd: isize) {
     use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::ScreenToClient;
@@ -278,17 +276,10 @@ pub fn pointer_refresh(hwnd: isize) {
     }
 }
 
-/// The width over the height of the screen the window is on (16:9 when it cannot be asked).
-/// The window's first second without the system's open animation.
-///
-/// The material behind the engine's popup windows (the context menu in windows of its own), shown or hidden.
-///
-/// While a picture slider is dragged the menu's levels go see-through but for the row in hand, and the system's
-/// acrylic stayed: a blurred, tinted patch where each level stood, so the film could not be judged there (measured
-/// at the pin 1b22a3a3). Skathi takes a popup's backdrop when it makes the window and has no call to change it, so
-/// the backdrop is set here, as the macOS host does with its blur views (`quit.m` `fpui_popup_material`):
-/// every visible popup of this thread (owned, `WS_POPUP`, `WS_EX_NOACTIVATE`) gets `DWMSBT_NONE`, and the
-/// value it had comes back when the drag ends. KNOWN-ISSUES 61.
+/// The material behind the engine's popup windows (the context menu), shown or hidden: while a picture slider is
+/// dragged the menu goes see-through, and the system's acrylic would leave a blurred patch over the film. Skathi
+/// has no call to change a popup's backdrop, so every visible popup of this thread (owned, `WS_POPUP`,
+/// `WS_EX_NOACTIVATE`) gets `DWMSBT_NONE` here, and the value it had back when the drag ends (KNOWN-ISSUES 61).
 pub fn popup_material(shown: bool) {
     use std::sync::Mutex;
     use windows::Win32::Foundation::{LPARAM, TRUE};
@@ -346,16 +337,11 @@ pub fn popup_material(shown: bool) {
     }
 }
 
-/// The compositor shows a new window by animating it in, a fade and a slight growth over a fifth of a second. The
-/// page sizes the window in that same fifth: onboarding lends it height in five steps, a film's window takes the
-/// video's shape in as many. Each of those size changes, landing while the animation ran, made the compositor
-/// show nothing of the window at all for one of its frames, the desktop through the whole of it: one to five such
-/// frames in every start with a size change, none in a start without one, and none for the same size changes
-/// four seconds later (measured in every desktop frame, KNOWN-ISSUES 51). The animation is the system's; whether
-/// a window has one is ours to say (`DWMWA_TRANSITIONS_FORCEDISABLED`). So the window is made without it and
-/// comes up whole in one frame, and gets its animations back (minimize, maximize, restore) a second and a half
-/// after it is on screen, when the page has finished with its size. `FPUI_START_ANIM=1` leaves the system's
-/// animation on, as before.
+/// The window's first moments without the system's open animation (`DWMWA_TRANSITIONS_FORCEDISABLED`). The page
+/// sizes the window in that same fifth of a second, and a size change landing while the animation runs makes the
+/// compositor show nothing of the window for a frame, the desktop through all of it (KNOWN-ISSUES 51). The
+/// animations (minimize, maximize, restore) come back a second and a half after the window is on screen.
+/// `FPUI_START_ANIM=1` leaves the system's.
 pub fn start_without_animation(hwnd: isize) {
     use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
     use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
@@ -371,8 +357,8 @@ pub fn start_without_animation(hwnd: isize) {
         return;
     }
     std::thread::spawn(move || {
-        // Until the window is on screen (at most ten seconds: a window that never shows keeps its animations
-        // off, which nobody sees), then the page's own time with the window's size.
+        // Until the window is on screen (at most ten seconds), then the page's own time with the window's
+        // size.
         let since = std::time::Instant::now();
         // SAFETY: a query about our own window.
         while !unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool() && since.elapsed() < std::time::Duration::from_secs(10) {
@@ -393,6 +379,7 @@ pub fn screen_size(hwnd: isize) -> Option<(i32, i32)> {
     (ok && w > 0 && h > 0).then_some((w, h))
 }
 
+/// The width over the height of the screen the window is on (16:9 when it cannot be asked).
 pub fn screen_shape(hwnd: isize) -> f64 {
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -406,11 +393,10 @@ pub fn double_click_ms() -> u32 {
     unsafe { GetDoubleClickTime() }
 }
 
-/// v1's `window_shape::say_resizing` on Windows: the page's `frameplayer://window-resizing` (through
-/// the module's `resizing` event), so the bars step aside while an edge is dragged, as in version 1.
-/// `true` on a press on a sizing edge (the native border) or the first `WM_SIZING` (the page's strips,
-/// whose loop Skathi's `startResizeDragging` starts), `false` on `WM_EXITSIZEMOVE` or when the press's
-/// loop returns. A move sends no `WM_SIZING`, so it says nothing.
+/// The `resizing` event, so the bars step aside while an edge is dragged. `true` on a press on a
+/// sizing edge (the native border) or the first `WM_SIZING` (the page's strips, whose loop Skathi's
+/// `startResizeDragging` starts), `false` on `WM_EXITSIZEMOVE` or when the press's loop returns. A
+/// move sends no `WM_SIZING`, so it says nothing.
 static RESIZE_UI: std::sync::OnceLock<skathi::Handle> = std::sync::OnceLock::new();
 static RESIZING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -423,16 +409,10 @@ fn say_resizing(on: bool) {
     }
 }
 
-/// A press on a sizing border, handed on.
-///
-/// On the top border it goes to the system alone. That border is inside the client area, over the page: Skathi
-/// gives a non-client press to the page first, and the page has something there that takes it, its own top resize
-/// strip in the first 5 CSS px and the title strip's drag region under that. The page's handler asks for a loop
-/// of its own and does not stop the press, so the system's sizing loop began as well; the page's request, posted,
-/// was then served from inside that loop, where Skathi releases the capture (ending the system's loop) and asks
-/// for a second loop, which the system does not start inside the first. Nothing was left running: the top edge
-/// showed the sizing cursor and did not resize (KNOWN-ISSUES 47). The other three borders have no such overlap:
-/// outside the client area there is no page under the press, and the page's strips inside it are not a border.
+/// A press on a sizing border, handed on; on the top border to the system alone. That border is inside the client
+/// area, over the page's own resize strip and drag region, and Skathi gives the press to the page first: the page
+/// would ask for a loop of its own beside the system's, the two end each other, and the edge does not resize
+/// (KNOWN-ISSUES 47). The other borders have no page under them.
 unsafe fn border_press(hwnd: HWND, wparam: windows::Win32::Foundation::WPARAM, lparam: windows::Win32::Foundation::LPARAM) -> windows::Win32::Foundation::LRESULT {
     use windows::Win32::UI::Shell::DefSubclassProc;
     use windows::Win32::UI::WindowsAndMessaging::{DefWindowProcW, HTTOP, HTTOPLEFT, HTTOPRIGHT, WM_NCLBUTTONDOWN};
@@ -443,8 +423,8 @@ unsafe fn border_press(hwnd: HWND, wparam: windows::Win32::Foundation::WPARAM, l
     }
 }
 
-/// `FPUI_RZ_LOG` (rz.rs): inside a sizing loop, every message of the window that took a millisecond or more, with
-/// what it took (the engine's own handling included), so a step's time can be put on the message that spent it.
+/// `FPUI_RZ_LOG` (rz.rs): inside a sizing loop, every message of the window that took a millisecond or more, the
+/// engine's own handling included.
 unsafe extern "system" fn resizing_proc(hwnd: HWND, msg: u32, wparam: windows::Win32::Foundation::WPARAM, lparam: windows::Win32::Foundation::LPARAM, _id: usize, _data: usize) -> windows::Win32::Foundation::LRESULT {
     if !crate::rz::log_on() || !crate::rz::SIZING.load(std::sync::atomic::Ordering::Relaxed) {
         let r = resizing_proc_body(hwnd, msg, wparam, lparam, _id, _data);
@@ -465,9 +445,9 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass};
     const WM_MOUSELEAVE: u32 = 0x02A3;
     // `FPUI_NC_DRIVE`'s `grid` is pressing (rz.rs `nc_grid`): what the press starts is noted, and the system's own
-    // loop is not let begin (its WM_SYSCOMMAND ends here). The engine's posted requests (this Skathi's
-    // WM_GPUI_WINDOW_MOVE and WM_GPUI_WINDOW_RESIZE, WM_USER + 12 and + 14) pass: it starts a loop only while
-    // the real button is down.
+    // loop is not let begin (its WM_SYSCOMMAND ends here). The engine's posted requests (WM_GPUI_WINDOW_MOVE and
+    // WM_GPUI_WINDOW_RESIZE, WM_USER + 12 and + 14 in this Skathi) pass: it starts a loop only while the real
+    // button is down.
     if crate::rz::probing() {
         const WM_SYSCOMMAND: u32 = 0x0112;
         const WM_USER: u32 = 0x0400;
@@ -492,10 +472,9 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
     }
     use windows::Win32::UI::WindowsAndMessaging::{HTBOTTOM, HTBOTTOMRIGHT, HTLEFT, HTTOP, WM_EXITSIZEMOVE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_SIZING};
     match msg {
-        // `FPUI_PTR_TEST`: while a pointer is fed in process (rz.rs) the real one is somewhere else, so the system
-        // answers the engine's leave tracking of every fed move with a leave at once, and nothing fed was ever
-        // hovered (no `mouseenter`: a hover-opened popup never opened). That leave is not the fed pointer's; the
-        // feed's own (`exit`) clears the fed point first and passes.
+        // `FPUI_PTR_TEST`: while a pointer is fed in process (rz.rs) the real one is elsewhere, so the system
+        // answers the engine's leave tracking of every fed move with a leave at once, and nothing fed would stay
+        // hovered. The feed's own leave (`exit`) clears the fed point first and passes.
         WM_MOUSELEAVE if crate::rz::fed_point().is_some() => return windows::Win32::Foundation::LRESULT(0),
         // The thread's own key state for the left button, for a probe's posted press (rz.rs `nc_press`): what
         // `GetKeyState` answers on this thread, and nothing any other thread or the system sees.
@@ -511,9 +490,9 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
             }
             return windows::Win32::Foundation::LRESULT(0);
         }
-        // The top sizing border is inside the client area (the window has no native border there: Skathi's hit
-        // test answers HTTOP for the client area's first 12 px at 150 %), and so is the page's title strip. The
-        // corners of that band are the corners: 10 CSS px from either side, as the page's own corner strips are.
+        // The top sizing border is inside the client area (Skathi's hit test answers HTTOP for its first 12 px
+        // at 150 %), and so is the page's title strip. The corners of that band are the corners: 10 CSS px from
+        // either side, as the page's own corner strips are.
         WM_NCHITTEST if crate::rz::top_press() => {
             use windows::Win32::Graphics::Gdi::ScreenToClient;
             use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, HTTOPLEFT, HTTOPRIGHT};
@@ -545,11 +524,10 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
             say_resizing(false);
             return r;
         }
-        // A double-click on the top or bottom sizing border is the system's "maximize vertically": the window gets
-        // the work area's height by a plain SetWindowPos, with no sizing loop and so no WM_SIZING, and a held
-        // shape is not asked. With a shape held it is a press like the first one instead; with none it stays the
-        // system's. The top border here is the first 12 px (at 150 %) of the client area, where Skathi's own hit
-        // test answers HTTOP: the title strip's upper edge, where a double-click was meant for the strip.
+        // A double-click on the top or bottom sizing border is the system's "maximize vertically": a plain
+        // SetWindowPos to the work area's height, with no WM_SIZING, so a held shape is not asked. With a shape
+        // held it is a press like the first one instead. (The top border is the title strip's upper edge, where a
+        // double-click was meant for the strip.)
         WM_NCLBUTTONDBLCLK if matches!(wparam.0 as u32, HTTOP | HTBOTTOM) && crate::rz::shape_guard() && unsafe { shape_held(hwnd) } => {
             if crate::rz::log_on() {
                 crate::rz::line(format!("{:.3} edge double-click {} taken as a press", crate::rz::ms(crate::rz::qpc()), wparam.0));
@@ -560,10 +538,9 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
             say_resizing(false);
             return r;
         }
-        // FPUI_PTR_TEST: the cursor the window takes for the pointer where it last heard of it. The window sets
-        // its cursor in WM_SETCURSOR (Skathi's `handle_set_cursor`), which the system sends only while the real
-        // pointer is over it; sent here, the answer is read and the cursor that was showing is put back in the
-        // same turn, so a pointer resting elsewhere does not change.
+        // FPUI_PTR_TEST: the cursor the window takes for the pointer where it last heard of it. The system
+        // sends WM_SETCURSOR only while the real pointer is over the window; sent here, the answer is read and
+        // the cursor that was showing is put back in the same turn.
         crate::rz::WM_RZ_CURSOR => {
             use windows::Win32::UI::WindowsAndMessaging::{GetCursor, SetCursor, HTCLIENT, WM_MOUSEMOVE, WM_SETCURSOR};
             // SAFETY: on the window's own thread; WM_SETCURSOR as the system sends it for the client area.
@@ -593,14 +570,13 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
                 }
                 return windows::Win32::Foundation::LRESULT(1);
             }
-            // Skathi's `handle_sizing` fits the rect to the held shape, min and max. Nothing here touches it first: a
-            // rule of this host's that did (it chose a corner drag's leading side, KNOWN-ISSUES 36) made Skathi's
-            // later one, which reads the pointer's rect alone, answer with the current size on every inward step.
+            // Skathi's `handle_sizing` fits the rect to the held shape, min and max, and reads the pointer's rect
+            // alone: a rect changed here first makes it answer with the current size on every inward step
+            // (KNOWN-ISSUES 36).
             // SAFETY: handed on unchanged.
             let r = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
-            // Skathi's fit covers the pointer's rect with the held shape and knows no screen: from a window far
-            // out of shape (maximized vertically, a snap layout's half) the side it adds ran off the screen
-            // (`held_on_screen`).
+            // Skathi's fit knows no screen: from a window far out of shape (maximized vertically, a snap
+            // layout's half) the side it adds runs off it (`held_on_screen`).
             if r.0 != 0 && crate::rz::shape_guard() {
                 // SAFETY: out parameters, the window's own handle.
                 if let Some((frame, client, work)) = unsafe { sizing_room(hwnd, &before) } {
@@ -643,10 +619,10 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
             unsafe { crate::rz::run_drive(hwnd) };
             return windows::Win32::Foundation::LRESULT(0);
         }
-        // The window is about to move or change size. When that is a fullscreen transition's own move, it waits
-        // for the compositor's next frame to begin (`fs_moving`, mpv.rs): the move and the picture's new place,
-        // committed a millisecond later in WM_WINDOWPOSCHANGED, then reach the same desktop frame.
-        // FPUI_FS_LOG (rz.rs): what the window is asked to become, before and after Skathi has had the message.
+        // The window is about to move or change size. A fullscreen transition's own move waits for the
+        // compositor's next frame to begin (`fs_moving`, mpv.rs): the move and the picture's new place,
+        // committed a millisecond later in WM_WINDOWPOSCHANGED, then reach the same desktop frame. FPUI_FS_LOG
+        // (rz.rs): what the window is asked to become, before and after Skathi has had the message.
         windows::Win32::UI::WindowsAndMessaging::WM_WINDOWPOSCHANGING => {
             use windows::Win32::UI::WindowsAndMessaging::{SWP_NOMOVE, SWP_NOSIZE, WINDOWPOS};
             let pos = |tag: &str| {
@@ -679,7 +655,7 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
             let engine_at = crate::rz::qpc();
             let r = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
             // FPUI_RZ_LOG: what the engine took of this message (growing, it draws the page here), apart from
-            // the compositor wait below, which the `msg` line counts together with it.
+            // the compositor wait below.
             if crate::rz::log_on() && crate::rz::SIZING.load(std::sync::atomic::Ordering::Relaxed) {
                 let took = crate::rz::ms(crate::rz::qpc() - engine_at);
                 if took >= 1.0 {
@@ -696,14 +672,12 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
                     f(p.x, p.y);
                 }
             }
-            // A step of a sizing loop: the same wait, after Skathi has had the message (growing, it draws the
-            // page at the new size here, which takes longer than a frame may), so that the rect, applied when
-            // this returns, and the video's box, committed in WM_WINDOWPOSCHANGED, start a compositor frame
-            // together (`size_moving`, mpv.rs). Only when the size does change: a moved window needs nothing.
-            // Outside a sizing loop, a size change in one step (the mini player's way in and out, a maximize, a fit)
-            // does the same when the host is to place the video's box itself (`size_jump`, mpv.rs).
-            // In a sizing loop the wait goes on to the refresh that opens the step's slot, so the steps reach the
-            // screen evenly at a display faster than a step (pace.rs, KNOWN-ISSUES 88).
+            // A step of a sizing loop: the same wait, after Skathi has had the message (growing, it draws the page
+            // here, which takes longer than a frame may), so that the rect, applied when this returns, and the
+            // video's box, committed in WM_WINDOWPOSCHANGED, start a compositor frame together (`size_moving`,
+            // mpv.rs). In a loop the wait goes on to the refresh that opens the step's slot (pace.rs). A size change
+            // in one step outside a loop waits too when the host places the video's box itself (`size_jump`,
+            // mpv.rs).
             // SAFETY: as above; an out parameter, the window's own handle.
             let resized = unsafe {
                 let p = &*(lparam.0 as *const WINDOWPOS);
@@ -765,7 +739,8 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
             };
             crate::rz::fs(|| format!("{name} {detail}"));
         }
-        // The window has moved or changed size: FPUI_FS_ANIM's landing after an animated exit (mpv.rs `fs_landed`).
+        // The window has moved or changed size: the landing after an animated exit among others (mpv.rs
+        // `fs_landed`).
         windows::Win32::UI::WindowsAndMessaging::WM_WINDOWPOSCHANGED => {
             if crate::rz::fs_on() {
                 // SAFETY: WM_WINDOWPOSCHANGED's lparam is a WINDOWPOS, valid for the message.
@@ -789,7 +764,7 @@ unsafe fn resizing_proc_body(hwnd: HWND, msg: u32, wparam: windows::Win32::Found
                 crate::rz::pos_changed(&windows::Win32::Foundation::RECT { left: p.x, top: p.y, right: p.x + p.cx, bottom: p.y + p.cy });
             }
             // A paced step: the engine hears of the size (WM_SIZE, sent from the default handling), then draws
-            // the page at it now, in the step, whatever order the loop takes its messages in (pace.rs).
+            // the page at it now, whatever order the loop takes its messages in (pace.rs).
             if crate::pace::stepped() {
                 // SAFETY: handed on unchanged; then our own window redrawn on its own thread.
                 unsafe {
@@ -823,16 +798,12 @@ unsafe fn sizing_room(hwnd: HWND, asked: &windows::Win32::Foundation::RECT) -> O
 /// A sizing loop's rect after the held shape was fitted to it (`fitted`), kept on the screen.
 ///
 /// The fit answers with the smallest rect of the held shape that contains the one the pointer asks for (`asked`),
-/// growing it from the side that is not dragged. From a window far out of shape that growth is most of the
-/// answer: maximized vertically at 1302x2169 on a 3840x2160 screen, a 6 px drag of the top-left corner was
-/// answered with 3866 px of width, 1375 of them left of the screen (measured), and a drag of the bottom edge with
-/// a right side 1200 px past it. The pointer cannot follow there, so nothing brings the window back.
+/// growing the side that is not dragged. From a window far out of shape (maximized vertically) that growth runs
+/// far off the screen, where the pointer cannot follow to bring the window back.
 ///
-/// The answer may reach as far as the work area (with the invisible border the window carries on three sides),
-/// as far as the pointer's own rect and as far as the window already does, and no farther: past that it is
-/// scaled down, shape kept, about the corner or side the fit grows from. For a window that is in shape the fit is
-/// the pointer's rect, and this changes one thing: an edge dragged until the other axis would leave the screen
-/// stops there (the right edge of a window low on the screen: before, its bottom went under the taskbar).
+/// The answer may reach as far as the work area (with the window's invisible border), the pointer's own rect and
+/// the window as it is, and no farther: past that it is scaled down, shape kept, about the corner or side the fit
+/// grows from. In a window that is in shape, an edge stops where the other axis would leave the screen.
 fn held_on_screen(fitted: windows::Win32::Foundation::RECT, asked: windows::Win32::Foundation::RECT, edge: u32, non_client: (i32, i32), now: windows::Win32::Foundation::RECT, work: windows::Win32::Foundation::RECT) -> windows::Win32::Foundation::RECT {
     use windows::Win32::UI::WindowsAndMessaging::{WMSZ_BOTTOMLEFT, WMSZ_LEFT, WMSZ_TOP, WMSZ_TOPLEFT, WMSZ_TOPRIGHT};
     let side = non_client.0 / 2;
@@ -869,11 +840,10 @@ fn held_on_screen(fitted: windows::Win32::Foundation::RECT, asked: windows::Win3
     out
 }
 
-/// Whether Skathi holds a shape for this window now (`setAspectRatio`). Skathi owns the hold and has no call that
-/// reads it, so it is asked the way the sizing loop asks: its `WM_SIZING` answer to a taller rect dragged by the
-/// bottom edge changes the width only when a shape is held (`handle_sizing` returns before anything else
-/// otherwise). Two heights, since a window that is already out of shape could agree with one by chance. The
-/// message goes straight to the next procedure: nothing here takes it for a drag.
+/// Whether Skathi holds a shape for this window now (`setAspectRatio`). It has no call that reads it, so it is
+/// asked as the sizing loop asks: the `WM_SIZING` answer to a taller rect dragged by the bottom edge changes the
+/// width only when a shape is held. Two heights, since a window already out of shape could agree with one by
+/// chance. The message goes straight to the next procedure: nothing here takes it for a drag.
 unsafe fn shape_held(hwnd: HWND) -> bool {
     use windows::Win32::UI::Shell::DefSubclassProc;
     use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, WMSZ_BOTTOM, WM_SIZING};
@@ -925,9 +895,7 @@ pub fn on_window_sizing(f: WindowMoving) {
     let _ = WINDOW_SIZING.set(f);
 }
 
-/// Called on the window's thread in `WM_WINDOWPOSCHANGING` when a size change is about to be applied and no sizing
-/// loop of ours has it, with the window: whether to let the compositor's frame end first (set once, before the
-/// subclass).
+/// As `on_window_sizing`, for a size change no sizing loop of ours has, with the window.
 pub type WindowJump = Box<dyn Fn(isize) -> bool + Send + Sync>;
 static WINDOW_JUMP: std::sync::OnceLock<WindowJump> = std::sync::OnceLock::new();
 
@@ -956,11 +924,9 @@ fn rect_of(hwnd: HWND) -> (i32, i32, i32, i32) {
 }
 
 /// What the page made of the hidden window (onboarding's height, a remembered geometry) is what comes on screen.
-///
-/// Skathi keeps the placement the window was made with and applies it once more to show it
-/// (`SetWindowPlacement`), so a size or a place set while the window was hidden was undone 150 ms before it
-/// appeared, and the page asked for it again in view (measured, KNOWN-ISSUES 57). A change of a window not yet
-/// shown back to exactly the rect it was made with is that call and no other: it is let through without its rect.
+/// Skathi applies the placement the window was made with once more to show it (`SetWindowPlacement`), undoing a
+/// size or place set while it was hidden (KNOWN-ISSUES 57). A change of a window not yet shown back to exactly
+/// the rect it was made with is that call and no other: it goes through without its rect.
 fn hold_hidden_rect(hwnd: HWND, p: &mut windows::Win32::UI::WindowsAndMessaging::WINDOWPOS) {
     use std::sync::atomic::Ordering::Relaxed;
     use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SWP_NOMOVE, SWP_NOSIZE};
@@ -983,8 +949,8 @@ fn undoes_hidden_rect(first: (i32, i32, i32, i32), now: (i32, i32, i32, i32), as
     now != first && asked == first
 }
 
-/// Put the subclass on the window. It has to run on the thread that owns the window (Skathi's
-/// `setup`); `false` when the system refused it.
+/// Puts the subclass on the window, on the thread that owns it (Skathi's `setup`); `false` when the
+/// system refused it.
 pub fn watch_resizing(hwnd: isize, ui: skathi::Handle) -> bool {
     use windows::Win32::UI::Shell::SetWindowSubclass;
     let _ = RESIZE_UI.set(ui);
@@ -1024,8 +990,8 @@ mod tests {
         assert!(!super::undoes_hidden_rect(first, first, first));
     }
 
-    /// The measured case: maximized vertically, the top-left corner dragged 6 px. Skathi's fit ran 1375 px left of
-    /// the screen; kept on it, the window ends at the screen's left side with its shape.
+    /// Maximized vertically, the top-left corner dragged 6 px: Skathi's fit ran 1375 px left of the screen; kept
+    /// on it, the window ends at the screen's left side with its shape.
     #[test]
     fn a_tall_window_dragged_by_a_corner_stays_on_the_screen() {
         let now = rect(1189, 0, 2491, 2169);

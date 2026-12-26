@@ -1,68 +1,32 @@
-//! libmpv behind the `native:mpv` module, in the shape `tauri-plugin-libmpv` gives the interface:
-//! `init` (options + observed properties), `command`, `set_property`, `get_property`, and every
-//! mpv event as one JSON object (`{ event: "property-change", name, data, id }`, …) on the
-//! module's `event` event, which the JS bridge re-emits as Tauri's `mpv-event-main`.
+//! libmpv behind the `native:mpv` module, in the shape `tauri-plugin-libmpv` gave the interface. mpv draws through
+//! its render API on a D3D11 device of our own, on Skathi's adapter. Routes (`FPUI_ROUTE`):
+//! - `sklayer` (default): into the back buffer of a flip swap chain of ours, a visual in Skathi's composition underlay
+//!   (`<sk-layer name="video">`, [`SkVisual`]); the page is transparent over it. HDR10 while the display is in HDR and
+//!   the viewer wants it (`hdr_choice.rs`), else 8-bit sRGB; made anew when that changes.
+//! - `layer`: the same swap chain in a top-level window of ours that owns Skathi's.
+//! - `split`, `video`, `element`: a ring of shared half-float textures for `<sk-surface>`, kept as references for
+//!   measurements; `split` draws subtitles and the OSD apart ([`D3d11OverlayFbo`]).
 //!
-//! The Windows picture path is the prototype's D3D11 producer (measured in the port's reports 4, 33, 40):
-//! mpv's render API on a D3D11 device of our own (on Skathi's adapter), into a ring of shared
-//! half-float textures, each with a shared fence, handed to `<sk-surface name="video">` with
-//! `present_shared_fenced`. Routes (`FPUI_ROUTE`; `sklayer` unless it says otherwise):
-//! - `split`: the picture as in `video`; subtitles and mpv's OSD go to
-//!   `<sk-surface name="overlay">` above it, drawn for the element's size. Needs a libmpv with
-//!   `MPV_RENDER_PARAM_D3D11_OVERLAY_FBO` (`patches/mpv-d3d11-overlay.diff`, gpu-next renderer);
-//!   with any other libmpv the route falls back to `video` at the first frame.
-//! - `video`: a ring of 2; the element's whole layout rendered at about the video's own pixel
-//!   count (never above the element's), shown stretched over the element. Subtitles and mpv's
-//!   OSD are in the picture, so they are scaled with it.
-//! - `element`: the same ring at the element's size (sharp subtitles, more memory).
-//! - `layer` (REPORT 45): no `<sk-surface>` frames at all. mpv renders into the back buffer of a flip swap
-//!   chain of our own, in a top-level window that Skathi's window is made the owned window of, so that it
-//!   lies directly under it; the page is transparent over it (`backdrop: transparent`). The swap chain is
-//!   HDR10 (R10G10B10A2, ST 2084 / BT.2020) while the element's display is in HDR, with mpv's SDR white at the
-//!   desktop's SDR white level, and 8-bit sRGB otherwise (the viewer's SDR output, `hdr_choice.rs`, and
-//!   `FPUI_LAYER_SDR=1` force that); it is made anew when the display's mode or that choice changes. Skathi's window stays 8-bit. No ring, no copy, no overlay pass (the
-//!   picture is the element's size, so the text in it is sharp).
-//! - `sklayer` (default; REPORT 45.11): as `layer`, with the swap chain a visual in Skathi's own
-//!   composition underlay (`<sk-layer name="video">`, `skathi::Layer`) instead of a window of ours.
-//!
-//! There is no ring while there is no picture (no file, or a file without video): mpv's frames are
-//! then skipped, as they are for a hidden window. `FPUI_IDLE_RING=1` keeps the ring from the start.
-//!
-//! The overlay (REPORT 42): mpv lays subtitles and OSD out for the element and draws the rows the
-//! overlay element covers into an 8-bit texture of ours (premultiplied, sRGB-encoded); one D3D11
-//! pass divides by alpha into a shared texture (Skathi composites straight alpha), which is
-//! presented right before the picture of the same render. Only while the picture is scaled: at
-//! the element's own size the text stays in the picture. The element is the bottom third of the
-//! video's (`FPUI_OVL_BAND=0`: all of it) and grows to all of it while something is drawn above
-//! that; the host follows whatever size the element has. Nothing is drawn or presented while the
-//! text does not change, and both textures are freed `FPUI_OVL_DROP` ms (2000; 0: never) after
-//! the last text.
-//!
-//! Pacing (`FPUI_SYNC`): `resample` (default) is the prototype's recipe: `video-sync=
-//! display-resample`, mpv's repeats skipped (drawn while mpv blends frames, V2-22); on the layer routes
-//! `report_swap` as soon as mpv's render returns and the turns planned by `vsync_pace.rs` (an update a
-//! little late keeps its refresh). `audio` is the macOS port's `video-sync=audio`.
-//!
-//! Threads: the caller's (options, commands, properties), a render thread that owns the D3D11
-//! immediate context for mpv and calls only `mpv_render_*`, mpv's event loop, and a control
-//! thread that keeps `target-peak` on the element's headroom and reads the video's size.
+//! Threads: the caller's (options, commands, properties), a render thread that owns the D3D11 immediate context for
+//! mpv and calls only `mpv_render_*`, mpv's event loop, and a control thread that keeps `target-peak` on the
+//! element's headroom and reads the video's size.
 
-/// The preview core: a second libmpv for the frame under a resting cursor (ROADMAP-v2 V2-12).
+/// The preview core: a second libmpv for the frame under a resting cursor.
 #[path = "preview.rs"]
 pub mod preview;
-/// When there is a preview core, and on which file (V2-12).
+/// When there is a preview core, and on which file.
 #[path = "preview_host.rs"]
 pub mod preview_host;
-/// The layer under `<sk-layer name="preview">` (V2-12).
+/// The layer under `<sk-layer name="preview">`.
 #[path = "preview_layer.rs"]
 pub mod preview_layer;
-/// The storyboard's HDR cells tone-mapped as mpv maps the picture (V2-12, step 5).
+/// The storyboard's HDR cells tone-mapped as mpv maps the picture.
 #[path = "tonemap.rs"]
 pub mod tonemap;
-/// When a turn of the layer route starts in display-resample, and what mpv blends (V2-22).
+/// When a turn of the layer route starts in display-resample, and what mpv blends.
 #[path = "vsync_pace.rs"]
 pub mod vsync_pace;
-/// Which of the drivers' video processors (`d3d11vpp`'s vendor extensions) the adapter accepts (V2-28).
+/// Which of the drivers' video processors (`d3d11vpp`'s vendor extensions) the adapter accepts.
 #[path = "upscalers.rs"]
 pub mod upscalers;
 
@@ -86,15 +50,15 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// The ring (`FPUI_RING` overrides): REPORT 33, a ring of 2 loses no frame and saves a texture.
+/// The ring (`FPUI_RING` overrides): 2 loses no frame and saves a texture.
 const RING: usize = 2;
 /// How long a texture's release may take before the frame is given up.
 const SLOT_TIMEOUT_MS: u32 = 1000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Route {
-    /// REPORT 45.11: as `layer`, with the swap chain as a visual in Skathi's own composition underlay
-    /// (`<sk-layer name="video">`, `skathi::Layer`) instead of a window of ours under Skathi's.
+    /// As `layer`, with the swap chain a visual in Skathi's own composition underlay instead of a
+    /// window of ours.
     SkLayer,
     Layer,
     Split,
@@ -114,25 +78,20 @@ impl Route {
     }
 }
 
-/// The picture is laid out in the window rather than fitted into it: the onboarding demo's backdrop (`unit` > 0,
-/// the page's `window_picture_laid_out`), which mpv stretches over any box (`keepaspect=no`) and whose shader
-/// draws a disc of a radius in `min(h, unit * w)` about a center counted from the box's middle in that same
-/// measure. Two sizes of the box are then one picture at two scales about their middles. 0: a film.
+/// The picture is laid out in the window rather than fitted into it: the onboarding demo's backdrop (`unit` > 0),
+/// which mpv stretches over any box (`keepaspect=no`) and whose shader draws a disc of a radius in `min(h, unit *
+/// w)` about a center counted from the box's middle in that measure. Two sizes of the box are then one picture at
+/// two scales about their middles. 0: a film.
 ///
-/// While the box changes size the swap chain keeps its own (a fullscreen change animates the visual, a sizing
-/// loop resizes the chain once it has settled), and a chain stretched to the box, as `keepaspect=no` is for a film,
-/// showed the sun 13 % wider than tall by the end of the way into fullscreen and 29 % through a drag of the right
-/// edge by 480 px (measured in every desktop frame, KNOWN-ISSUES 44). So a laid-out picture's chain is shown at one
-/// scale, the ratio of the two measures, middle on middle (`laid_fit`), which is the picture the new size will
-/// draw; and so that this leaves nothing of the box uncovered, the chain is made wider than the box: as wide as the
-/// screen's shape at the box's height, and wider again by a quarter in a sizing loop (`laid_chain`). At rest that
-/// chain is shown at scale 1, the box a window on its middle, pixel for pixel what a chain of the box's size holds.
+/// While the box changes size the chain keeps its own, and stretched to the box it would show the sun out of round
+/// (KNOWN-ISSUES 44). So it is shown at one scale, the ratio of the two measures, middle on middle (`laid_fit`),
+/// and is made wider than the box so that nothing of the box is left uncovered (`laid_chain`).
 static LAID_UNIT: AtomicU32 = AtomicU32::new(0);
 /// The screen's width over its height, for `laid_chain`.
 static LAID_WIDE: AtomicU32 = AtomicU32::new(0);
 
-/// `unit` > 0: the picture is laid out in the window (see `LAID_UNIT`); `screen`: the shape of the screen the
-/// window is on. The next render makes the chain the new state wants.
+/// `unit` > 0: the picture is laid out in the window (see `LAID_UNIT`); `screen`: the shape of the window's
+/// screen. The next render makes the chain the new state wants.
 pub fn set_laid_out(unit: f64, screen: f64) {
     LAID_WIDE.store((screen as f32).to_bits(), Ordering::Relaxed);
     LAID_UNIT.store((unit.max(0.0) as f32).to_bits(), Ordering::Relaxed);
@@ -151,20 +110,13 @@ fn laid_unit(k: f64, w: f64, h: f64) -> f64 {
 }
 
 /// A laid-out picture's chain for a fullscreen change between a box whose measure is its width and one whose
-/// measure is its height (a window narrower than `1 / k` going to the screen, or back).
+/// measure is its height. No chain drawn the ordinary way serves both ends (`laid_chain`, KNOWN-ISSUES 50), but
+/// the picture is the same at any measure if the shader's three lengths (`sun_r`, `sun_x`, `sun_y`) are given
+/// scaled by that measure over the chain's own. The span is such a chain: as wide, in measures, as the wider
+/// box and as tall as the taller, exact for every box of the way.
 ///
-/// No chain drawn the ordinary way serves both ends: measured by its height it is too short for the narrow
-/// box, measured by its width too narrow for the wide one (`laid_chain`), and the one chain a transition holds
-/// was the narrow window's, shown large enough to cover the screen: the sun a third too big and off its place
-/// through the way in and until the chain was remade (measured, KNOWN-ISSUES 50). The picture is the same
-/// picture at any measure, though: every length the shader draws is its radius or its center's offset, both
-/// given in the measure (`sun_r`, `sun_x`, `sun_y`). So a chain of any shape can hold the picture for a
-/// measure of our choosing, if those three are given scaled by that measure over the chain's own. The span is
-/// such a chain: as wide, in measures, as the wider box and as tall as the taller, drawn with the three options
-/// scaled, shown at the ratio of the box's measure to its own. It is exact for every box of the way.
-///
-/// The options and the chain change together or the picture is wrong for a frame: the options are set from
-/// the interface's thread while this thread starts no frame (`LAID_HOLD`), and the chain is made at once.
+/// The options and the chain change together or the picture is wrong for a frame: the options are set from the
+/// interface's thread while the render thread starts no frame (`LAID_HOLD`), and the chain is made at once.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Span {
     /// The chain's size.
@@ -183,9 +135,8 @@ static LAID_HOLD: AtomicBool = AtomicBool::new(false);
 /// The render thread has taken a buffer to draw into and has not come round again: a frame is being drawn.
 static LAID_TURN: AtomicBool = AtomicBool::new(false);
 
-/// No frame is started from here on, and the one being drawn, if any, is let finish (it reads mpv's options
-/// as it goes: one drawn into the old chain with the new options was the sun a third too large for a frame,
-/// measured). At most a tenth of a second.
+/// No frame is started from here on, and the one being drawn is let finish: mpv reads its options as it
+/// goes, and the old chain with the new options is a wrong frame. At most a tenth of a second.
 fn laid_hold() {
     LAID_HOLD.store(true, Ordering::Release);
     kick_sk();
@@ -221,15 +172,15 @@ fn span_for(k: f64, a: (f64, f64), b: (f64, f64)) -> Option<((u32, u32), f64, f6
     if ua <= 0.0 || ub <= 0.0 {
         return None;
     }
-    // In measures: how wide and how tall the picture has to be for either box. Along the way from one to the
-    // other both stay between the ends' values.
+    // In measures: how wide and how tall the picture has to be for either box. Along the way both stay
+    // between the ends' values.
     let wide = (a.0 / ua).max(b.0 / ub);
     let tall = (a.1 / ua).max(b.1 / ub);
     if wide <= 1.0 / k + 0.002 || tall <= 1.002 {
         return None;
     }
-    // No coarser than half the larger box's measure (what a windowed chain is to the screen it grows to),
-    // no finer than it needs, and no more than 12 million pixels.
+    // No coarser than half the larger box's measure, no finer than it needs, no more than 12 million
+    // pixels.
     let unit = ua.min(ub).max(ua.max(ub) / 2.0).min((12.0e6 / (wide * tall)).sqrt());
     let (cw, ch) = ((wide * unit).ceil() as u32 + 2, (tall * unit).ceil() as u32 + 2);
     let own = laid_unit(k, cw as f64, ch as f64);
@@ -258,7 +209,7 @@ fn span_opts(opts: &str, f: f64) -> String {
 }
 
 /// A fullscreen change of a laid-out picture is about to start, between boxes `a` and `b` (px): the span for
-/// it, if it needs one. On the interface's thread, with mpv's options read and set through `get` and `set`.
+/// it, if it needs one. On the interface's thread; `get` and `set` are mpv's options.
 pub fn span_begin(a: (f64, f64), b: (f64, f64), get: impl Fn() -> Option<String>, set: impl Fn(&str) -> bool) {
     let Some((k, _)) = laid_out() else { return };
     let Some((chain, unit, f)) = span_for(k, a, b) else { return };
@@ -299,10 +250,9 @@ pub fn span_end(get: impl Fn() -> Option<String>, set: impl Fn(&str) -> bool) {
 }
 
 /// The scale a chain holding a laid-out picture is shown at in a box of `w` x `h`: the ratio of the two measures
-/// (`exact`), which is the picture a chain of the box's own size would draw, and the scale the chain is really
-/// shown at, never less than what covers the box. The two differ only while a chain that the box has outrun is
-/// being replaced: for those frames a picture a little too large is shown rather than black at the box's sides
-/// (the black was measured: KNOWN-ISSUES 46).
+/// (`exact`), and the scale really used, never less than what covers the box. They differ only while a chain the
+/// box has outrun is being replaced: a picture a little too large rather than black at the sides (KNOWN-ISSUES
+/// 46).
 fn laid_scale(k: f64, chain: (u32, u32), w: f64, h: f64) -> Option<(f64, f64)> {
     let (cw, ch) = (chain.0 as f64, chain.1 as f64);
     let from = laid_chain_unit(k, chain);
@@ -325,18 +275,13 @@ fn laid_covers(k: f64, chain: (u32, u32), w: u32, h: u32) -> bool {
     laid_scale(k, chain, w as f64, h as f64).is_some_and(|(s, _)| s * chain.0 as f64 >= w as f64 - 0.5 && s * chain.1 as f64 >= h as f64 - 0.5)
 }
 
-/// The chain a laid-out picture wants for a box of `w` x `h`.
+/// The chain a laid-out picture wants for a box of `w` x `h`. A box whose measure is its height: that height,
+/// and the width of the wider of the box's shape and the screen's (`wide`), so that the chain still covers the
+/// box when it has grown to the screen; in a sizing loop a quarter wider than the box, so that a drag outwards
+/// does not outrun it at once.
 ///
-/// A box whose measure is its height (at least `1 / k` wide for its height): the box's height, and the width of
-/// the wider of the box's shape and the screen's (`wide`), so that the chain still covers the box when it has
-/// grown to the screen (the way into fullscreen) or come back from it; in a sizing loop a quarter wider than the
-/// box, so that a drag outwards does not outrun it at once.
-///
-/// A narrower box, whose measure is its width: a chain measured by its height is too short for it at that scale
-/// (it showed black above and below the picture while a side was dragged inwards, KNOWN-ISSUES 46), and one
-/// measured by its width is too narrow for any wider box, so no one chain serves both and the kind changes where
-/// the box crosses that shape (`target_visual` does not wait for a chain that does not cover). Here the chain is
-/// the box's own size, and in a sizing loop a quarter taller, for a side dragged further in or the bottom out.
+/// A narrower box, whose measure is its width: the box's own size, in a sizing loop a quarter taller. No one
+/// chain serves both kinds (KNOWN-ISSUES 46), so the kind changes where the box crosses that shape.
 fn laid_chain(k: f64, wide: f64, w: u32, h: u32, sizing: bool) -> (u32, u32) {
     if w == 0 || h == 0 {
         return (w, h);
@@ -360,10 +305,9 @@ fn laid_visible(k: f64, chain: (u32, u32), w: u32, h: u32) -> [u32; 4] {
     [(chain.0 - vw) / 2, (chain.1 - vh) / 2, vw, vh]
 }
 
-/// The layer's presents since mpv last said a file's playback began (its playback-restart after a start-file):
-/// 0 until the file's first frame has been presented. What the page asks before it lets a start's cover go and
-/// the demo's sound in (`picture_presents`, tauri-stub.ts): mpv reports the restart when the frame is queued,
-/// and the frame is on screen only after this thread has rendered it, a shader's first compile later.
+/// The layer's presents since the file's playback began (its playback-restart after a start-file), 0 until its
+/// first frame has been presented. What the page asks before it lets a start's cover go: mpv reports the
+/// restart when the frame is queued, and it is on screen only after this thread has rendered it.
 static PICTURE_RESTARTED: AtomicBool = AtomicBool::new(false);
 static PICTURE_PRESENTS: AtomicU32 = AtomicU32::new(0);
 
@@ -371,7 +315,7 @@ pub fn picture_presents() -> u32 {
     PICTURE_PRESENTS.load(Ordering::Relaxed)
 }
 
-/// `FPUI_SYNC=audio`: the macOS port's sync mode. Default: the prototype's display-resample recipe.
+/// `FPUI_SYNC=audio`: `video-sync=audio`. Default: display-resample.
 pub(crate) fn resample() -> bool {
     !std::env::var("FPUI_SYNC").is_ok_and(|v| v == "audio")
 }
@@ -383,9 +327,9 @@ struct VideoGeo {
     h: AtomicU32,
 }
 
-/// What mpv needs to place the picture in a target of any size (video/out/aspect.c, `keepaspect`): the
-/// control thread reads it every 50 ms, and the `sklayer` visual uses it to map the picture of a swap chain
-/// of one size onto where mpv will put it in a box of another (`SkVisual::fit`). Zero sizes: not known.
+/// What mpv needs to place the picture in a target of any size (video/out/aspect.c, `keepaspect`), read by
+/// the control thread every 50 ms: the visual maps the picture of a swap chain of one size onto where mpv
+/// will put it in a box of another (`SkVisual::fit`). Zero sizes: not known.
 #[derive(Clone, Copy, PartialEq)]
 struct PicLayout {
     /// The display size and the decoded size, both after rotation (`video-out-params/dw|dh`, `w|h`).
@@ -406,8 +350,8 @@ struct PicLayout {
     margin: [f64; 4],
 }
 
-/// Counts the page's writes of `keepaspect`: a look of the control thread's that began before one does not put the old
-/// value back over it.
+/// Counts the page's writes of `keepaspect`: a look of the control thread's that began before one does not put the
+/// old value back over it.
 static KEEPASPECT_SET: AtomicU64 = AtomicU64::new(0);
 
 static PIC_LAYOUT: Mutex<PicLayout> = Mutex::new(PicLayout {
@@ -427,9 +371,9 @@ static PIC_LAYOUT: Mutex<PicLayout> = Mutex::new(PicLayout {
 });
 
 impl PicLayout {
-    /// The picture's rect in a target of `ww`×`wh`, before mpv clips it to the target: x0, y0, x1, y1.
-    /// mp_get_src_dst_rects with `monitor_par` 1, in its own integer steps, so that the rect is the one mpv
-    /// draws to the pixel. `None` without a video or with `keepaspect=no` (the picture fills any box).
+    /// The picture's rect in a target of `ww`×`wh`, before mpv clips it: x0, y0, x1, y1.
+    /// mp_get_src_dst_rects with `monitor_par` 1, in its own integer steps, so that the rect is mpv's to
+    /// the pixel. `None` without a video or with `keepaspect=no` (the picture fills any box).
     fn rect(&self, ww: i32, wh: i32) -> Option<[f64; 4]> {
         if !self.keepaspect || self.dw <= 0 || self.dh <= 0 || ww <= 0 || wh <= 0 {
             return None;
@@ -490,8 +434,8 @@ impl PicLayout {
 }
 
 /// The picture target for an element of `elem` pixels: the element's aspect, scaled so the video
-/// (contain-fitted, unzoomed) gets about its own pixel count; never above the element. The same
-/// rule as the macOS port's, so zoom, pan, crop and rotation stay mpv's one layout.
+/// (contain-fitted, unzoomed) gets about its own pixel count; never above the element. So zoom,
+/// pan, crop and rotation stay mpv's one layout.
 fn picture_size(elem: (u32, u32), video: (u32, u32)) -> (u32, u32) {
     if video.0 == 0 || video.1 == 0 || elem.0 == 0 || elem.1 == 0 {
         return elem;
@@ -575,8 +519,8 @@ struct D3d11OverlayFbo {
     offset_x: c_int,
     offset_y: c_int,
     force: c_int,
-    /// Out: 0 nothing to draw, 1 drawn, 2 unchanged, 3 something to draw and no texture; what
-    /// was put in (-1) when the libmpv does not know the parameter.
+    /// Out: 0 nothing to draw, 1 drawn, 2 unchanged, 3 something to draw and no texture; what was
+    /// put in (-1) when the libmpv does not know the parameter.
     rendered: c_int,
     /// Out: x0, y0, x1, y1 of everything drawn, in layout pixels.
     bbox: [c_int; 4],
@@ -598,7 +542,7 @@ const PARAM_SKIP_RENDERING: c_int = 13;
 const PARAM_D3D11_INIT_PARAMS: c_int = 21;
 const PARAM_D3D11_FBO: c_int = 22;
 /// MPV_RENDER_PARAM_RENDERER of mpv PR #18845 (client API 2.7): "gpu-next" or "gpu". Passed only
-/// with `FPUI_RENDERER`; the shipping libmpv (2.6) has the gpu renderer alone.
+/// with `FPUI_RENDERER`.
 const PARAM_RENDERER: c_int = 23;
 /// Ours, not upstream's (`patches/mpv-d3d11-overlay.diff`).
 const PARAM_D3D11_OVERLAY_FBO: c_int = 0x4650;
@@ -651,16 +595,16 @@ unsafe impl Send for Api {}
 unsafe impl Sync for Api {}
 
 /// `mpv_node`: the value union (a pointer wide) and its format. Read here for one string, and carried
-/// whole from playback to a link's preview core (`preview::Carried`).
+/// whole to a link's preview core (`preview::Carried`).
 #[repr(C)]
 struct Node {
     u: *mut c_void,
     format: c_int,
 }
 
-/// mpv's `log-file` as mpv opened it: the option's value through mpv's own `expand-path`, so `~~/`
-/// is mpv's config folder and `~/` the home folder exactly as mpv resolves them. `Some("")`: no log
-/// file; `None`: mpv did not answer. Called once, right after `mpv_initialize` (logs.rs).
+/// mpv's `log-file` as mpv opened it: the option's value through mpv's own `expand-path`.
+/// `Some("")`: no log file; `None`: mpv did not answer. Called once, right after `mpv_initialize`
+/// (logs.rs).
 fn log_file_expanded(api: &Api, handle: Raw) -> Option<String> {
     unsafe {
         let mut p: *mut c_char = std::ptr::null_mut();
@@ -761,8 +705,7 @@ fn format_code(name: &str) -> c_int {
         "flag" => FORMAT_FLAG,
         "int64" => FORMAT_INT64,
         "double" => FORMAT_DOUBLE,
-        // "node" is read as text: the interface never asks for it (the wrapper it was written
-        // against crashed on it), and its text form is what a reader of it would need anyway.
+        // "node" is read as text: the interface never asks for it.
         _ => FORMAT_STRING,
     }
 }
@@ -942,8 +885,7 @@ fn retry<T>(stop: &AtomicBool, what: &str, mut f: impl FnMut() -> Result<T, Surf
     }
 }
 
-/// The adapter Skathi renders on, once playback has made its device there: the preview core's device goes
-/// on it too (preview_host.rs).
+/// The adapter Skathi renders on, once playback has made its device there.
 pub static SKATHI_ADAPTER: Mutex<Option<windows::Win32::Foundation::LUID>> = Mutex::new(None);
 
 /// The adapter for a device made beside playback's: playback's own, or before there is one Skathi's. None only
@@ -970,9 +912,8 @@ unsafe fn own_device(stop: &AtomicBool, surface: &SurfaceHandle) -> Result<ID3D1
 }
 
 /// A D3D11 device as playback wants it on `adapter`: BGRA and video support, not single-threaded (with
-/// D3D11_CREATE_DEVICE_SINGLETHREADED d3d11va falls back to a copying decoder). An adapter without video
-/// support refuses the second flag (`DXGI_ERROR_UNSUPPORTED`): WARP, which Skathi falls back to where no GPU
-/// makes a D3D12 device. There the device is made without it and mpv decodes in software.
+/// D3D11_CREATE_DEVICE_SINGLETHREADED d3d11va falls back to a copying decoder). WARP refuses the video flag
+/// (`DXGI_ERROR_UNSUPPORTED`): there the device is made without it and mpv decodes in software.
 pub(crate) unsafe fn device_on(adapter: &IDXGIAdapter) -> Result<ID3D11Device, String> {
     let levels = [D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0, D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
     let make = |flags| {
@@ -1039,10 +980,10 @@ unsafe fn make_ring(stop: &AtomicBool, dev: &ID3D11Device, n: usize, size: (u32,
     (0..n).map(|_| make_slot(stop, dev, size.0, size.1, DXGI_FORMAT_R16G16B16A16_FLOAT)).collect()
 }
 
-// ---- the layer under the window (REPORT 45) --------------------------------------------------------
+// ---- the layer under the window --------------------------------------------------------------------
 
-/// Skathi's window, for the layer window's WM_CLOSE (a tool that closes "the main window" of the process finds
-/// the layer: it is the one without an owner).
+/// Skathi's window, for the layer window's WM_CLOSE: a tool that closes "the main window" of the process finds
+/// the layer, the one without an owner.
 static LAYER_ABOVE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 unsafe extern "system" fn layer_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -1060,7 +1001,7 @@ unsafe extern "system" fn layer_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> L
     }
 }
 
-// ---- the layer as a visual in Skathi's underlay (REPORT 45.11) ---------------------------------------
+// ---- the layer as a visual in Skathi's underlay ---------------------------------------------------
 
 /// The render thread's wake, for `place` (UI thread) to ask for a turn.
 static SK_WAKE: std::sync::atomic::AtomicPtr<Wake> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
@@ -1074,7 +1015,7 @@ pub struct SkVisual {
     /// The swap chain's visual, the child of `frame`: its transform maps the chain's picture onto the box.
     visual: Option<IDCompositionVisual>,
     /// The visual in the underlay: no transform, clipped to the element's box (`clip`), so that a chain
-    /// scaled past the box (its bars, or a zoomed picture) is cut where mpv would cut it.
+    /// scaled past the box is cut where mpv would cut it.
     frame: Option<IDCompositionVisual>,
     clip: Option<IDCompositionRectangleClip>,
     added: bool,
@@ -1091,15 +1032,15 @@ pub struct SkVisual {
     pub no_composition: bool,
     /// FPUI_FS_ANIM: the fullscreen transition as an animation of this visual (`fs_enter`, `fs_exit`).
     fs: FsAnim,
-    /// A black visual far larger than any window, behind the video in the underlay (`make_backstop`). This is
-    /// the visual in the underlay, untransformed, holding the scaled black one (`backstop_black`), so that its
-    /// clip (`back_clip`) is in window pixels.
+    /// A black visual far larger than any window, behind the video in the underlay (`make_backstop`). This one
+    /// is untransformed and holds the scaled black one (`backstop_black`), so that its clip (`back_clip`) is
+    /// in window pixels.
     backstop: Option<IDCompositionVisual>,
     backstop_black: Option<IDCompositionVisual>,
     backstop_chain: Option<IDXGISwapChain1>,
-    /// The backstop's clip while a fullscreen transition runs: the box the picture is animated in. Outside it the
-    /// window (full screen through the whole transition) is transparent, as the window it is becoming is, rather
-    /// than black from edge to edge around the moving picture. `None` on the holder otherwise (`back_clip_set`).
+    /// The backstop's clip while a fullscreen transition runs: the box the picture is animated in. The window is
+    /// full screen through the whole transition, and outside the box must be transparent, not black. `None` on
+    /// the holder otherwise (`back_clip_set`).
     back_clip: Option<IDCompositionRectangleClip>,
     back_clipped: bool,
     /// FPUI_FS_ANIM: which fullscreen change runs and which the page asked for last (`FsQueue`).
@@ -1119,68 +1060,62 @@ pub struct SkVisual {
     /// WM_WINDOWPOSCHANGING to the WM_WINDOWPOSCHANGED that follows it.
     jumping: Option<isize>,
     /// After one (`jump_to`): when, and the page frames since. Until Skathi's placement agrees with the box, or
-    /// three page frames or `JUMP_HOLD` have passed, a placement of another size is a page frame laid out before the
-    /// change (or between two steps of a glide) and is kept aside in `sk_bounds` rather than taken.
+    /// three page frames or `JUMP_HOLD` have passed, a placement of another size is of a frame laid out before the
+    /// change and is kept aside in `sk_bounds`.
     jumped: Option<(Instant, u32)>,
     /// Over the page through a one-step size change (`Cover`), made at the first one.
     cover: Option<Cover>,
     /// A way of the host's runs (morph.rs): every step's box is the client area, Skathi's placements are kept
-    /// aside and the cover is up until the end. Inside, the chain's size for the way (the way out: the end size
-    /// from the start), or none to keep the chain it has.
+    /// aside and the cover is up until the end. Inside, the chain's size for the way, or none to keep the chain
+    /// it has.
     morph: Option<Option<(u32, u32)>>,
-    /// After a way of the host's (`morph_end`), while the glass reads the picture: the cover stays past the page's
-    /// first frame at the end size until a page frame has composited a picture handed over from a chain of the box's
-    /// shape (`fit_picture_hold`, `fit_picture_done`). `Some(None)`: armed, the page has not been placed at the end size
-    /// yet; `Some(Some(t))`: waiting since `t`. And the chain is made at the end size at once (`chain_now`).
+    /// After a way of the host's (`morph_end`), while the glass reads the picture: the cover stays until a page frame
+    /// has composited a picture handed over from a chain of the box's shape (`fit_picture_hold`, `fit_picture_done`).
+    /// `Some(None)`: armed, the page has not been placed at the end size yet; `Some(Some(t))`: waiting since `t`.
     fit_pic: Option<Option<Instant>>,
-    /// The chain is made at the box's size at the next turn, not `SETTLE` after the box's last change: a way has ended
-    /// at this box and nothing moves it after. Only while the box is still that one: a live resize, a jump or another
-    /// way that moved it since keeps its own `SETTLE`.
+    /// The chain is made at the box's size at the next turn, not `SETTLE` later: a way has ended at this box and
+    /// nothing moves it after. Only while the box is still that one.
     chain_now: Option<[i32; 4]>,
     /// A wait for the way's picture (`fit_pic`) that has just begun, whose limit wants a timer of its own
-    /// (`fit_deadline`, started by the `skathi::Layer` call that saw it begin).
+    /// (`fit_picture_deadline`, started by the `skathi::Layer` call that saw it begin).
     fit_timer: Option<Instant>,
     /// The end of the way whose wait for its picture is armed (`fit_pic` `Some(None)`), for `hold_deadline`.
     fit_way: Option<Instant>,
     /// When Skathi last placed the layer somewhere (`sk_bounds`), for `hold_deadline`: a placement newer than the way.
     sk_placed_at: Option<Instant>,
-    /// Skathi has placed the layer in a paint whose frame it has not presented yet (`place` to `frame_submitted`): what
-    /// the placement staged on the device is committed with that frame, so a commit of ours (the wait's limit) waits for it.
+    /// Skathi has placed the layer in a paint whose frame it has not presented yet (`place` to `frame_submitted`):
+    /// what the placement staged is committed with that frame, so a commit of ours (the wait's limit) waits for it.
     staged: bool,
-    /// The start screen's color (sRGB, 0-1) while the page says that no picture is under the interface
-    /// (`picture_covered`'s `ground`), `None` otherwise. A fullscreen change made then is covered in it from the
-    /// window's new rect until the page has presented a frame at the new size (`ground_show`, KNOWN-ISSUES 106).
+    /// The start screen's color (sRGB, 0-1) while the page says that no picture is under the interface, `None`
+    /// otherwise. A fullscreen change made then is covered in it until the page has presented a frame at the new
+    /// size (`ground_show`, KNOWN-ISSUES 106).
     ground: Option<[f32; 3]>,
     /// That color as a composition swap chain of 16x16 pixels, and the color it was cleared to (`set_ground`).
     ground_chain: Option<(IDXGISwapChain1, [f32; 3])>,
-    /// The D3D11 device the chain is made and cleared on: one of its own, as mpv's (and so the backstop's) does not
-    /// exist on the start screen before the first open.
+    /// The D3D11 device the chain is made and cleared on: one of its own, as mpv's does not exist on the start
+    /// screen before the first open.
     ground_dev: Option<ID3D11Device>,
     /// A fullscreen change under `ground`: the window, from WM_WINDOWPOSCHANGING to the WM_WINDOWPOSCHANGED that
     /// follows it.
     ground_jump: Option<isize>,
     /// The page's word that its next fullscreen change is a direct switch (app.rs `fs_direct`), and when it came:
-    /// only such a change raises the cover. An animated way out that the page chose before the start screen came
-    /// back (Back to Start during the exit's animation) restores the window with `ground` already set, and is not
-    /// one; nor is a resize long after the word (`GROUND_ARMED`).
+    /// only such a change raises the cover. An animated way out begun before the start screen came back restores
+    /// the window with `ground` already set and is not one; nor is a resize long after the word (`GROUND_ARMED`).
     ground_direct: Option<Instant>,
     /// The cover in the start screen's color is up: since when, the client size the page must be placed at, and
-    /// when it first was (`place`), from which `GROUND_AFTER` runs (`frame_submitted`).
+    /// when it first was (`place`), from which `GROUND_AFTER` runs.
     grounded: Option<(Instant, (i32, i32), Option<Instant>)>,
 }
 unsafe impl Send for SkVisual {}
 
 /// The picture over the page, from a one-step size change of the window until Skathi presents the page's first
-/// frame at the new size (KNOWN-ISSUES 80). Skathi's swap chain keeps the page's last frame, laid out at the old
-/// size, until then, and DirectComposition shows it from the window's top-left corner: on the way out of the
-/// mini player the mini player's controls (and a context menu that had just closed) at mini scale in the
-/// corner of the full window for 40-100 ms, on the way in the full window's cut by the mini player. Under the
-/// page is only the picture on the black backstop, so the same two over it show the window as the page shows it
-/// with nothing drawn: a second target on the window, topmost (Skathi's is not), from Skathi's own device, so
-/// that its commit after the present of the new frame takes the cover away in the same composition frame.
+/// frame at the new size (KNOWN-ISSUES 80): until then DirectComposition shows the page's last frame, laid out
+/// at the old size, from the window's corner. A second target on the window, topmost (Skathi's is not), from
+/// Skathi's own device, so that its commit after the present of the new frame takes the cover away in the same
+/// composition frame.
 ///
 /// The same target carries the start screen's color through a fullscreen change made from there (`ground`,
-/// KNOWN-ISSUES 106), where there may be no picture and no backstop yet: the target and the root are made at the
+/// KNOWN-ISSUES 106): there may be no picture and no backstop yet, so the target and the root are made at the
 /// first use of either, the black once the backstop exists.
 struct Cover {
     _target: IDCompositionTarget,
@@ -1194,44 +1129,38 @@ struct Cover {
     content: Option<IDXGISwapChain1>,
     shown: bool,
     /// The start screen's color over the whole window (`SkVisual::ground_chain`, stretched as the black is), and
-    /// whether it is up (`ground_show`).
+    /// whether it is up.
     ground: Option<IDCompositionVisual>,
     ground_shown: bool,
 }
 
-/// `FPUI_JUMP_COVER=0`: no cover over the page through a one-step size change (the measurement's "before").
+/// `FPUI_JUMP_COVER=0`: no cover over the page through a one-step size change.
 fn jump_cover_on() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| !std::env::var("FPUI_JUMP_COVER").is_ok_and(|v| v == "0"))
 }
 
 /// `FPUI_FIT_PICTURE=0`: after a way of the host's the cover comes down with the page's first frame at the end size,
-/// whatever picture its glass composites, and the chain takes the end size `SETTLE` after the way, as before (the
-/// measurement's "before"): the glass then drew the picture of the old window's chain, its bars included, fitted into
-/// the new box for 150-160 ms (KNOWN-ISSUES 108).
+/// whatever picture its glass composites, and the chain takes the end size `SETTLE` after the way (KNOWN-ISSUES 108).
 fn fit_picture_on() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| !std::env::var("FPUI_FIT_PICTURE").is_ok_and(|v| v == "0"))
 }
 
-/// The longest the cover waits after the page's first frame at a way's end size for a page frame whose glass
-/// composited a picture of that shape (`fit_pic`).
+/// The longest the cover waits after the page's first frame at a way's end size (`fit_pic`).
 const FIT_PICTURE_HOLD: Duration = Duration::from_millis(150);
 
 /// `FPUI_GROUND_COVER=0`: no cover in the start screen's color through a fullscreen change made from the start
-/// screen (the measurement's "before").
+/// screen.
 fn ground_cover_on() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| !std::env::var("FPUI_GROUND_COVER").is_ok_and(|v| v == "0"))
 }
 
 /// How long after the page's first placement at the window's new size the cover in the start screen's color stays,
-/// at least: it goes with the first page frame after that (`frame_submitted`). Skathi commits the composition right
-/// after `Present`, and the commit is shown at the next composition, but the frame only once the GPU has drawn it:
-/// the first frame after the swap chain's `ResizeBuffers`, at 3840x2160, came two desktop frames after the commit in
-/// one way in of three, which showed the old frame at the old size again for 8 ms (measured at 240 Hz). The
-/// interface is away for the change and comes back some 150 ms later (`data-fs-anim`), and the cover is the
-/// page's own ground, so a cover that stays longer is not seen.
+/// at least. Skathi's commit is shown at the next composition, but the frame only once the GPU has drawn it: the
+/// first one after the swap chain's `ResizeBuffers` at 3840x2160 can come two desktop frames after the commit. The
+/// cover is the page's own ground, so one that stays longer is not seen.
 const GROUND_AFTER: Duration = Duration::from_millis(33);
 
 /// `#rrggbb` as sRGB in 0-1, as the page writes the theme's `--base` (appearance.ts `START_BASE`).
@@ -1241,8 +1170,7 @@ pub fn ground_rgb(s: &str) -> Option<[f32; 3]> {
     Some([c(0)?, c(2)?, c(4)?])
 }
 
-/// A visual showing `chain` (16x16) stretched over far more than any window, from (-8000, -8000), as the backstop's
-/// black is.
+/// A visual showing `chain` (16x16) stretched over far more than any window, from (-8000, -8000).
 unsafe fn stretched(device: &IDCompositionDevice, chain: &IDXGISwapChain1) -> windows::core::Result<IDCompositionVisual> {
     let v = device.CreateVisual()?;
     v.SetContent(chain)?;
@@ -1257,11 +1185,10 @@ const JUMP_HOLD: Duration = Duration::from_millis(400);
 /// When app.rs `fs_direct` looks at the start screen's cover without waiting for a page frame (`ground_expire`):
 /// `JUMP_HOLD` and the moment between the page's call and the window's new rect.
 pub const GROUND_DEADLINE: Duration = Duration::from_millis(450);
-/// How long the page's word that a direct switch comes (`ground_direct`) stands: the switch follows it at once,
-/// and an animated way out, the one other fullscreen change made with `ground` set, never has it.
+/// How long the page's word that a direct switch comes (`ground_direct`) stands: the switch follows it at once.
 const GROUND_ARMED: Duration = Duration::from_millis(500);
-/// How long after `GROUND_DEADLINE` app.rs `fs_direct`'s timer still watches for a cover (a first one late, or
-/// another raised by a later change of the same switch); then it disarms (`ground_disarm`).
+/// How long after `GROUND_DEADLINE` app.rs `fs_direct`'s timer still watches for a cover raised late; then it
+/// disarms (`ground_disarm`).
 pub const GROUND_WATCH: Duration = Duration::from_millis(1500);
 
 /// What `ground_expire` found.
@@ -1274,7 +1201,7 @@ pub enum Ground {
     Left(Duration),
 }
 
-/// `FPUI_SIZE_JUMP=0`: a one-step size change waits for the page's frame, as before (the measurement's "before").
+/// `FPUI_SIZE_JUMP=0`: a one-step size change waits for the page's frame.
 fn size_jump_on() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| !std::env::var("FPUI_SIZE_JUMP").is_ok_and(|v| v == "0"))
@@ -1282,7 +1209,7 @@ fn size_jump_on() -> bool {
 
 /// `FPUI_RZ_SYNC`: how the picture follows a live resize. 2 (the default): the host places it from the window's
 /// own messages and waits for the compositor's frame first (`SkVisual::sized`); 1: the same without the wait;
-/// 0: as before, with the page's frame.
+/// 0: with the page's frame.
 fn rz_sync() -> u8 {
     static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
     *M.get_or_init(|| std::env::var("FPUI_RZ_SYNC").ok().and_then(|v| v.parse().ok()).unwrap_or(2))
@@ -1300,16 +1227,11 @@ unsafe fn client_size(hwnd: isize) -> (i32, i32) {
     (c.right, c.bottom)
 }
 
-/// The fullscreen requests, one transition at a time (beta.10, REPORT 56). The page asks for the state it wants;
-/// this decides what the stub does next, and the stub carries it out (its two frames, the window, `fs_enter`/
-/// `fs_exit`) and comes back with `next` once `fs_busy` reads `false`. A request while a transition runs only
-/// replaces `want`: when the running one is over, the next starts if the window is not in that state, so only the
-/// last request counts and an even number of toggles cancels out. `target` is what `is_fullscreen` answers
-/// meanwhile, so that the page's mirror (set from it on every resize) is never put back to the state on screen.
-///
-/// Before: a second request ran beside the first. An enter inside an exit's 220 ms had that exit's timer restore
-/// the window afterwards (the page fullscreen, the window not); `fs_enter` over a pending way out replaced
-/// `restore` with the full-screen box; `fs_exit` over a running way in restarted from the full box.
+/// The fullscreen requests, one transition at a time. The page asks for the state it wants; this decides what the
+/// page does next, and the page carries it out and comes back with `next` once `fs_busy` reads `false`. A request
+/// while a transition runs only replaces `want`, so only the last one counts and an even number of toggles
+/// cancels out. `target` is what `is_fullscreen` answers meanwhile, so that the page's mirror is never put back
+/// to the state on screen.
 #[derive(Default)]
 pub struct FsQueue {
     want: Option<bool>,
@@ -1355,9 +1277,9 @@ impl FsQueue {
     }
 }
 
-/// The `FPUI_FS_ANIM=1` prototype: a fullscreen transition with no black. The swap chain keeps its size;
-/// the visual's offset and scale are animated by DirectComposition from the video's old box to its new
-/// one; the chain is resized once, `SETTLE` after the animation ends.
+/// `FPUI_FS_ANIM=1`: a fullscreen transition with no black. The swap chain keeps its size; the visual's
+/// offset and scale are animated by DirectComposition from the video's old box to its new one; the chain
+/// is resized once, `SETTLE` after the animation ends.
 #[derive(Default)]
 struct FsAnim {
     /// Entering: the video's box on screen before, and the animation's length, waiting for the first
@@ -1419,8 +1341,8 @@ enum Landing {
 
 /// `origin` and `size` are the window's client area now, `full` the fullscreen window's origin, `restore` the size of
 /// the picture's box before entering. A maximized window has the fullscreen one's corner, so its way back is known by
-/// the size. Without that the way stayed open, and the next move of the window, a minimize minutes later, was taken
-/// for its end: the picture was put 32000 px away and stayed there (KNOWN-ISSUES 127).
+/// the size. A way left open takes a later minimize for its end and puts the picture 32000 px away (KNOWN-ISSUES
+/// 127).
 fn landing(origin: (i32, i32), size: (i32, i32), minimized: bool, full: (i32, i32), restore: (i32, i32), waited: Duration) -> Landing {
     if waited >= LANDING_FOR {
         Landing::GivenUp
@@ -1437,17 +1359,14 @@ const LANDING_FOR: Duration = Duration::from_secs(1);
 const STRAY_FOR: Duration = Duration::from_millis(500);
 
 impl SkVisual {
-    /// How a chain of `chain` pixels is shown in the box `b` (window px): the picture mpv drew into the chain
-    /// goes, with one scale for both axes, to where mpv will draw it in a chain of the box's size, so that it
-    /// keeps its shape through any change of the box and ends where the resized chain's first frame puts it.
-    /// The rest of the chain (its bars) is black, as is what it leaves of the box (the backstop); `frame`'s
-    /// clip cuts what goes past the box. A stretch of the whole chain to the box, as before, when the layout is
-    /// not known or mpv itself fills the box (`keepaspect=no`); none when the sizes are the same.
+    /// How a chain of `chain` pixels is shown in the box `b` (window px): the picture mpv drew into the chain goes,
+    /// with one scale for both axes, to where mpv will draw it in a chain of the box's size, so that it keeps its
+    /// shape and ends where the resized chain's first frame puts it. `frame`'s clip cuts what goes past the box. A
+    /// stretch of the whole chain when the layout is not known or mpv itself fills the box (`keepaspect=no`).
     ///
     /// `fill` (a sizing loop of ours): a picture that mpv would end within a pixel and a half of the box on every
     /// side is put on the box itself. A window that holds the video's shape has whole-pixel sides, so at about half
-    /// of all sizes mpv's rect is a pixel short of one of them (1268x713 for 16:9: a picture of 1267), and through
-    /// a drag that pixel of black came and went at the edge with every step.
+    /// of all sizes mpv's rect is a pixel short, and that pixel of black would come and go through a drag.
     fn fit(chain: (u32, u32), b: [f64; 4], fill: bool) -> Fit {
         if let Some((k, _)) = laid_out() {
             return laid_fit(k, chain, b);
@@ -1497,9 +1416,8 @@ impl SkVisual {
     }
 
     /// Animate the visual from `from` to `to` (boxes in window px) over `ms`, ease-out cubic, on the
-    /// compositor's clock from the next commit. The chain keeps its size until `SETTLE` after the end. The
-    /// picture goes from where it is in `from` to where mpv will put it in `to` (`fit`): scale and offset move
-    /// on one curve, so the picture's rect is a blend of the two and keeps its shape; the clip follows the box.
+    /// compositor's clock from the next commit. The chain keeps its size until `SETTLE` after the end. Scale
+    /// and offset move on one curve, so the picture keeps its shape (`fit`); the clip follows the box.
     unsafe fn animate(&mut self, from: [i32; 4], to: [i32; 4], ms: u32) -> bool {
         use windows::Win32::Graphics::DirectComposition::IDCompositionAnimation;
         let (Some(device), Some(visual), Some(clip)) = (&self.device, &self.visual, &self.clip) else { return false };
@@ -1507,8 +1425,8 @@ impl SkVisual {
         if cw == 0 || ch == 0 || ms == 0 {
             return false;
         }
-        // A span that this thread has not been given yet: the animation is for that chain, and starts with it.
-        // Until then the transform stays where it is (`until` holds `apply` off it).
+        // A span the visual has not been given yet: the animation is for that chain, and starts with it. Until
+        // then the transform stays where it is (`until` holds `apply` off it).
         if laid_out().is_some() && span().is_some_and(|s| s.chain != (cw, ch)) {
             self.fs.deferred = Some((from, to, ms));
             let hold = Instant::now() + Duration::from_millis(ms as u64 + 250);
@@ -1528,10 +1446,9 @@ impl SkVisual {
         };
         let f = |b: [i32; 4]| [b[0] as f64, b[1] as f64, b[2] as f64, b[3] as f64];
         let (a, b) = (Self::fit((cw, ch), f(from), false), Self::fit((cw, ch), f(to), false));
-        // A laid-out picture's scale is the box's measure over the chain's, and the measure is the box's height
-        // or a share of its width, whichever is less: along the way from a narrow box to a wide one it changes
-        // from the one to the other, at `turn` of the way, and the scale and the offsets have a corner there.
-        // One curve from end to end drew the sun up to a fifth too small in the middle of the way.
+        // A laid-out picture's measure is the box's height or a share of its width, whichever is less: along
+        // the way from a narrow box to a wide one it changes from the one to the other, at `turn` of the way,
+        // and the scale and the offsets have a corner there.
         let turn = laid_out().and_then(|(k, _)| {
             let (w0, h0, w1, h1) = (from[2] as f64, from[3] as f64, to[2] as f64, to[3] as f64);
             let den = k * (w1 - w0) - (h1 - h0);
@@ -1548,7 +1465,7 @@ impl SkVisual {
             let d1 = (m - a) as f64 / e;
             anim.AddCubic(0.0, a, (3.0 * d1 / t) as f32, (-3.0 * d1 / (t * t)) as f32, (d1 / (t * t * t)) as f32)?;
             // The eased way is 1 - (1 - u)^3: it reaches `e` at u = 1 - q, q the cube root of 1 - e, and from
-            // there, in the time since, it is 3 q^2 v - 3 q v^2 + v^3 (v the time since over the whole).
+            // there it is 3 q^2 v - 3 q v^2 + v^3 (v the time since over the whole).
             let q = (1.0 - e).cbrt();
             let d2 = (b - m) as f64 / (1.0 - e);
             anim.AddCubic((1.0 - q) * t, m, (3.0 * q * q * d2 / t) as f32, (-3.0 * q * d2 / (t * t)) as f32, (d2 / (t * t * t)) as f32)?;
@@ -1572,8 +1489,8 @@ impl SkVisual {
             clip.SetTop(&curve(from[1] as f32, to[1] as f32)?)?;
             clip.SetRight(&curve((from[0] + from[2]) as f32, (to[0] + to[2]) as f32)?)?;
             clip.SetBottom(&curve((from[1] + from[3]) as f32, (to[1] + to[3]) as f32)?)?;
-            // The black behind the picture moves with it (KNOWN-ISSUES 33): the window is full screen for the
-            // whole transition, and an unclipped backstop made all of it black around the moving picture.
+            // The black behind the picture moves with it: the window is full screen for the whole transition,
+            // and an unclipped backstop would make all of it black.
             if let (Some(holder), Some(bc)) = (&self.backstop, &self.back_clip) {
                 bc.SetLeft(&curve(from[0] as f32, to[0] as f32)?)?;
                 bc.SetTop(&curve(from[1] as f32, to[1] as f32)?)?;
@@ -1644,9 +1561,8 @@ impl SkVisual {
     }
 
     /// app.rs `fs_direct`'s timer is done watching the switch it was started for (`at`, from `ground_arm`): no
-    /// cover may go up after it, as nothing would take it down on an idle page. A later word (a newer switch, with
-    /// its own timer) is left alone. `false` while a cover is still up (raised since the timer last looked): the
-    /// timer waits that one out too.
+    /// cover may go up after it, as nothing would take it down on an idle page. A newer word is left alone.
+    /// `false` while a cover is still up: the timer waits that one out too.
     pub fn ground_disarm(&mut self, at: Instant) -> bool {
         if self.ground_direct == Some(at) {
             self.ground_direct = None;
@@ -1680,15 +1596,11 @@ impl SkVisual {
         true
     }
 
-    /// FPUI_FS_ANIM: whether the transition the stub started last is still under way here (tauri-stub.ts
-    /// `setFullscreen` starts the next one only after this reads `false`). The way in waiting for its first
-    /// `place` or animating; the way out animating or waiting for the window's restore (`fs_landed`); either way
-    /// the swap chain not yet the box's size (`SETTLE`, then a frame rendered at that size). A second transition
-    /// started inside any of these took its box from the first one's state: `fs_enter` over a pending way out
-    /// replaced `restore` with the full-screen box, `fs_exit` over a running way in restarted from the full box
-    /// (one frame of the picture past where it was, measured), and the exit's restore landing after a new way in
-    /// left the window and the page apart (REPORT 56). Each wait is bounded, so a window that never moves does not
-    /// hold the next request for longer than a second.
+    /// FPUI_FS_ANIM: whether the last transition is still under way here (the page starts the next one only after
+    /// this reads `false`): the way in waiting for its first `place` or animating; the way out animating or
+    /// waiting for the window's restore (`fs_landed`); either way the swap chain not yet the box's size. A second
+    /// transition started inside any of these takes its box from the first one's state. Each wait is bounded, so a
+    /// window that never moves does not hold the next request for longer than a second.
     pub fn fs_busy(&self) -> bool {
         let now = Instant::now();
         let waiting = self.fs.pending.is_some_and(|(_, _, at)| at.elapsed() < Duration::from_secs(1));
@@ -1697,8 +1609,8 @@ impl SkVisual {
         let settling = self.bounds.is_some_and(|b| b[2] > 0 && b[3] > 0 && self.wanted_chain(b) != self.chain_size)
             && self.chain.is_some()
             && self.resized_at.is_some_and(|t| t.elapsed() < SETTLE + Duration::from_millis(400));
-        // A laid-out picture's span is up until the change has settled and the ordinary chain is back
-        // (`span_due`); it ends by itself after three seconds whatever happens.
+        // A laid-out picture's span is up until the change has settled (`span_due`), three seconds at
+        // most.
         let spanned = span().is_some_and(|s| s.at.elapsed() < Duration::from_secs(3));
         waiting || animating || landing || settling || spanned
     }
@@ -1735,12 +1647,9 @@ impl SkVisual {
     }
 
     /// FPUI_FS_ANIM: the window is about to move (WM_WINDOWPOSCHANGING, on its thread), and `fs_landed` will put
-    /// the picture back at its box on screen: entering before the animation has started, leaving while the
-    /// window's restore is awaited. The window's move and that commit are two things to the compositor, and it
-    /// took them in different frames now and then: the move alone in one, the picture in the next, so that for
-    /// one desktop frame the windowed picture stood in the screen's top-left corner (entering; 4 of 45 entries
-    /// at 240 Hz, measured). The caller waits for the compositor's frame to end, so both come early in the next
-    /// one. `FPUI_FS_FLUSH=0` leaves the wait out.
+    /// the picture back at its box on screen. The compositor can take the window's move and that commit in
+    /// different frames, which shows the windowed picture in the screen's corner for one: the caller waits for
+    /// the compositor's frame to end, so both come early in the next one. `FPUI_FS_FLUSH=0` leaves the wait out.
     pub fn fs_moving(&self) -> bool {
         static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *OFF.get_or_init(|| std::env::var("FPUI_FS_FLUSH").is_ok_and(|v| v == "0")) {
@@ -1752,16 +1661,11 @@ impl SkVisual {
     }
 
     /// FPUI_FS_ANIM, leaving: the window is about to be given back its rect, with its corner at `corner` (the end
-    /// of WM_WINDOWPOSCHANGING, on its thread, right after the wait `fs_moving` asked for). The picture is put
-    /// at its box in the coordinates the restored window will have, and committed now, before the system applies
-    /// the rect. Committed in WM_WINDOWPOSCHANGED instead (`fs_landed`), it came after the compositor had begun
-    /// the frame that already had the window's new rect: the restored window with its picture out of it, the
-    /// desktop through the whole of it for one desktop frame at the first way out after a start, where the
-    /// window's thread is kept 5 to 6 ms longer between the rect and that message than at any later one
-    /// (KNOWN-ISSUES 53; measured in every desktop frame). The client area's corner is foretold from the way
-    /// in: the window goes back where it was, so its client area is as far from its corner as it was then.
-    /// `fs_landed` still runs after the move and puts right what this got wrong, as before.
-    /// `FPUI_FS_LAND=late` leaves this out.
+    /// of WM_WINDOWPOSCHANGING, on its thread, right after the wait `fs_moving` asked for). The picture is put at
+    /// its box in the coordinates the restored window will have and committed before the system applies the rect:
+    /// in WM_WINDOWPOSCHANGED it can come after the compositor has begun the frame with the new rect
+    /// (KNOWN-ISSUES 53). The client area's corner is foretold from the way in; `fs_landed` still runs after the
+    /// move and puts right what this got wrong. `FPUI_FS_LAND=late` leaves this out.
     pub unsafe fn fs_landing(&mut self, corner: (i32, i32)) {
         static LATE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *LATE.get_or_init(|| std::env::var("FPUI_FS_LAND").is_ok_and(|v| v == "late")) {
@@ -1789,10 +1693,9 @@ impl SkVisual {
     }
 
     /// FPUI_FS_ANIM: the window has just moved (WM_WINDOWPOSCHANGED, on its thread). The visual's offset is in
-    /// the window's coordinates, so until Skathi places the layer again the picture rides along with the
-    /// window: leaving, four desktop frames of a displaced picture; entering, three to four of the windowed
-    /// picture in the screen's top-left corner (both measured). Put it back at its box on screen, in the new
-    /// coordinates, and commit now, with the window's own move.
+    /// the window's coordinates, so until Skathi places the layer again (three to four desktop frames) the
+    /// picture would ride along with the window. Put it back at its box on screen, in the new coordinates, and
+    /// commit now, with the window's own move.
     pub unsafe fn fs_landed(&mut self) {
         let (ox, oy) = client_origin(self.fs.hwnd);
         crate::rz::fs(|| {
@@ -1846,8 +1749,8 @@ impl SkVisual {
             }
             Landing::Landed => {}
         }
-        // The window has moved: the animation is over whatever its clock says (the page's timer and this one's
-        // `until` are two clocks; skipping here left the landing to Skathi's next placement).
+        // The window has moved: the animation is over whatever its clock says (the page's timer and `until`
+        // are two clocks).
         let early = self.fs.until.map(|t| t.saturating_duration_since(Instant::now()));
         self.fs.landing = false;
         self.fs.until = None;
@@ -1855,7 +1758,7 @@ impl SkVisual {
         self.fs.deferred = None;
         self.bounds = Some([r[0] - ox, r[1] - oy, r[2], r[3]]);
         self.apply(true);
-        // After the commit: written to a file, this line took about 2 ms of the frame the commit is for (measured).
+        // After the commit: written to a file, this line takes about 2 ms of the frame the commit is for.
         eprintln!("[frameplayer mpv] fs-anim landed: origin {:?} -> {:?}, animation left {early:?}", self.fs.full_origin, (ox, oy));
     }
 
@@ -1866,10 +1769,8 @@ impl SkVisual {
 
     /// A sizing loop begins or ends (WM_ENTERSIZEMOVE / WM_EXITSIZEMOVE, on the window's thread). While one runs
     /// and the video's box is the whole client area, the box follows the window by itself (`sized`) rather than
-    /// Skathi's placement, which comes with the page's frame: after the window when it shrinks (measured: in each
-    /// of 49 steps the picture stood at the old scale for one to eleven desktop frames, cut by the window, and
-    /// with the left or top edge dragged its far side jumped a step and back), and now and then a frame before
-    /// it when it grows. Not while a fullscreen transition owns the box.
+    /// Skathi's placement, which comes with the page's frame, one to eleven desktop frames after the window. Not
+    /// while a fullscreen transition owns the box.
     pub unsafe fn size_loop(&mut self, hwnd: isize, on: bool) {
         self.in_loop = on;
         if !on {
@@ -1891,9 +1792,8 @@ impl SkVisual {
     }
 
     /// In a sizing loop of ours the window is about to change size (WM_WINDOWPOSCHANGING, after Skathi has had
-    /// the message): whether to wait for the compositor's frame to end, so that the new rect and the picture's
-    /// box, committed in `sized` a moment later, come early in the same one (as `fs_moving` does for the
-    /// fullscreen transition's move).
+    /// the message): whether to wait for the compositor's frame to end, so that the new rect and the box
+    /// committed in `sized` come early in the same one (as in `fs_moving`).
     pub fn size_moving(&self) -> bool {
         self.sizing.is_some() && rz_sync() >= 2
     }
@@ -1917,8 +1817,8 @@ impl SkVisual {
         }
         self.resized_at = Some(Instant::now());
         self.bounds = Some([0, 0, cw, ch]);
-        // A live resize after a way: the chain made at once at the way's end box (`chain_now`) is not this one's, even
-        // should the drag come back to that box before the render thread looks.
+        // The chain made at once at a way's end box (`chain_now`) is not this resize's, even should the drag come
+        // back to that box before the render thread looks.
         self.chain_now = None;
         self.apply(true);
         if crate::rz::log_on() {
@@ -1930,21 +1830,13 @@ impl SkVisual {
         }
     }
 
-    /// The window is about to change size in one step, outside a sizing loop (WM_WINDOWPOSCHANGING, after Skathi
-    /// has had the message): the mini player's way in and out, a maximize or a restore, a frame set by a fit, each
-    /// step of an animated one. Whether to wait for the compositor's frame to end first, so that the new rect and
-    /// the box committed in `jump_to` a moment later start a compositor frame together (as `size_moving` does for
-    /// a sizing loop's step).
+    /// The window is about to change size in one step, outside a sizing loop (WM_WINDOWPOSCHANGING, after Skathi has
+    /// had the message): the mini player's way, a maximize, a fit, each step of an animated one. Whether to wait for
+    /// the compositor's frame to end first, so that the new rect and the box committed in `jump_to` start one
+    /// together. Skathi's own placement is committed only with the page's frame, 17-50 ms later (KNOWN-ISSUES 78).
     ///
-    /// Before (KNOWN-ISSUES 78): the box waited for Skathi's placement, which comes with the page's frame at the new
-    /// size and is committed only once Skathi has presented that frame. The placement itself was there 7-8 ms after
-    /// the change, the commit 17-50 ms after it (later with the pointer on the window, whose first frame at the new
-    /// size has the controls in it), and for that long the window had its new size around the old box: on the way
-    /// out of the mini player the mini-sized picture in its top-left corner and the black backstop around it, on
-    /// the way in a picture of the old size cut by the window.
-    ///
-    /// Only when the video's box is the whole client area (the box follows the window then; any other layout is the
-    /// page's to place), and not while a fullscreen change or a laid-out picture's span has the box.
+    /// Only when the video's box is the whole client area (any other layout is the page's to place), and not while a
+    /// fullscreen change or a laid-out picture's span has the box.
     pub unsafe fn size_jump(&mut self, hwnd: isize) -> bool {
         self.jumping = None;
         self.ground_jump = None;
@@ -1953,13 +1845,10 @@ impl SkVisual {
             // The step was sent right after the compositor's frame (morph.rs `worker_sync`), or waits for it here.
             return !crate::morph::worker_sync();
         }
-        // A fullscreen change while the page says no picture is under the interface (the start screen): the page
-        // switches the window in one step (host/fullscreen.ts `fsPicture`), and the cover in the start screen's
-        // color goes up with the new rect (`ground_show`), so the same wait for the compositor's frame. Ahead of
-        // the checks below, which leave out a fullscreen change and, on the start screen before the first open,
-        // find no chain.
-        // Not taken on a look: one switch sends more than one change, and each raised (or re-placed) the cover as
-        // measured; the word stands for `GROUND_ARMED` instead.
+        // A direct fullscreen switch from the start screen: the cover in its color goes up with the new rect
+        // (`ground_show`), so the same wait. Ahead of the checks below, which leave out a fullscreen change and,
+        // before the first open, find no chain. The word is not taken on a look: one switch sends more than one
+        // change, so it stands for `GROUND_ARMED`.
         let direct = self.ground_direct.is_some_and(|t| t.elapsed() < GROUND_ARMED);
         if direct && self.ground.is_some() && self.ground_chain.is_some() && self.queue.target().is_some() && !self.in_loop && ground_cover_on() {
             self.ground_jump = Some(hwnd);
@@ -1983,10 +1872,9 @@ impl SkVisual {
     }
 
     /// The window has changed size in one step (`size_jump`, WM_WINDOWPOSCHANGED, on its thread, before Skathi hears
-    /// of it): the box becomes the new client area and is committed now, with the window's own rect. The chain
-    /// keeps its size until the box has kept its own for `SETTLE`, and until then the picture it has is shown
-    /// scaled to where mpv puts it in the new box (`fit`): a picture at the new size and place from the first
-    /// desktop frame of the new rect, sharp again when mpv's first frame at the chain's new size comes.
+    /// of it): the box becomes the new client area and is committed now, with the window's own rect. The chain keeps
+    /// its size for `SETTLE`, and until then its picture is shown scaled to where mpv puts it in the new box
+    /// (`fit`).
     unsafe fn jump_to(&mut self, hwnd: isize) {
         let (cw, ch) = client_size(hwnd);
         let Some(old) = self.bounds else { return };
@@ -2004,17 +1892,16 @@ impl SkVisual {
         self.jumped = Some((Instant::now(), 0));
         // The chain keeps its `SETTLE` after this change.
         self.chain_now = None;
-        // Only for a change of size the eye reads as another layout (the mini player's way in and out, a maximize
-        // or a restore): the steps of a glide are a few pixels each, with a page frame behind each of them, and a
-        // cover put up and taken down at every step would blink the controls.
+        // Only for a change of size the eye reads as another layout: the steps of a glide are a few pixels each,
+        // and a cover put up and taken down at every step would blink the controls.
         let (oa, na) = (f64::from(old[2]) * f64::from(old[3]), f64::from(cw) * f64::from(ch));
         if na > oa * 1.5 || oa > na * 1.5 {
             // As at a way's start: the cover is this change's now, and a wait left from a way before it does not end it.
             self.fit_pic = None;
             self.cover_show(hwnd);
         }
-        // A smaller change (a fit's trim of a pixel or two) raises no cover of its own: a way's wait for its picture
-        // (`fit_pic`) stays the one that takes its cover down, with its own limit, page frame or not.
+        // A smaller change raises no cover of its own: a way's wait for its picture (`fit_pic`) stays the one that
+        // takes its cover down, with its own limit.
         self.apply(true);
         crate::rz::fs(|| format!("jump {old:?} -> [0, 0, {cw}, {ch}] chain {:?}, commit", self.chain_size));
         if crate::rz::log_on() {
@@ -2026,9 +1913,9 @@ impl SkVisual {
         }
     }
 
-    /// The box of a way's next step, committed before the window grows to it (morph.rs `run`): the desktop frame that
-    /// had the new rect and not yet the box showed the window's own black beside the picture (measured on the way back
-    /// from the mini player's tab: 8 of 36 ways, none of 16 with it). A box ahead of the window is clipped by it.
+    /// The box of a way's next step, committed before the window grows to it (morph.rs `run`): otherwise a desktop
+    /// frame can have the new rect and not yet the box, black beside the picture. A box ahead of the window is
+    /// clipped by it.
     pub unsafe fn morph_ahead(&mut self, cw: i32, ch: i32) {
         if self.morph.is_none() || self.bounds.is_none() || self.bounds == Some([0, 0, cw, ch]) {
             return;
@@ -2038,9 +1925,9 @@ impl SkVisual {
         self.apply(true);
     }
 
-    /// After a one-step size change: whether the hold on Skathi's placement is over (three page frames, or
-    /// `JUMP_HOLD`). When it is, a placement kept aside that is not the box replaces it (`late`: from
-    /// `frame_submitted`, where no placement comes with the call).
+    /// After a one-step size change: whether the hold on Skathi's placement is over. When it is, a
+    /// placement kept aside that is not the box replaces it (`late`: from `frame_submitted`, where no
+    /// placement comes with the call).
     unsafe fn jump_settled(&mut self, late: bool) -> bool {
         if self.morph.is_some() {
             return false;
@@ -2050,9 +1937,8 @@ impl SkVisual {
             return false;
         }
         self.jumped = None;
-        // The page's frames at the end size have come; the cover now waits for its glass's picture (`fit_pic`). A wait
-        // still armed (no placement at the end size before the hold ran out) begins here, with its limit, as it would at
-        // that placement: the hold's frame count is not one of the wait's ends.
+        // The page's frames at the end size have come; the cover now waits for its glass's picture (`fit_pic`). A
+        // wait still armed (no placement at the end size before the hold ran out) begins here, with its limit.
         let armed = self.fit_pic == Some(None);
         let covered = if self.fit_picture_hold() {
             if armed {
@@ -2075,10 +1961,9 @@ impl SkVisual {
         true
     }
 
-    /// A way of the host's begins (morph.rs): whether this layer can carry it. As for `size_jump`: the video's box is
-    /// the whole client area, and no sizing loop, fullscreen change or laid-out picture has it. The cover goes up
-    /// over the page now and stays until the page has presented a frame at the end size (`morph_end`). `chain`:
-    /// the size the chain is made at for the way (the way out), or none to keep the one it has.
+    /// A way of the host's begins (morph.rs): whether this layer can carry it (as for `size_jump`). The cover goes up
+    /// over the page now and stays until the page has presented a frame at the end size (`morph_end`). `chain`: the
+    /// size the chain is made at for the way (the way out), or none to keep the one it has.
     pub unsafe fn morph_begin(&mut self, hwnd: isize, chain: Option<(u32, u32)>) -> bool {
         if self.morph.is_some() || self.in_loop || self.sizing.is_some() || self.chain.is_none() || !self.added {
             return false;
@@ -2093,8 +1978,7 @@ impl SkVisual {
         self.morph = Some(chain);
         self.jumped = None;
         self.jumping = None;
-        // A wait for the last way's picture (`fit_pic`) and its chain made at once (`chain_now`) are that way's: this
-        // one has the cover until its own end, and its own chain.
+        // The last way's wait for its picture and its chain made at once are that way's: this one has its own.
         self.fit_pic = None;
         self.chain_now = None;
         self.cover_show(hwnd);
@@ -2117,19 +2001,17 @@ impl SkVisual {
     }
 
     /// The way is over: the window has its end frame and the box with it. The cover stays until Skathi places the
-    /// box at that size, i.e. the page has been laid out and presented at it, or the hold of a one-step change is
-    /// over (`jump_settled`); the chain takes the box's size `SETTLE` from now.
-    /// The way's end when it armed a wait for its picture, for `hold_deadline`.
+    /// box at that size, or the hold of a one-step change is over (`jump_settled`). Answers the way's end when it
+    /// armed a wait for its picture, for `hold_deadline`.
     pub unsafe fn morph_end(&mut self) -> Option<Instant> {
         self.morph.take()?;
         let at = Instant::now();
         self.jumped = Some((at, 0));
         self.resized_at = Some(Instant::now());
         if fit_picture_on() {
-            // The glass's picture is handed over from the chain: kept at the old window's size until `SETTLE` from now,
-            // it was the old shape, bars and all, fitted into the new box under the page's first frames (KNOWN-ISSUES
-            // 108). The box does not move after a way, so the chain is made at its size at the next turn, and the
-            // cover stays until the page's glass has composited a picture of that chain.
+            // The glass's picture is handed over from the chain: kept at the old window's size until `SETTLE`, it
+            // would be the old shape fitted into the new box (KNOWN-ISSUES 108). The box does not move after a way,
+            // so the chain is made at its size at the next turn.
             self.chain_now = self.bounds;
             self.fit_pic = Some(None);
             self.fit_way = Some(at);
@@ -2143,9 +2025,9 @@ impl SkVisual {
         (self.fit_pic == Some(None)).then_some(at)
     }
 
-    /// The page has been placed at a way's end size (its first frame there), where the cover would come down: whether
-    /// it stays for the glass's picture (`fit_pic`). Only while the glass reads the picture; a page frame without a
-    /// glass composites none, and nothing would end the wait but its limit.
+    /// The page has been placed at a way's end size, where the cover would come down: whether it stays for the
+    /// glass's picture (`fit_pic`). Only while the glass reads the picture; otherwise nothing would end the wait but
+    /// its limit.
     fn fit_picture_hold(&mut self) -> bool {
         match self.fit_pic {
             Some(Some(_)) => true,
@@ -2161,8 +2043,8 @@ impl SkVisual {
         }
     }
 
-    /// `FIT_PICTURE_HOLD` after the wait that began at `since`: the cover comes down if that wait still holds it, page
-    /// frame or not.
+    /// `FIT_PICTURE_HOLD` after the wait that began at `since`: the cover comes down if that wait still holds it,
+    /// page frame or not.
     unsafe fn fit_picture_deadline(&mut self, since: Instant) {
         if self.fit_pic != Some(Some(since)) || self.morph.is_some() {
             return;
@@ -2171,14 +2053,13 @@ impl SkVisual {
         self.fit_picture_done(None);
     }
 
-    /// A page frame went out while the cover waits for the glass's picture (`fit_pic`): it ends once a frame composited
-    /// a picture handed over from a chain of the box's shape (a way that kept its shape: at once), or composited none
-    /// (the glass went), or after `FIT_PICTURE_HOLD`. Committed here: no placement comes with this call, so Skathi
-    /// commits nothing after it, and the frame that took the picture is the one the compositor shows next.
+    /// A page frame went out while the cover waits for the glass's picture (`fit_pic`): it ends once a frame
+    /// composited a picture handed over from a chain of the box's shape, or composited none (the glass went), or
+    /// after `FIT_PICTURE_HOLD`. Committed here: no placement comes with this call, so Skathi commits nothing after
+    /// it.
     unsafe fn fit_picture_done(&mut self, picture: Option<u64>) {
         let Some(Some(since)) = self.fit_pic else { return };
-        // A newer way owns the cover (it drops the wait, as a one-step change with a cover of its own does; this keeps
-        // it so should one not). A smaller one-step change leaves the wait to end the way's cover.
+        // A newer way owns the cover.
         if self.morph.is_some() {
             return;
         }
@@ -2186,8 +2067,8 @@ impl SkVisual {
         let first = crate::backdrop::first_picture_like(self.wanted_chain([0, 0, w, h]));
         let sized = picture.zip(first).is_some_and(|(id, f)| id >= f);
         let out = since.elapsed() >= FIT_PICTURE_HOLD;
-        // A frame without a picture ends the wait only once the glass has stopped reading it: while it still reads, a
-        // `None` is a present that did not return `S_OK` (backdrop.rs `UNPICTURED_AT`), which put nothing on screen.
+        // A frame without a picture ends the wait only once the glass has stopped reading it: until then a `None` is
+        // a present that did not return `S_OK` (backdrop.rs `UNPICTURED_AT`), which put nothing on screen.
         let unpictured = picture.is_none() && !crate::backdrop::picture_read();
         if !(sized || unpictured || out) {
             return;
@@ -2206,7 +2087,7 @@ impl SkVisual {
     }
 
     /// The cover's target and visuals (`Cover`), made at their first use; the backstop's black once the backstop
-    /// exists, which it does not on the start screen before the first open. Whether there is a cover.
+    /// exists. Whether there is a cover.
     unsafe fn cover_made(&mut self, hwnd: isize) -> bool {
         let Some(device) = self.device.clone() else { return false };
         if self.cover.is_none() {
@@ -2275,11 +2156,10 @@ impl SkVisual {
         true
     }
 
-    /// The page's word on what lies under the interface (`picture_covered`): the start screen's color while
-    /// nothing does, `None` otherwise. The color is made into its chain here, on the page's thread, so that the
-    /// fullscreen change itself only adds a visual: a D3D11 device of its own the first time, a chain cleared to the
-    /// color and presented whenever the color changes (the theme). A cover that is up stays until its frame,
-    /// unless the start screen goes meanwhile: then it goes at once, as nothing of it may stand over what comes.
+    /// The page's word on what lies under the interface (`picture_covered`): the start screen's color while nothing
+    /// does, `None` otherwise. The color is made into its chain here, on the page's thread, so that the fullscreen
+    /// change itself only adds a visual. A cover that is up stays until its frame, unless the start screen goes
+    /// meanwhile: nothing of it may stand over what comes.
     pub unsafe fn set_ground(&mut self, ground: Option<[f32; 3]>) {
         self.ground = ground;
         let Some(rgb) = ground else {
@@ -2319,8 +2199,8 @@ impl SkVisual {
         let dev = self.ground_dev.as_ref().ok_or("D3D11CreateDevice gave no device")?;
         // The chain from the factory of the device's own adapter.
         let factory: IDXGIFactory2 = dev.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()).and_then(|a| a.GetParent()).map_err(|e| format!("factory: {e}"))?;
-        // As the backstop's black (`make_backstop`): 8-bit sRGB, which the compositor shows at the desktop's SDR white,
-        // as it does the page's own ground.
+        // As the backstop's black (`make_backstop`): 8-bit sRGB, which the compositor shows at the desktop's SDR
+        // white, as it does the page's own ground.
         let desc = DXGI_SWAP_CHAIN_DESC1 {
             Width: 16,
             Height: 16,
@@ -2345,11 +2225,8 @@ impl SkVisual {
 
     /// A fullscreen change made under `ground` has just given the window its new rect (WM_WINDOWPOSCHANGED, on its
     /// thread, before Skathi hears of it): the start screen's color over the whole window, committed now, with the
-    /// window's own rect. Skathi's swap chain holds the page's last frame, laid out at the old size, until it
-    /// presents one at the new size, and the compositor shows it from the window's top-left corner; around it was
-    /// nothing (the desktop, before the first open) or the backstop's black. The cover goes with the first page
-    /// frame `GROUND_AFTER` after the page was first placed at this size (`place`, `frame_submitted`), when that
-    /// frame is surely on screen; otherwise `JUMP_HOLD` after this.
+    /// window's own rect. The cover goes with the first page frame `GROUND_AFTER` after the page was first placed
+    /// at this size (`place`, `frame_submitted`); otherwise `JUMP_HOLD` after this.
     unsafe fn ground_show(&mut self, hwnd: isize) {
         let Some((chain, _)) = self.ground_chain.clone() else { return };
         if !self.cover_made(hwnd) {
@@ -2361,8 +2238,8 @@ impl SkVisual {
         }
         let Some(g) = &c.ground else { return };
         if !c.ground_shown {
-            // The chain as it is now (the theme may have changed since the visual was made), in front of everything on
-            // the cover's root (`false` with no reference).
+            // The chain as it is now (the theme may have changed since the visual was made), in front of everything
+            // on the cover's root (`false` with no reference).
             c.ground_shown = g.SetContent(&chain).is_ok() && c.root.AddVisual(g, false, None::<&IDCompositionVisual>).is_ok();
         }
         if c.ground_shown {
@@ -2402,10 +2279,9 @@ impl SkVisual {
         crate::rz::fs(|| format!("ground cover off after {:.1} ms, {:?} after the placement", at.elapsed().as_secs_f64() * 1e3, placed.map(|p| p.elapsed())));
     }
 
-    /// After a sizing loop of ours: Skathi's placement is the box again. Its frames since the loop ended were laid
-    /// out at the final size, so from the second one (or `late`, with no frame to wait for) a placement that is
-    /// not the box replaces it. They are the same whenever the element is the whole client area, as it was when
-    /// the loop began; this is for a page that changed the element meanwhile.
+    /// After a sizing loop of ours: Skathi's placement is the box again. From the second page frame since (or
+    /// `late`, with no frame to wait for) a placement that is not the box replaces it: a page may have changed the
+    /// element meanwhile.
     unsafe fn size_settled(&mut self, late: bool) {
         let Some((at, frames)) = self.sized_at else { return };
         if self.sizing.is_some() || !(frames >= 2 || (late && at.elapsed() > Duration::from_millis(400))) {
@@ -2419,9 +2295,8 @@ impl SkVisual {
         }
     }
 
-    /// A page frame went out while the picture stands elsewhere than Skathi placed it. What the host moves by itself
-    /// (a fullscreen change, a sizing loop, a one-step change, a way) is followed by a placement or ends in Skathi's
-    /// own; Skathi says a place once, so a box left wrong by anything else would stay until the window's next resize.
+    /// A page frame went out while the picture stands elsewhere than Skathi placed it. Skathi says a place once, so a
+    /// box left wrong by anything but the host's own moves would stay until the window's next resize.
     unsafe fn stray(&mut self) {
         let owned = self.morph.is_some() || self.in_loop || self.sizing.is_some() || self.sized_at.is_some() || self.jumped.is_some() || self.jumping.is_some() || self.fs_moving_picture();
         if owned || self.bounds == self.sk_bounds {
@@ -2461,16 +2336,16 @@ impl SkVisual {
     }
 
     /// The picture's place (`fit`) and the clip for the box, and the visual in or out of the underlay.
-    /// `commit`: only from the render thread. On the UI thread (`attach`, `place`) Skathi commits the device
-    /// itself right after presenting the frame that carried the placement (`Layer::presented`); a commit of
-    /// ours there put the video's new box on screen a frame before the page around it whenever Skathi dropped
-    /// that present, which it does while a resize is in progress (KNOWN-ISSUES 3).
+    /// `commit`: not from `attach` and `place`, where Skathi commits the device itself right after presenting
+    /// the frame that carried the placement (`Layer::presented`): a commit of ours there puts the new box on
+    /// screen a frame before the page around it whenever Skathi drops that present, as it does during a
+    /// resize (KNOWN-ISSUES 3).
     unsafe fn apply(&mut self, commit: bool) {
         let animating = self.fs.until.is_some_and(|t| Instant::now() < t);
         crate::rz::fs(|| format!("apply commit {commit} animating {animating} bounds {:?} chain {:?} pending {} landing {}", self.bounds, self.chain_size, self.fs.pending.is_some(), self.fs.landing));
         // The backstop's clip goes once nothing holds it: not while the animation runs, nor while the way out
         // waits for the window's restore (`landing`), nor while the way in waits for its first `place`
-        // (`pending`, at most its two seconds).
+        // (`pending`).
         let waiting = self.entering();
         if self.back_clipped && !animating && !self.landing_due() && !waiting {
             self.back_clip_set(None);
@@ -2512,7 +2387,7 @@ impl SkVisual {
                 }
                 if !self.added && self.chain.is_some() {
                     // In front of the backstop when there is one; with no reference, `true` puts a visual behind
-                    // every sibling (measured: the backstop added with `false` covered the picture).
+                    // every sibling.
                     self.added = match &self.backstop {
                         Some(back) => underlay.AddVisual(frame, true, back),
                         None => underlay.AddVisual(frame, true, None::<&IDCompositionVisual>),
@@ -2540,9 +2415,9 @@ impl SkVisual {
     }
 }
 
-/// The visual as a `skathi::Layer` call holds it. On letting go, the limit of a wait for a way's picture that the call
-/// began (`fit_timer`) becomes a deadline of its own: should no page frame come after the one that began it (a paused
-/// picture, nothing moving), the cover still comes down once it has passed.
+/// The visual as a `skathi::Layer` call holds it. On letting go, the limit of a wait for a way's picture that the
+/// call began (`fit_timer`) becomes a deadline of its own: should no page frame come after it (a paused picture), the
+/// cover still comes down.
 struct Held<'a> {
     s: std::sync::MutexGuard<'a, SkVisual>,
     sk: &'a Arc<Mutex<SkVisual>>,
@@ -2573,8 +2448,8 @@ impl Drop for Held<'_> {
         let sk = self.sk.clone();
         std::thread::spawn(move || {
             std::thread::sleep(FIT_PICTURE_HOLD + Duration::from_millis(2));
-            // A placement staged for a frame not presented yet waits for that frame (`staged`), whose own call ends the
-            // wait; a few looks a frame apart, then the limit acts anyway, should that frame never come.
+            // A placement staged for a frame not presented yet waits for that frame, whose own call ends the wait; a
+            // few looks a frame apart, then the limit acts anyway.
             for left in (0..6).rev() {
                 let Ok(mut s) = sk.lock() else { return };
                 if s.fit_pic != Some(Some(since)) {
@@ -2591,13 +2466,11 @@ impl Drop for Held<'_> {
     }
 }
 
-/// A way's wait for its picture while it is still armed (`fit_pic` `Some(None)`, the way that ended at `at`): it begins
-/// at the page's first placement at the end size, or when the hold of three page frames runs out (`jump_settled`),
-/// both looked at only from the page's calls. Should the page go quiet before either, the wait begins here once the
-/// hold is over (`JUMP_HOLD` after the way's end, or after a one-step change that kept the wait: a fit's trim), with its
-/// own limit; the cover comes down at once if the glass reads no picture. Only that wait's: it does nothing once the wait
-/// has begun or gone (a placement, a change with a cover of its own, a newer way), and leaves the box alone. While a
-/// placement is staged it looks again a frame later (a few times), as its frame's own call may end the hold first.
+/// A way's wait for its picture while it is still armed (`fit_pic` `Some(None)`, the way that ended at `at`). It
+/// begins at the page's first placement at the end size, or when the hold runs out (`jump_settled`), both looked at
+/// only from the page's calls; should the page go quiet before either, it begins here, `JUMP_HOLD` after the last
+/// change of the box, with its own limit. Only that wait's, and it leaves the box alone unless a newer placement was
+/// kept aside.
 pub fn hold_deadline(sk: &Arc<Mutex<SkVisual>>, at: Instant) {
     let sk = sk.clone();
     std::thread::spawn(move || {
@@ -2621,9 +2494,9 @@ pub fn hold_deadline(sk: &Arc<Mutex<SkVisual>>, at: Instant) {
             }
             crate::rz::fs(|| "fit wait: the hold passed with no page frame to begin it".to_string());
             s.jumped = None;
-            // A placement of another box kept aside since the box last changed (the way's end, or a trim after it) is the
-            // page's own layout for that box: it is the box now, as the hold's end by a page frame would make it
-            // (`jump_settled`). One from before that change is not, nor any while a sizing loop owns the box.
+            // A placement of another box kept aside since the box last changed is the page's own layout for that box:
+            // it is the box now (`jump_settled`). One from before that change is not, nor any while a sizing loop
+            // owns the box.
             let since = s.resized_at.map_or(at, |r| r.max(at));
             let newer = s.sk_placed_at.is_some_and(|p| p > since);
             if newer && s.sizing.is_none() && s.sk_bounds.is_some() && s.sk_bounds != s.bounds {
@@ -2716,9 +2589,8 @@ impl skathi::Layer for SkVideoLayer {
         if bounds.is_some() {
             s.sk_placed_at = Some(Instant::now());
         }
-        // A fullscreen change from the start screen (`ground_show`): the first placement at the window's new size comes
-        // with the page's first frame at it, and `GROUND_AFTER` counts from here. A placement at the old size is a
-        // frame laid out before the change.
+        // A fullscreen change from the start screen (`ground_show`): the first placement at the window's new size
+        // comes with the page's first frame at it, and `GROUND_AFTER` counts from here.
         if let (Some((_, (cw, ch), placed @ None)), Some(b)) = (s.grounded.as_mut(), bounds) {
             if (b[2] - *cw).abs() <= 1 && (b[3] - *ch).abs() <= 1 {
                 *placed = Some(Instant::now());
@@ -2730,8 +2602,8 @@ impl skathi::Layer for SkVideoLayer {
             crate::rz::fs(|| format!("place {bounds:?} kept aside: the box is {:?} (morph)", s.bounds));
             return;
         }
-        // A one-step size change of the window: the box is the window's (`jump_to`); a placement of another size is a
-        // page frame laid out before the change, kept aside until the hold is over (`jump_settled`).
+        // A one-step size change of the window: the box is the window's (`jump_to`); a placement of another size is
+        // kept aside until the hold is over (`jump_settled`).
         if s.jumped.is_some() && bounds.is_some() && s.bounds.is_some() {
             if bounds == s.bounds {
                 s.jumped = None;
@@ -2747,7 +2619,7 @@ impl skathi::Layer for SkVideoLayer {
             }
         }
         // A sizing loop of ours: the box is the window's (`sized`), and this placement is the page's frame
-        // catching up with it, or running ahead of it.
+        // catching up with it or running ahead of it.
         if s.sizing.is_some() && bounds.is_some() && s.bounds.is_some() {
             if crate::rz::log_on() {
                 crate::rz::line(format!("{:.3} place {:?} chain {:?} (kept {:?})", crate::rz::ms(crate::rz::qpc()), bounds, s.chain_size, s.bounds));
@@ -2786,13 +2658,13 @@ impl skathi::Layer for SkVideoLayer {
         }
     }
 
-    /// FPUI_GLASS=slang: mpv's picture is what the page's backdrop effects see under the page (backdrop.rs).
+    /// FPUI_GLASS: mpv's picture is what the page's backdrop effects see under the page (backdrop.rs).
     fn picture(&mut self) -> Option<SurfaceHandle> {
         crate::backdrop::picture().cloned()
     }
 
-    /// The page's frame that first carried this layer has been presented, and the layer with it: the card this start
-    /// is on works (gpu_choice.rs). `frame_submitted` does not say so much, it follows a draw that failed too.
+    /// The page's frame that first carried this layer has been presented: the card this start is on works
+    /// (gpu_choice.rs). `frame_submitted` does not say so, it follows a draw that failed too.
     fn presented(&mut self) {
         crate::gpu_choice::start_is_over();
     }
@@ -2829,11 +2701,10 @@ impl skathi::Layer for SkVideoLayer {
     }
 }
 
-/// Whether the layer is an HDR10 swap chain or an 8-bit one (REPORT 45.9): HDR10 while the display the element
-/// is on is in HDR, 8-bit sRGB otherwise, and `None` until the display is known. The viewer's SDR output
-/// (hdr_choice.rs) and `FPUI_LAYER_SDR=1` force the 8-bit path on any display: mpv then tone-maps an HDR file
-/// to SDR, and DWM composes the chain as SDR at the desktop's SDR white. A change of the choice remakes the
-/// chain at the next frame, as a change of the display's mode does.
+/// Whether the layer is an HDR10 swap chain or an 8-bit sRGB one: HDR10 while the element's display is in HDR,
+/// `None` until the display is known. The viewer's SDR output (hdr_choice.rs) and `FPUI_LAYER_SDR=1` force the
+/// 8-bit path: mpv then tone-maps an HDR file, and DWM composes the chain at the desktop's SDR white. A change
+/// remakes the chain at the next frame.
 fn layer_hdr(display: &skathi::SurfaceDisplay, sdr: bool) -> Option<bool> {
     if sdr || std::env::var("FPUI_LAYER_SDR").is_ok_and(|v| v == "1") {
         return display.known.then_some(false);
@@ -2841,9 +2712,9 @@ fn layer_hdr(display: &skathi::SurfaceDisplay, sdr: bool) -> Option<bool> {
     display.known.then_some(display.hdr)
 }
 
-/// The layer's target for a display (REPORT 45.9): HDR10 or 8-bit, the SDR white (Windows' "SDR content
-/// brightness") and the peak in nits (`FPUI_LAYER_PEAK` overrides it). `None` until the display is known.
-/// Playback's control thread sets its `target-*` from it, and the preview core draws for the same.
+/// The layer's target for a display: HDR10 or 8-bit, the SDR white (Windows' "SDR content brightness")
+/// and the peak in nits (`FPUI_LAYER_PEAK` overrides it). `None` until the display is known. The preview
+/// core draws for the same.
 fn layer_display(d: &skathi::SurfaceDisplay, sdr: bool) -> Option<preview::Display> {
     let hdr = layer_hdr(d, sdr)?;
     let white = d.sdr_white_nits.filter(|w| *w >= 40.0).unwrap_or(203.0).round();
@@ -2876,16 +2747,14 @@ struct Layer {
 /// `(None, None)` while it writes a new target.
 static TARGET_KIND: Mutex<(Option<bool>, Option<Instant>)> = Mutex::new((None, None));
 /// How long a chain of the other kind is rendered into, unseen, after mpv's target was set for it, before
-/// the visual takes it. mpv applies a changed target a while after the property is set (render options
-/// reach the render API through its VO thread, and nothing says when: `video-target-params` is empty under
-/// the render API), and a frame drawn in between with the old target shows wrong colors (measured on the
-/// HDR output switch: 67-80 ms of a washed-out frame paused, flashes of up to 60 ms playing). Until then the
-/// visual keeps the old chain's last frame.
+/// the visual takes it. mpv applies a changed target a while after the property is set (render options reach
+/// the render API through its VO thread, and nothing says when), and a frame drawn in between shows wrong
+/// colors for 60-80 ms. Until then the visual keeps the old chain's last frame.
 const TARGET_SETTLE: Duration = Duration::from_millis(200);
 /// A chain of the other kind is shown after this however mpv's target stands, rather than never.
 const KIND_GIVE_UP: Duration = Duration::from_millis(1000);
 /// How long a refused hand-over or a failed present of a chain of the other kind asks for more turns while
-/// nothing else would (paused). After that the next frame mpv sends tries again, as for any other chain.
+/// nothing else would (paused).
 const KIND_RETRY_FOR: Duration = Duration::from_millis(3000);
 
 /// How long the element's box must keep its size before the `sklayer` swap chain is made that size.
@@ -2897,16 +2766,13 @@ fn backstop_on() -> bool {
 }
 
 impl Layer {
-    /// `sklayer`, after a successful present. When the present went to a new chain of the settled size
-    /// (`target_visual`), the visual takes it as its content, with the stretch for its size, in one commit of
-    /// ours: content and transform change together, after the chain's first frame was handed to the
-    /// compositor (and `wait` more, a refresh, so that it is the frame composed). The old chain goes.
-    /// A chain of the other kind (`kind_since`) is taken only once mpv's target has been set for its kind
-    /// for `TARGET_SETTLE`; until then frames keep going to it unseen, a redraw asked for each (paused).
-    /// `began`: when the turn that rendered the presented frame began. A confirmed hand-over needs a frame
-    /// whose render began once mpv's target had settled for the chain's kind, not only a settled target.
-    /// `rendered`: mpv rendered the frame without an error; a chain of the other kind is not shown on one
-    /// that failed, since the old chain's frame is known to be right.
+    /// `sklayer`, after a successful present. When it went to a new chain (`target_visual`), the visual takes
+    /// it as its content, with the stretch for its size, in one commit of ours, after the chain's first frame
+    /// was handed to the compositor (and `wait` more, a refresh, so that it is the frame composed).
+    ///
+    /// A chain of the other kind (`kind_since`) is taken only on a frame mpv `rendered` without an error in a
+    /// turn that `began` once mpv's target had been set for that kind for `TARGET_SETTLE`; until then frames
+    /// keep going to it unseen, a redraw asked for each (paused).
     unsafe fn presented_size(&mut self, wait: Duration, began: Instant, rendered: bool) {
         let (Some(sk), Some(chain)) = (self.sk.clone(), self.chain.clone()) else { return };
         if sk.lock().unwrap().chain.as_ref() == Some(&chain) {
@@ -2929,8 +2795,8 @@ impl Layer {
         std::thread::sleep(wait);
         let mut s = sk.lock().unwrap();
         // The control thread empties `TARGET_KIND` before it writes mpv's target and stamps it after, so a target
-        // that began to move during the wait shows here as a change: the frame is no longer known to be right, and
-        // the chain waits for one rendered after the new target settled (the one-second fallback stays as it was).
+        // that began to move during the wait shows here as a change: the chain waits for a frame rendered after
+        // the new target settled.
         if let (Some(was), Some(since)) = (judged, self.kind_since) {
             if *TARGET_KIND.lock().unwrap() != was && since.elapsed() < KIND_GIVE_UP {
                 drop(s);
@@ -2939,9 +2805,8 @@ impl Layer {
                 return;
             }
         }
-        // Refused, the visual keeps what it had and nothing is recorded: the next present tries again, rather
-        // than a chain counted as shown while the old one stays on screen. A redraw is asked for, a refresh
-        // later (paused, nothing else would come).
+        // Refused, the visual keeps what it had and nothing is recorded: the next present tries again. A
+        // redraw is asked for, a refresh later (paused, nothing else would come).
         let refused = s.visual.as_ref().and_then(|v| v.SetContent(&chain).err());
         if let Some(e) = refused {
             eprintln!("[frameplayer mpv] sk-layer: the visual refused the new chain: {e}");
@@ -3019,32 +2884,24 @@ impl Layer {
             }
         }
         let size = s.wanted_chain([0, 0, w, h]);
-        // A way has just ended (`morph_end`): the box is where it stays. Not while Skathi has a placement staged for a
-        // frame it has not presented (`staged`): the swap would commit it with the frame before; the request waits for
-        // that frame, whose `frame_submitted` wakes this thread again.
+        // A way has just ended (`morph_end`): the box is where it stays. Not while Skathi has a placement staged for
+        // a frame it has not presented: the swap would commit it with the frame before; `frame_submitted` wakes this
+        // thread again.
         let current = s.chain_now.is_some_and(|b| s.bounds == Some(b));
         let now = current && !s.staged;
         if !current || now {
             s.chain_now = None;
         }
-        // A laid-out picture's chain that no longer covers the box at its scale (a drag past its margin, or across
-        // the shape where the measure changes) is not waited for: until the new one is in, the box shows the old
-        // one larger than the scale calls for (`laid_scale`). Not when the wanted chain is the box itself (a narrow
-        // box out of a sizing loop): that would be a chain remade with every step of whatever moves the box.
-        //
-        // And not through a fullscreen change. Its animation is made for the chain it started with: a chain put
-        // in under it was shown with that animation's transform, and since nothing places the picture again
-        // once the change is over, it stayed so. From a window narrower than 4:3 that was the screen's own chain
-        // at five times its size, a corner of the sun in a black screen until the next fullscreen change
-        // (measured, KNOWN-ISSUES 50).
+        // A laid-out picture's chain that no longer covers the box at its scale is not waited for. Not when the
+        // wanted chain is the box itself: that would be a chain remade with every step of whatever moves the box.
+        // And not through a fullscreen change: its animation is made for the chain it started with, and a chain put
+        // in under it would keep that animation's transform (KNOWN-ISSUES 50).
         let uncovered = !s.fs_moving_picture() && laid_out().is_some_and(|(k, _)| size != (w as u32, h as u32) && !laid_covers(k, self.size, w as u32, h as u32));
         if self.chain.is_some() && self.hdr != Some(want_hdr) {
             // The other kind of chain (the display's mode, or the viewer's HDR output choice, changed): made at
-            // the size the visual shows and handed over as a resize's is, by `presented_size`, once mpv's target
-            // is set for it (`TARGET_KIND`), so the visual keeps the old chain's last frame until then. Emptied
-            // first, the visual showed the black backstop for a frame at each switch of the choice (measured at
-            // 60 fps, one captured frame); handed over at its first frame, it showed frames drawn with the old
-            // target.
+            // the size the visual shows and handed over by `presented_size` once mpv's target is set for it
+            // (`TARGET_KIND`). The visual keeps the old chain's last frame until then: emptied it would show the
+            // black backstop, and handed over early, frames drawn with the old target.
             let size = s.chain_size;
             self.chain = Some(self.make_chain(dev, size, want_hdr)?);
             self.hdr = Some(want_hdr);
@@ -3068,12 +2925,9 @@ impl Layer {
             s.apply(true);
         } else if size != self.size && (uncovered || now || s.morph.is_some_and(|m| m == Some(size)) || LAID_NOW.swap(false, Ordering::Relaxed) || !s.resized_at.is_some_and(|t| t.elapsed() < SETTLE)) {
             // The box has kept this size for `SETTLE`: a chain of that size, rendered and presented before the
-            // visual takes it (`presented_size`), so content and stretch change in one commit. Until then the
-            // chain keeps its size and the visual stretches it to the box, and that stretch goes on screen
-            // only in Skathi's own commit, with the frame of the page that carried the box. A chain resized
-            // with every step had its new-size frame presented on our clock while the window took the step
-            // on Skathi's: shrinking, the picture was a step smaller than the window for a desktop frame,
-            // the desktop showing through at its edge (measured, KNOWN-ISSUES 3).
+            // visual takes it (`presented_size`), so content and stretch change in one commit. A chain resized
+            // with every step would present its new-size frame on our clock while the window takes the step on
+            // Skathi's, and the desktop would show through at the edge (KNOWN-ISSUES 3).
             self.chain = Some(self.make_chain(dev, size, want_hdr)?);
             self.size = size;
             // Rendered even when nothing new is playing (paused).
@@ -3094,11 +2948,10 @@ impl Layer {
     }
 
     /// A live resize on Windows shows each step's window frame a desktop frame before Skathi's content
-    /// of that size arrives (measured on a page with no video too: KNOWN-ISSUES 20). The window is
-    /// transparent, so the strip in between showed whatever is behind it. This visual is opaque black,
-    /// 16000 px square around the client origin, behind everything in the underlay: the strip is black
-    /// instead, the color of the player's own edges. A 16x16 swap chain cleared once and stretched;
-    /// DirectComposition clips it to the window. `FPUI_BACKSTOP=0` leaves it out.
+    /// of that size arrives (KNOWN-ISSUES 20), and the window is transparent there. This visual is
+    /// opaque black, 16000 px square around the client origin, behind everything in the underlay: a
+    /// 16x16 swap chain cleared once and stretched, clipped to the window by DirectComposition.
+    /// `FPUI_BACKSTOP=0` leaves it out.
     unsafe fn make_backstop(&self, dev: &ID3D11Device, s: &mut SkVisual) -> Result<(), String> {
         let (Some(device), Some(underlay)) = (s.device.clone(), s.underlay.clone()) else { return Ok(()) };
         let desc = DXGI_SWAP_CHAIN_DESC1 {
@@ -3195,8 +3048,8 @@ impl Layer {
             self.rect = want;
         }
         let size = (c.right as u32, c.bottom as u32);
-        // The display's mode is not known yet, or it changed (HDR switched by the user, the window moved to
-        // another monitor): a flip swap chain cannot change its kind in place, so it is made anew.
+        // The display's mode is not known yet, or it changed: a flip swap chain cannot change its kind in
+        // place, so it is made anew.
         let Some(want_hdr) = hdr else { return Ok(None) };
         if self.chain.is_some() && self.hdr != Some(want_hdr) {
             self.chain = None;
@@ -3286,8 +3139,8 @@ impl Unpremul {
     }
 }
 
-/// The overlay's two textures: mpv's target (ours alone) and the shared one Skathi copies from.
-/// A ring of one: text changes a few times a second at most, and the slot's release is waited for.
+/// The overlay's two textures: mpv's target (ours alone) and the shared one Skathi copies from. A
+/// ring of one: text changes a few times a second at most, and the slot's release is waited for.
 struct Overlay {
     /// The rows of the element the textures cover: `size.1` rows from `offset_y` down.
     size: (u32, u32),
@@ -3401,8 +3254,8 @@ fn render_thread(
         }
         let wake: &'static Wake = Box::leak(Box::new(Wake { pending: Mutex::new(false), cond: Condvar::new(), force: AtomicBool::new(false) }));
         (api.render_set_update_callback)(rctx, Some(on_update), (wake as *const Wake) as *mut c_void);
-        // (The surface's format is set below, and not at all on the layer route: a half-float surface is what
-        // switches Skathi's window to half-float output.)
+        // (Not set on the layer routes: a half-float surface is what switches Skathi's window to half-float
+        // output.)
         // A resize, a visibility change or a new device: look again at once, and draw the frame anew.
         let _watch = surface.on_change(move |_, _| wake.kick(true));
         // The overlay: on until the libmpv turns out not to know the parameter.
@@ -3428,8 +3281,8 @@ fn render_thread(
         let drop_after = overlay_drop_after();
         let mut overlay: Option<Overlay> = None;
         // On screen now / the next render has to draw the text again / when text was last seen /
-        // the element asked to be the whole video element, since when the text has fitted the
-        // band again, and when the page was last told.
+        // the element asked to be the whole video element, since when the text has fitted the band
+        // again, and when the page was last told.
         let (mut ovl_shown, mut ovl_force, mut ovl_last_text) = (false, false, Instant::now());
         let (mut ovl_full, mut ovl_calm, mut ovl_told) = (!band_wanted(), None::<Instant>, None::<(bool, Instant)>);
         eprintln!(
@@ -3440,7 +3293,7 @@ fn render_thread(
         state.phase.store(1, Ordering::Release);
 
         let idle_ring = std::env::var("FPUI_IDLE_RING").is_ok_and(|v| v == "1");
-        // REPORT 45: the layer under the window instead of the surface's ring.
+        // The layer under the window instead of the surface's ring.
         if route == Route::SkLayer {
             SK_WAKE.store(wake as *const Wake as *mut Wake, Ordering::Relaxed);
         }
@@ -3465,15 +3318,15 @@ fn render_thread(
         // period seen, for a turn that finds none.
         let mut render_time = Duration::ZERO;
         let mut last_period = Duration::from_micros(4167);
-        // The layer route's turns in display-resample (vsync_pace.rs, V2-22): planned there, the swap reported
-        // as soon as mpv's render returns unless FPUI_SWAP_AT=present, a line every 5 s with FPUI_PACE_LOG=1.
+        // The layer route's turns in display-resample (vsync_pace.rs): the swap reported as soon as mpv's
+        // render returns unless FPUI_SWAP_AT=present, a line every 5 s with FPUI_PACE_LOG=1.
         let mut pacer = vsync_pace::Pacer::new(vsync_pace::divisor(), vsync_pace::late_from_env());
         let swap_at_present = vsync_pace::report_at_present();
         let pace_log = std::env::var("FPUI_PACE_LOG").is_ok_and(|v| v == "1");
         let mut pace_logged = (Instant::now(), 0u64, 0u64, 0u64);
         // Refreshes since the last picture drawn, and how many pictures stood for 1, 2, … refreshes (the last: 15 and up).
         let (mut stood, mut stands) = (0u64, [0u32; 16]);
-        // glass2, FPUI_GLASS=slang…: the video's frame as a backdrop source (backdrop.rs).
+        // FPUI_GLASS: the video's frame as a backdrop source (backdrop.rs).
         let mut backdrop_pass = match (route == Route::SkLayer && crate::backdrop::enabled()).then(|| crate::backdrop::BackdropPass::new(&dev)) {
             Some(Ok(b)) => Some(b),
             Some(Err(e)) => {
@@ -3500,10 +3353,9 @@ fn render_thread(
             if !shown && ovl_shown {
                 ovl_shown = false;
             }
-            // No picture, no ring (REPORT 43.8, 44): on the start screen mpv has nothing but one black frame,
-            // and a ring for it is two element-sized half-float textures plus Skathi's copies of them (and the
-            // window's switch to half-float output) behind an interface that covers them. The ring is made when
-            // the video's size is known and dropped when the file is gone. FPUI_IDLE_RING=1: as before.
+            // No picture, no ring: two element-sized half-float textures plus Skathi's copies (and the window's
+            // switch to half-float output) for one black frame behind an interface that covers it.
+            // FPUI_IDLE_RING=1 keeps it.
             if let Some(layer) = layer.as_mut() {
                 // The whole turn of the layer route: pace, then render into the back buffer and present it.
                 // sklayer: the display as Skathi tells the embedder (Handle::display), not through the surface.
@@ -3524,9 +3376,9 @@ fn render_thread(
                 let update = (api.render_update)(rctx) & UPDATE_FRAME != 0;
                 let mut force = target.is_some() && wake.force.swap(false, Ordering::Relaxed);
                 // A backdrop reads the video and has no frame of it that matches the screen (the glass appeared over
-                // a paused picture, or over one paused or resized while the bar was hidden).
-                // Not while a chain of the other kind settles: asked with the new chain's format, the backdrop would
-                // drop the picture it holds, and nothing would replace it until the hand-over.
+                // a paused picture, or one paused or resized while the bar was hidden). Not while a chain of the
+                // other kind settles: asked with the new chain's format, the backdrop would drop the picture it
+                // holds.
                 let kind_settling = layer.kind_since.is_some() || (layer.sk.is_some() && layer.shown_hdr != layer.hdr);
                 let wants_backdrop = !kind_settling && backdrop_pass.as_mut().is_some_and(|b| {
                     let bounds = sk_visual.lock().unwrap().bounds;
@@ -3539,8 +3391,8 @@ fn render_thread(
                 if !(update || force) {
                     continue;
                 }
-                // A forced turn (a new size, a redraw) is not paced: the picture of the new size is late already,
-                // and the wait was up to a refresh more of the old frame stretched (KNOWN-ISSUES 3).
+                // A forced turn (a new size, a redraw) is not paced: the picture of the new size is late already
+                // (KNOWN-ISSUES 3).
                 if skip_repeats && !force {
                     let d = info.display;
                     match (d.last_vblank, d.refresh_period) {
@@ -3598,12 +3450,12 @@ fn render_thread(
                     (api.render_render)(rctx, params.as_mut_ptr())
                 };
                 // mpv counts this refresh as soon as its draw is in (vsync_pace.rs): the present and the
-                // backdrop's hold below no longer delay its next frame.
+                // backdrop's hold below do not delay its next frame.
                 if !swap_at_present {
                     (api.render_report_swap)(rctx);
                 }
                 // A chain of the other kind still settling (`presented_size`) is not shown, and neither is its frame
-                // as the glass's picture: the backdrop keeps the last one handed over, and nothing waits for it.
+                // as the glass's picture: the backdrop keeps the last one handed over.
                 let settling = layer.kind_since.is_some() || (layer.sk.is_some() && layer.shown_hdr != layer.hdr);
                 if let (Some(bp), true, false) = (backdrop_pass.as_mut(), e >= 0, settling) {
                     let bounds = sk_visual.lock().unwrap().bounds;
@@ -3719,11 +3571,10 @@ fn render_thread(
             if !(update || force) {
                 continue;
             }
-            // Pacing, as Skathi's documentation has it and the prototype measured it (REPORT 14,
-            // "doc"): with display-resample mpv draws once per refresh and takes its clock from
-            // how long each turn takes, so each turn starts at a fixed point of the refresh, early
-            // enough that the present lands near its middle. Without this nothing holds mpv back:
-            // a skipped frame returns at once, and a hidden window played a 30 s clip in under 2 s.
+            // With display-resample mpv draws once per refresh and takes its clock from how long
+            // each turn takes, so each turn starts at a fixed point of the refresh, early enough
+            // that the present lands near its middle. Nothing else holds mpv back: a skipped frame
+            // returns at once.
             if skip_repeats {
                 let d = info.display;
                 match (d.last_vblank, d.refresh_period) {
@@ -3744,9 +3595,9 @@ fn render_thread(
             let mut fi = FrameInfo::default();
             (api.render_get_info)(rctx, RenderParam { kind: PARAM_NEXT_FRAME_INFO, data: (&mut fi as *mut FrameInfo).cast() });
             let flags = if fi.flags == 0 { FRAME_REDRAW } else { fi.flags };
-            // Nothing can show it, or a repeat is the picture already on screen: mpv is told the
-            // frame was drawn (so its count of refreshes goes on), nothing is rendered or presented. A blend
-            // is new at every refresh (vsync_pace.rs).
+            // Nothing can show it, or a repeat is the picture already on screen: mpv is told the frame was
+            // drawn (so its count of refreshes goes on), nothing is rendered or presented. A blend is new at
+            // every refresh (vsync_pace.rs).
             let repeat = skip_repeats && !vsync_pace::BLENDING.load(Ordering::Relaxed) && flags & FRAME_REPEAT != 0 && flags & FRAME_REDRAW == 0 && !force;
             if !shown || ring.is_empty() || repeat {
                 if !shown && last_hidden_log.elapsed() > Duration::from_secs(2) {
@@ -3771,7 +3622,7 @@ fn render_thread(
                 }
             }
             // The overlay is for a scaled picture: at the element's own size the text in the
-            // picture is as sharp, and a second surface would only cost memory.
+            // picture is as sharp.
             let osurf = overlay_surface.as_ref().filter(|_| split && size != elem);
             if osurf.is_none() && (ovl_shown || overlay.is_some()) {
                 if let (true, Some(o)) = (ovl_shown, &overlay_surface) {
@@ -3865,7 +3716,7 @@ fn render_thread(
                             overlay = None;
                             stats.ovl_drops.fetch_add(1, Ordering::Relaxed);
                             // Skathi's own copies of the last text stay (22 MB screen-sized): `clear()`
-                            // does not free them, and neither did a 16x16 transparent frame (REPORT 42.6).
+                            // does not free them.
                             eprintln!("[frameplayer mpv] overlay textures freed");
                         }
                     }
@@ -3984,7 +3835,7 @@ fn render_thread(
                 }
             }
             render_time = (render_time * 7 + began.elapsed()) / 8;
-            // One flip report per render, right after the present (REPORT 14: the "doc" recipe).
+            // One flip report per render, right after the present.
             (api.render_report_swap)(rctx);
         }
         if let Some(s) = crate::backdrop::summary() {
@@ -4020,7 +3871,7 @@ fn render_thread(
 
 // ---- the module ----------------------------------------------------------------------------------
 
-/// The producer's counters, read by the `producerStats` probe.
+/// The producer's counters (`Core::stats`).
 #[derive(Default)]
 pub struct Stats {
     presented: AtomicU64,
@@ -4088,7 +3939,7 @@ impl Core {
     }
 
     /// A worker of ours that calls mpv for long (stream_cells.rs) holds this over each call: the handle it was
-    /// given is not destroyed under it. A call made after `live` was emptied finds no handle.
+    /// given is not destroyed under it.
     pub fn lend(&self) -> std::sync::RwLockReadGuard<'_, ()> {
         self.lent.read().unwrap_or_else(|p| p.into_inner())
     }
@@ -4098,7 +3949,7 @@ impl Core {
     }
 
     /// Removes Skathi's own D3D12 device in this process, for exercising device loss. Not exported
-    /// to the page; kept for a debugging build.
+    /// to the page.
     #[allow(dead_code)]
     pub fn lose_device(&self) -> String {
         use windows::core::Interface;
@@ -4154,7 +4005,7 @@ impl Core {
 
         // The interface's options, then what this host needs whatever they say: mpv draws through
         // the render API (no window of its own), into a linear-light extended sRGB surface whose
-        // 1.0 is SDR white at 203 nits (the prototype's options, REPORT 4 and 36.4).
+        // 1.0 is SDR white at 203 nits.
         let mut all: Vec<(String, String)> = options
             .iter()
             .filter(|(k, _)| !matches!(k.as_str(), "wid" | "vo" | "gpu-api" | "gpu-context"))
@@ -4170,23 +4021,20 @@ impl Core {
         ] {
             all.push((k.into(), v.into()));
         }
-        // The 8-bit layer's transfer: the interface's own `target-trc` (version 1's color setting; mpv's `auto`,
-        // no adaptation, when it sets none), as version 1 draws SDR on an SDR display. A forced `srgb` re-encoded
-        // the picture: on this PC's HDR desktop, composed as SDR, the shadows came out lifted (a ramp's 1/11 step
-        // at 2.93 nits against Media Player's 1.94; ui-port REPORT 53). `FPUI_SDR_TRC` sets it for measuring.
+        // The 8-bit layer's transfer: the interface's own `target-trc` (mpv's `auto`, no adaptation, when it sets
+        // none). A forced `srgb` re-encodes the picture, and composed as SDR on an HDR desktop its shadows come
+        // out lifted. `FPUI_SDR_TRC` sets it for measuring.
         let sdr_trc = std::env::var("FPUI_SDR_TRC").ok().or_else(|| all.iter().rev().find(|(k, v)| k == "target-trc" && v != "linear").map(|(_, v)| v.clone())).unwrap_or_else(|| "auto".into());
         if self.route == Route::Layer || self.route == Route::SkLayer {
-            // The layer's target is set by the control thread once the display is known (HDR10 or 8-bit sRGB);
-            // until then mpv has nothing to draw into. The start is the 8-bit target, which is right on any display.
+            // The layer's target is set by the control thread once the display is known; until then mpv has nothing
+            // to draw into. The start is the 8-bit target, which is right on any display.
             for (k, v) in [("target-trc", sdr_trc.as_str()), ("target-prim", "bt.709"), ("target-peak", "auto")] {
                 all.push((k.into(), v.into()));
             }
         }
-        // mpv's own stats script is not loaded: nothing in the player can show its overlay, and loaded it
-        // observes `current-window-scale`, which mpv works out at every change of the size it draws at by a
-        // call into its VO thread. On macOS that call stood in the way of every property read of a resize with
-        // a file playing (KNOWN-ISSUES 41); what it costs here is measured there too. Not when the options name
-        // it already: a viewer's own mpv.conf comes with the interface's, and `FPUI_MPV_EXTRA` goes last.
+        // mpv's own stats script is not loaded: nothing in the player can show its overlay, and it observes
+        // `current-window-scale`, which mpv works out at every change of its drawing size by a call into its VO
+        // thread (KNOWN-ISSUES 41). Not when the options name it already (a viewer's own mpv.conf).
         if !all.iter().any(|(k, _)| k == "load-stats-overlay") {
             all.push(("load-stats-overlay".into(), "no".into()));
         }
@@ -4309,8 +4157,8 @@ impl Core {
                 .unwrap()
         };
         // target-peak follows the element's content headroom (1.0 = SDR white = 203 nits), the
-        // display rate follows the element's display (display-resample needs it: mpv has no window
-        // to ask), and the render thread needs the video's display size for the picture target.
+        // display rate the element's display (display-resample needs it: mpv has no window to ask),
+        // and the render thread needs the video's display size for the picture target.
         let control = {
             let (api, stop) = (api.clone(), stop.clone());
             let layer_route = self.route == Route::Layer || self.route == Route::SkLayer;
@@ -4322,7 +4170,7 @@ impl Core {
                     let handle = handle;
                     let (mut peak_set, mut hz_set) = (203.0f64, 0.0f64);
                     let mut layer_set = (-1i64, 0i64, 0i64);
-                    // V2-12 step 5: what the storyboard's HDR cells are tone-mapped with, re-read every half second.
+                    // What the storyboard's HDR cells are tone-mapped with, re-read every half second.
                     let mut tone_tick = 0u32;
                     let int = |name: &str| -> i64 {
                         let n = cstr(name).unwrap();
@@ -4399,19 +4247,17 @@ impl Core {
                         }
                         // The viewer's HDR output choice (hdr_choice.rs), stored first: from here the render thread
                         // draws into a chain of the kind it calls for, which the visual takes only once mpv's target
-                        // below has been set for that kind (`TARGET_KIND`), so the old chain keeps its last frame and
-                        // no frame drawn with the other target is shown.
+                        // below has been set for that kind (`TARGET_KIND`).
                         let sdr = crate::hdr_choice::parse(text("target-colorspace-hint").as_deref()).unwrap_or_else(crate::hdr_choice::sdr);
                         crate::hdr_choice::store(sdr);
                         let info = surface.info();
                         // SDR output chosen: an HDR file is tone-mapped to SDR white on the other routes too.
                         let peak = if sdr { 203.0 } else { (203.0 * info.content_headroom() as f64).max(203.0) };
                         if layer_route {
-                            // REPORT 45.9. HDR10 layer: PQ in BT.2020 to the display's peak, with SDR white at the
-                            // desktop's SDR white level (Windows' "SDR content brightness", as Skathi reads it for the
-                            // element's display), so that SDR video and the interface's white are the same light;
-                            // 37.4's option. 8-bit layer: sRGB, mpv tone-maps HDR content down. Re-applied whenever
-                            // the display's mode, SDR white or peak changes.
+                            // HDR10 layer: PQ in BT.2020 to the display's peak, with SDR white at the desktop's SDR
+                            // white level (Windows' "SDR content brightness"), so that SDR video and the interface's
+                            // white are the same light. 8-bit layer: sRGB, mpv tone-maps HDR content down. Re-applied
+                            // whenever the display's mode, SDR white or peak changes.
                             let d = match &told {
                                 Some(t) => match *t.lock().unwrap() {
                                     Some(d) => d,
@@ -4423,11 +4269,10 @@ impl Core {
                                 let key = if hdr { (1, white as i64, peak_nits as i64) } else { (0, 0, 0) };
                                 if key != layer_set {
                                     // A switch of kind on the sklayer route: mpv's target moves only once the render
-                                    // thread has begun a turn on a chain of the new kind. A turn already rendering into
-                                    // the old chain would otherwise draw with the new target, and that wrong frame is the
-                                    // one the visual holds while the new chain settles (measured: 4 of 22 playing switches,
-                                    // ~230 ms of a near-black, red or washed-out picture). A redraw is asked for (paused);
-                                    // after 150 ms the target moves anyway.
+                                    // thread has begun a turn on a chain of the new kind. A turn still rendering into
+                                    // the old chain would draw with the new target, and the visual holds that wrong
+                                    // frame while the new chain settles. A redraw is asked for (paused); after 150 ms
+                                    // the target moves anyway.
                                     if told.is_some() && layer_set.0 >= 0 && (layer_set.0 == 1) != hdr {
                                         let want = if hdr { 2 } else { 1 };
                                         let t0 = Instant::now();
@@ -4443,10 +4288,9 @@ impl Core {
                                     } else {
                                         [("target-trc", sdr_trc.as_str()), ("target-prim", "bt.709"), ("target-peak", "auto"), ("hdr-reference-white", "auto")]
                                     };
-                                    // Every value written, or the target is not counted as set: the next tick tries again,
-                                    // and a chain of the other kind waits (`TARGET_KIND`) rather than taking a half target.
-                                    // Emptied before the first write, so that a hand-over judged on the old stamp sees the
-                                    // target move (`presented_size` reads it again just before the visual takes the chain).
+                                    // Every value written, or the target is not counted as set and the next tick
+                                    // tries again. Emptied before the first write, so that a hand-over judged on the
+                                    // old stamp sees the target move (`presented_size`).
                                     *TARGET_KIND.lock().unwrap() = (None, None);
                                     let refused: Vec<&str> = target.iter().filter(|(k, v)| !set(k, v)).map(|(k, _)| *k).collect();
                                     if !refused.is_empty() {
@@ -4464,7 +4308,7 @@ impl Core {
                                     tone_tick = 0;
                                 }
                                 // The cells' tone map follows mpv's for the playing file (tonemap.rs): its metadata,
-                                // the target and the options, as mpv has them now; a change makes a new table.
+                                // the target and the options, as mpv has them now.
                                 if tone_tick.is_multiple_of(10) {
                                     let params = if hdr { tonemap::read_params(&text, &|k, or| dbl(k, or), &|k| flag(k, false), peak_nits) } else { None };
                                     tonemap::set_params(text("path").unwrap_or_default(), params);
@@ -4477,16 +4321,16 @@ impl Core {
                             set("target-peak", &format!("{peak:.0}"));
                             peak_set = peak;
                         }
-                        // Whether mpv blends frames now (V2-22): the viewer's `interpolation`, from the settings or
-                        // from mpv.conf, takes effect only while `video-sync` is a display mode (not the onboarding
-                        // demo's `audio`). The render thread then draws every refresh.
+                        // Whether mpv blends frames now: the viewer's `interpolation` takes effect only while
+                        // `video-sync` is a display mode (not the onboarding demo's `audio`). The render thread
+                        // then draws every refresh.
                         let blending = resample() && flag("interpolation", false) && text("video-sync").is_some_and(|s| s.starts_with("display-"));
                         if vsync_pace::BLENDING.swap(blending, Ordering::Relaxed) != blending {
                             eprintln!("[frameplayer mpv] frame blending {}", if blending { "on" } else { "off" });
                         }
                         if let (true, Some(hz)) = (resample(), info.display.refresh_hz) {
                             // FPUI_PACE_DIV: mpv is told the rate the render thread turns at (vsync_pace.rs);
-                            // only the layer routes turn at it, the others at every refresh.
+                            // only the layer routes turn at it.
                             let div = if layer_route { vsync_pace::divisor() } else { 1 };
                             let hz = hz as f64 / div as f64;
                             if (hz - hz_set).abs() > 0.0005 {
@@ -4507,10 +4351,9 @@ impl Core {
         Ok(())
     }
 
-    /// Whether the storyboard's cells go to the preview layer as PQ pictures (ROADMAP-v2 V2-12, step 5):
-    /// the layer can be shown and draws for an HDR display, so the exact frame on it is HDR10 too, and a
-    /// cell of an HDR file written the same way hands over to it in the same light. Otherwise the page's
-    /// SDR JPEGs.
+    /// Whether the storyboard's cells go to the preview layer as PQ pictures: the layer can be shown and
+    /// draws for an HDR display, so a cell hands over to the exact frame in the same light. Otherwise
+    /// the page's SDR JPEGs.
     pub fn storyboard_hdr(&self) -> bool {
         self.route == Route::SkLayer && preview_layer::ready() && self.shows_hdr()
     }
@@ -4521,8 +4364,8 @@ impl Core {
     }
 
     /// The frame a click at `pos` of `path` would land on, drawn by the preview core onto the layer
-    /// under `<sk-layer name="preview">`: the frame's time once it is there. An error is the page's
-    /// word to ask `thumbs.rs` instead. The `sklayer` route only: the layer is a visual under the page.
+    /// under `<sk-layer name="preview">`: the frame's time once it is there. After an error the page
+    /// asks `thumbs.rs` instead. The `sklayer` route only: the layer is a visual under the page.
     pub fn preview_frame(&self, path: &str, source: &str, pos: f64, width: u32, always: bool, limit_ms: f64) -> Result<f64, String> {
         if self.route != Route::SkLayer {
             return Err("the preview core is shown on the sklayer route only".into());
@@ -4540,8 +4383,8 @@ impl Core {
         if matches!(name, "loadfile" | "loadlist" | "stop" | "playlist-next" | "playlist-prev" | "playlist-play-index") {
             self.preview.close();
         }
-        // FPUI_MUTE: a toggle or a step of the volume must not undo it (the interface toggles
-        // with `cycle`, never by writing the property).
+        // FPUI_MUTE: a toggle or a step of the volume must not undo it (the interface toggles with
+        // `cycle`).
         if self.mute && matches!(name, "cycle" | "cycle-values" | "add" | "multiply" | "set") {
             if let Some(Value::String(p)) = args.first() {
                 if matches!(p.as_str(), "mute" | "volume" | "ao-mute" | "ao-volume" | "ao") {
@@ -4561,8 +4404,8 @@ impl Core {
         if e < 0 {
             return Err(format!("mpv command '{name}' failed: {}", api.err(e)));
         }
-        // Known to the layer now and not at its thread's next look (50 ms): a way that begins right after it (the mini
-        // player into its tab) placed the picture by the old value, with bars above and below it for its first steps.
+        // Known to the layer now and not at its thread's next look (50 ms): a way that begins right after it would
+        // place the picture by the old value.
         if name == "set" && args.first().and_then(Value::as_str) == Some("keepaspect") {
             if let Some(v) = args.get(1).and_then(Value::as_str) {
                 let mut held = PIC_LAYOUT.lock().unwrap();
@@ -4576,8 +4419,8 @@ impl Core {
     pub fn set_property(&self, name: &str, value: &Value) -> Result<(), String> {
         let (api, handle) = self.handle()?;
         let mut v = text(value).unwrap_or_default();
-        // Muted whatever the interface asks for (FPUI_MUTE=1): the options alone would not hold,
-        // the interface sets both from its saved preferences after a file loads.
+        // Muted whatever the interface asks for (FPUI_MUTE=1): it sets both from its saved
+        // preferences after a file loads.
         if self.mute && matches!(name, "mute" | "volume" | "ao") {
             v = match name {
                 "mute" => "yes",
@@ -4639,8 +4482,8 @@ impl Core {
 mod tests {
     use super::*;
 
-    /// WARP, which every Windows has and Skathi falls back to without a D3D12 GPU, refuses a device with video
-    /// support: playback's device is made there all the same.
+    /// WARP, which Skathi falls back to without a D3D12 GPU, refuses a device with video support: playback's
+    /// device is made there all the same.
     #[test]
     fn a_device_is_made_on_warp() {
         unsafe {

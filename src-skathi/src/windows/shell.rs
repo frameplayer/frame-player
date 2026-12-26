@@ -1,27 +1,12 @@
-//! Windows: the player's registration for its file types, per user (`HKEY_CURRENT_USER`), the way
-//! version 1 registers itself (its `shell_handler.rs`), under names of its own so the two can be
-//! installed side by side.
+//! Windows: the player's registration for its file types, per user (`HKEY_CURRENT_USER`), under names of its own
+//! so that version 1 can be installed beside it. The layout is `file_types::registry`.
 //!
-//! - A ProgId per extension, `FramePlayer2.<ext>` ("MKV video file" in Explorer), on every
-//!   extension's "Open with" list (`OpenWithProgids`) and in the capabilities, which with the
-//!   `RegisteredApplications` entry "Frame Player 2" put the player in Settings → Default apps. The
-//!   layout is `file_types::registry`, data the tests read.
-//! - `magnet:` offered, never taken: a ProgId of the player's own (`FramePlayer2.Magnet`) named in
-//!   the capabilities' `URLAssociations`, so the player is one candidate in "Open with" and in
-//!   Settings → Default apps; `Classes\magnet` stays the torrent client's. A link opened through it
-//!   starts the player with the link as its argument (the page's `takeLaunchMagnet`, or the running
-//!   player's `launch` event).
-//! - A video extension's own default (`Classes\.<ext>`) becomes the player's only where the viewer
-//!   chose nothing (no `UserChoice`): a program cannot write a `UserChoice` (its hash, and on
-//!   Windows 11 the UCPD driver), so the viewer chooses in Settings, which the page opens on the
-//!   player's own page (`host/default-apps.ts`). The default displaced is kept beside it and put
-//!   back on uninstall. Audio is only offered, never takes a default.
-//! - Written by Velopack's install and update hooks ([`register`], velo.rs), taken back by its
-//!   uninstall hook ([`unregister`]), and at the start of an installed copy whose registration is
-//!   missing, older than [`SCHEME`] or pointing at another copy ([`refresh`]); a development build
-//!   registers nothing. A portable copy registers only when the viewer turns its switch on in the
-//!   settings ([`set`], [`ownership`]); it is off until then, so a copy run from a stick leaves the machine as it
-//!   found it (ROADMAP-v2, V2-29).
+//! - `magnet:` is offered, never taken: `Classes\magnet` stays the torrent client's.
+//! - A video extension's own default becomes the player's only where the viewer chose nothing: a program cannot
+//!   write a `UserChoice` (its hash, and on Windows 11 the UCPD driver). The default displaced is kept beside it
+//!   and put back on uninstall. Audio is only offered.
+//! - Written by Velopack's hooks (velo.rs) and by [`refresh`]; a portable copy registers only by the viewer's
+//!   switch ([`set`]), so a copy run from a stick leaves the machine as it found it.
 
 use windows_registry::{Key, CURRENT_USER};
 
@@ -40,11 +25,10 @@ pub fn exe() -> Result<String, String> {
 }
 
 /// At the start of an installed copy: register when this executable's marker is missing or older,
-/// or when the file types point at another copy (a portable one that registered and then let go,
-/// which deletes them). Off the main thread; a few hundred registry writes are not worth a delay
-/// to the window. A portable copy registers only when the viewer asks ([`set`], the page's
-/// `portable.svelte.ts`), so this leaves it alone. So does a window another player opened
-/// (guest.rs): a registration is the first player's to make, once.
+/// or when the file types point at another copy (a portable one that registered and then let go
+/// deletes them). Off the main thread: a few hundred registry writes would delay the window. Not
+/// for a portable copy ([`set`]), nor in a window another player opened (guest.rs): the
+/// registration is the first player's to make, once.
 pub fn refresh() {
     if !crate::commands::installed() || crate::commands::portable_root().is_some() || crate::guest::is_guest() {
         return;
@@ -68,8 +52,7 @@ pub enum Ownership {
     /// Every one, and this executable's marker written: a registration that went through.
     All,
     /// Some, or all without the marker: a registration that failed or stopped part of the way, or
-    /// another copy that registered since over part of it. Not done, and not nothing to take back
-    /// either.
+    /// another copy that registered since over part of it. Neither done nor nothing to take back.
     Some,
     None,
 }
@@ -98,28 +81,26 @@ pub fn ownership(exe: &str) -> Ownership {
             .is_ok_and(|c| c.eq_ignore_ascii_case(&command));
         ours += usize::from(here);
     }
-    // Every command here is not yet a finished registration: `register` writes the commands
-    // first, then the extensions' defaults, then the marker. One stopped between the two looks
-    // complete by the commands alone, so "all" also needs this executable's marker at [`SCHEME`].
+    // `register` writes the commands first, then the extensions' defaults, then the marker: one
+    // stopped in between looks complete by the commands alone, so "all" also needs this
+    // executable's marker at [`SCHEME`].
     let marked = CURRENT_USER.open(MARKERS).and_then(|k| k.get_string(exe)).as_deref() == Ok(SCHEME);
     // And the metadata that advertises the commands: another copy's take-back that decided on its
-    // cleanup before this copy registered can remove `Capabilities` and the `RegisteredApplications`
-    // entry after it, leaving working commands nobody is offered. Missing, it is not "all", and the
-    // start's repair (`refresh`) registers again.
+    // cleanup before this copy registered can remove it after, leaving working commands nobody is
+    // offered. The start's repair (`refresh`) then registers again.
     let advertised = CURRENT_USER
         .open(format!("{CAPABILITIES}\\URLAssociations"))
         .and_then(|k| k.get_string("magnet"))
         .as_deref()
         == Ok(MAGNET_PROG_ID)
         && CURRENT_USER.open(REGISTERED_APPLICATIONS).and_then(|k| k.get_string(REGISTERED_NAME)).as_deref() == Ok(CAPABILITIES)
-        // The candidacy's own command too: another copy's take-back can remove the ProgId it
-        // decided was its own just after this copy wrote it.
+        // The candidacy's own command too, for the same reason.
         && CURRENT_USER
             .open(format!("{}\\shell\\open\\command", classes(MAGNET_PROG_ID)))
             .and_then(|k| k.get_string(""))
             .is_ok_and(|c| c.eq_ignore_ascii_case(&command));
-    // A `magnet:` candidacy left behind by a take-back that could not remove it is still ours to
-    // remove: it counts, or the caller would read "none" and never try again.
+    // A `magnet:` candidacy a take-back could not remove is still ours to remove: it counts, or the
+    // caller would read "none" and never try again.
     match ours {
         0 if magnet_left_over(&command) => Ownership::Some,
         0 => Ownership::None,
@@ -128,10 +109,9 @@ pub fn ownership(exe: &str) -> Ownership {
     }
 }
 
-/// A portable copy's switch (the page's `shellHandlerSet`): register this executable, or take its
-/// registration back. Either way the answer is what the registry says afterwards. Refused in a
-/// window another player opened (guest.rs): the choice it would record goes with its folder, and
-/// the file types are the first player's to give and take.
+/// A portable copy's switch: register this executable, or take its registration back. The answer is
+/// what the registry says afterwards. Refused in a window another player opened (guest.rs): the
+/// file types are the first player's to give and take.
 pub fn set(on: bool) -> Result<Ownership, String> {
     if crate::guest::is_guest() {
         return Err("a window opened by another player does not register the file types".into());
@@ -149,8 +129,6 @@ pub fn set(on: bool) -> Result<Ownership, String> {
 pub fn register(exe: &str) -> Result<(), String> {
     // The marker says "finished" ([`ownership`]), so an old one goes first: a run that stops part
     // of the way must not be read as complete because an earlier run had finished.
-    // Read-only first: no marker (or no key) is nothing to remove; one that is there has to go,
-    // and failing to open the key for writing is then an error like failing to remove it.
     drop_marker(exe)?;
     let groups = file_types::groups();
     for v in fixed_values(exe, groups) {
@@ -174,8 +152,8 @@ pub fn register(exe: &str) -> Result<(), String> {
         }
     }
     let markers = CURRENT_USER.create(MARKERS).map_err(|e| format!("{MARKERS}: {e}"))?;
-    // A marker whose executable is gone: a portable folder moved or deleted, an old install path.
-    // Nothing points at it any more (this registration has just taken every ProgId).
+    // A marker whose executable is gone (a portable folder moved or deleted, an old install path):
+    // nothing points at it any more, as this registration has just taken every ProgId.
     let stale: Vec<String> = markers
         .values()
         .map(|it| it.map(|(name, _)| name).filter(|name| !std::path::Path::new(name).exists()).collect())
@@ -193,15 +171,14 @@ pub fn register(exe: &str) -> Result<(), String> {
 pub fn unregister(exe: &str) -> Result<(), String> {
     // The marker goes first, as in [`register`]: a take-back that stops part of the way then reads
     // as "some", never as a whole registration the after-update hook would write again (velo.rs).
-    // A marker that is there and cannot be removed stops it before anything else is touched: the
-    // registration stays whole and the next start tries again.
+    // One that cannot be removed stops it before anything else is touched, and the next start tries
+    // again.
     drop_marker(exe)?;
     take_back(exe)
 }
 
-/// Velopack's uninstall hook: everything that can go goes, whatever the marker says. The
-/// executable is about to be deleted, so there is no next start to retry from and nothing left for
-/// a marker to guard. Answers the marker's error, if any, for the log.
+/// Velopack's uninstall hook: everything that can go goes, whatever the marker says, as there is no
+/// next start to retry from. Answers the marker's error, if any, for the log.
 pub fn unregister_for_uninstall(exe: &str) -> Result<(), String> {
     let marker = drop_marker(exe);
     let taken = take_back(exe);
@@ -214,10 +191,9 @@ fn command_starts(command: &str, exe: &str) -> bool {
     command.trim_start().trim_start_matches('"').to_ascii_lowercase().starts_with(&exe.to_ascii_lowercase())
 }
 
-/// The player's link scheme (`frameplayer2://`), taken out at uninstall. Skathi registers it for
-/// the user at each start of an installed copy (`"protocols"` of sk.config.json) and nothing takes
-/// it back when the copy is removed. Only a registration whose command starts this executable
-/// goes: another copy's stays.
+/// The player's link scheme (`frameplayer2://`), taken out at uninstall: Skathi registers it at
+/// each start of an installed copy and nothing takes it back. Only a registration whose command
+/// starts this executable goes.
 pub fn unregister_link_scheme(exe: &str) {
     let scheme = classes(crate::commands::LINK_SCHEME);
     let ours = CURRENT_USER
@@ -244,10 +220,10 @@ fn take_back(exe: &str) -> Result<(), String> {
                 gone = false;
                 continue;
             }
-            // The extension's default goes back first and the ProgId goes only after: deleted
-            // first, a failure in between would leave the extension naming a ProgId that is gone,
-            // [`ownership`] would say "none", and nothing would retry. An extension this build
-            // lists and an older one never wrote has nothing to give back (opened, not created).
+            // The extension's default goes back first and the ProgId only after: the other way
+            // round, a failure in between would leave the extension naming a ProgId that is gone,
+            // [`ownership`] would say "none", and nothing would retry. An extension an older build
+            // never wrote has nothing to give back (opened, not created).
             let path = classes(&format!(".{ext}"));
             let exists = match CURRENT_USER.open(&path) {
                 Ok(_) => true,
@@ -283,10 +259,9 @@ fn take_back(exe: &str) -> Result<(), String> {
             let _ = CURRENT_USER.remove_tree(classes(&id));
         }
     }
-    // The `magnet:` candidacy goes with its ProgId, unless another copy registered over it since.
-    // A ProgId of ours that will not go is answered, not swallowed: at uninstall there is no next
-    // start to retry from, and the candidacy would offer a deleted executable. It is at least no
-    // longer advertised (the value in `URLAssociations`), whatever else stays.
+    // The `magnet:` candidacy goes with its ProgId, unless another copy registered over it since. A
+    // ProgId of ours that will not go is answered, not swallowed: at uninstall there is no next
+    // start to retry from. It is at least no longer advertised (`URLAssociations`).
     let magnet = classes(MAGNET_PROG_ID);
     let mut result = Ok(());
     if magnet_left_over(&command) {
@@ -310,9 +285,9 @@ fn take_back(exe: &str) -> Result<(), String> {
     result
 }
 
-/// Whether the `magnet:` ProgId is this copy's to remove: its command is `command`, or it has no
-/// command at all (a registration stopped between creating the key and writing the command, which
-/// launches nothing and which no copy could otherwise claim). Another copy's command keeps it.
+/// Whether the `magnet:` ProgId is this copy's to remove: its command is `command`, or it has none
+/// (a registration stopped before writing it, which launches nothing and which no copy could
+/// otherwise claim).
 fn magnet_left_over(command: &str) -> bool {
     let magnet = classes(MAGNET_PROG_ID);
     if CURRENT_USER.open(&magnet).is_err() {
@@ -325,8 +300,8 @@ fn magnet_left_over(command: &str) -> bool {
 }
 
 /// Removes `exe`'s marker before a registration or a take-back changes anything. Only a key or
-/// value confirmed missing counts as no marker; any other failure, to read or to remove, is an
-/// error, and the caller stops with the registration as it was.
+/// value confirmed missing counts as no marker; on any other failure the caller stops with the
+/// registration as it was.
 fn drop_marker(exe: &str) -> Result<(), String> {
     fn fail(e: impl std::fmt::Display) -> String {
         format!("{MARKERS}: {e}")

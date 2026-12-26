@@ -1,15 +1,11 @@
 //! The mini player's way in and out, its change of shape and the fit to a picture's shape, as one animated change
-//! of the window's frame by the host (task 15; the Windows side of macOS's `morph.m`, KNOWN-ISSUES 83).
+//! of the window's frame by the host (KNOWN-ISSUES 83; macOS's is `morph.m`).
 //!
-//! Before, the frame was set in one call (the way in and out) or glided by Skathi from the page's own frames (a
-//! fit): each step of a glide was a full layout of the page at the step's size, 14-44 steps a second with holds
-//! of over 100 ms. Here a thread of ours steps `SetWindowPos` once per compositor frame (the wait for the frame is
-//! the one `size_jump` already does in WM_WINDOWPOSCHANGING), eased by the time the step will be shown. For each
-//! step the video's box is the new client area, committed with the window's rect (`SkVisual::jump_to`), and the
-//! chain's picture is scaled to where mpv will put it in that box (`fit`), so it keeps its shape every frame. The
-//! engine is not told of the size until the end (`WITHHELD`: its WM_SIZE is kept from it), so the page is not laid
-//! out at any step, and a cover over the page (`Cover`, KNOWN-ISSUES 80) shows only the picture on black until the
-//! page's first frame at the end size has been presented.
+//! A thread of ours steps `SetWindowPos` once per compositor frame, eased by when the step will be shown. Each
+//! step's video box is the new client area, committed with the window's rect (`SkVisual::jump_to`), with the
+//! picture at its own shape (`fit`). The engine is told of the size only at the end (`WITHHELD`), so the page is
+//! not laid out at any step, and a cover over it (`Cover`, KNOWN-ISSUES 80) shows only the picture on black until
+//! its first frame at the end size has been presented.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -36,9 +32,9 @@ pub static WITHHELD: AtomicBool = AtomicBool::new(false);
 /// A step of ours is being applied (around `SetWindowPos`).
 static STEPPING: AtomicBool = AtomicBool::new(false);
 
-/// A change of the window's size that is not a step of ours came during a way (a `setBounds` of the page's, the
-/// system's, another program's): the way is given up where it is, and the engine hears of that change and every
-/// later one, so that it never lays the page out at a size the window no longer has.
+/// A change of the window's size that is not a step of ours came during a way: the way is given up where it is,
+/// and the engine hears of that change and every later one, so that it never lays the page out at a size the
+/// window no longer has.
 static GIVEN_UP: AtomicBool = AtomicBool::new(false);
 
 /// In WM_WINDOWPOSCHANGING, for a change of size, before anything else sees it (sys.rs). On the window's thread.
@@ -52,7 +48,7 @@ pub fn foreign_size_change() {
     }
 }
 
-/// `FPUI_MORPH=0`: no host way on Windows; the page takes the frame in one call, as before.
+/// `FPUI_MORPH=0`: no host way; the page takes the frame in one call.
 fn on() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| !std::env::var("FPUI_MORPH").is_ok_and(|v| v == "0"))
@@ -76,9 +72,8 @@ fn log_on() -> bool {
 pub enum Ease {
     /// Cubic ease in and out, as the Mac's way: the mini player's way in and out and its change of shape.
     InOut,
-    /// Quadratic ease out, as the Mac's fit (`ease: "out"`, morph.m): a fit to a new film's shape. The new film is
-    /// already playing in the old window with bars at its sides; eased in, the first 20 ms or so moved by less than a
-    /// pixel a frame, and the bars stood 12-20 ms before the window's size changed at all (KNOWN-ISSUES 110).
+    /// Quadratic ease out: a fit to a new film's shape. The film already plays in the old window with bars at its
+    /// sides; eased in, they would stand for its first frames (KNOWN-ISSUES 110).
     Out,
 }
 
@@ -89,7 +84,7 @@ static NEXT_OUT: AtomicBool = AtomicBool::new(false);
 static NEXT_PAST: AtomicBool = AtomicBool::new(false);
 
 impl Ease {
-    /// The page's word for it; `FPUI_MORPH_EASE=inout` keeps a fit eased in and out, as before (the Mac's switch too).
+    /// The page's word for it; `FPUI_MORPH_EASE=inout` keeps a fit eased in and out.
     pub fn asked(word: Option<&str>) -> Self {
         static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let keep = *KEEP.get_or_init(|| std::env::var("FPUI_MORPH_EASE").is_ok_and(|v| v == "inout"));
@@ -126,8 +121,8 @@ fn ease(t: f64, kind: Ease) -> f64 {
     }
 }
 
-/// What the window's frame has outside its client area (physical px): the invisible border on Windows 10 and 11, the
-/// same at both ends of a way. Null for no window or a minimized or maximized one, whose rect says nothing of it.
+/// What the window's frame has outside its client area (physical px): the invisible border, the same at both ends of
+/// a way. `None` for a minimized or maximized window, whose rect says nothing of it.
 pub fn border(hwnd: isize) -> Option<(i32, i32)> {
     if hwnd == 0 {
         return None;
@@ -206,10 +201,9 @@ pub fn edges(hwnd: isize) -> Value {
 }
 
 /// What the window is now, by two bits of its style that make the system act on it by itself. The maximize box: a
-/// window with one dragged to a screen's edge is arranged (half the screen, maximized), and the mini player is dragged
-/// there to be put away. The system menu: a window with it and a caption is never narrower than the buttons it had room
-/// for (198 px at 150 %, whatever `WM_GETMINMAXINFO` answers; measured), and the tab past the edge is. The menu goes for
-/// the tab alone: the taskbar and Alt+Space have it for the mini player.
+/// window with one dragged to a screen's edge is arranged, and the mini player is dragged there to be put away. The
+/// system menu: a window with it and a caption is never narrower than its buttons (198 px at 150 %, whatever
+/// `WM_GETMINMAXINFO` answers), and the tab is; the mini player keeps it for the taskbar and Alt+Space.
 pub fn set_role(hwnd: isize, role: &str) {
     if hwnd == 0 {
         return;
@@ -270,11 +264,10 @@ fn refresh_period() -> Duration {
     Duration::from_secs_f64(1.0 / 60.0)
 }
 
-/// The window's frame to `x, y, w, h` (CSS px of the virtual screen, the outer frame, as `host/window.ts` divides
-/// physical px by the scale), or to the bottom right corner of the work area of the monitor the window is on,
-/// `pad` CSS px in (`corner`), over `ms`, kept inside that work area unless the ease is `past`. `grow`:
-/// the chain is made at the end size from the start (the way out: the picture is sharp at the end), else it keeps its
-/// size until the end. The answer is the frame it goes to, in the same CSS px, or null where the host does not do it (the page takes the old path).
+/// The window's frame to `x, y, w, h` (CSS px of the virtual screen, the outer frame), or to the bottom right corner
+/// of the work area of its monitor, `pad` CSS px in (`corner`), over `ms`, kept inside that work area unless the ease
+/// is `past`. `grow`: the chain is made at the end size from the start (the way out: sharp at the end), else it keeps
+/// its size until the end. The frame it goes to, in the same CSS px, or null where the host does not do it.
 #[allow(clippy::too_many_arguments)]
 pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool, ease: Ease) -> Value {
     let past = NEXT_PAST.swap(false, Ordering::Relaxed);
@@ -340,8 +333,7 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], bord
     let win = HWND(hwnd as *mut _);
     let period = refresh_period();
     // The way out: the chain at the end size is made, drawn and taken before the first step (at most 150 ms). Made
-    // while the steps ran, it held them 29-50 ms at the start of every way out (measured), a stop in the motion; here
-    // the picture stands at its place with the page covered, and the way that follows is even.
+    // while the steps run, it holds them 29-50 ms; here the picture stands at its place with the page covered.
     let waited = Instant::now();
     while waited.elapsed() < Duration::from_millis(150) && !sk.lock().unwrap().morph_ready() {
         std::thread::sleep(Duration::from_millis(2));
@@ -382,9 +374,8 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], bord
         if log_on() {
             eprintln!("[frameplayer morph] {:.1} step {r:?} set {:.2} ms", begun.elapsed().as_secs_f64() * 1000.0, took.as_secs_f64() * 1000.0);
         }
-        // A step that only moved the window (or none) did not wait for the compositor: wait here. (A step that
-        // changed the size waited in its WM_WINDOWPOSCHANGING; one that came back at once had come at the end of a
-        // frame, and a second wait here lost the next one: 105-130 steps a second at 240 Hz, measured.)
+        // A step that only moved the window (or none) did not wait for the compositor: wait here. One that changed
+        // the size waited in its WM_WINDOWPOSCHANGING, and a second wait would lose the next frame.
         if !worker && (r[2], r[3]) == (last[2], last[3]) {
             // SAFETY: no arguments; returns when the compositor has finished a frame.
             let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() };

@@ -1,27 +1,10 @@
-//! Windows: which graphics card the player draws and decodes on (Settings, Video, "Graphics card").
+//! Windows: which graphics card the player draws and decodes on (Settings, Video, "Graphics card"). The rule is
+//! `.claude/rules/v2-host.md`, "On Windows a device is made on the card the window is drawn on".
 //!
-//! Skathi makes its device on the card it is told of before it starts, and everything else follows that device:
-//! mpv's Direct3D 11 (`mpv.rs` `own_device`), the previews, the upscalers' check, the networks. So the choice is
-//! made once, here, before the platform is there, and holds until the player ends; the page's row changes the next
-//! start.
-//!
-//! - The choice is `graphics.json` in the data folder, not the page's storage: it is needed before there is a
-//!   page. No file is Automatic, the system's choice. A card's LUID does not outlive a restart of Windows, so
-//!   the card is kept by its PCI ids and its place among cards that have the same ones; the name is kept to
-//!   be shown while the card is away.
-//! - A card that is not there, or that makes no device, is Automatic for that run, and the choice stays.
-//! - A start that ends before a frame of the page was presented on the chosen card is Automatic the next time: a
-//!   mark (`graphics.starting`) is written before Skathi starts and removed after the first present (the video
-//!   layer's `presented`, mpv.rs). The process holds the mark open and lets nobody share it, so a mark in use
-//!   belongs to a player that is starting now, and one that can be opened was left by a player that is gone.
-//!   Where no mark can be written a card that ends the player would be tried for ever, so that is Automatic too.
-//! - All of it is decided in `Builder::prepare_data_dir`: after the single instance has settled which process
-//!   stays (one that only hands its files over neither takes a mark nor leaves one) and before Skathi looks for
-//!   its card. The builder's own `gpu_preference` is fixed before that, so the card is named in `SK_ADAPTER`,
-//!   by its place in Skathi's list, until Skathi has read it (`at_setup` takes it out again).
-//! - A viewer's own `SK_ADAPTER` or `--sk-adapter` decides over all of this, and then there is no mark.
-//! - A window opened by another player (guest.rs) is told its opener's card (`GUEST_CARD`): a choice that waits
-//!   for the opener's restart is not the window's either. It has no mark and no row.
+//! - `graphics.json` in the data folder, needed before there is a page. No file is Automatic. A LUID does not
+//!   outlive a restart of Windows: a card is kept by its PCI ids and its place among cards with the same ones.
+//! - The mark (`graphics.starting`) is held open and unshared until the first present: one in use belongs to a
+//!   player that is starting now, one that can be opened to a player that is gone.
 
 use std::fs::File;
 use std::path::Path;
