@@ -1,5 +1,6 @@
 {
-  // What `bun run check` (svelte-check) reads, and what Vite compiles the page's TypeScript under.
+  // Version 2's page project: what `bun run check` (svelte-check) reads, and what Vite compiles the
+  // page's TypeScript under. `$lib` is this project's own src/lib.
   "compilerOptions": {
     "target": "ESNext",
     "module": "ESNext",
@@ -20,7 +21,8 @@
       "$lib": ["./src/lib"],
       "$lib/*": ["./src/lib/*"],
       "$host/*": ["./src/host/*"],
-      // The DOM surface, not the Vue renderer, which wants Vue's types (not installed here).
+      // As the runtime's own tsconfig.svelte.json has it: the DOM surface, not the Vue renderer
+      // (which wants Vue's types, and Vue is not installed here).
       "@skathi-native/runtime": ["./node_modules/@skathi-native/runtime/src/dom.ts"]
     }
   },
