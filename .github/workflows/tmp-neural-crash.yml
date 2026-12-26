@@ -13,18 +13,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: page-all-1thread, page: 1, args: '--test-threads=1' }
-          - { name: page-every, page: 1, args: 'every_way' }
-          - { name: page-halving, page: 1, args: 'a_halving' }
-          - { name: page-steps, page: 1, args: 'the_steps' }
-          - { name: page-whatcard, page: 1, args: 'what_the_card' }
-          - { name: plain-all-1thread, page: 0, args: '--test-threads=1' }
-          - { name: plain-every, page: 0, args: 'every_way' }
-          - { name: plain-halving, page: 0, args: 'a_halving' }
-          - { name: plain-steps, page: 0, args: 'the_steps' }
-          - { name: plain-all, page: 0, args: '' }
+          - { name: before-plain, page: 0, args: "" }
+          - { name: before-page, page: 1, args: "" }
+          - { name: after-plain1, page: 0, args: "" }
+          - { name: after-plain2, page: 0, args: "" }
+          - { name: after-plain3, page: 0, args: "" }
+          - { name: after-plain4, page: 0, args: "" }
+          - { name: after-page1, page: 1, args: "" }
+          - { name: after-page2, page: 1, args: "" }
+          - { name: after-page3, page: 1, args: "" }
     steps:
       - uses: actions/checkout@v7
+      - if: startsWith(matrix.name, 'before')
+        shell: bash
+        run: git fetch -q --depth 1 origin main && git checkout FETCH_HEAD -- src-skathi/neural && git diff --cached --stat
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: '1.100.0'
@@ -47,7 +49,7 @@ jobs:
           if (${{ matrix.page }}) { & "$kit\gflags.exe" /p /enable $name /full }
           $given = @('${{ matrix.args }}' -split ' ' | Where-Object { $_ })
           $clock = [Diagnostics.Stopwatch]::StartNew(); $runs = 0; $bad = 0
-          while ($clock.Elapsed.TotalMinutes -lt 6) {
+          while ($clock.Elapsed.TotalMinutes -lt 9) {
             $runs++
             Remove-Item "$env:LOCALAPPDATA\D3DSCache\*" -Recurse -Force -ErrorAction SilentlyContinue
             & $exe @given *> "$out\last.log"
