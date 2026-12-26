@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        heap: [plain, plain2, plain3, page]
+        heap: [a, b, c, d]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
@@ -33,10 +33,13 @@ jobs:
           Set-ItemProperty $key DumpType 2 -Type DWord
           Set-ItemProperty $key DumpCount 4 -Type DWord
           $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64"
-          if ('${{ matrix.heap }}' -eq 'page') { & "$kit\gflags.exe" /p /enable $name /full }
+          Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting" Disabled 0 -Type DWord
+          Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting" | Out-String
+          Get-Service WerSvc | Out-String
           $clock = [Diagnostics.Stopwatch]::StartNew(); $runs = 0; $bad = 0
-          while ($runs -lt 60 -and $clock.Elapsed.TotalMinutes -lt 12) {
+          while ($runs -lt 60 -and $clock.Elapsed.TotalMinutes -lt 6) {
             $runs++
+            Remove-Item "$env:LOCALAPPDATA\D3DSCache\*" -Recurse -Force -ErrorAction SilentlyContinue
             & $exe *> "$out\run-$runs.log"
             if ($LASTEXITCODE -ne 0) { $bad++; "run ${runs}: 0x{0:x8}" -f $LASTEXITCODE } else { Remove-Item "$out\run-$runs.log" }
           }
