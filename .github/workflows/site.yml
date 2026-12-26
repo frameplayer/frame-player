@@ -1,19 +1,16 @@
 name: Site
 
-# The landing page is deployed by a reviewed commit, not by a hand on a
-# terminal: every push to main that touches it builds, type-checks and goes out.
-# A pull request builds the same way and gets its own preview address.
+# The landing page: every push to main that touches it is built and deployed. A pull request is built the
+# same way, and one that changes site/ itself gets a preview address. The build sees no secret; only the
+# deploy, from main, has the token that signs in to Search Console.
 on:
   push:
     branches: [main]
-    # The application's dictionary too: the mocks are held to its labels
-    # (site/src/i18n/app.ts), so a label renamed in the player is checked here. The catalog's
-    # entries too: the site renders them and serves their signed index. And the plugin kit's documentation,
-    # which the site renders at /plugins/docs from the files themselves. And the
-    # Skathi shader notice, which the generated sun shaders carry.
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/shared/crash-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
+    # What the build reads outside site/: the player's labels (its mocks are held to them, src/i18n/app.ts),
+    # the plugin catalog, the plugin kit's documentation, the shader notice.
+    paths: &paths ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/shared/crash-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/shared/crash-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
@@ -22,63 +19,64 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
-  # Search Console, keyless: the deploy signs in as the account in
-  # vars.GSC_SERVICE_ACCOUNT, which only main of this repository may use.
-  id-token: write
 
 defaults:
   run:
     working-directory: site
 
 jobs:
-  deploy:
-    name: Build and deploy
+  build:
+    name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      preview: ${{ steps.preview.outputs.wanted }}
     steps:
-      # Every commit, without their trees or files: the plugin index's `sequence` is the count of the
-      # branch's first-parent revisions (plugins/tools/index-file.mjs), which a shallow checkout cannot say.
-      - uses: actions/checkout@v7
+      # Every commit, without trees or files: the plugin index's `sequence` counts the branch's
+      # first-parent revisions (plugins/tools/index-file.mjs).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: tree:0
 
-      # Wrangler 4 requires Node 22.19 or newer. This directory has no
-      # `.prototools` of its own: proto walks up to the repository root's.
-      - uses: moonrepo/setup-toolchain@v0
+      # Forks do not get the secrets, so they build and stop there. The first parent of a pull request's
+      # merge commit is its base.
+      - name: Is a preview wanted
+        id: preview
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          rc=0; git diff --quiet HEAD^1 HEAD -- . || rc=$?
+          case "$rc" in
+            0) echo "wanted=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "wanted=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::git could not compare with the base"; exit 1 ;;
+          esac
+
+      - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
-          # Node and bun at exactly the versions `.prototools` pins — the file
-          # proto reads on a developer's machine, so CI cannot drift from it.
+          # Node and bun as the root's `.prototools` pins them.
           auto-install: true
 
       - run: bun install --frozen-lockfile
 
-      # No image encoding here: public/gen is committed, and `typecheck` only
-      # checks that it matches the sources (scripts/images.mjs --check). A clean
-      # encode is longer than this job's timeout.
+      # public/gen is committed, and this only checks it against the sources: a clean encode takes longer
+      # than this job may.
       - name: Type check
         run: bun run typecheck
 
-      # The pure end of the site's workers: the country → source choice and
-      # the manifest rewrite every installed player's update goes through.
       - name: Test
         run: bun run test
 
-      # The plugin catalog's author pictures, fetched from GitHub once per build and published beside
-      # the index with their hashes in it, so a player asks nobody but the site before a press.
+      # Published beside the index with their hashes in it, so a player asks nobody but the site.
       - name: Plugin catalog pictures
         run: node scripts/plugin-avatars.mjs
 
       - name: Build
         env:
-          # A preview build asks search engines to stay away (astro.config.ts);
-          # production keeps the canonical origin.
+          # A preview asks search engines to stay away (astro.config.ts).
           SITE_ORIGIN: ${{ github.event_name == 'pull_request' && '' || 'https://frameplayer.app' }}
           SITE_PREVIEW: ${{ github.event_name == 'pull_request' && '1' || '' }}
-          # The same variable the release workflow publishes to. With it the
-          # download buttons hand over the installer itself, named with the
-          # version; without it they fall back to the GitHub release page.
+          # The download buttons' installer; without it they go to the GitHub release page.
           UPDATES_ORIGIN: ${{ vars.R2_PUBLIC_URL_UPDATES }}
           # Version 2's bucket, for the beta page's links (src/release-v2.ts).
           UPDATES_V2_ORIGIN: ${{ vars.R2_PUBLIC_URL_V2 }}
@@ -86,18 +84,49 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bun run build
 
-      # The plugin catalog's index (dist/plugins/index.json, from plugins/*.json) is signed before
-      # anything is deployed, with the key installed players carry the public half of
-      # (src-skathi/plugin-index-keys.txt). The script refuses a key that is not on that list, and a
-      # missing secret stops the deploy: an unsigned or wrongly signed index is never published. A pull
-      # request's preview has no secret and an index no player accepts.
+      - name: Keep the build
+        if: github.event_name != 'pull_request' || steps.preview.outputs.wanted == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site/dist
+          # dist/.well-known is one.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Search Console, keyless: vars.GSC_SERVICE_ACCOUNT, which only main of this repository may use.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
+        with:
+          auto-install: true
+
+      - run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site/dist
+
+      # Signed before anything is deployed, with the key whose public half installed players carry
+      # (src-skathi/plugin-index-keys.txt). The script refuses any other key, and a missing one stops the
+      # deploy. Only from main: the sequence counts main's revisions, and a branch's count signed once
+      # would hold the players above main's next indexes until main caught up.
       - name: Sign the plugin index
-        if: github.event_name != 'pull_request'
         working-directory: .
         env:
           PLUGINS_INDEX_KEY: ${{ secrets.PLUGINS_INDEX_KEY }}
-        # Only from main: the sequence counts main's revisions, and a branch's count signed once would
-        # hold the players above main's next indexes until main caught up.
         run: |
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::the plugin index is signed only from main, not $GITHUB_REF"
@@ -105,9 +134,8 @@ jobs:
           fi
           node src-skathi/scripts/plugin-index.mjs sign site/dist/plugins/index.json
 
-      # Prints which account the token can see and which permissions it carries.
-      # A deploy that fails with "No access to the specified resource" says
-      # nothing about which of the two secrets is wrong; this does.
+      # Which account the token sees, and its permissions: a deploy that fails with "No access to the
+      # specified resource" does not say which of the two secrets is wrong.
       - name: Check Cloudflare credentials
         continue-on-error: true
         env:
@@ -115,13 +143,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun run wrangler whoami
 
-      # The installation counter (installs/) goes first: the site binds to it
-      # by name, and a binding to a worker that does not exist fails the
-      # site's deploy. It has no preview — a worker with a Durable Object gets
-      # none — so a pull request's preview talks to the live counter.
+      # First, since the site binds to it by name and does not deploy without it. A worker with a Durable
+      # Object gets no preview, so a pull request's preview talks to the live counter.
       - name: Deploy the installation counter
-        if: github.event_name != 'pull_request'
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -129,11 +154,9 @@ jobs:
           packageManager: bun
           command: deploy -c installs/wrangler.jsonc
 
-      # The same order for the feedback worker: its database's migrations
-      # first (a no-op when there is none new), then the worker, then the site.
+      # The database's migrations, the worker, then the site.
       - name: Migrate the feedback database
-        if: github.event_name != 'pull_request'
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -142,8 +165,7 @@ jobs:
           command: d1 migrations apply frame-player-feedback --remote -c feedback/wrangler.jsonc
 
       - name: Deploy the feedback worker
-        if: github.event_name != 'pull_request'
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -151,10 +173,9 @@ jobs:
           packageManager: bun
           command: deploy -c feedback/wrangler.jsonc
 
-      # The bot that tells the owner of a report (feedback/notice.ts). Without them nobody is told, and
-      # the reports are kept all the same: a failure here does not hold the site back.
+      # Tells the owner of a report (feedback/notice.ts). A failure here does not hold the site back: the
+      # reports are kept all the same.
       - name: The feedback worker's Telegram bot
-        if: github.event_name != 'pull_request'
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -171,10 +192,9 @@ jobs:
           jq -n '{TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: env.TELEGRAM_CHAT_ID}' |
             bun run wrangler secret bulk -c feedback/wrangler.jsonc
 
-      # And the v2 player's daily activity report (activity/), in the same order.
+      # The v2 player's daily activity report (activity/), in the same order.
       - name: Migrate the activity database
-        if: github.event_name != 'pull_request'
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -183,8 +203,7 @@ jobs:
           command: d1 migrations apply frame-player-activity --remote -c activity/wrangler.jsonc
 
       - name: Deploy the activity worker
-        if: github.event_name != 'pull_request'
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -192,11 +211,9 @@ jobs:
           packageManager: bun
           command: deploy -c activity/wrangler.jsonc
 
-      # Where that worker hands a crash report on to (activity/crash.ts): Sentry's write key, which
-      # is in no player. Without it the worker takes no crash and the players keep theirs, so the
-      # site is not held back by it.
+      # Where that worker sends a crash report (activity/crash.ts). Without it the players keep theirs, and
+      # the site is not held back.
       - name: The activity worker's Sentry address
-        if: github.event_name != 'pull_request'
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -210,8 +227,7 @@ jobs:
           printf '%s' "$SENTRY_DSN" | bun run wrangler secret put SENTRY_DSN -c activity/wrangler.jsonc
 
       - name: Deploy
-        if: github.event_name != 'pull_request'
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -219,35 +235,25 @@ jobs:
           packageManager: bun
           command: deploy
 
-      # The update manifest by country (updates/): a route on the update
-      # bucket's host. No bucket binding — it reads the manifest and checks the
-      # files through that host, so there is no bucket name to keep in step
-      # with the release's. After the site, which does not depend on it: a
-      # token missing this worker's permissions fails the job without holding
-      # the site back. No preview — the manifest has only its one address.
+      # The update manifest by country (updates/), a route on the update bucket's host. After the site,
+      # which does not depend on it: a token without this worker's permissions fails the job, not the site.
       - name: Deploy the update manifest worker
-        if: github.event_name != 'pull_request'
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: site
           packageManager: bun
-          # `UPDATES_BY_COUNTRY=off` (a repository variable) is the rollback
-          # that lasts: the worker passes the manifest through untouched, and
-          # every later deploy keeps it so until the variable changes.
+          # The repository variable `UPDATES_BY_COUNTRY=off` is the rollback that lasts: the worker passes
+          # the manifest through, and every later deploy keeps it so.
           command: deploy -c updates/wrangler.jsonc --var BY_COUNTRY:${{ vars.UPDATES_BY_COUNTRY || 'on' }}
 
-      # Search Console rereads a sitemap on its own schedule, days apart; a
-      # submission makes it fetch now. Google has no ping any more and takes no
-      # part in IndexNow, so this is the only way to tell it. The account is a
-      # Full user of the property and nothing else; a failure here leaves the
-      # site deployed and only costs the early read.
+      # A submission makes Search Console fetch the sitemap now, not days later. A failure only costs that.
       - name: Sign in to Search Console
         id: gsc
-        if: github.event_name != 'pull_request' && vars.GSC_WIF_PROVIDER != ''
+        if: vars.GSC_WIF_PROVIDER != ''
         continue-on-error: true
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.GSC_WIF_PROVIDER }}
           service_account: ${{ vars.GSC_SERVICE_ACCOUNT }}
@@ -263,11 +269,32 @@ jobs:
           curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Length: 0' \
             'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aframeplayer.app/sitemaps/https%3A%2F%2Fframeplayer.app%2Fsitemap.xml'
 
-      # Forks do not get the secrets, so they build and stop there.
+  preview:
+    name: Preview
+    needs: build
+    if: needs.build.outputs.preview == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
+        with:
+          auto-install: true
+
+      - run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site/dist
+
       - name: Upload preview version
         id: preview
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -277,7 +304,7 @@ jobs:
 
       - name: Comment the preview address
         if: steps.preview.outputs.deployment-url != ''
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PREVIEW_URL: ${{ steps.preview.outputs.deployment-url }}
         with:

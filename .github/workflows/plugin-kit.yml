@@ -1,21 +1,14 @@
-# Publishes the plugin kit to npm: `@frameplayer/plugin`, and the two packages `bun create` runs,
-# `@frameplayer/create-plugin` (`bun create @frameplayer/plugin`) and `create-frameplayer-plugin`
-# (`bun create frameplayer-plugin`). All three carry one version, `src-skathi/plugin-kit/package.json`'s
-# (test/create.test.mjs holds them to it): a version npm does not have yet is published, one it has is
-# skipped, so a push that does not raise the version publishes nothing.
+# Publishes the plugin kit to npm: `@frameplayer/plugin`, and the packages `bun create` runs,
+# `@frameplayer/create-plugin` and `create-frameplayer-plugin`. All three carry the version of
+# src-skathi/plugin-kit/package.json (test/create.test.mjs); a version npm already has is skipped.
 #
-# A kit with a pre-release part (0.1.0-beta.2) goes to the dist-tag that part begins with (`beta`). While
-# npm has no kit without one, `latest` is moved to it too: npm's page and a plain `bun add` read that tag,
-# and it would otherwise stay on the first version ever published. From the first stable kit on, a beta
-# leaves `latest` alone. The create packages always go to `latest`: `bun create` asks for that tag, and
-# each of them pins the kit's version exactly, so the newest one makes plugins with the newest kit, beta
-# or not.
+# A pre-release (0.1.0-beta.2) goes to the dist-tag it begins with (`beta`), and `latest` follows it
+# until the first stable kit: npm's page and a plain `bun add` read that tag. The create packages always
+# go to `latest`, the tag `bun create` asks for; each pins the kit's version exactly.
 #
-# Publishing is npm's trusted publishing: the workflow proves who it is with its OIDC token, and no npm
-# token is stored. Moving a tag is a permission of its own on the kit's trusted publisher ("Allow npm
-# dist-tag"). Trusted publishing cannot create a package, so each package's
-# first version is published once by hand, or by this workflow with a short-lived `NPM_TOKEN` secret,
-# which is deleted after it (src-skathi/plugin-kit/README.md, "Publishing the kit").
+# npm's trusted publishing: the OIDC token, no stored one. Moving a tag needs "Allow npm dist-tag" on the
+# kit's trusted publisher. It cannot create a package: a package's first version is published by hand, or
+# here with a short-lived `NPM_TOKEN` secret (src-skathi/plugin-kit/README.md, "Publishing the kit").
 name: Plugin kit
 
 on:
@@ -36,24 +29,21 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Required reviewers, if wanted, are set on this environment in the repository's settings; the
-    # trusted publisher on npm may name it too.
     environment: npm
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: moonrepo/setup-toolchain@v0
+      - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
           auto-install: true
 
-      # `npm dist-tag` by trusted publishing needs npm 11.21.0 or later in 11, 12.2.0 or later in 12, so the
-      # version is named rather than compared. It has a folder of its own, first in PATH for the steps after:
-      # where `npm install -g` puts it is not where the runner's `npm` is found once proto's shims are in PATH.
+      # `npm dist-tag` by trusted publishing needs npm 11.21.0+ or 12.2.0+. In a folder of its own, first
+      # in PATH: proto's shims hide what `npm install -g` puts elsewhere.
       - name: npm for trusted publishing
         run: |
           set -euo pipefail
@@ -79,8 +69,8 @@ jobs:
           if [[ "$version" == *-* ]]; then pre="${version#*-}"; tag="${pre%%.*}"; fi
           { echo "version=$version"; echo "tag=$tag"; echo "wanted=${wanted# }"; } >> "$GITHUB_OUTPUT"
 
-      # The release's record: a version raised by hand, or files no changeset names, are refused here as in
-      # the page's gates, which this workflow does not wait for (src-skathi/scripts/set-version.mjs).
+      # Refuses a version raised by hand or files no changeset names (src-skathi/scripts/set-version.mjs):
+      # this workflow does not wait for the page's gates, which check the same.
       - name: The kit's release record
         if: steps.wanted.outputs.wanted != ''
         run: |
@@ -106,14 +96,14 @@ jobs:
           for dir in . create/scoped create/global; do (cd "$dir" && bun pm pack --destination "$RUNNER_TEMP/npm"); done
           ls -l "$RUNNER_TEMP/npm"
 
-      # What an author gets: a plugin made by `create`, with the kit from the tarball, built, checked and packed.
+      # What an author gets: a plugin made by `create` with the packed kit.
       - name: A plugin from the tarball
         if: steps.wanted.outputs.wanted != ''
         env:
           VERSION: ${{ steps.wanted.outputs.version }}
         run: |
           set -euo pipefail
-          # Outside the checkout proto's shim finds no .prototools: the version it names, said outright.
+          # Outside the checkout proto's shim finds no .prototools.
           PROTO_BUN_VERSION="$(sed -n 's/^bun = "\(.*\)"$/\1/p' .prototools)"
           export PROTO_BUN_VERSION
           cd "$RUNNER_TEMP"
@@ -167,11 +157,11 @@ jobs:
           versions=$(npm view "$kit" versions --json | jq -r '[.] | flatten | .[]')
           stable=$(grep -v -- - <<< "$versions" | tail -1 || true)
           if [ -n "$stable" ]; then echo "$kit has a stable version ($stable): latest is left alone"; exit 0; fi
-          # An older run started again: npm's list may lack a version published a moment ago, never an older one.
+          # An older run started again must not move the tag back.
           newest=$(printf '%s\n' "$versions" "$VERSION" | sort -V | tail -1)
           if [ "$newest" != "$VERSION" ]; then echo "$kit@$newest is newer than $VERSION: latest is left alone"; exit 0; fi
           if [ "$(npm view "$kit" dist-tags.latest)" = "$VERSION" ]; then echo "latest is $VERSION already"; exit 0; fi
-          # A version published a moment ago may not be there for the tag yet.
+          # npm may not know a version published a moment ago yet.
           for wait in 10 20 40 0; do
             if npm dist-tag add "$kit@$VERSION" latest; then exit 0; fi
             sleep "$wait"

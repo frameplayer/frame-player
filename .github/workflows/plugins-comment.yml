@@ -1,11 +1,8 @@
-# Posts the catalog check's comment (plugins.yml) on its pull request, or updates the one it posted
-# before. This runs with a token that can comment, so it runs nothing from the pull request: it reads
-# the artifact as text, takes the number only if it is a number and only if that pull request's head
-# is the commit, the repository and the branch the check ran on. The body is the run's word and nothing
-# signs it, and a pull request can rewrite the check or what its run executes (plugins.yml,
-# plugins/tools, plugins/schema, the plugin kit the tool tests import, the toolchain `.prototools`
-# installs): for one that changes any of those, the verdict is not posted, only a line saying a person
-# reads it.
+# Posts the catalog check's comment (plugins.yml) on its pull request, or updates it. The token can
+# comment, so nothing from the pull request runs here: the artifact is read as text, and its number is
+# taken only if that pull request's head is the commit, repository and branch the check ran on. Nothing
+# signs the text, so a pull request that changes what the check runs gets no verdict, only a line saying
+# a person reads it.
 name: Plugin catalog comment
 
 on:
@@ -19,11 +16,12 @@ permissions:
 
 jobs:
   comment:
-    if: github.event.workflow_run.event == 'pull_request'
+    # A canceled check may have left no artifact; the run that replaced it comments.
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: plugin-catalog-comment
           path: ${{ runner.temp }}/in

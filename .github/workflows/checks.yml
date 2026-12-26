@@ -1,26 +1,8 @@
-# The frontend gates, on every push and pull request.
-#
-# Until now the only workflow was `release.yml`, which is gated on a version bump
-# — so nothing checked an ordinary commit, and the four gates only ran when
-# somebody remembered to run them. Each of them exists because it catches a class
-# of mistake the compiler does not (see the notes at the top of each script), and
-# a gate nobody runs is a comment.
-#
-# The Rust half is a workflow of its own, `rust.yml`: it needs libmpv and the
-# FFmpeg SDK, its own caches and two platforms, and it runs only when something
-# under `src-tauri/` changed — none of which belongs in a job that runs on every
-# push and finishes in a minute.
-#
-# The watch-together relay IS covered, because it costs nothing to: it is Go with
-# one dependency and no native libraries at all. That matters for more than the
-# relay's own tests — `shared/sync-protocol.txt` is a contract between two
-# languages, and a contract only one side of which runs on every push is a
-# contract with one signature.
+# The frontend gates and the Go services, on every push and pull request. Rust: rust.yml, rust-v2.yml.
+# The services run here because `shared/sync-protocol.txt` is held by tests on both sides.
 name: Checks
 
-# The plugin catalog's entries (plugins/) are checked by plugins.yml alone: an entry is data about
-# somebody else's release, and nothing in it can break the player's gates. Its tool and schema are
-# published inside the plugin kit, so a change to them runs the gates (version 2's release check).
+# plugins/ is checked by plugins.yml alone, except its tools and schema: the plugin kit publishes them.
 on:
   push:
     branches: [main]
@@ -33,36 +15,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup toolchain
-        uses: moonrepo/setup-toolchain@v0
+        uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
-          # Node and bun at exactly the versions `.prototools` pins — the file
-          # proto reads on a developer's machine, so CI cannot drift from it.
+          # Node and bun as `.prototools` pins them.
           auto-install: true
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # svelte-check, then the three things it cannot see: a `$effect` at a
-      # module's top level (throws on import, builds clean), an import cycle, and
-      # a CSS rule whose markup went to another component. Then the unit tests.
       - name: Gates
         run: bun run gates
 
-  # Version 2's page (src-skathi/app): its own gates, which until now ran only inside a release
-  # (release-v2.yml), so a push to `v2` that broke them was found by the next release. Linux: the
-  # gates are node and bun only, and a macOS runner often sat queued until the job was canceled.
-  # The release still runs them on macOS, and Linux's case-sensitive paths catch a miscased import.
+  # Version 2's page (src-skathi/app). The release runs these gates again on macOS; Linux's
+  # case-sensitive paths catch a miscased import.
   page-v2:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup toolchain
-        uses: moonrepo/setup-toolchain@v0
+        uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
           auto-install: true
 
@@ -90,29 +66,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.24'
           cache-dependency-path: |
             services/relay/go.sum
             services/tmdb/go.mod
 
-      # `-race` because the relay's whole shape is concurrent — a room's lock, a
-      # per-member outbox, a sweeper — and a data race there is exactly the kind
-      # of bug that shows up as one viewer's timeline being wrong once a week.
-      #
-      # `-count=1` is belt and braces: the protocol test disables its own caching
-      # (the fixture lives outside the Go module, so the build cache does not
-      # track it — see the note in `protocol_test.go`), and a fresh runner has no
-      # cache anyway. It costs nothing and it stops a future edit to that test
-      # from silently re-enabling the trap.
-      # `frameplayer/...` rather than `./...`: the repository root is not itself a
-      # module, so a path pattern rooted there matches nothing and reports it in
-      # a way that reads like a broken workspace. The module-path pattern covers
-      # both services by their shared prefix.
+      # `frameplayer/...`, not `./...`: the repository root is not a module, and the latter matches
+      # nothing. `-count=1`: the protocol fixture lies outside the module, so Go's cache does not see it.
       - name: Services
         run: |
           go vet frameplayer/...

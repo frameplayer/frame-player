@@ -62,6 +62,7 @@ beforeEach(() => {
 
 afterEach(() => {
   history.recent = [];
+  vi.useRealTimers();
 });
 
 describe('a plugin film’s reference', () => {
@@ -99,6 +100,8 @@ describe('a plugin film’s reference', () => {
 
 describe('what is kept of a plugin’s film', () => {
   it('is a card under its reference: the title, the place, and never the address', async () => {
+    // A fixed clock: the time is stored too, and a current one can hold the port's digits.
+    vi.setSystemTime(Date.UTC(2026, 0, 1));
     persistPosition(URL_OF_FILM, 600, 6000, 'A film');
     const positions = JSON.parse(localStorage.getItem('frameplayer.positions') ?? '{}');
     expect(Object.keys(positions)).toEqual([REF]);
