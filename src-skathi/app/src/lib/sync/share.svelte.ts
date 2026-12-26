@@ -1,18 +1,15 @@
 /**
- * The room's film sent from player to player: who offered it, who said yes, and how it goes.
+ * The room's film sent from player to player: who offered it, who said yes, and how it goes. The
+ * host does the sending (`$host/share`); the relay carries the members' words about it
+ * (`share-words.ts`) and no part of the film. What opens the film that arrives is `takeShared` in
+ * `apply`.
  *
- * The host does the sending (`$host/share`); the relay carries what the members say to each other about
- * it (`share-words.ts`) and no part of the film. This module is between the two. It sits beside the
- * wire, below `apply`: what opens the film that arrives is there (`takeShared`).
- *
- * What holds whatever else changes here:
- *
- * - **Nothing starts without a yes.** `confirmSend` and `confirmTake` are called from the two dialogs
- *   and from nowhere else, and before them nothing is read, announced or connected.
- * - **An offer, which holds addresses, goes to members who said yes and to nobody else**: a guest's to
- *   the sender, who hands it to the other guests. A member's `state` goes to the whole room, and has none.
- * - **The film's torrent settings hold**: the route is the torrents', and with a proxy set there is no
- *   sharing at all, since these connections cannot go through one.
+ * - **Nothing starts without a yes**: before `confirmSend` and `confirmTake`, called from the two
+ *   dialogs alone, nothing is read, announced or connected.
+ * - **An offer, which holds addresses, goes only to members who said yes**: a guest's to the
+ *   sender, who hands it on. A `state` goes to the whole room, and has none.
+ * - **The torrent settings hold**: the route is the torrents', and with a proxy set there is no
+ *   sharing, since these connections cannot go through one.
  */
 import { untrack } from 'svelte';
 
@@ -84,14 +81,14 @@ class Share {
     return this.role === 'guest' && wire.on && restated(this.film, wire.timeline.content);
   }
 
-  /// Whoever sends the film stopped, or left the room: no more of it comes, and what came is here.
-  /// Somebody who offers the same share in their place may be them, back under another id, and may be
-  /// anybody who was offered it: that is a question again, as an answer holds this player's addresses.
+  /// Whoever sends the film stopped, or left the room. Somebody who offers the same share in their
+  /// place may be anybody who was offered it: that is a question again, as an answer holds this
+  /// player's addresses.
   get senderGone(): boolean {
     return this.role === 'guest' && wire.on && (!this.offered?.from || this.offered.id !== this.id || this.offered.from !== this.from);
   }
 
-  /// The film stopped coming part of the way, and is offered anew: a share of its own, with a question of its own.
+  /// The film stopped coming part of the way, and is offered anew.
   get again(): boolean {
     return this.senderGone && this.onOffer && (this.own?.got ?? 0) < 1;
   }
@@ -149,8 +146,7 @@ export const proxied = (): boolean => torrentPrefs.proxy.trim() !== '';
 
 /**
  * This player has the room's film as a file of its own and may send it. `exact`: it is that very
- * release, as far as the room's words for it go. A file from a folder kept out of the history is never
- * offered: the room is told nothing of it, so there is no film to name here (`contentOf`).
+ * release, as far as the room's words for it go.
  */
 export function maySend(exact: boolean): boolean {
   const c = wire.timeline.content;
@@ -433,8 +429,8 @@ export function onShareWord(from: string, data: string) {
 function offeredBy(from: string, word: Extract<ShareWord, { t: 'share' }>) {
   if (share.role === 'sender' || !canShare()) return;
   const was = share.offered;
-  // One share at a time, and nobody takes over another's: a second sender, or somebody repeating the
-  // first one's words, is not heard while the first is in the room.
+  // One share at a time: a second sender, or somebody repeating the first one's words, is not heard
+  // while the first is in the room.
   if (was && was.from && was.from !== from && wire.members.some((m) => m.id === was.from)) return;
   if (was?.id === word.id && (was.key !== word.key || was.size !== word.size)) return;
   if (word.film.size && word.film.size !== word.size) return;

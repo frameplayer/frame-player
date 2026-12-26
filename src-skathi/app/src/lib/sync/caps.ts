@@ -1,25 +1,15 @@
 /**
- * What a player can open, as its `hello` tells the room (`Member.caps`).
+ * What a player can open, as its `hello` tells the room (`Member.caps`). The relay stores the words
+ * unread. A member whose list lacks a word cannot open that kind of source; one with no list ran a
+ * player that did not say, and is never warned about.
  *
- * A leaf, for the reason `protocol.ts` is one: the panel reads it to warn a
- * publisher, and the wire's setup sends it.
+ * - `torrent`: a magnet.
+ * - `url`: a web page's video, through yt-dlp.
+ * - `file`: one's own copy of a local file. Said for version 1's sake.
+ * - `share`: a file sent by another member (`share.svelte.ts`), asked about by the sender's
+ *   panel.
  *
- * The words are the clients' vocabulary, not the relay's — it stores them
- * unread, the `reason` rule — so a new one is a frontend change. A member whose
- * list lacks a word cannot open that kind of source; a member with no list at
- * all ran a player that did not say, and is never warned about.
- *
- * - `torrent`: a magnet, fetched by the player itself.
- * - `url`: a web page's video, resolved through yt-dlp.
- * - `file`: a local file, by opening one's own copy. Said for version 1's
- *   sake, which lists it; nothing here is warned about on it.
- *
- * - `share`: a file sent by another member (`share.svelte.ts`). Asked about by
- *   the sender's panel, not by `capFor`: without it a viewer opens their own copy.
- *
- * Version 1 lists `ready-progress` and `host-transfer` too; they are not read.
- * `resume` is the one word the relay does read — it holds a dropped member's
- * seat only for a player that lists it — and the wire adds it to this list.
+ * The wire adds `resume`, the one word the relay reads.
  */
 import { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from '../media-extensions';
 import type { ContentRef } from './protocol';
@@ -27,18 +17,15 @@ import type { ContentRef } from './protocol';
 export type ClientCap = 'torrent' | 'url' | 'file' | 'share';
 
 /**
- * What this build can open right now. A web page's video needs yt-dlp, which
- * is not part of the player (the viewer installs it from the link box) — so it
- * is on the list only when one was found.
+ * What this build can open right now. yt-dlp is not part of the player, so `url` is listed only
+ * when one was found.
  */
 export function clientCaps(ytdlp: boolean, shares = false): ClientCap[] {
   return ['torrent', ...(ytdlp ? (['url'] as const) : []), 'file', ...(shares ? (['share'] as const) : [])];
 }
 
-/// A link straight to a media file or a stream's playlist: mpv opens it with
-/// no yt-dlp, so every player can. The media files are the player's own lists
-/// (`media-extensions.ts`) — a shorter list here refused `.mpeg`, `.wmv` and
-/// the rest of what the player opens for want of a yt-dlp they do not need.
+/// A link straight to a media file or a stream's playlist: mpv opens it with no yt-dlp. The media
+/// files are the player's own lists, so nothing it opens is refused here.
 const DIRECT = new Set([...VIDEO_EXTENSIONS, ...AUDIO_EXTENSIONS, 'm3u8', 'mpd']);
 
 /** The word a member needs to open this, or null when everybody can. */

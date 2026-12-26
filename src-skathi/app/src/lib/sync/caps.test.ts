@@ -18,8 +18,7 @@ describe('capFor', () => {
   });
 
   it('opens a protocol mpv speaks itself without yt-dlp', () => {
-    // No extension, and no page either: refusing these "for want of yt-dlp"
-    // was wrong at once.
+    // No extension, and no page either.
     expect(capFor(url('rtsp://camera.example/stream'))).toBeNull();
     expect(capFor(url('srt://relay.example:9000'))).toBeNull();
     expect(capFor(url('rtmp://live.example/app/key'))).toBeNull();

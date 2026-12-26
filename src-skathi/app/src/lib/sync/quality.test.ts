@@ -17,9 +17,7 @@ import {
   type Settled,
 } from './quality';
 
-// Every mistake in this module is a plausible color: a dot that is wrong looks
-// exactly like a dot that works. So the thresholds are pinned where their
-// consequences begin, and the hysteresis is pinned in both directions.
+// The thresholds are pinned where their consequences begin, the hysteresis in both directions.
 
 describe('netLevel', () => {
   it('says nothing until there are enough round trips to mean something', () => {
@@ -101,8 +99,7 @@ describe('the word on the wire', () => {
   });
 
   it('shows nothing for a word from a newer build, or from none', () => {
-    // A room whose members run different builds is the ordinary case: an
-    // unknown word must be no dot, never a wrong one.
+    // An unknown word must be no dot, never a wrong one.
     expect(parseLink('excellent')).toBeNull();
     expect(parseLink('')).toBeNull();
     expect(parseLink(undefined)).toBeNull();
@@ -144,9 +141,8 @@ describe('settle', () => {
   });
 
   it('starts the wait again when the better verdict wavers', () => {
-    // A value sitting on a threshold is exactly what the hold is for: without
-    // the restart, two good readings either side of a bad one would count as
-    // twenty seconds of good.
+    // Without the restart, two good readings either side of a bad one would count as twenty seconds
+    // of good.
     let s = settle(at('poor-net'), 'good', 0);
     s = settle(s, 'poor-net', UPGRADE_HOLD_MS / 2);
     s = settle(s, 'good', UPGRADE_HOLD_MS);

@@ -7,12 +7,9 @@ import { soundText } from './sound';
 import { cast, session, type CastStatusMsg, type CastVerdict, type TvDevice, type Transport } from './state.svelte';
 
 /**
- * The current or the last session, as an issue report describes it: the
- * transport, the device by its **model** — what the device announces itself
- * as (`md` for Cast, `modelName` for DLNA, `model` for AirPlay), which the
- * rules record behavior by — and never by the name somebody gave it, what it
- * said it can do, and the last state it reported. Kept after the session ends:
- * a report is usually collected right after something went wrong.
+ * The current or the last session, as an issue report describes it: the device by its **model**,
+ * never by the name somebody gave it, what it said it can do, and its last state. Kept after the
+ * session ends.
  */
 export interface CastRecord {
   transport: Transport;
@@ -20,8 +17,8 @@ export interface CastRecord {
   /// Which protocols the row had, and what each said it accepts.
   capabilities: string;
   container: string | null;
-  /// The decision the session ran on — the Cast ladder's for Cast, AirPlay's for AirPlay, and for
-  /// DLNA its own (the file as it is, or converted): the Cast verdict says nothing about a renderer.
+  /// The decision the session ran on. For DLNA its own (as it is, or converted): the Cast verdict
+  /// says nothing about a renderer.
   verdict: string | null;
   /// The MIME type the renderer was given (DLNA), as negotiated against what it advertises.
   mime: string | null;
@@ -107,9 +104,8 @@ export function noteSession(status: Pick<CastStatusMsg, 'state' | 'error' | 'fet
   }
 }
 
-/// The queue moved the session to its next file: what was said of the previous one — the type it was
-/// sent as, its conversion, a refusal — does not describe this one. The connection, the device and
-/// the start stay, since the session does.
+/// The queue moved the session to its next file: what was said of the previous one does not
+/// describe it. The connection, the device and the start stay.
 export function noteNextItem(): void {
   if (!castRecord || castRecord.endedAt !== null) return;
   castRecord.mime = null;

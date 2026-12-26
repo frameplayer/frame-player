@@ -1,10 +1,6 @@
 /**
- * What the room's panel says, decided apart from how it is drawn.
- *
- * Everything here is made of what the wire already carries and of what this
- * player knows about itself. Nothing is said about another member's file beyond
- * the two verdicts they send themselves (`failed`, `unopenable`): how well a
- * member's copy matches is their own knowledge, and there is no field for it.
+ * What the room's panel says, decided apart from how it is drawn. Of another member's file only the
+ * two verdicts they send themselves are known (`failed`, `unopenable`).
  */
 
 import { pluginRef } from '../plugins/sources';
@@ -18,26 +14,24 @@ import { roomFilmOf } from './room-film';
 export type Face = 'entry' | 'room' | 'lost';
 
 /**
- * A dropped connection is still the room: the code and the members stay where
- * they were, with a line saying it is being got back to. It used to fall back to
- * the entry form, which read as having been thrown out.
+ * A dropped connection is still the room: the code and the members stay, with a line saying it is
+ * being got back to.
  */
 export function faceOf(phase: 'off' | 'connecting' | 'joined', room: string, creating = false): Face {
   if (phase === 'joined') return 'room';
   if (phase !== 'connecting') return 'entry';
   if (room !== '') return 'lost';
-  // A room being made is shown as one at once, its code still to come: the entry going away only
-  // when the answer came changed the panel's whole height twice in a second.
+  // A room being made is shown as one at once, its code still to come, or the panel's height would
+  // change twice in a second.
   return creating ? 'room' : 'entry';
 }
 
 // ---- the code ---------------------------------------------------------------
 
 /**
- * What a text put into the code's cells comes to: up to six characters of the
- * alphabet, the look-alikes folded, everything else dropped. A pasted
- * invitation, `https://relay/j/ABC123?v=2` or `frameplayer2://join/ABC123`, gives its
- * code, because the link is what people have at hand.
+ * What a text put into the code's cells comes to: up to six characters of the alphabet, the
+ * look-alikes folded, everything else dropped. A pasted invitation (`https://relay/j/ABC123?v=2`,
+ * `frameplayer2://join/ABC123`) gives its code.
  */
 export function codeFrom(raw: string): string {
   const link = /(?:\/j|\bjoin)\/+([^/?#\s]+)/i.exec(raw);
@@ -55,9 +49,8 @@ export function codeFrom(raw: string): string {
 }
 
 /**
- * The link a friend can be sent: the relay's page, which opens the player. `v=2` says which
- * player made it, so the page can offer that one first; a relay that does not know the parameter
- * serves the page it always has.
+ * The link a friend can be sent: the relay's page, which opens the player. `v=2` says which player
+ * made it, so the page can offer that one first.
  */
 export function inviteLink(relay: string, room: string): string {
   const base = relay.trim().replace(/\/+$/, '');
@@ -85,10 +78,8 @@ export function initialOf(name: string): string {
 }
 
 /**
- * The word at a member's row's end. Each not-ready reason has its own, because
- * each asks something different of whoever is waiting: a release nobody seeds,
- * a network that lets no peer in and a download slower than the film are three
- * conversations, and "loading" was all of them.
+ * The word at a member's row's end. Each not-ready reason has its own, because each asks something
+ * different of whoever is waiting.
  */
 export type MemberTag =
   | 'loading'
@@ -110,31 +101,28 @@ const WAIT_TAGS: ReadonlySet<string> = new Set(['opening', 'resolving', 'no-peer
 export interface MemberState {
   /// The word at the row's end; null is the tick.
   tag: MemberTag;
-  /// The room is standing still for this member, as opposed to one it has
-  /// stopped waiting for.
+  /// The room is standing still for this member.
   holding: boolean;
-  /// Not ready, and the room went on without them (`Member.late`): the row
-  /// says so, and the host may ask the room to wait again.
+  /// Not ready, and the room went on without them (`Member.late`): the host may ask it to wait
+  /// again.
   late: boolean;
   /// The dot on the circle: the worse of readiness and the connection.
   dot: QualityLevel;
 }
 
 /**
- * A relay older than this build sends no reason at all, and a member running a
- * newer one may send a word this build has never heard of: an unready member is
- * then `loading`, and a ready one has the tick.
+ * An older relay sends no reason, and a newer member may send an unknown word: an unready member is
+ * then `loading`, a ready one has the tick.
  */
 export function memberState(member: Member, link: LinkWord | null): MemberState {
   const reason = member.reason ?? '';
   const late = member.late === true;
   const holding = !member.ready;
-  // Coming back: not left, and not waited for. Whatever they last said about
-  // themselves is from before the connection went.
+  // Coming back. What they last said about themselves is from before the connection went.
   if (member.away === true) return { tag: 'away', holding: false, late: false, dot: 'fair' };
   if (reason === 'failed' || reason === 'unopenable') return { tag: reason, holding, late: false, dot: 'poor' };
   const level: QualityLevel = link ? levelOf(link) : 'good';
-  // Watching something else is not a fault: the dot is still their connection.
+  // Not a fault: the dot is still their connection.
   if (reason === 'elsewhere') return { tag: 'elsewhere', holding: false, late: false, dot: level };
   if (member.ready && !late) return { tag: null, holding, late, dot: level };
   return {
@@ -145,18 +133,14 @@ export function memberState(member: Member, link: LinkWord | null): MemberState 
   };
 }
 
-/**
- * The members the room has stopped waiting for, for the line that says it is
- * playing without them.
- */
+/** The members the room has stopped waiting for. */
 export function lateMembers(members: readonly Member[], me: string): Member[] {
   return members.filter((m) => m.late === true && m.id !== me);
 }
 
 /**
- * Who in the room could not open this, as far as their players said
- * (`Member.caps`). A member whose player said nothing — an older build — is not
- * counted: not knowing is not a reason to warn.
+ * Who in the room could not open this, as far as their players said (`Member.caps`). A member whose
+ * player said nothing is not counted.
  */
 export function cannotOpen(ref: ContentRef | null, members: readonly Member[], me: string): Member[] {
   const need = capFor(ref);
@@ -165,10 +149,8 @@ export function cannotOpen(ref: ContentRef | null, members: readonly Member[], m
 }
 
 /**
- * What the host may do about a member, from the "⋯" beside their row: hand them
- * the host's role, or keep the room waiting for one it went on without. Only
- * the host has any, never about themselves, and each only where the relay
- * understands the message. The order is the menu's.
+ * What the host may do about a member, from the "⋯" beside their row. Only the host has any, never
+ * about themselves, and each only where the relay understands the message. The order is the menu's.
  */
 export type MemberAction = 'host' | 'wait';
 
@@ -185,9 +167,8 @@ export function memberActions(
 }
 
 /**
- * A member's player as a person reads it: `fp2/2.0.0-beta.84` is version
- * 2.0.0-beta.84 of this player. Anything else is shown as it came, which is
- * what a third-party client named itself.
+ * A member's player as a person reads it: `fp2/2.0.0-beta.84` is version 2.0.0-beta.84 of this
+ * player. Anything else is shown as it came.
  */
 export function appVersion(app: string | undefined): { version: string } | { other: string } | null {
   const raw = (app ?? '').trim();

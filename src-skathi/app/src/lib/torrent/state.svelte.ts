@@ -1,10 +1,7 @@
 /**
- * What the player knows about the torrent feeding it: the shapes Rust hands
- * over, the one reactive object every surface reads (`torrent`), and the
- * question the buffer map answers for the previews (`positionBuffered`).
- *
- * A leaf on purpose — everything else under `torrent/` writes into this object,
- * so it imports none of them.
+ * What the player knows about the torrent feeding it: the host's shapes, the one reactive object
+ * every surface reads (`torrent`), and whether a position is on disk (`positionBuffered`).
+ * Everything else under `torrent/` writes into it, so it imports none of them.
  */
 
 import type { FeedItem } from '../feed';
@@ -22,13 +19,12 @@ export interface TorrentInfo {
   info_hash: string;
   name: string | null;
   files: TorrentFile[];
-  /// The trackers the torrent itself names, capped in Rust (`trackers_of`).
-  /// Only ever used to build a magnet for somebody *else* to open — see
-  /// `magnetFor`.
+  /// The trackers the torrent itself names, capped by the host (`trackers_of`). Only for building a
+  /// magnet for somebody else to open (`magnetFor`).
   trackers: string[];
   /// The folder this add created, when the host is sure it did (it was not on disk and every
-  /// download root could be searched). Only the catalog's Tracks look reads it: it removes a
-  /// release afterwards only by this path.
+  /// download root could be searched). The catalog's Tracks look removes a release only by this
+  /// path.
   created?: string | null;
 }
 
@@ -53,59 +49,42 @@ export interface PortStatus {
 }
 
 class TorrentState {
-  /// Merged, sorted, non-overlapping.
+  /// Stretches of the playing file that are on disk, as fractions 0..1. Merged, sorted,
+  /// non-overlapping.
   buffered = $state<[number, number][]>([]);
-  /// The torrent feeding the player, if any. Kept after the file is chosen
-  /// because the file picker, the queue and the info panel all read it.
+  /// The torrent feeding the player, if any. Kept after the file is chosen: the file picker, the
+  /// queue and the info panel read it.
   info = $state<TorrentInfo | null>(null);
   /// Live figures for the file being played. Null when nothing is polling.
   status = $state<TorrentStatus | null>(null);
-  /// Since when the swarm has had nobody in it, or 0.
-  ///
-  /// A count of zero is an ordinary reading for the first few seconds of any
-  /// torrent and a diagnosis after half a minute, and the player had no way to
-  /// tell those apart: "Подключаемся к раздаче…" stood unchanged for as long as
-  /// it took the viewer to give up. Kept here rather than derived because it is
-  /// a fact about *time*, and the status object is what carries the moment.
+  /// Since when the swarm has had nobody in it, or 0. No peers is ordinary for the first seconds
+  /// and a diagnosis after half a minute.
   peerlessSince = $state(0);
-  /// A magnet is being resolved: the DHT lookup that turns an info hash into a
-  /// file list, which routinely takes ten seconds and can take ninety.
+  /// A magnet is being resolved into a file list: often ten seconds, up to `RESOLVE_TIMEOUT` (90 s)
+  /// and, after a cached add that timed out, a second one.
   resolving = $state(false);
-  /// When that resolve started, so the wait can show a clock.
-  ///
-  /// It is the longest wait anywhere in the player — `RESOLVE_TIMEOUT` is 90 s,
-  /// and a cached-metadata add that times out falls through to a second one —
-  /// and it is the one wait with no percentage to report, because nothing can be
-  /// counted until the metadata arrives whole. A number that moves is the whole
-  /// difference between a player that is still looking and one that has hung.
+  /// When that resolve started, so the wait, which has no percentage to report, can show a clock.
   resolvingSince = $state(0);
 
-  /// The resolve under way is an open of the viewer's, which they can call off (`cancelOpening`).
-  /// Not a room's film nor a torrent's replacement: those are let go of where they were started.
+  /// The resolve under way is an open of the viewer's, which they can call off (`cancelOpening`):
+  /// not a room's film nor a torrent's replacement.
   resolvingOpen = $state(false);
-  /// What the router last said about the forwarded port, and whether an answer
-  /// is being waited for. Read only by the settings row — see `refreshPortStatus`.
+  /// What the router last said about the forwarded port. Read only by the settings row
+  /// (`refreshPortStatus`).
   portStatus = $state<PortStatus | null>(null);
   portChecking = $state(false);
-  /// A newer upload found in the feed a torrent came from, by the info hash
-  /// of the torrent it would replace. Session-only: it is a reading of
-  /// somebody else's feed, and a stored one would outlive being true.
+  /// A newer upload found in the feed a torrent came from, by the info hash of the torrent it would
+  /// replace. For the run only: a stored one would outlive being true.
   feedUpdates = $state<Record<string, FeedItem>>({});
 }
 
 export const torrent = new TorrentState();
 
 /**
- * Is this position of the playing file on disk?
- *
- * The gate for previews before a file is complete: a position inside a buffered
- * range can be decoded, one outside would read zeros out of the sparse file and
- * produce a black frame with nothing to say it went wrong. Fractional rather
- * than in seconds because the map is of *bytes* — for a variable-bitrate file
- * the two are not proportional, so this is an approximation, and a deliberately
- * conservative one: `MARGIN` keeps requests away from the edge of a band, where
- * the byte-to-time estimate is least trustworthy and a GOP may start before the
- * range does.
+ * Is this position of the playing file on disk? One outside a buffered range would read zeros out
+ * of the sparse file and decode to a silent black frame. The map is of *bytes*, so with a variable
+ * bitrate the time is an estimate; the margin keeps away from the edges, where a GOP may also start
+ * before the range does.
  */
 const BUFFER_MARGIN = 0.004;
 

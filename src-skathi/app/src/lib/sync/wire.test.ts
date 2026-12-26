@@ -12,12 +12,8 @@ import {
 } from './wire.svelte';
 import type { Timeline } from './protocol';
 
-// `socketUrl` turns a setting a person typed into the address a socket opens,
-// and it is worth a test for the reason the rest of this suite exists: both ways
-// of being wrong are silent. Too strict and the relay is simply unreachable with
-// nothing on screen explaining why; too lax and the room's contents — a code, a
-// name, the title of what everybody is watching — cross the internet in the
-// clear.
+// `socketUrl` is wrong in silence both ways: too strict and the relay is unreachable, too lax and
+// the room crosses the internet in the clear.
 
 describe('the room server setting', () => {
   beforeEach(() => localStorage.removeItem('frameplayer.relay'));
@@ -33,10 +29,7 @@ describe('the room server setting', () => {
   });
 
   it('falls back to the default when cleared, rather than turning the feature off', () => {
-    // The whole reason `setRelayUrl` removes the key instead of storing a blank:
-    // the settings field is pre-filled, so "clear it" is the obvious gesture for
-    // "go back to normal" — and storing '' would instead leave the player with
-    // no relay at all and a dialog refusing to open a room.
+    // Clearing the pre-filled field has to mean "back to the default", not "no relay at all".
     setRelayUrl('https://relay.example');
     setRelayUrl('');
     expect(relayUrl()).toBe(DEFAULT_RELAY);
@@ -66,25 +59,18 @@ describe('socketUrl', () => {
   });
 
   it('keeps a path, so a relay behind a prefix works', () => {
-    // A reverse proxy putting it under /sync is an ordinary deployment, and
-    // silently dropping the prefix would produce a 404 that reads as the relay
-    // being down.
+    // A reverse proxy putting it under /sync is an ordinary deployment.
     expect(socketUrl('https://example.invalid/sync')).toBe('wss://example.invalid/sync/ws');
     expect(socketUrl('https://example.invalid/sync/')).toBe('wss://example.invalid/sync/ws');
   });
 
   it('refuses cleartext to anywhere but this machine', () => {
-    // The relay carries what everybody in the room is watching. Over `ws://`
-    // that is handed to every network between here and there — and the failure
-    // would be invisible, because it works.
     expect(socketUrl('http://relay.example')).toBeNull();
     expect(socketUrl('ws://relay.example')).toBeNull();
     expect(socketUrl('http://192.168.1.10:8080')).toBeNull();
   });
 
   it('allows cleartext on loopback, which is the development case', () => {
-    // It never leaves the machine, and requiring a certificate to run
-    // `go run ./server` would mean the local case is the awkward one.
     expect(socketUrl('http://127.0.0.1:8080')).toBe('ws://127.0.0.1:8080/ws');
     expect(socketUrl('http://localhost:8080')).toBe('ws://localhost:8080/ws');
     expect(socketUrl('ws://127.0.0.1:8080')).toBe('ws://127.0.0.1:8080/ws');
@@ -100,9 +86,7 @@ describe('socketUrl', () => {
 });
 
 describe('the watchdog', () => {
-  // A socket whose network went away says nothing until TCP gives up, minutes
-  // later; the pings the clock loop sends are what notices. Three missed in a
-  // row close it and open another.
+  // A socket whose network went away says nothing: the clock loop's pings are what notices.
   const ping = (c: number, answered = false) => ({ c, answered });
 
   it('counts only the pings that have had their chance', () => {
@@ -123,9 +107,8 @@ describe('the watchdog', () => {
 });
 
 describe('another member moving the room', () => {
-  // What cancels a frame step waiting to be published (`stepFrame`): a seek,
-  // Play or Pause, a speed, another film — and not a restatement, which
-  // re-sends a playing room's position projected to its own moment.
+  // What cancels a frame step waiting to be published (`stepFrame`): a seek, Play or Pause, a
+  // speed, another film, and not a restatement.
   const tl = (over: Partial<Timeline> = {}): Timeline => ({
     content: { kind: 'url', url: 'a', title: 'a', duration: 100 },
     tracks: null,

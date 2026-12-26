@@ -1,12 +1,6 @@
 /**
- * The readiness rule, which is the one decision in watching together that
- * cannot be seen from outside.
- *
- * Every case below is a room's evening going wrong in one of two directions,
- * and neither prints anything: a member stuck "loading" freezes the film for
- * everybody until the relay's grace expires, and a member who claims to be
- * ready while nothing is on their screen is simply left behind. Both had
- * shipped, at the same time, in the same expression.
+ * The readiness rule. A member stuck "loading" freezes the film for everybody; one who claims to be
+ * ready with nothing on screen is left behind. Neither shows from outside.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -39,8 +33,7 @@ describe('holding the room up', () => {
   it('does while the room is being caught up with', () => {
     // Nothing open, and the room is watching something we are about to fetch.
     expect(isBusy(guest({ hasFile: false, playing: false }))).toBe(true);
-    // ...and while the fetch itself runs, even though the previous film is
-    // still on screen and looks perfectly healthy.
+    // ...and while the fetch itself runs, the previous film still on screen.
     expect(isBusy(guest({ opening: true }))).toBe(true);
   });
 
@@ -49,41 +42,29 @@ describe('holding the room up', () => {
   });
 
   it('does when mpv has been handed a file it has not started playing', () => {
-    // **The case a viewer found.** `filename` is set the moment a load is
-    // issued, so a torrent that never delivers a byte is indistinguishable from
-    // one that is playing by every mirror in the player — and this player was
-    // announcing itself ready in front of a black window while the room went on
-    // without it.
+    // `filename` is set the moment a load is issued, so a torrent that never delivers a byte looks
+    // open by every other mirror.
     expect(isBusy(guest({ playing: false }))).toBe(true);
   });
 
   it('stops once the attempt has definitively failed', () => {
-    // The other half of the same report. A magnet that timed out will not
-    // resolve on the next tick either, so going on saying "buffering" asks an
-    // evening to wait for something that is not coming — which is what it did,
-    // for the rest of the session, until the relay stopped listening.
+    // A magnet that timed out will not resolve on the next tick either.
     expect(isBusy(guest({ hasFile: false, playing: false, failed: true }))).toBe(false);
   });
 
   it('stops at once when a file of the viewer\'s own could not be opened', () => {
-    // **The case an on-screen test found.** The host opened a broken file in a
-    // room: mpv was left with nothing, the room still had its film, and nothing
-    // the room had asked for had failed — so this said "opening" until the
-    // relay's grace ran out and the room named the host late. A failed load is
-    // an answer, not a wait.
+    // A failed load of the viewer's own is an answer, not a wait.
     expect(readinessOf(guest({ hasFile: false, playing: false, ownFailed: true }))).toEqual({
       ready: true,
       reason: 'failed',
     });
-    // ...and it is over the moment anything is open again — the room's film,
-    // on the way back to it, is waited for as any open is.
+    // ...and over the moment anything is open again.
     expect(isBusy(guest({ playing: false, ownFailed: true }))).toBe(true);
     expect(readinessOf(guest({ hasFile: false, opening: true, ownFailed: true })).reason).toBe('opening');
   });
 
   it('stops for something this player cannot open at all', () => {
-    // A local file, or one somebody has hidden: waiting changes nothing, and
-    // the panel is what tells the viewer to open their own copy.
+    // Waiting changes nothing.
     expect(isBusy(guest({ hasFile: false, playing: false, unopenable: true }))).toBe(false);
   });
 
@@ -92,16 +73,12 @@ describe('holding the room up', () => {
   });
 
   it('is decided by the open in flight, not by what is on screen', () => {
-    // Opening outranks a failure and an unopenable reference alike: those
-    // describe the *previous* answer, and this one has not come back yet.
+    // Those describe the *previous* answer.
     expect(isBusy(guest({ opening: true, failed: true, unopenable: true }))).toBe(true);
   });
 });
 
-// What the others are told. Not decoration: "loading" for all of it is what
-// made a room unable to distinguish somebody two minutes into a download from
-// somebody whose torrent never resolved, and the second is when you stop
-// waiting and start talking to them.
+// What the others are told.
 describe('what the room is told', () => {
   const reason = (over: Partial<Readiness> = {}) => readinessOf(guest(over)).reason;
 
@@ -130,7 +107,6 @@ describe('what the room is told', () => {
 
   it('says nothing about the room once this viewer is watching something else', () => {
     // A failure that a viewer has answered by opening their own copy is over.
-    // What the room needs from them now is a position, not an excuse.
     expect(reason({ failed: true })).toBe('');
     expect(reason({ unopenable: true })).toBe('');
   });
@@ -141,8 +117,6 @@ describe('why a torrent is slow', () => {
 
   it('names the swarm, not the player', () => {
     expect(swarmReason(swarm)).toBe('no-peers');
-    // Addresses arriving and no connection made: the signature of a filter, or
-    // of a machine nobody can dial.
     expect(swarmReason({ ...swarm, seen: 40 })).toBe('no-connect');
     expect(swarmReason({ ...swarm, peers: 3, downBps: 200_000, needBps: 600_000 })).toBe('slow');
     // Fast enough, or nothing to compare with: plain buffering.

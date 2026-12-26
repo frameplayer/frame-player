@@ -1,9 +1,8 @@
 /**
- * What the members of a room say to each other about a shared file, past the timeline (`sendSignal`).
- *
- * Pure. The relay passes a word on unread, so every field of one is another player's and is checked
- * here; nothing else reads `data`. Addresses are in `offer` alone, and an offer is said only to members
- * who agreed to take part (`share.svelte.ts`).
+ * What the members of a room say to each other about a shared file, past the timeline
+ * (`sendSignal`). Pure. The relay passes a word on unread, so every field is checked here and
+ * nothing else reads `data`. Addresses are in `offer` alone, said only to members who agreed to
+ * take part (`share.svelte.ts`).
  */
 import { cleanLine } from '../plugins/film';
 import type { ShareFault, ShareLink, ShareOffer, ShareUdp } from '$host/share';

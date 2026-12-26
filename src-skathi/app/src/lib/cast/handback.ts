@@ -24,10 +24,9 @@ export function stopPoll() {
   }
 }
 
-/// The end of a session still under way: from the moment the session stops being active to the
-/// moment its connection is let go and its fields are cleared. A start waits for it
-/// (`endSettled`), or that end would disconnect the new session's connection — the same transport
-/// is one connection on the host — and clear what the new session had just set.
+/// The end of a session still under way. A start waits for it (`endSettled`), or that end would
+/// disconnect the new session's connection (one per transport on the host) and clear what it had
+/// just set.
 let ending: Promise<void> = Promise.resolve();
 
 /// Resolves once no end of a session is under way.
@@ -36,20 +35,18 @@ export function endSettled(): Promise<void> {
 }
 
 /**
- * End the session and hand playback back to mpv.
- *
- * Every path through here raises a popup — this is what closes the sticky
- * "connecting" one on failures, per the OSD contract.
+ * End the session and hand playback back to mpv. Every path raises a popup, which replaces the
+ * sticky "connecting" one.
  */
 export async function endCast(opts: {
   osd: string;
   resumeLocal: boolean;
   resumePaused?: boolean;
 }): Promise<void> {
-  // Whatever was in flight for this session (a start, a poll, a conversion) is no longer in charge.
+  // Whatever was in flight for this session is no longer in charge.
   session.attempt++;
-  // The file the session handed back belongs to: another opened while this end waits (for the
-  // encoder, for the transport) is not sought to this one's place nor unpaused on its account.
+  // The load the session handed back belongs to: another one opened while this end waits is neither
+  // sought nor unpaused.
   const file = player.filePath;
   // …nor the same path opened again: the path alone cannot tell that apart.
   const loaded = frameStepLoadToken();
@@ -67,16 +64,14 @@ export async function endCast(opts: {
   const handoverOf = session.handoverOf;
   session.handover = null;
   session.handoverOf = null;
-  // Raised before `active` falls, lowered once the transport is let go: what this session hid
-  // from the television stays hidden while it can still show it.
+  // What this session hid from the television stays hidden until the transport is let go.
   cast.closing++;
   cast.active = false;
   cast.state = 'idle';
   cast.deviceName = null;
   cast.kind = null;
-  // A prepare and a conversion die with the session (harmless when none runs), a start still
-  // reading its file included. Both awaited: a stop that reached the host after the next start (a
-  // prepare, or a conversion offered and accepted right after this) would end that one instead.
+  // A prepare and a conversion die with the session. Awaited: a stop that reached the host after
+  // the next start would end that one instead.
   let reported = 0;
   try {
     await castPrepareCancel().catch(() => {});
@@ -85,7 +80,7 @@ export async function endCast(opts: {
   } finally {
     cast.closing--;
   }
-  // A converted DLNA stream begins at zero where the conversion began: its clock is relative.
+  // A converted DLNA stream's clock begins at zero where the conversion began.
   const lastTime = reported > 0 ? reported + session.convertOffset : 0;
   session.conversion = null;
   session.convertRemembered = false;
@@ -94,18 +89,16 @@ export async function endCast(opts: {
   session.convertOf = null;
   cast.converting = false;
   session.airplayLive = false;
-  // The prepared copy of a private file must not outlive its session, and
-  // with the cache set to "keep nothing" neither does anyone else's; a public
-  // one otherwise stays cached so re-casting it is instant. (HLS sessions are
-  // cleaned Rust-side with the server.)
+  // A private file's copy must not outlive its session, nor anyone's with the cache set to "keep
+  // nothing". The host cleans HLS sessions itself.
   if (session.preparedPath && (session.preparedHidden || castCacheCapGb() === 0)) {
     void castForgetPrepared({ path: session.preparedPath }).catch(() => {});
   }
   session.preparedPath = null;
   session.preparedHidden = false;
   session.dlnaPath = null;
-  // Where the file lies is what Now Playing's veil reads for as long as a transport is being let go:
-  // with another end still under way these stay, and that one clears them.
+  // Now Playing's veil reads these while a transport is being let go: another end still under way
+  // clears them.
   if (cast.closing === 0) {
     session.castSrcPath = null;
     session.castDiskPath = null;
@@ -125,14 +118,12 @@ export async function endCast(opts: {
     const same = () => player.hasFile && player.filePath === file && frameStepLoadToken() === loaded;
     if (!wasActive || handover === 'local' || !opts.resumeLocal || !same()) return;
     // A file paused for a television that never had it is resumed only while mpv is still on that
-    // load: another opened meanwhile is somebody else's to play or pause.
+    // load.
     if (handover === 'queued' && handoverOf && !stillOn(handoverOf)) return;
-    // A file the television never had stays at its own place: what the television reports is the
-    // file before's.
+    // What the television reports is the file before's: this one stays at its own place.
     const target = handover === 'queued' ? 0 : lastTime > 0 ? lastTime : cast.time;
-    // The frame stepper may have left mpv decoding backward when the cast began.
-    // Refused, mpv is still backward: neither the seek nor the resume is sent,
-    // since either would run backward.
+    // The frame stepper may have left mpv decoding backward; if it refuses to turn, neither the
+    // seek nor the resume is sent.
     const forward = await (frameStepBeforeSeek() ?? Promise.resolve()).then(
       () => true,
       () => false,
@@ -146,8 +137,8 @@ export async function endCast(opts: {
       await setProperty('pause', false).catch(() => {});
     }
   } finally {
-    // Let go, cleared and handed back: a start waiting for this end may begin — not before the
-    // handback, whose seek and unpause would otherwise land on the session that start makes.
+    // Only now may a waiting start begin: the seek and the unpause above would otherwise land on
+    // its session.
     ended();
   }
 }

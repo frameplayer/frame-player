@@ -1,6 +1,6 @@
 /**
- * A plugin's film as a room was told of it, read from what another member's player sent: the relay passes
- * the content on unread, so every field is checked here, and nothing else reads them. Pure.
+ * A plugin's film as a room was told of it. The relay passes on unread what another member's player
+ * sent, so every field is checked here, and nothing else reads them. Pure.
  */
 import { cleanLine } from '../plugins/film';
 import { referable } from '../plugins/sources';
