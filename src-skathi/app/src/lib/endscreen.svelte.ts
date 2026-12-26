@@ -27,6 +27,7 @@ import { secondsLeft } from './end-layout';
 import { samePath } from './format';
 import { frameStep } from './frame-step.svelte';
 import { t } from './i18n.svelte';
+import { opening } from './open.svelte';
 import { osd, showOsd } from './osd.svelte';
 import { creditsOf, introOf, type FoundSpan } from './skip-detect.svelte';
 import { listedOf } from './skip-listed.svelte';
@@ -37,7 +38,11 @@ import { startsWellBefore } from './skip-asked';
 import { jumpToChapter, openEntry, playback, seekToTime } from './playback.svelte';
 import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './player.svelte';
 import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbor, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
+import { onSwitchOver, switchPending } from './plugins/variants.svelte';
+import { parseQueuedRef, wholeOf } from './queue-ref';
+import { parseTorrentUrl, sourceId } from './source';
 import { step } from './step-engine.svelte';
+import { torrent } from './torrent/state.svelte';
 import { wire } from './sync/wire.svelte';
 
 /// Fetch the poster this many seconds before the end, so the card is not blank
@@ -356,6 +361,10 @@ let endHandled = false;
 /// The end handled last had no next entry: only such an end is handled again when the queue grows (`onFolderGrew`),
 /// not one that had a next entry and was left without a countdown on purpose (auto-advance off at the time).
 let endWithoutNext = false;
+/// The countdown to the next film was held back, or stopped, for another stream of this one (`switchPending`).
+let endHeld = false;
+/// The same of an offer of it on the credits.
+let offerHeld = false;
 
 /// Take the skip offer — from the button or from Enter, which is why it is a
 /// function and not an inline handler.
@@ -425,6 +434,11 @@ function waitOf(hint: SkipHint): ReturnType<typeof waitFor> {
   // television gets ready, and the next episode opened under it would go to
   // the television in the middle of its hand-over.
   if (playback.session) return button('a cast session');
+  // The viewer waits for this film in another voice or with other subtitles.
+  if (hint.entry && switchPending()) {
+    offerHeld = true;
+    return button('another stream of this film is on its way');
+  }
   if (roomHolds()) return button('a room somebody else drives');
   const { skipIntro, skipCredits, keepFirstIntro, autoAdvance } = playlist;
   return waitFor(hint, { skipIntro, skipCredits, keepFirstIntro, autoAdvance, first: firstEpisode(path), always: alwaysSkips(path) });
@@ -576,16 +590,35 @@ export function dropAutoSkip() {
 }
 
 export function cancelAdvance() {
+  endHeld = false;
   clearTimeout(advanceTimer);
   clearInterval(secondsTimer);
   endOfFile.advancing = false;
 }
 
+/// Another stream of the film was asked for: a countdown under way stops, and starts again if none comes.
+export function holdAdvance() {
+  const held = endHeld || endOfFile.advancing;
+  cancelAdvance();
+  endHeld = held;
+}
+
+onSwitchOver(() => {
+  // Its time on screen ran out meanwhile: the offer is first shown from here, as when the next file comes late.
+  if (offerHeld && !endOfFile.hint) endOfFile.nextLate = playback.position;
+  offerHeld = false;
+  if (!endHeld) return;
+  endHeld = false;
+  if (!endHandled || endOfFile.dismissed || !player.eofReached) return;
+  endHandled = false;
+  onReachedEnd();
+});
+
 /// Open what the end screen offers: its buttons, and Enter. Through the verb, as
 /// the queue's rows are: a room and a television have their say.
 export function openFromEnd(entry: PlaylistEntry) {
   cancelAdvance();
-  openEntry(entry);
+  openEntry(entry, neighbor(-1)?.index === entry.index && neighbor(1)?.index !== entry.index ? -1 : 1);
 }
 
 /// Put the end screen away and leave the last frame in view. A countdown would
@@ -622,6 +655,11 @@ export function onReachedEnd() {
     if (prev) await ensurePoster(prev.path);
   })();
   if (!next || !playlist.autoAdvance || roomHolds()) return;
+  // The viewer waits for this film in another voice or with other subtitles: its end comes again with that stream.
+  if (switchPending()) {
+    endHeld = true;
+    return;
+  }
   endOfFile.advancing = true;
   endOfFile.seq++;
   clearTimeout(advanceTimer);
@@ -632,12 +670,20 @@ export function onReachedEnd() {
   advanceTimer = setTimeout(() => {
     clearInterval(secondsTimer);
     endOfFile.advancing = false;
+    // The plugin's own replacement, which no choice of the viewer's announced.
+    if (switchPending()) {
+      endHeld = true;
+      return;
+    }
     // Re-read rather than closing over `next`: the countdown outlives several
     // frames, and the queue can be edited from the panel while it runs.
     const target = neighbor(1);
     if (!target || roomHolds()) return;
+    // The viewer waits for something they opened meanwhile, a torrent still being looked for: going on by itself
+    // would be the newer open and call it off (`claimQueue`).
+    if (opening.busy || torrent.resolvingOpen) return;
     const from = player.filePath;
-    openEntry(target);
+    openEntry(target, 1);
     void announceNext(from, target.path, target.title);
   }, ADVANCE_MS);
 }
@@ -673,7 +719,13 @@ const ANNOUNCE_POLL_MS = 100;
  * longer playing.
  */
 const announceNext = (from: string | null, path: string, title: string) =>
-  sayOnceShown(from, (now) => samePath(now, path), () => showOsd(t('osd.next_file', { title })));
+  sayOnceShown(from, (now) => samePath(now, path) || sourceId(now) === sourceId(path) || isOfTorrent(now, path), () => showOsd(t('osd.next_file', { title })));
+
+/** Whether `now` plays a file of the torrent that was queued whole as `path`. */
+export function isOfTorrent(now: string, path: string): boolean {
+  const ref = parseQueuedRef(path);
+  return ref?.file === null && parseTorrentUrl(now)?.infoHash === (wholeOf(ref.key)?.hash ?? ref.key);
+}
 
 /** The same for undo's film (`undo.ts`): `say` once the file `arrived` knows has replaced `from`. */
 export async function sayOnceShown(from: string | null, arrived: (path: string) => boolean, say: () => void) {
@@ -709,6 +761,7 @@ export function resetSkipGuard() {
   endOfFile.auto = null;
   endOfFile.autoRefused = [];
   endOfFile.nextLate = null;
+  offerHeld = false;
   lackedNextAt = null;
   travel = null;
   carriedTo = null;

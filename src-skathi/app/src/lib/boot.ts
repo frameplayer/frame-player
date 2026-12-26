@@ -69,6 +69,7 @@ import {
   USE_STEP_ENGINE,
 } from './step-engine.svelte';
 import { initDeepLinks } from './sync/link.svelte';
+import { addToQueue, initQueueMix } from './queue-mix.svelte';
 import { setAsidePackages } from './plugins/link-install.svelte';
 import { refreshDefaultApp } from './default-app.svelte';
 import { loadThumbPrefs } from './thumbs.svelte';
@@ -379,8 +380,12 @@ export async function boot() {
 
   initFramePosters();
 
+  initQueueMix();
   unlisteners.push(
     mainWindow.onDragDrop((event) => {
+      // Over the open queue the files are for it, and what plays is left alone.
+      const onQueue = 'position' in event && overQueue(event.position);
+      overlays.queueDrop = onQueue && event.type !== 'drop';
       // What the home screen says over itself while files hang over it.
       if (event.type === 'enter') {
         home.dragging = true;
@@ -391,7 +396,8 @@ export async function boot() {
       else if (event.type !== 'over') home.dragging = false;
       if (event.type === 'drop' && event.paths.length > 0) {
         const films = setAsidePackages(event.paths);
-        if (films.length) {
+        if (films.length && onQueue) void addToQueue(films.map((src) => ({ src })));
+        else if (films.length) {
           void unstashMini();
           void loadFiles(films);
         }
@@ -646,10 +652,17 @@ export async function boot() {
     }
     if (chrome.fileDialogOpen || settingsHaveKey()) return;
     hideTooltip();
-    dismissMenus('window blur');
+    dismissMenus('window blur', true);
   };
   window.addEventListener('blur', closeMenusOnBlur);
   unlisteners.push(() => window.removeEventListener('blur', closeMenusOnBlur));
+}
+
+/** Whether a point of the page, in physical px, is on the open queue. */
+function overQueue({ x, y }: { x: number; y: number }): boolean {
+  const box = overlays.menu === 'queue' ? document.querySelector('.menu.queue')?.getBoundingClientRect() : null;
+  const k = window.devicePixelRatio || 1;
+  return !!box && x / k >= box.left && x / k <= box.right && y / k >= box.top && y / k <= box.bottom;
 }
 
 export function shutdown() {

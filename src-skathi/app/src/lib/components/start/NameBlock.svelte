@@ -28,11 +28,13 @@
     onOpenCatalog: (() => void) | null;
     /// The sections of the plugins that are on: each is a way in, like the catalog.
     sections?: readonly { key: string; label: string; glyph: string | null; icon: string | null; open: () => void }[];
+    /// Null until there is a saved playlist.
+    onOpenPlaylists?: (() => void) | null;
     onOpenRoom: () => void;
     onOpenSettings: () => void;
   }
 
-  let { left = false, size, low, first, news, onOpenFile, onOpenLink, onOpenCatalog, sections = [], onOpenRoom, onOpenSettings }: Props = $props();
+  let { left = false, size, low, first, news, onOpenFile, onOpenLink, onOpenCatalog, sections = [], onOpenPlaylists = null, onOpenRoom, onOpenSettings }: Props = $props();
 
   const support = $derived(supportUrl(locale()));
 
@@ -65,6 +67,11 @@
     {#if onOpenCatalog}
       <button class="way" onclick={onOpenCatalog}>
         <Glyph name="search" size={15} /><span>{t('start.catalog')}</span>
+      </button>
+    {/if}
+    {#if onOpenPlaylists}
+      <button class="way" onclick={onOpenPlaylists}>
+        <Glyph name="queue" size={15} /><span>{t('playlists.title')}</span>
       </button>
     {/if}
     {#each sections as section (section.key)}

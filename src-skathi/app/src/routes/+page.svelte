@@ -113,6 +113,7 @@
   import {
     initTracks,
   } from '$lib/tracks.svelte';
+  import { initSubtitleChoice } from '$lib/subtitle-choice.svelte';
   import { initSkipDatabases } from '$lib/skip-databases.svelte';
   import { initSkipDetect } from '$lib/skip-detect.svelte';
   import {
@@ -325,6 +326,7 @@
   // a standing effect, not a one-shot, because external subtitles arrive after
   // `file-loaded`.
   initTracks();
+  initSubtitleChoice();
   // Watching together: applies what arrives from the room, keeps this player
   // in step with it, and reports whether it is ready to be played to. Started
   // from here like every other module's standing effects, and for the same

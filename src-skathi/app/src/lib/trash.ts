@@ -14,16 +14,16 @@
  * mpv reaches through a scheme is refused with a message rather than ignored:
  * a key that silently does nothing reads as a key that is not bound.
  *
- * **mpv lets go first.** The file leaves the queue through `playlist-remove
- * current`, which stops it and starts the next entry — or leaves mpv idle,
- * which is the start screen — and only once `path` has moved off it is the
- * file moved. On macOS the order would not matter; on Windows an open handle
+ * **mpv lets go first.** The file leaves the queue (`removePlaying`), which
+ * stops it and starts the next entry — or leaves mpv idle, which is the start
+ * screen — and only once `path` has moved off it is the file moved. A torrent
+ * next in the queue is opened first, and the file plays until it is: it goes
+ * to the trash then, however long the swarm took. On macOS the order would not matter; on Windows an open handle
  * is what makes the Recycle Bin refuse, and mpv holds one for as long as the
  * file plays.
  */
 
 import { trashFile } from '$host/files';
-import { command } from '$host/mpv';
 
 import { cancelAdvance } from './endscreen.svelte';
 import { baseName } from './format';
@@ -32,6 +32,7 @@ import { t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { IS_MAC } from './platform';
 import { player } from './player.svelte';
+import { removePlaying } from './playlist.svelte';
 import { isLocalFile } from './source';
 
 /// How long mpv gets to close the file before it is moved anyway. A local file
@@ -65,7 +66,7 @@ export async function trashCurrentFile() {
     // An end-screen countdown still running would fire into the *next* file
     // the removal is about to open, and skip it.
     cancelAdvance();
-    await command('playlist-remove', ['current']);
+    await removePlaying();
     const started = performance.now();
     while (player.filePath === path && performance.now() - started < RELEASE_CEILING_MS) {
       await sleep(50);

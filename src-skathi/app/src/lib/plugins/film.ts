@@ -35,7 +35,7 @@ export interface OpenRequest {
   ids: FilmIds | null;
   /** The season around it, by keys (`Film.episodes`, or `previous` and `next`); null when the plugin named none. */
   queue: FilmQueue | null;
-  /** The film in other sounds or qualities its service keeps as streams of their own, for the audio menu. */
+  /** The film in other sounds, subtitles or cuts its service keeps as streams of their own, for the two track menus. */
   variants: FilmVariant[];
   /** Which of them this stream is. */
   variant: string | null;
@@ -178,14 +178,18 @@ function variantList(v: unknown): FilmVariant[] {
   const list = v === undefined || v === null ? [] : Array.isArray(v) ? v : fail('variants is a list');
   if (list.length > MAX_VARIANTS) fail(`no more than ${MAX_VARIANTS} variants`);
   const seen = new Set<string>();
+  let clean = false;
   return list
     .map((e) => {
       const o = asObject(e);
       const id = name(o.id, "a variant's id") || fail('a variant needs an id');
       const lang = cleanLine(o.lang, 35);
-      return { id, label: cleanLine(o.label, 200) || lang || id, ...(lang ? { lang } : {}) };
+      // A kind this player does not know is the audio menu's, as every kind was before there were two.
+      return { id, label: cleanLine(o.label, 200) || lang || id, ...(lang ? { lang } : {}), ...(o.kind === 'subtitle' ? { kind: 'subtitle' as const } : {}), ...(o.off === true ? { off: true as const } : {}) };
     })
-    .filter((one) => !seen.has(one.id) && !!seen.add(one.id));
+    .filter((one) => !seen.has(one.id) && !!seen.add(one.id))
+    // One stream stands for Off, the first that says so.
+    .map(({ off, ...one }) => (off && !clean && (clean = true) ? { ...one, off } : one));
 }
 
 function queued(v: unknown, what: string): QueuedFilm {

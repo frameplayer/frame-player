@@ -12,13 +12,19 @@
 
   import { FINISHED_FRACTION, positionsLoad } from '$lib/history.svelte';
   import { t } from '$lib/i18n.svelte';
+  import { menuEnds } from '$lib/menu-ends';
   import { stillsInView } from '$lib/menu-stills';
   import { openEntry } from '$lib/playback.svelte';
   import { player } from '$lib/player.svelte';
   import { moveInQueue, playlist, type PlaylistEntry } from '$lib/playlist.svelte';
   import { rowsInSight, titlesWith } from '$lib/queue-window';
+  import { MAX_NAME } from '$lib/queue-items';
   import { sourceId } from '$lib/source';
   import { canHaveStill } from '$lib/stills.svelte';
+  import { changedList, pickForQueue, queueAsItems, saveQueueAs, saveQueueChanges } from '$lib/queue-mix.svelte';
+  import { overlays } from '$lib/overlays.svelte';
+  import { savedPlaylist, savedPlaylists } from '$lib/saved-playlists.svelte';
+  import Glyph from './start/Glyph.svelte';
   import MenuBack from './MenuBack.svelte';
   import MenuBody from './MenuBody.svelte';
   import MenuStill from './MenuStill.svelte';
@@ -31,6 +37,42 @@
   let { close, onRemove }: Props = $props();
 
   let el = $state<HTMLDivElement | undefined>();
+
+  /// The foot as tall as its actions while one line stands in for them: the panel stands on its lower edge, and a shorter
+  /// one would leave a drop at its top outside (`overQueue`), to be opened instead of added.
+  let foot = $state<HTMLDivElement | undefined>();
+  let footH = $state(0);
+  $effect.pre(() => {
+    if (overlays.queueDrop) untrack(() => (footH = foot?.getBoundingClientRect().height ?? 0));
+  });
+
+  // ---- The list as a playlist ----
+
+  /// The saved list this queue is no longer the same as.
+  const changed = $derived(changedList());
+  const saveable = $derived(queueAsItems().items.length > 0);
+  /// The name being typed; null while nobody is saving.
+  let naming = $state<string | null>(null);
+  let nameEl = $state<HTMLInputElement | undefined>();
+
+  function startNaming() {
+    naming = '';
+    void tick().then(() => nameEl?.focus({ preventScroll: true }));
+  }
+
+  function onNameKey(e: KeyboardEvent) {
+    // The letters are the name's, not the player's keys.
+    e.stopPropagation();
+    // The Enter and the Escape of an input method are its own.
+    if (e.isComposing) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      naming = null;
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (naming?.trim() && saveQueueAs(naming)) naming = null;
+    }
+  }
 
   /// Where each entry was left, read once: the list is open for seconds.
   const positions = positionsLoad();
@@ -234,7 +276,7 @@ function queueRowShift(index: number): number {
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="menu chapters queue" class:pictured={pictures} class:grabbing={dragArmed} class:long bind:this={el} onkeydown={onRowKey}>
+<div class="menu chapters queue" class:pictured={pictures} class:grabbing={dragArmed} class:long class:dropping={overlays.queueDrop} bind:this={el} onkeydown={onRowKey}>
   {#if long}
     <div class="queue-head">
       <MenuBack />
@@ -317,6 +359,45 @@ function queueRowShift(index: number): number {
       <div class="queue-space" style:height="{(count - span[1]) * ROW}px"></div>
     {/if}
   </MenuBody>
+  <!-- Under the list and not in it: a season's rows would put these out of sight. -->
+  <div class="queue-foot" use:menuEnds bind:this={foot} style:min-height={overlays.queueDrop ? `${footH}px` : null}>
+    <div class="menu-sep"></div>
+    {#if overlays.queueDrop}
+      <div class="queue-drop">{t('queue.drop')}</div>
+    {:else if naming !== null}
+      <div class="queue-name">
+        <input
+          class="queue-find"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          maxlength={MAX_NAME}
+          placeholder={t('queue.name')}
+          aria-label={t('queue.name')}
+          bind:this={nameEl}
+          bind:value={naming}
+          onkeydown={onNameKey}
+        />
+        <button class="iconbtn sm" data-tip={t('queue.save_as')} aria-label={t('queue.save_as')} disabled={!naming.trim()} onclick={() => { if (naming && saveQueueAs(naming)) naming = null; }}>
+          <Glyph name="check" size={15} />
+        </button>
+        <button class="iconbtn sm" data-tip={t('subs.cancel')} aria-label={t('subs.cancel')} onclick={() => (naming = null)}>
+          <Glyph name="cross" size={14} />
+        </button>
+      </div>
+    {:else}
+      <button class="menu-item queue-act" onclick={() => void pickForQueue()}><Glyph name="plus" size={15} /><span>{t('queue.add_files')}</span></button>
+      {#if changed}
+        <button class="menu-item queue-act" onclick={() => saveQueueChanges()}><Glyph name="check" size={15} /><span>{t('queue.save_changes', { name: changed.name })}</span></button>
+      {/if}
+      {#if saveable && (changed || !savedPlaylist(playlist.list))}
+        <button class="menu-item queue-act" onclick={startNaming}><Glyph name="download" size={15} /><span>{t('queue.save_as')}</span></button>
+      {/if}
+      {#if savedPlaylists().length}
+        <button class="menu-item queue-act" onclick={() => { close(); overlays.playlists = true; }}><Glyph name="queue" size={15} /><span>{t('playlists.open')}</span></button>
+      {/if}
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -354,12 +435,14 @@ function queueRowShift(index: number): number {
      these are release names, and the panel grows with them until the window
      says no. */
   .menu.queue {
+    /* The usual height and the rows of actions under the list, which do not scroll with it. */
+    --menu-cap: 440px;
     max-width: min(520px, calc(var(--win-w) - 48px));
   }
 
   /* As wide whatever rows are drawn: the widest of those in sight would be another at every scroll. */
   .menu.queue.long {
-    --menu-cap: 420px;
+    --menu-cap: 540px;
     width: 400px;
   }
 
@@ -384,6 +467,51 @@ function queueRowShift(index: number): number {
 
   .queue-find:focus-visible {
     outline: none;
+    border-color: var(--accent-hi);
+  }
+
+  .queue-foot {
+    flex: none;
+    padding: 0 6px 6px;
+  }
+
+  /* An action beside choices: quieter than a film's name, as in the track menus. */
+  .menu-item.queue-act {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--fg2);
+  }
+
+  .menu-item.queue-act:hover {
+    color: var(--fg);
+  }
+
+  .queue-act > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue-name {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .queue-name .queue-find {
+    flex: 1;
+    min-width: 180px;
+  }
+
+  .queue-drop {
+    padding: 8px 11px;
+    color: var(--accent-text);
+    font-size: 13.5px;
+  }
+
+  .menu.queue.dropping {
     border-color: var(--accent-hi);
   }
 

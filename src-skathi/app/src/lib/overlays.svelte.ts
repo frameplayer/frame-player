@@ -72,6 +72,10 @@ class Overlays {
   /// beside the film and not a layer over it: it holds nothing up, dims nothing,
   /// and a click on the picture is the picture's.
   room = $state(false);
+  /// The saved playlists (`PlaylistsDialog`).
+  playlists = $state(false);
+  /// Files are carried over the open queue: dropped there they are added to it.
+  queueDrop = $state(false);
   /// It goes across the window, for want of room beside the film: then it is
   /// over the video like the rest. Written by the panel.
   roomCovers = $state(false);
@@ -113,6 +117,7 @@ class Overlays {
   over = $derived(
     this.menu !== null ||
       this.settingsSheet ||
+      this.playlists ||
       catalog.open ||
       pluginSection.open !== null ||
       (plugins.ask !== null && !this.settingsApart) ||
@@ -159,6 +164,7 @@ export function initOverlays() {
     chrome.overlayOpen = overlays.any;
     chrome.sheetOpen =
       overlays.settingsSheet ||
+      overlays.playlists ||
       home.series !== null ||
       catalog.open ||
       pluginSection.open !== null ||
@@ -338,6 +344,10 @@ export function closeTopmost() {
     closeLinkBox();
     return;
   }
+  if (overlays.playlists) {
+    overlays.playlists = false;
+    return;
+  }
   // Two layers inside one sheet, unwound innermost first exactly as the stack
   // rule says: a title's page gives the grid back, and only the grid closes the
   // panel. Escape collapsing the whole catalog from a release list would throw
@@ -453,10 +463,12 @@ export function dismissOnOutsideClick(target: HTMLElement | null): boolean {
  * clicking the desktop to put the subtitle panel away, and it stayed. Only the
  * menus, not the dialogs — a dialog holds work (a search, a form) that a
  * glance at another window must not throw away.
+ *
+ * `keepQueue`: the queue stays. Files are dropped onto it, and they are taken from another app's window.
  */
-export function dismissMenus(reason = 'dismissed') {
+export function dismissMenus(reason = 'dismissed', keepQueue = false) {
   if (overlays.ctxAt) closeContextMenu(reason);
-  overlays.menu = null;
+  if (!keepQueue || overlays.menu !== 'queue') overlays.menu = null;
 }
 
 /**

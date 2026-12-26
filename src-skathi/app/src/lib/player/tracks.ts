@@ -338,8 +338,8 @@ export async function removeSubTrack(track: Track): Promise<boolean> {
   }
 }
 
-/** File picker for an external subtitle or audio track. */
-export async function pickAndAttachTrack(kind: 'sub' | 'audio') {
+/** File picker for an external subtitle or audio track. `chosen`: something was, and is about to be attached. */
+export async function pickAndAttachTrack(kind: 'sub' | 'audio', chosen: () => void) {
   if (!player.hasFile) return;
   const sel = await open({
     multiple: true,
@@ -352,6 +352,7 @@ export async function pickAndAttachTrack(kind: 'sub' | 'audio') {
     ],
   });
   const paths = Array.isArray(sel) ? sel : sel ? [sel] : [];
+  if (paths.length) chosen();
   for (const path of paths) await attachTrack(kind, path);
 }
 

@@ -10,6 +10,7 @@
   import { barMoving, onBarLaidOut } from '$lib/bar-motion';
   import { rightFolds, sliderFolds } from '$lib/bar-fit';
   import { cast } from '$lib/cast.svelte';
+  import { demo } from '$lib/demo.svelte';
   import { deferWhileResizing, forgetDeferred, holdBars } from '$lib/chrome.svelte';
   import { t } from '$lib/i18n.svelte';
   import { hintPair, withKey } from '$lib/keys.svelte';
@@ -28,9 +29,11 @@
   import { overlays, type OscMenu } from '$lib/overlays.svelte';
   import { LOOP_LABEL, isNetworkSource, player } from '$lib/player.svelte';
   import { SPEED_LADDER } from '$lib/speed';
+  import { savedPlaylists } from '$lib/saved-playlists.svelte';
   import { playlist } from '$lib/playlist.svelte';
   import { settingsHaveKey } from '$lib/settings-place.svelte';
   import { filmVariants, offeredVariants } from '$lib/plugins/variants.svelte';
+  import { subtitles } from '$lib/subtitle-choice.svelte';
   import { parseTorrentUrl } from '$lib/source';
   import { audioBadge, playingAudio, subBadge } from '$lib/track-badge';
   import { GLYPHS, type GlyphName } from '$lib/bar-icons';
@@ -73,7 +76,7 @@
   // that decides whether they fit, and by the panel they fold into. The cast
   // condition in particular was a line of markup nobody would have thought to
   // keep in step with anything.
-  const showQueue = $derived(playlist.hasQueue);
+  const showQueue = $derived(playlist.hasQueue || (player.hasFile && !demo.on && savedPlaylists().length > 0));
   const showChapters = $derived(player.hasChapters);
   /// Also for a film its plugin has in several variants, whose one track is all there is in each.
   const showAudio = $derived(player.audioTracks.length > 1 || offeredVariants().length > 0);
@@ -93,7 +96,13 @@
   // recomputed there.
   const heard = $derived(audioMix.multi ? audioMix.ticked : null);
   const audioTag = $derived(audioBadge(player.audioTracks, heard));
-  const subTag = $derived(subBadge(player.subTracks));
+  /// With a plugin's film the menu may list other streams beside the tracks, and one of those may be what is on.
+  const subMenu = $derived(subtitles());
+  const subVariant = $derived(subMenu.chosen !== 'off' && 'variant' in subMenu.chosen ? subMenu.chosen.variant : null);
+  const subTotal = $derived(subMenu.rows.length + subMenu.tracks.length);
+  const subTag = $derived(
+    subBadge(player.subTracks, { total: subTotal, on: subVariant && { lang: subVariant.lang, place: subMenu.rows.indexOf(subVariant) + 1 } }),
+  );
   const audioTip = $derived.by(() => {
     const list = player.audioTracks;
     const variant = list.length > 1 ? undefined : offeredVariants().find((v) => v.id === filmVariants.now);
@@ -138,10 +147,11 @@
   }
 
   const subTip = $derived.by(() => {
-    const list = player.subTracks;
+    if (subVariant) return t('osc.variant_tip', { label: t('osc.subs'), variant: subVariant.label });
+    const list = subMenu.tracks;
     const shown = list.find((track) => track.selected);
     if (shown) return t('osc.track_tip', { label: t('osc.subs'), track: shown.label, n: list.indexOf(shown) + 1, total: list.length });
-    return list.length ? t('osc.subs_off_tip', { total: list.length }) : t('osc.subs');
+    return subTotal ? t('osc.subs_off_tip', { total: subTotal }) : t('osc.subs');
   });
 
   // ---- Does the right cluster still fit? ---------------------------------

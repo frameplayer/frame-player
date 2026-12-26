@@ -11,6 +11,17 @@ export function windowAround(count: number, at: number, limit: number): [number,
   return [from, Math.min(count, from + limit)];
 }
 
+/**
+ * The part of that stretch mpv may be given: up to the nearest entry on either side that it cannot open by itself
+ * (`apart`). It goes on by itself when a file fails, and would run through those entries without a word.
+ */
+export function heldAround(count: number, at: number, limit: number, apart: (i: number) => boolean): [number, number] {
+  let [from, to] = windowAround(count, at, limit);
+  for (let i = at - 1; i >= from; i--) if (apart(i)) from = i + 1;
+  for (let i = at + 1; i < to; i++) if (apart(i)) to = i;
+  return [from, to];
+}
+
 /** The place `offset` from `at` among `count`, round the ends when the queue repeats; null for none. */
 export function placeFrom(count: number, at: number, offset: number, wraps: boolean): number | null {
   const to = at + offset;

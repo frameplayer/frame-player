@@ -68,7 +68,8 @@ import { ADJUST_KEY_STEP, nudgeAdjust, resetAdjust } from './picture-adjust.svel
 import { redo, undo } from './undo';
 import { cycleUpscale } from './upscale.svelte';
 import { trashCurrentFile } from './trash';
-import { cycleSubs, nudgeDelayHere, nudgeSubScale, toggleSecondSubs, toggleSubs } from './tracks.svelte';
+import { cycleSubtitles, toggleSubtitles } from './subtitle-choice.svelte';
+import { nudgeDelayHere, nudgeSubScale, toggleSecondSubs } from './tracks.svelte';
 import { mini, toggleMini, toggleWindowShape, windowPrefs } from './window-prefs.svelte';
 import { isZoomed, panBy, resetZoom, zoomAt } from './zoom.svelte';
 import { zoomStep } from './zoom-step';
@@ -725,9 +726,9 @@ export function runAction(id: ActionId, held = false) {
     case 'audio_delay_up': nudgeDelayHere('audio', DELAY_STEP); break;
     case 'sub_delay_down': nudgeDelayHere('sub', -DELAY_STEP); break;
     case 'sub_delay_up': nudgeDelayHere('sub', DELAY_STEP); break;
-    case 'subs_toggle': toggleSubs(); break;
-    case 'subs_next': cycleSubs(1); break;
-    case 'subs_prev': cycleSubs(-1); break;
+    case 'subs_toggle': toggleSubtitles(); break;
+    case 'subs_next': cycleSubtitles(1); break;
+    case 'subs_prev': cycleSubtitles(-1); break;
     case 'subs2_toggle': toggleSecondSubs(); break;
     case 'sub_scale_up': nudgeSubScale(SUB_SCALE_STEP); break;
     case 'sub_scale_down': nudgeSubScale(-SUB_SCALE_STEP); break;
