@@ -26,6 +26,10 @@ const CEILINGS = {
   '.claude/rules/casting.md': 23_755,
   '.claude/rules/mpv-playback.md': 27_203,
   '.claude/rules/sources-and-privacy.md': 20_033,
+  // Loaded with every file of version 2, or every component: kept well under the default.
+  '.claude/rules/ui-surfaces.md': 5_000,
+  '.claude/rules/v2-host.md': 5_000,
+  '.claude/rules/v2-style.md': 6_500,
   '.claude/rules/v2-plugins.md': 39_309,
   '.claude/rules/window.md': 19_858,
 };
