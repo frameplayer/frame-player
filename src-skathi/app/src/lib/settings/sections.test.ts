@@ -160,6 +160,22 @@ describe('the search', () => {
     expect(find('сабы')).toEqual([]);
   });
 
+  it('finds a row by what people say', () => {
+    setLocale('ru');
+    expect(find('превью')[0]).toBe('look.preview');
+    expect(find('видюха')).toEqual(['set.gpu']);
+    expect(find('отключить субтитры')).toEqual(['vset.subs_default']);
+    expect(find('следующая серия')).toEqual(['set.autoadvance']);
+    expect(find('эскиз')).toEqual([]);
+    setLocale('en');
+    expect(find('dark mode')).toEqual(['set.black_ground']);
+    expect(find('subs')[0]).toBe('vset.slang');
+    // Chinese queries come without spaces.
+    setLocale('zh');
+    expect(find('跳过片头')[0]).toBe('set.skip_intro');
+    expect(find('关闭字幕')).toEqual(['vset.subs_default']);
+  });
+
   it('has other names for rows only', () => {
     const ids = new Set<string>(ROWS.map((r) => r.id));
     expect(Object.keys(SEARCH_WORDS).filter((id) => !ids.has(id))).toEqual([]);
