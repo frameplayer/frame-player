@@ -1,18 +1,8 @@
-//! The exact frame's "Auto" (ROADMAP-v2 V2-12, "Keep the decoder verdict"): whether the preview core's
-//! frame under a resting cursor is worth having on this machine for this kind of file, and with which
-//! decoder. The keepers (macos/preview_host.rs, windows/preview_host.rs) measure; this module holds what
-//! both share and what can be tested without a core: the kind of a file, the rule, and the file the
+//! The exact frame's "Auto" (ROADMAP-v2 V2-12, "Keep the decoder verdict"): whether the preview
+//! core's frame under a resting cursor is worth having on this machine for this kind of file, and
+//! with which decoder. The keepers (`macos/preview_host.rs`, `windows/preview_host.rs`) measure the
+//! time to the frame and playback's dropped frames; here are the kinds, the rule and the file the
 //! verdicts are kept in.
-//!
-//! What is measured, on the first rests over a kind of file:
-//! - **the time to the exact frame**, with each decoder: the core's own decoder timing (three seeks on
-//!   each), and the hovers answered meanwhile;
-//! - **playback's dropped frames** over the same stretch (from the first rest until a second after the
-//!   last answered hover), against playback's own rate of drops while nobody hovers.
-//!
-//! Within the limits the exact frame stays on for that kind, with the faster decoder; outside them it is
-//! off and the popup keeps the storyboard's frame. The verdict goes to a file keyed by the GPU and its
-//! driver (Windows) or the system's version (macOS), so a kind is measured once per machine and driver.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,15 +10,9 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
-/// The limits, **provisional until a weak machine is measured** (integrated graphics, 8 GB: the
-/// roadmap's "Measurements still owed"). Both machines measured so far are the top of their lines, and
-/// their slowest kind answered in a median of 541 ms in hardware and 204 in software (4K60 VP9 on
-/// Apple silicon): so the line is drawn where a resting cursor waits visibly longer than a storyboard
-/// cell plus its fade, not from a weak machine's numbers.
-///
-/// The median time to the exact frame above which the exact frame is off, unless the viewer set
-/// another (Settings, 0.1 to 1 s): 200 ms by the owner's eye, where the frame replacing the
-/// storyboard's stops reading as one motion.
+/// The median time to the exact frame, ms, above which it is off, unless the viewer set another:
+/// past it the frame replacing the storyboard's stops reading as one motion. **Provisional**: no
+/// weak machine has been measured.
 pub const DEFAULT_LIMIT_MS: f64 = 200.0;
 pub const LIMIT_MS: (f64, f64) = (100.0, 1000.0);
 
@@ -41,8 +25,7 @@ pub fn limit_ms(asked: f64) -> f64 {
 pub const DROPS_MIN: u64 = 3;
 /// Playback's rate of drops is known once it has played this long with nobody at the seekbar.
 pub const BASELINE_MIN_S: f64 = 5.0;
-/// Without the core's decoder timing (it decodes in software from the start), this many answered
-/// hovers give the time.
+/// Without the core's decoder timing (software from the start), this many answered hovers give it.
 pub const MIN_SAMPLES: usize = 3;
 
 /// The keeper's answer to a rest over a kind whose verdict is "off", in Auto: the page then keeps the
@@ -54,11 +37,9 @@ pub const AUTO_OFF: &str = "auto: the exact frame is off for this kind of file";
 /// instead of leaving the file to the frame service. The page knows it by this text (`exact-mode.ts`).
 pub const TRANSIENT: &str = "this hover: ";
 
-/// The kind a verdict is kept for: the codec, the size class of the coded picture, its bit depth,
-/// whether it is a high frame rate (4K60 VP9 and 4K30 VP9 differed by more than two times on the same
-/// machine), and whether its keyframes are sparse (`gap`, [`keyframe_gap`]: an exact seek decodes from
-/// the keyframe before it, so the same codec and size answered in 77 to 262 ms with keyframes 10 s
-/// apart against 38 with 2 s). `None` when playback does not know the file's video yet.
+/// The kind a verdict is kept for: the codec, the size class of the coded picture, its bit depth, a
+/// high frame rate, and sparse keyframes (`gap`, [`keyframe_gap`]: an exact seek decodes from the
+/// keyframe before it). `None` when playback does not know the file's video yet.
 pub fn kind(codec: &str, w: i64, h: i64, pixfmt: &str, fps: f64, gap: Option<f64>) -> Option<String> {
     if codec.is_empty() || w <= 0 || h <= 0 {
         return None;
@@ -68,15 +49,13 @@ pub fn kind(codec: &str, w: i64, h: i64, pixfmt: &str, fps: f64, gap: Option<f64
     Some(format!("{codec} {} {}-bit{rate}{sparse}", size_class(w, h), depth(pixfmt)))
 }
 
-/// Keyframes further apart than this, s, make a file's kind "sparse". Films are cut at 1 to 4 s (a
-/// disc's limit is about 1 s, a streaming encode's 2 to 4); camera files and screen recordings go to
-/// 5 s and far beyond.
+/// Keyframes further apart than this, s, make a file's kind "sparse": films are cut at 1 to 4 s,
+/// camera files and screen recordings at 5 s and far beyond.
 pub const SPARSE_GAP_S: f64 = 4.0;
 
-/// How far apart a file's keyframes are, s: the distance nine in ten are within, from their times in
-/// the container's index (any order). The ninth decile and not the mean: one scene of fast cuts does
-/// not make a long-GOP file dense, and a rest lands in a long stretch as often as it is long. `None`
-/// below three keyframes: a one-minute clip with a keyframe every 20 s has three, and is the case.
+/// The distance nine in ten keyframes are within, s, from their times in the container's index (any
+/// order). Not the mean: one scene of fast cuts does not make a long-GOP file dense. `None` below
+/// three keyframes.
 pub fn keyframe_gap(times: &mut [f64]) -> Option<f64> {
     if times.len() < 3 {
         return None;
@@ -87,8 +66,7 @@ pub fn keyframe_gap(times: &mut [f64]) -> Option<f64> {
     gaps.get(gaps.len().checked_sub(1)? * 9 / 10).copied()
 }
 
-/// The picture's size by its pixels against the usual frames, with some room for cropped and odd sizes:
-/// a 3840x1600 scope film is a 2160p one to the decoder.
+/// By the pixels, with room for cropped sizes: a 3840x1600 film is 2160p to the decoder.
 fn size_class(w: i64, h: i64) -> &'static str {
     let px = w.max(1) * h.max(1);
     const CLASSES: [(i64, &str); 5] = [(1280 * 720, "720p"), (1920 * 1080, "1080p"), (2560 * 1440, "1440p"), (3840 * 2160, "2160p"), (i64::MAX, "4320p")];
@@ -96,10 +74,9 @@ fn size_class(w: i64, h: i64) -> &'static str {
     CLASSES.iter().find(|(limit, _)| px * 5 <= limit.saturating_mul(6)).map_or("4320p", |(_, name)| name)
 }
 
-/// The bit depth a pixel format names: `yuv420p10`, `p010`, `gbrp12le` → 10, 10, 12; anything else 8.
-/// mpv's hardware formats name their surface's format in `hw-pixelformat` (`p010` for VideoToolbox's
-/// and D3D11VA's 10-bit), which the keepers read first. `nv12`'s digits are not a depth: only digits
-/// after a `p` are.
+/// The bit depth a pixel format names, from the digits after a `p`: `yuv420p10`, `p010`, `gbrp12le`
+/// → 10, 10, 12; anything else 8. For mpv's hardware formats the keepers read `hw-pixelformat`
+/// first.
 fn depth(pixfmt: &str) -> u32 {
     let f = pixfmt.trim_end_matches("le").trim_end_matches("be");
     let digits = f.len() - f.trim_end_matches(|c: char| c.is_ascii_digit()).len();

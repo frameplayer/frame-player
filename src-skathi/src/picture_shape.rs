@@ -1,22 +1,10 @@
-//! The shape a local file's picture will have, read from its container's header before mpv has it.
+//! The shape a local file's picture will have, read from its container's header before mpv has it,
+//! so the window first appears at that shape (`window-prefs.svelte.ts` `openAtShape`).
 //!
-//! The window is fitted to the picture's shape, and mpv knows that shape only once its decoder has
-//! opened the file — after the window is on screen. A file the player was launched with opened in
-//! the default (wide) window and then moved to its own shape in view: an upright phone clip most of
-//! all. The header already says it, for every container this player meets: the stream's size, its
-//! sample aspect ratio and its rotation. So the page asks for it here, before the window is first
-//! shown, and opens the window at that shape (`window-prefs.svelte.ts` `openAtShape`).
-//!
-//! Read as `container_titles` reads a title (`thumbs.rs`): `avformat_open_input` *without*
-//! `avformat_find_stream_info`, which would decode packets to identify streams that the header
-//! already names. Only a local path is read; a link or a torrent has no header here, and the page
-//! falls back to the shape it remembered for that source, or to none.
-//!
-//! What is answered is what mpv's `video-params/{dw,dh}` turned by `video-params/rotate` will say
-//! (`window-fit.ts` `decodedShape`), so that a window opened at it is already fitted when mpv speaks
-//! and does not move again. Where the two disagree — a sample aspect ratio only the bitstream
-//! carries, a rotation the viewer chose — the page's ordinary fit corrects the window once the
-//! decoder's word arrives, as it did for every file before.
+//! `avformat_open_input` *without* `avformat_find_stream_info`, which would decode packets. The
+//! answer is what mpv's `video-params/{dw,dh}` turned by `video-params/rotate` will say
+//! (`window-fit.ts` `decodedShape`); where they disagree (a sample aspect ratio only the bitstream
+//! carries, a rotation the viewer chose) the page's ordinary fit corrects the window.
 
 use ffmpeg_the_third as ffmpeg;
 
@@ -145,8 +133,7 @@ mod tests {
         [q(c), q(-s), 0, q(s), q(c), 0, 0, 0, 1 << 30]
     }
 
-    /// Only whether a quarter turn swaps the sides decides a shape, so the tests hold that and not
-    /// the direction of the turn.
+    /// The direction of the turn does not decide a shape, so it is not held here.
     #[test]
     fn rotation_is_a_quarter_turn() {
         let turn = |a: f64| rotation_of(&matrix(a));

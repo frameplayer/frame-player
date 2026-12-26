@@ -1,41 +1,11 @@
-//! Finding a series' opening without chapters (ROADMAP 46).
+//! Finding a series' opening without chapters, and its ending song: the longest stretch of sound
+//! this episode shares with a neighbor's in their first `HEAD_SECONDS` (the ending: last
+//! `TAIL_SECONDS`), by Chromaprint fingerprints (`rusty-chromaprint`). An end may come ~10 s short
+//! where a dub talks over the title card.
 //!
-//! What every episode of a season shares is its theme music, so the opening is
-//! the longest stretch of sound the first minutes of this episode share with a
-//! neighbor's. Both are fingerprinted with Chromaprint's algorithm
-//! (`rusty-chromaprint`, a pure-Rust port, so nothing joins the bundled FFmpeg)
-//! and the fingerprints are matched against each other.
-//!
-//! Measured on two episodes of one season (a 750 MB AVI and a 10 GB 2160p MKV):
-//! 0.6–1.0 s of one core to fingerprint ten minutes of one file, under a
-//! millisecond to match, 18 KB per fingerprint. The opening came back 2–3 s
-//! from where the picture says it starts and up to ~10 s short at its end,
-//! where a dub's voice-over over the title card no longer matches.
-//!
-//! **Only whole files.** A torrent's file is sparse while it downloads, and a
-//! stretch that has not arrived reads back as zeros — a fingerprint of those is
-//! garbage that still matches something. The caller hands over only files that
-//! are complete (`torrent_local_path`, which the live session answers piece by piece).
-//!
-//! What it cannot do: a film, an episode with no neighbor, a cold open that
-//! moves the theme.
-//!
-//! **The ending song the same way** (`ending_find`): the last `TAIL_SECONDS` of
-//! the two episodes instead of the first ten minutes. A series whose credits run
-//! over a picture, under the same song each episode, has nothing for the search
-//! by the picture (`credits.rs`, text on black) to find; measured on a season of
-//! one such series, the song matched in every pair of neighbors, to within a
-//! second of where the picture says it starts and ends, a scene after it
-//! included. Credits that change their music each episode are still left to the
-//! picture.
-//!
-//! **A fingerprint is kept on disk** (`<cache>/intro/<hash>.fp`, ~18 KB, see
-//! [`disk`]): making one reads the first ten minutes of the file, which for a
-//! 4K film is gigabytes — measured 3.9 GB in ~3 s on a 2160p HEVC MKV — and
-//! that was repeated on every open of every episode, the neighbor included.
-//! A private file (`thumbs::is_private`) keeps its fingerprint in memory only,
-//! as its storyboard does, and the store goes with the thumbnail cache: cleared
-//! with it, forgotten per file and per excluded folder with it.
+//! Only whole files, or the present pieces of one (`Source::Pieces`): a hole reads back as zeros,
+//! whose fingerprint still matches something. Credits with other music each episode are left to
+//! `credits.rs`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -49,56 +19,43 @@ use serde::Serialize;
 /// Chromaprint's own working rate; resampling to it is part of the algorithm.
 const RATE: u32 = 11025;
 
-/// How far into an episode an opening is looked for. Cold opens run five to
-/// eight minutes in the series this was measured on; ten covers them and costs
-/// a second.
+/// How far into an episode an opening is looked for: cold opens run five to eight minutes.
 pub(crate) const HEAD_SECONDS: f64 = 600.0;
 
-/// How far back from the end an ending song is looked for: the song itself and
-/// a scene after it of up to about four minutes. Measured: an episode whose
-/// song began 3:22 before the end.
+/// How far back from the end an ending song is looked for: the song, and a scene after it of up to
+/// about four minutes.
 pub(crate) const TAIL_SECONDS: f64 = 360.0;
 
-/// An episode shorter than this is not searched for one: an opening of 20 s
-/// inside a ten-minute short would be a large share of it, and a short's
-/// neighbors share stings rather than openings.
+/// A shorter episode is not searched: a short's neighbors share stings rather than openings.
 const MIN_EPISODE_SECONDS: f64 = 15.0 * 60.0;
 
-/// The shortest stretch called an opening. Matches below it are logos, stings
-/// and silence — shared by every episode and not worth a button.
+/// The shortest stretch called an opening: below it are logos, stings and silence.
 const MIN_INTRO_SECONDS: f64 = 20.0;
 
-/// The longest. Anything longer shared at the start is not an opening — two
-/// copies of one episode, a recap that repeats the previous episode.
+/// The longest: more is two copies of one episode, or a recap.
 const MAX_INTRO_SECONDS: f64 = 240.0;
 
-/// Matched pieces this close are one opening broken by something that does not
-/// match: a dub's voice-over, an episode title over the music.
+/// Matched pieces this close are one opening broken by a dub's voice-over or an episode title.
 const MERGE_GAP_SECONDS: f64 = 30.0;
 
-/// ...as long as they keep the same alignment between the two episodes. A piece
-/// that matches at a different offset is a different shared sound.
+/// ...as long as they keep the same alignment between the two episodes.
 const SAME_OFFSET_SECONDS: f64 = 2.0;
 
 /// Fingerprints kept, so going on to the next episode fingerprints one file.
 const CACHE_ENTRIES: usize = 8;
 
-/// The most one file's fingerprint may take. Ten minutes of sound decode in
-/// about a second; a file that takes this long is one the demuxer is fighting
-/// (a stream without timestamps, damage), and its fingerprint is not wanted at
-/// that price.
+/// The most one file's fingerprint may take: about a second is usual, so a file that needs this
+/// long is one the demuxer is fighting (no timestamps, damage).
 const DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// The most a plugin's film may fetch for one window: ten minutes of a stream of about 6 Mb/s with its picture,
-/// which a server that keeps sound and picture together cannot spare us. A stream whose sound is a rendition of
-/// its own fetches only that.
+/// The most a plugin's film may fetch for one window: ten minutes at about 6 Mb/s, picture included, for a server that
+/// keeps sound and picture together.
 const FILM_BUDGET_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The most one window of a plugin's film may take, the network included.
 const FILM_DEADLINE: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// The fingerprints kept on disk, together. Eighteen kilobytes each, so this is
-/// about nine hundred episodes; the least recently used go first.
+/// About nine hundred episodes at 18 KB each; the least recently used go first.
 const DISK_BUDGET_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The opening, in seconds of the file asked about.
@@ -148,17 +105,13 @@ fn cache() -> &'static Mutex<HashMap<Key, Arc<Fingerprint>>> {
 /// The opening of `path`, found by comparing it with `neighbor` — another
 /// episode of the same season. `None` when nothing long enough is shared.
 pub fn intro_find(path: String, neighbor: String) -> Result<Option<Span>, String> {
-    // Noted once, when the search is taken: a clear of the caches while either
-    // file is decoded revokes both writes, not only the one under way.
+    // Noted once, so a clear while either file is decoded revokes both writes.
     shared_find(&path, &neighbor, Part::Head, crate::thumbs::cache_epoch())
 }
 
-/// The ending song of `path`, found by comparing its last minutes with
-/// `neighbor`'s — another episode of the same season. `None` when nothing long
-/// enough is shared. It can end before the file does: a scene after the
-/// credits follows it. `epoch` is the cache's when the whole search was taken
-/// (`thumbs::cache_epoch`), so a clear during it revokes the writes of every
-/// neighbor tried, not only of the one under way.
+/// The ending song of `path`, shared with `neighbor`'s last minutes; it can end before the file
+/// does. `epoch`: the cache's when the whole search was taken (`thumbs::cache_epoch`), so a clear
+/// revokes the writes of every neighbor tried.
 pub fn ending_find(path: &str, neighbor: &str, epoch: u64) -> Result<Option<Span>, String> {
     shared_find(path, neighbor, Part::Tail, epoch)
 }
@@ -231,9 +184,8 @@ pub(crate) fn intro_find_films(film: &crate::plugins::remote::Film, neighbor: &c
     intro_find_sources(&Source::Film(film), &Source::Film(neighbor))
 }
 
-/// The fingerprints kept of a plugin's films go with the plugin: in memory and on disk, by their references. A
-/// reading already under way when this runs keeps nothing either (`Retired`): its write is made under the same
-/// lock and checked against this removal first.
+/// The fingerprints of a plugin's films go with the plugin, in memory and on disk. A reading already under way keeps
+/// nothing either (`Retired`).
 pub(crate) fn forget_references(prefix: &str) {
     let mut retired = retired().lock().unwrap_or_else(|e| e.into_inner());
     retired.count += 1;
@@ -274,9 +226,8 @@ fn retired() -> &'static Mutex<Retired> {
     RETIRED.get_or_init(|| Mutex::new(Retired { count: 0, prefixes: std::collections::VecDeque::new() }))
 }
 
-/// The longest piece, grown by its neighbors at the same alignment — or
-/// nothing that passes for an opening (or an ending song: the same bounds hold
-/// for both).
+/// The longest piece, grown by its neighbors at the same alignment, if it passes for an opening or
+/// an ending song.
 fn intro_from_pieces(pieces: &[Piece]) -> Option<Span> {
     let longest = pieces
         .iter()
@@ -287,8 +238,7 @@ fn intro_from_pieces(pieces: &[Piece]) -> Option<Span> {
         .collect();
     aligned.sort_by(|x, y| x.start1.total_cmp(&y.start1));
     let mut span = Span { start: longest.start1, end: longest.end1 };
-    // Outward from the longest piece in both directions, stopping at the first
-    // gap too wide to be the same opening.
+    // Outward from the longest piece, to the first gap too wide.
     let at = aligned.iter().position(|p| std::ptr::eq(*p, longest))?;
     for p in aligned[..at].iter().rev() {
         if span.start - p.end1 > MERGE_GAP_SECONDS {
@@ -375,13 +325,10 @@ fn too_heavy() -> std::sync::MutexGuard<'static, BTreeMap<(String, u8), std::tim
     TOO_HEAVY.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// A plugin's film: kept under its reference (`plugin://…`, never its address) with what its server says tells
-/// this content from another (the length, `ETag` or `Last-Modified`), and read only in the window `part` needs,
-/// within `FILM_BUDGET_BYTES` and `FILM_DEADLINE`. One film is read at a time, whoever asks.
+/// A plugin's film: kept under its reference (`plugin://…`), never its address, with what its server says tells this
+/// content from another. One film is read at a time.
 ///
-/// A film heavier than the budget, or a server slower than the deadline, is read in vain: half a gigabyte of it
-/// beside the playback it competes with, and the search asks again with each neighbor. So it is left alone for
-/// `TIRED_FOR`, before anything is asked of its server.
+/// A film too heavy for the budget, or a server too slow, is left alone for `TIRED_FOR`: each neighbor would ask again.
 fn fingerprint_film(film: &crate::plugins::remote::Film, config: &Configuration, epoch: u64, part: Part) -> Result<Option<Arc<Fingerprint>>, String> {
     use crate::plugins::{gate, remote};
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -420,9 +367,8 @@ fn read_film(film: &crate::plugins::remote::Film, reading: &Arc<crate::plugins::
     made
 }
 
-/// A torrent's file still downloading, read only inside the windows whose pieces are verified. Kept apart from
-/// the whole file's fingerprint (its name and mtime change as pieces arrive; a torrent's bytes do not): under the
-/// path with a mark, and its length. A read outside the windows (an estimate that fell short) is no fingerprint.
+/// Kept under the path with a mark, and its length: the file's name and mtime change as pieces arrive, its bytes do
+/// not. A read outside the present pieces is no fingerprint.
 fn fingerprint_pieces(present: &crate::torrent::Present, config: &Configuration, epoch: u64, part: Part) -> Result<Option<Arc<Fingerprint>>, String> {
     let stamp = disk::Stamp::of_film(&format!("{}#pieces", present.path), Some(present.len), "");
     let private = crate::thumbs::is_private(&present.path);
@@ -435,18 +381,15 @@ fn fingerprint_pieces(present: &crate::torrent::Present, config: &Configuration,
 }
 
 fn decode(path: &str, config: &Configuration, part: Part) -> Result<Option<Fingerprint>, String> {
-    // Opening and probing count against the deadline too: FFmpeg asks the
-    // callback while it reads, so a file it is fighting is abandoned wherever
-    // the time runs out.
+    // Opening and probing count against the deadline too.
     let deadline = std::time::Instant::now() + DEADLINE;
     let mut ictx = ffmpeg::format::input_with_interrupt(path, move || std::time::Instant::now() >= deadline)
         .map_err(|e| format!("open: {e}"))?;
     decode_input(&mut ictx, config, part, &|| std::time::Instant::now() >= deadline, false)
 }
 
-/// The fingerprint of `part` of an opened input. `over`: the time (or the budget) is spent. `audio_only`: every
-/// other stream is discarded, which lets a segmented stream leave the picture's renditions unread (a file reads
-/// the same bytes either way, measured: see below).
+/// `over`: the time (or the budget) is spent. `audio_only`: every other stream is discarded, so a segmented stream
+/// leaves the picture's renditions unread; a file reads the same bytes either way.
 fn decode_input(ictx: &mut ffmpeg::format::context::Input, config: &Configuration, part: Part, over: &dyn Fn() -> bool, audio_only: bool) -> Result<Option<Fingerprint>, String> {
     let duration = ictx.duration() as f64 / 1_000_000.0;
     if duration < MIN_EPISODE_SECONDS {
@@ -470,18 +413,12 @@ fn decode_input(ictx: &mut ffmpeg::format::context::Input, config: &Configuratio
         }
     }
     let Some(stream) = ictx.stream(index) else { return Ok(None) };
-    // The picture's packets are read too, and that is most of the bytes. Setting
-    // the other streams to AVDISCARD_ALL was measured and saves none of them:
-    // Matroska reads a cluster whole to find its blocks, and an interleaved MP4
-    // was read to the same byte (300 MB for ten minutes of a 6 Mb/s file, either
-    // way) — only the packets the demuxer hands out get fewer. What saves the
-    // reading is the fingerprint kept on disk (`disk`).
+    // The picture's packets are read too, most of the bytes: discarding the other streams saves
+    // none of them in Matroska or an interleaved MP4.
     let tb = stream.time_base();
     let tb = f64::from(tb.numerator()) / f64::from(tb.denominator());
-    // Times are counted from the start of the file (the container's start, in
-    // AV_TIME_BASE units): a transport stream that begins at 900 s still has its
-    // opening in its first ten minutes, and a sound track that starts 5 s after
-    // the picture keeps those 5 s.
+    // Times are counted from the container's start (AV_TIME_BASE units): a transport stream may
+    // begin at 900 s, and a sound track after the picture.
     // SAFETY: a plain field of the open context, read while `ictx` is alive.
     let file_start = unsafe { (*ictx.as_ptr()).start_time };
     let offset = if file_start == ffmpeg::ffi::AV_NOPTS_VALUE { 0.0 } else { file_start as f64 / f64::from(ffmpeg::ffi::AV_TIME_BASE) };
@@ -501,20 +438,16 @@ fn decode_input(ictx: &mut ffmpeg::format::context::Input, config: &Configuratio
     let mut decoded = ffmpeg::frame::Audio::empty();
     let mut mono = ffmpeg::frame::Audio::empty();
     if from > 0.0 {
-        // To the keyframe at or before it: the fingerprint's `start` is where
-        // decoding really began, so an earlier landing costs only a few seconds
-        // more of sound.
+        // To the keyframe at or before it; `start` is where decoding really began.
         let ts = ((from + offset) * 1_000_000.0) as i64;
         ictx.seek(ts, ..=ts).map_err(|e| format!("seek: {e}"))?;
     }
     let mut first: Option<f64> = None;
-    // Sound decoded so far, in seconds: the clock for frames without a
-    // timestamp, so that a stream without any still stops at the limit.
+    // Sound decoded so far, s: the clock for a stream without timestamps.
     let mut heard = 0.0;
     'packets: for item in ictx.packets() {
-        // The end of the file ends the iterator; an error here is a read that
-        // failed or was cut short by the deadline, and a fingerprint of half
-        // the opening must not be cached as the whole of it.
+        // An error is a read that failed or was cut short: half an opening must not be kept as the
+        // whole.
         let Ok((s, packet)) = item else { return Ok(None) };
         if over() {
             return Ok(None);
@@ -542,8 +475,7 @@ fn decode_input(ictx: &mut ffmpeg::format::context::Input, config: &Configuratio
             printer.consume(&pcm);
         }
     }
-    // A demuxer may report a read the deadline cut short as the end of the
-    // file, so the clock is asked once more before anything is cached.
+    // A demuxer may report a read cut short by the deadline as the end of the file.
     if over() {
         return Ok(None);
     }
@@ -555,23 +487,13 @@ fn decode_input(ictx: &mut ffmpeg::format::context::Input, config: &Configuratio
     Ok(Some(Fingerprint { items, start: first.unwrap_or(0.0) }))
 }
 
-/// The fingerprints on disk: one file per source and part,
-/// `<cache>/intro/<hash>.fp` for the head and `<hash>.end.fp` for the tail.
+/// One file per source and part: `<cache>/intro/<hash>.fp` for the head, `<hash>.end.fp` for the
+/// tail, named by the path alone, so forgetting is a removal with nothing to read. Used only when
+/// the path, size and mtime in the header agree; one that does not parse is absent.
 ///
-/// The name is a hash of the path alone (`name_for`) and the part, so a source has one file of each,
-/// replaced when the source changes, and forgetting it is one removal with
-/// nothing to read. The header repeats the path, the size and the mtime in
-/// full, and an entry is used only when all three still agree — a hash is not
-/// trusted to tell two files apart, a rewritten file is not the one that was
-/// fingerprinted, and the path is what lets an excluded folder take its entries
-/// with it (`forget_under`). Written to a temporary name and renamed, so a reader sees a
-/// whole file or none; a file that does not parse (damaged, cut short, another
-/// format version) is treated as absent and written over.
-///
-/// Little-endian: `FPIF`, version, path length (u32) and path, size (u64),
-/// mtime in nanoseconds since 1970 (u64, 0 when unknown), start (f64), item
-/// count (u32), the items (u32 each), and an FNV-1a hash of everything before it
-/// (u32).
+/// Little-endian: `FPIF`, version, path length (u32) and path, size (u64), mtime in ns since 1970
+/// (u64, 0 when unknown), start (f64), item count (u32), the items (u32 each), FNV-1a of everything
+/// before it (u32).
 pub(crate) mod disk {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -579,9 +501,8 @@ pub(crate) mod disk {
     use super::{Fingerprint, Part, DISK_BUDGET_BYTES};
 
     const MAGIC: &[u8; 4] = b"FPIF";
-    /// Raised whenever the layout or the fingerprint's own algorithm (its
-    /// configuration, `HEAD_SECONDS`, `TAIL_SECONDS`, the decoding) changes, so that what an
-    /// older build kept is made again rather than matched against.
+    /// Raised whenever the layout or the fingerprint's algorithm (its configuration,
+    /// `HEAD_SECONDS`, `TAIL_SECONDS`, the decoding) changes.
     const VERSION: u8 = 1;
     const EXT: &str = "fp";
 
@@ -625,12 +546,8 @@ pub(crate) mod disk {
         dir.join(name_for(&stamp.path, part))
     }
 
-    /// A hash of the path alone (`thumbs::path_hash`): one file per source,
-    /// replaced when the source changes (its header says what it was made
-    /// from), and found without reading anything when the source is forgotten —
-    /// its temporary files start with the same hash.
-    /// The tail's name keeps the head's prefix, so the temporary files of
-    /// both are found by the same hash.
+    /// A hash of the path alone (`thumbs::path_hash`), which the temporary files start with too;
+    /// the tail's name keeps the head's prefix.
     pub(super) fn name_for(path: &str, part: Part) -> String {
         let hash = crate::thumbs::path_hash(path);
         match part {
@@ -721,11 +638,8 @@ pub(crate) mod disk {
         Some(print)
     }
 
-    /// Keeps `print` for `stamp` (temporary name, then a rename), then holds the
-    /// folder to its budget. A failure costs only the next open a decode. The
-    /// rename is committed through `thumbs::commit_cache_write`, so a file that
-    /// became private, or a cache cleared since `epoch`, while the fingerprint
-    /// was made leaves nothing behind.
+    /// Written aside and renamed through `thumbs::commit_cache_write`, then the folder is held to
+    /// its budget. A failure costs only the next open a decode.
     pub(super) fn write(file: &Path, stamp: &Stamp, epoch: u64, print: &Fingerprint) {
         let Some(tmp) = file.parent().map(|dir| dir.join(crate::thumbs::tmp_name(&stamp.path))) else { return };
         if std::fs::write(&tmp, encode(stamp, print)).is_err()
@@ -739,8 +653,7 @@ pub(crate) mod disk {
         }
     }
 
-    /// Every kept fingerprint, and anything half-written (the thumbnail cache's
-    /// "clear").
+    /// Every kept fingerprint, and anything half-written.
     pub fn clear() {
         let Some(dir) = dir() else { return };
         if let Ok(entries) = std::fs::read_dir(dir) {
@@ -750,8 +663,7 @@ pub(crate) mod disk {
         }
     }
 
-    /// The ones kept for `path`: their names depend on the path alone, so this
-    /// is a removal per part, whether the file is still there or not.
+    /// A removal per part, whether the file is still there or not.
     pub fn forget(path: &str) {
         // Not `dir()`: a store that was never made has nothing to forget.
         let dir = crate::commands::cache_dir().join("intro");
@@ -768,15 +680,13 @@ pub(crate) mod disk {
         }
     }
 
-    /// Every one made for a file inside `folder` — and every one that cannot say
-    /// what it was made for, which is nothing a current build can read either.
+    /// Every one made for a file inside `folder`, and every one that cannot say its source.
     pub fn forget_under(folder: &str) -> usize {
         forget_where(|source| crate::thumbs::path_under(source, folder))
     }
 
     /// Delete every fingerprint whose source `doomed` names, and every one that cannot be
-    /// attributed: a folder excluded (`forget_under`), or the whitelist narrowed, where each
-    /// source is asked whether it is private now (`thumbs::forget_private_thumbs`).
+    /// attributed.
     pub fn forget_where(doomed: impl Fn(&str) -> bool) -> usize {
         // Not `dir()`: a store that was never made has nothing to forget.
         let Ok(entries) = std::fs::read_dir(crate::commands::cache_dir().join("intro")) else { return 0 };
@@ -824,9 +734,7 @@ mod tests {
         Piece { start1, end1, start2 }
     }
 
-    /// What two episodes of one season gave: the theme matched whole from
-    /// 5:34, and in three short pieces before it where a dub's voice-over talks
-    /// over the music — all at the same 21 s offset.
+    /// A dub's voice-over broke the start into three short pieces, all at the same 21 s offset.
     #[test]
     fn pieces_broken_by_a_voice_over_are_one_opening() {
         let pieces = [
@@ -863,8 +771,7 @@ mod tests {
         Fingerprint { items: vec![0xdead_beef, 7, u32::MAX, 0], start: 12.5 }
     }
 
-    /// One name per path, whatever the file's size or mtime: forgetting a file
-    /// that is gone or has changed is then one removal.
+    /// Forgetting a file that is gone or has changed is then one removal.
     #[test]
     fn the_name_is_the_path() {
         let dir = std::path::Path::new("/c/intro");

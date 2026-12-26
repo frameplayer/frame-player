@@ -1,18 +1,10 @@
-//! A link's storyboard, made of what playback has already loaded.
+//! A link's storyboard, made of what playback has already loaded: mpv writes a stretch of its demuxer cache
+//! (`dump-cache`) to a socket of ours on the loopback, with no request to the server, and the storyboard's own decoder
+//! (thumbs.rs `Stretch`) takes the grid's cells from it. Outside the loaded part the preview core answers
+//! (preview_link.rs).
 //!
-//! A link has no storyboard of its own: decoding one would pull the stream a second time, in an order
-//! unrelated to playback. But the stretch playback has read ahead is in mpv's demuxer cache, as packets, and
-//! mpv writes any part of it out on request (`dump-cache`), without asking the server for anything. So the
-//! cells under that stretch are decoded from there: mpv writes a short Matroska file to a socket of ours on
-//! the loopback (a transport stream where Matroska cannot hold it), it is held in memory, and the storyboard's own decoder (thumbs.rs `Stretch`) takes the grid's
-//! frames from it. A hover over them then answers at once, as over a file on disk; outside them it is the
-//! preview core's, one request a rest, as before (preview_link.rs).
-//!
-//! **Nothing is written to disk and nothing is kept past the file**: a link's address may not be, and neither
-//! is its picture.
-//!
-//! The page asks every couple of seconds while a link is open (`fill`), and that is all that drives it: no
-//! timer here, and nothing at all for a file that is not a link.
+//! **Nothing is written to disk and nothing is kept past the file.** Only the page's asking (`fill`, every couple of
+//! seconds) drives it.
 
 use std::collections::HashSet;
 use std::io::Read;
@@ -45,9 +37,8 @@ const LONGEST_GOP_S: f64 = 60.0;
 /// many in a row, each container tried twice.
 const GIVE_UP: u32 = 4;
 
-/// What a stretch is written as. Matroska takes most codecs, but not a transport stream's own (a segmented
-/// link's), whose codec headers are inside its packets: those go back into a transport stream. Told by mpv's
-/// command failing, after which the other is tried.
+/// What a stretch is written as. Matroska does not take a transport stream's own codecs, whose headers are inside the
+/// packets. Told by mpv's command failing.
 const CONTAINERS: [&str; 2] = ["mkv", "ts"];
 
 #[derive(Default)]
@@ -228,8 +219,7 @@ fn loaded(core: &Core, path: &str) -> Option<(f64, f64)> {
     }
     let from = number(core, "time-pos")?;
     let to = number(core, "demuxer-cache-time")?;
-    // The file's end is there when all of it is: nothing more to wait for, but the margin stays, since it is
-    // the sound's.
+    // At the file's end the margin stays: it is the sound's.
     (to - TAIL_S > from).then_some((from, to - TAIL_S))
 }
 
@@ -257,8 +247,7 @@ fn take(core: &Core, (path, opening): (&str, u64), (start, end): (f64, f64), cel
     Ok(Some(made))
 }
 
-/// `start..end` of mpv's cache, as a file in memory. mpv writes it to a listener of ours on the
-/// loopback (a name it can open that is not a file), and its command ends when it has.
+/// `start..end` of mpv's cache, as a file in memory.
 fn dump(core: &Core, start: f64, end: f64, container: &str) -> Result<Vec<u8>, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("listen: {e}"))?;
     let port = listener.local_addr().map_err(|e| format!("listen: {e}"))?.port();
@@ -295,9 +284,8 @@ fn next_connection(listener: &TcpListener, over: &AtomicBool) -> Result<Option<T
     }
 }
 
-/// What mpv writes. **Only of the one connection there was**: any program of this machine may connect to the
-/// port, and bytes of its would be decoded as the film. mpv's command succeeds only over a connection of its
-/// own, so a single one is mpv's, and with a second nothing is taken.
+/// What mpv writes. **Only of the one connection there was**: any program of this machine may connect, but mpv's
+/// command succeeds only over a connection of its own, so a single one is mpv's.
 fn receive(listener: &TcpListener, over: &AtomicBool) -> Result<Vec<u8>, String> {
     let stream = next_connection(listener, over)?.ok_or("mpv wrote nothing")?;
     let bytes = read_all(stream, listener)?;
@@ -307,9 +295,8 @@ fn receive(listener: &TcpListener, over: &AtomicBool) -> Result<Vec<u8>, String>
     Ok(bytes)
 }
 
-/// Everything the connection sends. Read to its end even past `MOST_BYTES`: mpv's demuxer waits for us. For the
-/// same reason a second connection ends it at once, and so does `READ_WITHIN`: the one waited for may be mpv's,
-/// and letting the listener go fails its writing, where it would wait for good.
+/// Read to its end even past `MOST_BYTES`: mpv's demuxer waits for us. For the same reason a second connection, or
+/// `READ_WITHIN`, ends it at once: letting the listener go fails mpv's writing.
 fn read_all(mut stream: TcpStream, listener: &TcpListener) -> Result<Vec<u8>, String> {
     let until = Instant::now() + READ_WITHIN;
     // Windows hands the listener's mode on to what it accepts.

@@ -1,30 +1,13 @@
-//! ThumbService: thumbnails for the seekbar preview.
+//! Thumbnails for the seekbar preview, and the start screen's posters: an FFmpeg session of its own
+//! that decodes in software, and a background storyboard kept on disk (keyed by path + size +
+//! mtime).
 //!
-//! The player's `src-tauri/src/thumb_service.rs` (main `d6ea334`), with Tauri taken out and nothing
-//! else changed: the decode, the color path, the grid/exact semantics, the budget (threads, duty
-//! cycle, QoS, battery) and the cache format are the player's. What differs:
-//! - an HDR file's cells carry a second picture, in PQ and BT.2020 (`color::yuv444_16_to_pq`), which
-//!   the host draws on the preview layer where the file plays as HDR (`thumb_get_pq`; ROADMAP-v2
-//!   V2-12, step 5); the cache is v7 for it;
-//! - paths: the cache is version 2's own `cache/{thumbs,posters}`, never version 1's;
-//! - Tauri's managed `ThumbState` is a process-wide static (`state()`);
-//! - Tauri's raw `Response` is a `Vec<u8>`, which Skathi's module hands to JS as a `Uint8Array`;
-//! - the `async` commands are plain blocking functions, run by `#[task]` on Skathi's pool;
-//! - `ffmpeg::init()` and the log level, which the player does in lib.rs `setup`, are `init()` here.
+//! After the seek a frame is refined by decoding forward to the exact position, but only when the
+//! keyframe would repeat the neighboring cell (`frame_at`): on a long film that would be decoding
+//! the whole file.
 //!
-//! A separate FFmpeg session (so it does not disturb StepEngine's GOP ring):
-//! a frame is decoded at the requested position into a ~320px JPEG. A
-//! background storyboard warms up thumbnails across the whole file and stores
-//! them in a disk cache (keyed by path + size + mtime), so reopening is instant.
-//!
-//! A single keyframe is not enough: on a file whose GOP is longer than the grid
-//! step (a 17-second camera clip has keyframes every 5.3 s against a 0.25 s
-//! step), seeking to the nearest keyframe returns the same frame for a couple
-//! of dozen neighboring cells and the preview appears stuck. So after the seek
-//! the frame is refined by decoding forward to the exact position — but only
-//! when it would otherwise duplicate the neighboring cell (see `frame_at`),
-//! since on a long film that would mean decoding the entire file for a
-//! difference the eye cannot see.
+//! An HDR file's cells carry a second picture, PQ in BT.2020 (`color::yuv444_16_to_pq`), drawn by
+//! the host on the preview layer (`thumb_get_pq`). The rules: docs/rules/thumbnails.md.
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -49,87 +32,50 @@ const POSTER_WIDE: u32 = 960;
 const POSTER_MIN: u32 = 64;
 const JPEG_QUALITY: u8 = 78;
 const MAX_BUCKETS: usize = 1000;
-/// How many grid cells we would like per file (the step is clamped to
-/// [MIN_INTERVAL, MAX_INTERVAL] regardless).
+/// Grid cells wanted per file, before the step is clamped to [MIN_INTERVAL, MAX_INTERVAL].
 const TARGET_BUCKETS: f64 = 240.0;
 const MIN_INTERVAL: f64 = 0.25;
 const MAX_INTERVAL: f64 = 10.0;
-/// Safety valve for files with a pathologically long GOP: the maximum number
-/// of frames decoded forward while refining a thumbnail to the exact position.
+/// The most frames decoded forward to the exact position, for files with a pathologically long GOP.
 const MAX_FORWARD_FRAMES: u32 = 900;
-/// Thread ceiling for the thumbnail decoder. Scaling by core count took three
-/// cores on 4K60 and stole them from playback — the storyboard is in no hurry,
-/// the player is.
+/// The decoder's thread ceiling. Scaled by core count it took three cores on 4K60 from playback.
 const DECODE_THREADS: usize = 3;
-/// Duty cycle of the background storyboard: after each cell it rests for
-/// 1/YIELD_RATIO of the time that cell took, but never longer than
-/// MAX_YIELD_MS. Needed even with lowered QoS — Windows and Linux have no QoS
-/// classes at all.
-///
-/// The ratio was tuned twice: 1:1 (rest equals work) together with
-/// QOS_BACKGROUND was too much, and a three-minute 4K60 storyboard crawled for
-/// minutes.
+/// Duty cycle of the background storyboard: after each cell it rests for 1/YIELD_RATIO of the time
+/// that cell took, never longer than MAX_YIELD_MS. Needed even with lowered QoS.
 const YIELD_RATIO: u32 = 3;
 const MAX_YIELD_MS: u64 = 120;
-/// The same duty cycle on battery, where the trade is the other way round: the
-/// storyboard rests *twice* as long as it works, so a pass costs roughly a
-/// third of a core instead of two and takes about three times as long.
-///
-/// Both halves are needed. Measured on a 4K HEVC file, an expensive cell takes
-/// ~1.3 s, so on mains the 120 ms ceiling — not the 1:3 ratio — is what
-/// actually decides the rate: 1.3 s of work against 120 ms of rest is a ~90 %
-/// duty cycle, which is the 164–208 % of processor a fresh 4K file spends for
-/// its first ~40 seconds. Raising the ratio without raising the ceiling would
-/// change nothing at all on exactly the files where this matters.
+/// On battery the storyboard rests twice as long as it works. The ceiling is raised with the ratio:
+/// an expensive cell (4K HEVC) takes ~1.3 s, so on mains the 120 ms ceiling, not the ratio, sets
+/// the rate, and a longer ratio alone would change nothing on the files where it matters.
 const BATTERY_YIELD_MULT: u32 = 2;
 const BATTERY_MAX_YIELD_MS: u64 = 2000;
 /// Past this distance, decoding forward is certainly costlier than a new seek.
 const MAX_CONTINUE_SECS: f64 = 6.0;
-/// The same, for the exact hover preview. Much tighter than MAX_CONTINUE_SECS:
-/// there the bound is the grid step, here a keyframe seek puts us at most one
-/// GOP behind the target, so continuing forward only pays off over distances
-/// shorter than a typical GOP.
+/// The same, for the exact hover preview: a keyframe seek is at most one GOP behind the target, so
+/// going on forward pays off only over less than a typical GOP.
 const MAX_EXACT_CONTINUE_SECS: f64 = 1.0;
 const PTS_EPS: f64 = 1e-4;
-/// "KTB6". v3 was the bump for keyframe-only caches (v2 held duplicates instead
-/// of frames at the requested positions on long-GOP files). v4 is when the
-/// source path joined the header: the file
-/// name is a hash of path + size + mtime, so without the path inside there was
-/// no way to answer "which cached storyboards belong to this folder" — and that
-/// is exactly what excluding a folder has to be able to do. **v5 is the color
-/// conversion** (`color.rs`): the cache key is a hash of the file, not of how it
-/// was decoded, so without a bump every storyboard already on disk would keep
-/// serving frames made with the wrong matrix — permanently, and for exactly the
-/// files the change was made for, since a Dolby Vision release is one somebody
-/// has already hovered over. Old caches are simply not read and get regenerated
-/// in the background. **v6 is the exposure calibration in `DOLBY_WHITE`**, and
-/// the rule generalizes: this cache is keyed by the file, so *any* change to
-/// how a frame is turned into a picture has to come with a bump, or the files
-/// the change was for keep the answer it replaced. **v7 carries a second picture per
-/// cell for an HDR file**, its PQ cell (`color::yuv444_16_to_pq`): the storyboard
-/// shown in HDR on the preview layer (ROADMAP-v2 V2-12, step 5).
+/// "KTB7". The cache is keyed by the file, not by how it was decoded, so any change to how a frame
+/// becomes a picture needs a bump, or old files keep the old pictures. A cache of another version
+/// is not read and is made again. The header holds the source's path, by which excluding a folder
+/// finds its storyboards.
 const CACHE_MAGIC: u32 = 0x4B54_4237;
 
 // ---- A budget for every read outside playback -----------------------------
 //
-// libavformat bounds nothing one call reads. A Matroska file whose seek lands in a hole of an
-// incomplete download (a sparse file: the holes read back as zeros, at memory speed and with no disk
-// I/O) resyncs byte by byte towards the end of the file: measured, ~10.7 GiB read at a full core for
-// ~22 s for one start-screen card, on every launch. Every session here is opened with an interrupt
-// callback (`ReadGuard`) that ends such a read, and a poster's decode has a deadline as well.
+// libavformat bounds nothing one call reads: a Matroska seek that lands in a hole of an incomplete
+// download (a sparse file) resyncs byte by byte to the end, ~10.7 GiB at a full core for ~22 s.
+// Every session here is opened with an interrupt callback (`ReadGuard`) that ends such a read.
 
-/// What a session may read without the demuxer handing over one packet, for the storyboard, the hover
-/// and the black bars: far more than a healthy seek reads (a Matroska file without cues reads its way
-/// to the target: ~100 MB for ten seconds of an 80 Mbit/s remux), while a hole of zeros goes by at
-/// ~500 MiB/s, so this ends one in half a second. Bytes, not time: a slow disk does not cut a hover.
+/// What a session may read without one packet, for the storyboard, the hover and the black bars:
+/// more than a healthy seek reads (~100 MB for a Matroska file without cues at 80 Mbit/s), while
+/// zeros go by at ~500 MiB/s. Bytes, not time, so a slow disk does not cut a hover.
 const STALL_BYTES: i64 = 256 << 20;
-/// The same for a poster, which reads one keyframe from its seek on. Measured (`poster_smoke`, 18
-/// healthy files, 2160p HEVC HDR/DV WEB-DL, an 80 Mbit/s UHD remux, AVI, MP4): 0.9–12 MB read in all,
-/// open included.
+/// The same for a poster, which reads one keyframe: healthy files up to an 80 Mbit/s UHD remux read
+/// 0.9–12 MB in all (`poster_smoke`).
 const POSTER_STALL_BYTES: i64 = 64 << 20;
-/// How long a poster's decode may take, open to frame. The same files took 19–197 ms each, cold or
-/// warm alike (NVMe; the 4K HEVC keyframe's decode is most of it), so a slower disk keeps several
-/// times that. A decode past it is not remembered as a failure (`poster_outcome`).
+/// A poster's decode, open to frame: 19–197 ms on an NVMe disk for the same files. One past it is
+/// not remembered as a failure (`poster_outcome`).
 const POSTER_DEADLINE: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// Why a guarded read was stopped.
@@ -142,8 +88,7 @@ enum Trip {
     Late,
 }
 
-/// The decision of the interrupt callback, pure: `read` bytes since the last packet against `stall`,
-/// and the clock against the deadline.
+/// `read`: bytes since the last packet.
 fn read_budget(read: i64, stall: i64, now: std::time::Instant, deadline: Option<std::time::Instant>) -> Trip {
     if read > stall {
         Trip::Stalled
@@ -154,9 +99,8 @@ fn read_budget(read: i64, stall: i64, now: std::time::Instant, deadline: Option<
     }
 }
 
-/// The budget of one session's reads: what its interrupt callback (`guard_interrupt`) consults at
-/// every read FFmpeg makes from the file (each `ffurl_read`, about every 32 KB). Once tripped it stays
-/// tripped, so every read after it fails at once and the call under way unwinds.
+/// The budget of one session's reads, consulted by its interrupt callback at every read of the file
+/// (about every 32 KB). Once tripped it stays tripped, so the call under way unwinds.
 struct ReadGuard {
     /// The context being read, null until `open_input` has allocated it.
     ctx: std::sync::atomic::AtomicPtr<ffmpeg::ffi::AVFormatContext>,
@@ -272,17 +216,15 @@ struct ThumbSession {
     decoder: ffmpeg::decoder::Video,
     /// The last successfully decoded frame and its position in seconds.
     frame: Video,
-    /// Receiver for `avcodec_receive_frame`: it calls `av_frame_unref` before
-    /// any check, so decoding straight into `frame` is not an option — a failed
-    /// call (EOF while decoding forward) would wipe the frame already obtained.
+    /// Receiver for `avcodec_receive_frame`, which unrefs its frame before any check: decoding
+    /// straight into `frame` would lose it at EOF.
     scratch: Video,
     has_frame: bool,
     cur_pts: Option<f64>,
     /// `send_eof` has been sent — no new packets may follow (reset by a seek).
     eof_sent: bool,
-    /// The file's GOP is longer than the grid step, so thumbnails have to be
-    /// refined by decoding. Knowing this lets the storyboard run linearly
-    /// instead of re-seeking the same GOP for every cell.
+    /// The file's GOP is longer than the grid step, so the storyboard decodes linearly instead of
+    /// seeking to the same GOP for every cell.
     refine_mode: bool,
     scaler: Option<(ffmpeg::format::Pixel, u32, u32, scaling::Context)>,
     /// How this file's color is encoded, when swscale cannot be trusted with
@@ -303,15 +245,13 @@ struct ThumbSession {
     /// The budget of this session's reads (`ReadGuard`): the interrupt callback of `ictx` points
     /// into it, so it is declared after `ictx` and dropped after the context is closed.
     guard: Arc<ReadGuard>,
-    /// The last error a packet read ended on, other than the end of the file: the poster tells a disk
-    /// that failed to read from a file that is not what it says (`poster_read_error`).
+    /// The last error of a packet read other than the end of the file (`poster_read_error`).
     read_error: Option<ffmpeg::Error>,
     /// What `ictx` reads through when that is not a file of its own (`Stretch`): declared after it, so
     /// dropped after it.
     _keep: Option<crate::torrent::present::Keep>,
-    /// The picture's keyframes, time and byte, where they are known (`Stretch`) and the container cannot be
-    /// sought by time to one: FFmpeg's seek in a transport stream lands on any packet, and what is decoded from
-    /// there is the next keyframe, or in a short stretch nothing.
+    /// The picture's keyframes, time and byte, for a transport stream (`Stretch`): FFmpeg's seek by time lands on any
+    /// packet there, and what is decoded is the next keyframe, or in a short stretch nothing.
     keys: Vec<(f64, i64)>,
 }
 
@@ -323,9 +263,8 @@ struct ThumbSession {
 unsafe impl Send for ThumbSession {}
 
 impl Drop for ThumbSession {
-    /// The guard may outlive the context (the poster's caller holds it to read why it tripped): it
-    /// must not point into a closed one. Runs before the fields drop, so `ictx` is still open here,
-    /// and a callback made while it closes reads no context at all.
+    /// The guard may outlive the context (the poster's caller reads why it tripped), so it must not
+    /// point into a closed one. Runs before the fields drop, while `ictx` is open.
     fn drop(&mut self) {
         self.guard.ctx.store(std::ptr::null_mut(), Ordering::Relaxed);
     }
@@ -336,7 +275,6 @@ impl ThumbSession {
         Self::open_width(path, THUMB_WIDTH)
     }
 
-    /// A session whose frames are at most this wide: the previews' own width.
     fn open_width(path: &str, width: u32) -> Result<Self, String> {
         Self::open_fit(path, width, u32::MAX)
     }
@@ -349,9 +287,8 @@ impl ThumbSession {
         Self::from_input(ictx, max_w, max_h, &guard)
     }
 
-    /// A session over a context `open_input` opened with `guard`. Borrowed, and cloned into the
-    /// session only once it is made: on an early error `ictx` closes here while the caller's `guard`
-    /// is still alive, so its interrupt callback never points at a freed guard.
+    /// `guard` is borrowed, and cloned into the session only once it is made: on an early error
+    /// `ictx` closes here while the caller's guard is still alive.
     fn from_input(ictx: ffmpeg::format::context::Input, max_w: u32, max_h: u32, guard: &Arc<ReadGuard>) -> Result<Self, String> {
         let stream = ictx
             .streams()
@@ -370,9 +307,7 @@ impl ThumbSession {
         };
         let mut dec_ctx = ffmpeg::codec::context::Context::from_parameters(stream.parameters())
             .map_err(|e| format!("codec ctx: {e}"))?;
-        // Refining a thumbnail to the exact position can decode a whole GOP,
-        // so threads pay off here — but strictly bounded ones: this is
-        // background work and must not claim the whole machine.
+        // Refining can decode a whole GOP, so threads pay off, but strictly bounded.
         dec_ctx.set_threading(ffmpeg::codec::threading::Config {
             kind: ffmpeg::codec::threading::Type::Frame,
             count: DECODE_THREADS,
@@ -382,8 +317,7 @@ impl ThumbSession {
             .video()
             .map_err(|e| format!("decoder: {e}"))?;
         let (vw, vh) = (decoder.width().max(1), decoder.height().max(1));
-        // Anamorphic streams (SAR != 1:1) would otherwise be stretched
-        // horizontally: measure from the display width, not the pixel width.
+        // An anamorphic stream (SAR != 1:1) is measured by its display width.
         let sar = decoder.aspect_ratio();
         let disp_w = if sar.numerator() > 0 && sar.denominator() > 0 {
             vw as f64 * sar.numerator() as f64 / sar.denominator() as f64
@@ -431,16 +365,9 @@ impl ThumbSession {
         self
     }
 
-    /// Does this frame need the color path in `color.rs`, or can swscale have
-    /// it?
-    ///
-    /// **Dolby Vision is asked about first, because a profile 5 stream carries
-    /// no color tags at all** — the file this was written for reports
-    /// `yuv420p10le(tv)` and nothing else, since the color lives in the RPU.
-    /// Only profile 5 (and its ancestor 4) encode the picture as IPT rather
-    /// than Y'CbCr; 7 and 8 have an HDR10-compatible base layer, so they are
-    /// already handled by the transfer characteristic below and must not be
-    /// dragged through the IPT path.
+    /// The color path in `color.rs`, or `None` for swscale. Dolby Vision is asked first: a profile
+    /// 5 stream carries no color tags at all. Only profiles 5 and 4 are IPT; 7 and 8 have an HDR10
+    /// base layer, which its transfer characteristic answers for.
     fn detect_hdr(
         stream: &ffmpeg::format::stream::Stream,
         decoder: &ffmpeg::decoder::Video,
@@ -488,10 +415,9 @@ impl ThumbSession {
             return Ok(());
         }
         let ts = (at.max(0.0) * ffmpeg::ffi::AV_TIME_BASE as f64) as i64;
-        // ..=ts (inclusive!): with an exclusive bound max_ts = ts-1 < ts, and
-        // avformat_seek_file rejects the call with EPERM.
-        // A seek that fails reads too: its error is kept as a packet read's is, so a disk that failed
-        // under it is told from a file that cannot be sought (`poster_read_error`).
+        // Inclusive: with `..ts` avformat_seek_file refuses the call with EPERM. A failed seek's
+        // error is kept too, to tell a failing disk from a file that cannot be sought
+        // (`poster_read_error`).
         self.ictx.seek(ts, ..=ts).map_err(|e| keep_read_error(&mut self.read_error, e, "seek"))?;
         self.decoder.flush();
         self.eof_sent = false;
@@ -505,9 +431,8 @@ impl ThumbSession {
             if self.decoder.receive_frame(&mut self.scratch).is_ok() {
                 std::mem::swap(&mut self.frame, &mut self.scratch);
                 self.has_frame = true;
-                // Without PTS (broken or raw streams) time-based refinement is
-                // impossible — cur_pts stays None and the thumbnail degrades to
-                // a keyframe.
+                // Without PTS (broken or raw streams) there is nothing to refine by, and the
+                // thumbnail stays a keyframe.
                 self.cur_pts = self
                     .frame
                     .timestamp()
@@ -524,8 +449,7 @@ impl ThumbSession {
                     .send_packet(&packet)
                     .map_err(|e| format!("send_packet: {e}"))?,
                 None => {
-                    // Threaded decoding lags by thread_count frames — after EOF
-                    // they still have to be drained.
+                    // Threaded decoding lags by thread_count frames, still to be drained.
                     let _ = self.decoder.send_eof();
                     self.eof_sent = true;
                 }
@@ -535,10 +459,8 @@ impl ThumbSession {
 
     /// The frame at `target` (`interval` is the thumbnail grid step): (pts, JPEG).
     fn frame_at(&mut self, target: f64, interval: f64) -> Result<(f64, Vec<u8>), String> {
-        // The storyboard runs forward: if the file is already known to have a
-        // long GOP and the session sits a little behind the target, decoding
-        // forward is cheaper than a seek that re-decodes the same GOP from its
-        // start.
+        // The storyboard runs forward: in a long GOP a little behind the target, decoding on is
+        // cheaper than a seek that decodes the same GOP from its start.
         let continue_forward = self.refine_mode
             && self.cur_pts.is_some_and(|cur| {
                 target >= cur - PTS_EPS && target - cur <= interval.min(MAX_CONTINUE_SECS) + PTS_EPS
@@ -550,10 +472,8 @@ impl ThumbSession {
             if !self.decode_next()? {
                 return Err("no frame decoded".into());
             }
-            // Refine only if the keyframe landed further away than the grid
-            // step: otherwise it is already unique for this cell, and decoding
-            // a GOP is expensive (on a long film the 10 s step is usually
-            // longer than the GOP, so no refinement happens).
+            // A keyframe nearer than the grid step is already this cell's alone; on a long film the
+            // 10 s step is usually longer than the GOP.
             refine = target - self.cur_pts.unwrap_or(0.0) >= interval - PTS_EPS;
             self.refine_mode = refine;
         }
@@ -561,8 +481,7 @@ impl ThumbSession {
             let mut budget = MAX_FORWARD_FRAMES;
             while budget > 0 && self.cur_pts.is_some_and(|p| p < target - PTS_EPS) {
                 budget -= 1;
-                // A frame is already in hand, so an error or EOF while
-                // decoding forward means stop, not lose the thumbnail.
+                // A frame is already in hand: an error or EOF means stop, not lose it.
                 if !self.decode_next().unwrap_or(false) {
                     break;
                 }
@@ -572,17 +491,9 @@ impl ThumbSession {
         Ok((self.cur_pts.unwrap_or(0.0), jpeg))
     }
 
-    /// The frame at exactly `pos`, ignoring the grid: (pts, JPEG).
-    ///
-    /// Used when the cursor comes to rest over the seekbar — that position is
-    /// the moment being aimed at, and the grid cell containing it is up to half
-    /// a step away. Measured on a 24-minute file (6 s step): the cell's frame
-    /// belongs to a different scene than the one playback lands on in 37 % of
-    /// hover positions even after rounding, 60 % before it.
-    ///
-    /// Deliberately does NOT touch `refine_mode`: that flag says what the
-    /// background storyboard has to do for this file, and a hover request must
-    /// not push the whole background pass into linear decoding.
+    /// The frame at exactly `pos`, for a cursor at rest: the cell's frame is up to half a step away
+    /// and often of another scene (docs/rules/thumbnails.md). It must not touch `refine_mode`, or a
+    /// hover would push the whole background pass into linear decoding.
     fn frame_exact_at(&mut self, pos: f64) -> Result<(f64, Vec<u8>), String> {
         let pos = pos.max(0.0);
         let can_continue = self
@@ -597,8 +508,6 @@ impl ThumbSession {
         let mut budget = MAX_FORWARD_FRAMES;
         while budget > 0 && self.cur_pts.is_some_and(|p| p < pos - PTS_EPS) {
             budget -= 1;
-            // A frame is already in hand, so an error or EOF while decoding
-            // forward means stop, not lose the thumbnail.
             if !self.decode_next().unwrap_or(false) {
                 break;
             }
@@ -607,18 +516,15 @@ impl ThumbSession {
         Ok((self.cur_pts.unwrap_or(0.0), jpeg))
     }
 
-    /// The current frame, scaled to the thumbnail size and packed tight (the
-    /// scaler's rows are padded). Shared by the encoder and the scorer so a
-    /// candidate is scaled once, not twice.
+    /// The current frame at the thumbnail size, packed tight (the scaler's rows are padded).
     fn scaled_rgb(&mut self) -> Result<Vec<u8>, String> {
         if !self.has_frame {
             return Err("no frame decoded".into());
         }
         let fmt = self.frame.format();
         let (fw, fh) = (self.frame.width(), self.frame.height());
-        // HDR leaves swscale doing the resize and nothing else: the target is
-        // 16-bit planar YUV, which is a format change and a scale with no
-        // matrix in it, and `color.rs` takes it from there.
+        // For HDR swscale only resizes: 16-bit planar YUV involves no matrix, and `color.rs` does
+        // the rest.
         let target = match self.hdr {
             Some(_) => ffmpeg::format::Pixel::YUV444P16LE,
             None => ffmpeg::format::Pixel::RGB24,
@@ -654,8 +560,7 @@ impl ThumbSession {
 
         let (w, h) = (self.out_w as usize, self.out_h as usize);
         if let Some(kind) = self.hdr {
-            // `data()` hands back bytes; the planes are 16-bit samples, and the
-            // stride is in bytes, so both have to be divided by two.
+            // The planes are 16-bit samples, and `data()` and the stride are in bytes.
             let plane = |i: usize| -> (&[u16], usize) {
                 let bytes = out.data(i);
                 let s = out.stride(i) / 2;
@@ -710,8 +615,7 @@ impl ThumbSession {
     }
 }
 
-/// Tight RGB24 → JPEG. A PQ cell is a JPEG too: its bytes are PQ code values, which nothing but the
-/// preview layer reads (`thumb_get_pq`).
+/// A PQ cell is a JPEG too: its bytes are PQ code values, which only the preview layer reads.
 fn jpeg_of(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY)
@@ -720,19 +624,12 @@ fn jpeg_of(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     Ok(jpeg)
 }
 
-/// The Dolby Vision profile this stream declares, if any.
-///
-/// FFmpeg 8 keeps stream-level side data on the codec parameters
-/// (`coded_side_data`), not on `AVStream` where it used to live — the crate's
-/// own `Stream::side_data` reads the old field and finds nothing. The payload
-/// is an `AVDOVIDecoderConfigurationRecord`, i.e. a struct rather than the raw
-/// box bytes, so the profile is a field read and not a bit unpack.
+/// The Dolby Vision profile this stream declares, if any. FFmpeg 8 keeps stream side data on the
+/// codec parameters (`coded_side_data`); the crate's `Stream::side_data` reads the old field and
+/// finds nothing. The payload is an `AVDOVIDecoderConfigurationRecord`, not the raw box.
 fn dolby_profile(stream: &ffmpeg::format::stream::Stream) -> Option<u8> {
-    /// `dovi_meta.h` is outside the sys crate's bindings, and the record is
-    /// nine bytes of `uint8_t` whose order is fixed by the Dolby specification
-    /// the header cites — so it is declared here rather than reached for. Only
-    /// the length is trusted from outside: the size check below is what makes
-    /// reading this pointer safe if FFmpeg ever grows the struct.
+    /// `dovi_meta.h` is outside the sys crate's bindings. The order is fixed by the Dolby
+    /// specification; the size check below keeps the read safe if FFmpeg grows the struct.
     #[repr(C)]
     struct DoviRecord {
         version_major: u8,
@@ -774,14 +671,9 @@ fn dolby_profile(stream: &ffmpeg::format::stream::Stream) -> Option<u8> {
     }
 }
 
-/// Tell swscale what the frame's color actually is.
-///
-/// Without this it uses its own default coefficients — BT.601 — for everything,
-/// which is a hue error on every BT.709 file and a large one on anything wider.
-/// Measured on a BT.2020 frame: up to 32/255 out on the green channel. The
-/// destination is RGB, so it is full range by definition; a failure to set the
-/// details is not worth reporting, since what follows is exactly the behavior
-/// there was before.
+/// Tell swscale the frame's color: by default it takes BT.601 for everything, up to 32/255 out in
+/// green on a BT.2020 frame. The destination is RGB, so full range; a failure leaves the default
+/// and is not reported.
 fn set_sdr_colorspace(ctx: &mut scaling::Context, frame: &Video) {
     use ffmpeg::util::color::{Range, Space};
     let src = match frame.color_space() {
@@ -790,9 +682,7 @@ fn set_sdr_colorspace(ctx: &mut scaling::Context, frame: &Video) {
         Space::SMPTE240M => ffmpeg::sys::SWS_CS_SMPTE240M,
         Space::FCC => ffmpeg::sys::SWS_CS_FCC,
         Space::BT470BG | Space::SMPTE170M => ffmpeg::sys::SWS_CS_ITU601,
-        // Unspecified is the common case for SD and for anything hand-muxed,
-        // and BT.709 is the right guess for everything this player will meet:
-        // swscale's own default of 601 is a guess about videotapes.
+        // Unspecified: common for SD and anything hand-muxed, and BT.709 is the likelier guess.
         _ => ffmpeg::sys::SWS_CS_ITU709,
     };
     let full = i32::from(frame.color_range() == Range::JPEG);
@@ -818,8 +708,7 @@ struct ThumbInner {
     path: String,
     session: Option<ThumbSession>,
     interval: f64,
-    /// Known only once `thumb_start` has run; 0 until then. Needed to keep
-    /// rounding from addressing a cell past the end of the file.
+    /// 0 until `thumb_start` has run; keeps rounding from addressing a cell past the end.
     duration: f64,
     /// bucket -> (pts, jpeg)
     thumbs: HashMap<u32, (f64, Vec<u8>)>,
@@ -859,10 +748,9 @@ pub struct ThumbState {
     pending: Arc<AtomicU64>,
 }
 
-/// How far apart `path`'s keyframes are, s (preview_verdict.rs `keyframe_gap`), from the container's
-/// index and without decoding: the file is opened, sought once to its middle (Matroska reads its cues
-/// at the first seek; MP4's sample table is there from the start) and closed. `None` for a file with no
-/// index to speak of (a raw stream, a transport stream): the preview's Auto then takes it as ordinary.
+/// How far apart `path`'s keyframes are, s, from the container's index, without decoding. The one
+/// seek to the middle makes Matroska read its cues. `None` for a file with no index (a raw stream,
+/// a transport stream): the preview's Auto takes it as ordinary.
 pub fn keyframe_gap(path: &str) -> Option<f64> {
     // Declared before the context, so dropped after it (`open_input`).
     let guard = ReadGuard::new(STALL_BYTES, None);
@@ -895,13 +783,13 @@ pub fn keyframe_gap(path: &str) -> Option<f64> {
 
 static STATE: std::sync::OnceLock<ThumbState> = std::sync::OnceLock::new();
 
-/// What Tauri's `manage(ThumbState::default())` was: one per process.
+/// One per process.
 pub fn state() -> &'static ThumbState {
     STATE.get_or_init(ThumbState::default)
 }
 
-/// lib.rs `setup`: `ffmpeg_the_third::init()` and the log level, once. On macOS this caps mpv's
-/// libav messages too — it is the same dylib, as in the player (docs/rules/thumbnails.md).
+/// On macOS the log level caps mpv's libav messages too: it is the same dylib
+/// (docs/rules/thumbnails.md).
 pub fn init() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -911,7 +799,6 @@ pub fn init() {
     });
 }
 
-/// Version 1's `portable::cache_dir(app)`: version 2's own (`commands::cache_dir`).
 fn cache_dir() -> PathBuf {
     crate::commands::cache_dir()
 }
@@ -921,9 +808,8 @@ fn lock(arc: &Arc<Mutex<ThumbInner>>) -> MutexGuard<'_, ThumbInner> {
 }
 
 // ---- Private paths --------------------------------------------------------
-// Folders inside which the player leaves no traces on disk. Kept in a static
-// rather than in Tauri state, because the check is needed deep in the cache
-// layer, where no AppHandle reaches.
+// Folders inside which the player leaves no traces on disk. A static, since the check is needed
+// deep in the cache layer.
 
 #[derive(Default, Clone)]
 pub(crate) struct PrivacyState {
@@ -946,13 +832,8 @@ fn privacy() -> &'static Mutex<PrivacyState> {
     PRIVACY.get_or_init(|| Mutex::new(PrivacyState::default()))
 }
 
-/// Whether the file lives inside a private folder. Matching is on a path
-/// component boundary — otherwise "/Movies" would swallow "/Movies2" — and
-/// case-insensitive: macOS and Windows file systems are so by default.
-///
-/// The whole decision — excluded folders, allowed folders, links, torrents — is `decide`, the
-/// mirror of `isPrivateUnder` in the page's privacy.ts; `src-skathi/shared/privacy-decision.txt` holds the two
-/// to one another.
+/// Whether nothing may be kept about `path`: `decide`, the mirror of `isPrivateUnder` in the page's
+/// privacy.ts. `src-skathi/shared/privacy-decision.txt` holds the two to one another.
 pub fn is_private(path: &str) -> bool {
     let state = privacy().lock().unwrap_or_else(|e| e.into_inner());
     decide(path, &state)
@@ -1012,10 +893,9 @@ pub(crate) fn is_torrent(src: &str) -> bool {
     source_kind(src) == SourceKind::Torrent
 }
 
-/// Whether the torrents' folder is inside an excluded folder, or not known while any folder is
-/// excluded. The cover lookup's stricter rule (covers.rs): the shared decision judges a torrent by
-/// that folder only under a whitelist, and the lookup promises that nothing in an excluded folder
-/// is named to the metadata service with or without one.
+/// Whether the torrents' folder is inside an excluded one, or not known while any folder is
+/// excluded. Stricter than `decide`, which asks about that folder only under a whitelist: nothing
+/// in an excluded folder may be named to the metadata service (covers.rs).
 pub(crate) fn torrent_root_excluded() -> bool {
     let state = privacy().lock().unwrap_or_else(|e| e.into_inner());
     let roots: Vec<&String> = state.roots.iter().filter(|r| !r.trim().is_empty()).collect();
@@ -1029,9 +909,8 @@ pub(crate) fn folder_rules_on() -> bool {
     state.roots.iter().chain(&state.allowed).any(|root| !root.trim().is_empty())
 }
 
-/// Whether `src` is a file on this machine or a torrent (its id, its loopback stream, a magnet):
-/// the two kinds whose name the cover lookup may send (`covers.rs`). A link is the site's own,
-/// and anything else cannot be placed.
+/// The two kinds whose name the cover lookup may send (covers.rs): a link is the site's own, and
+/// anything else cannot be placed.
 pub(crate) fn is_file_or_torrent(src: &str) -> bool {
     matches!(source_kind(src), SourceKind::File | SourceKind::Torrent)
 }
@@ -1049,12 +928,9 @@ fn has_dot_segment(path: &str) -> bool {
     path.replace('\\', "/").split('/').any(|segment| segment == "." || segment == "..")
 }
 
-/// Outside every allowed folder, or inside an excluded one.
-///
-/// A `file:` URL is refused outright under a whitelist: `path_under` here does not decode one the
-/// way the page's `normalizePath` does, so neither an allowed nor an excluded folder can be
-/// matched against it reliably — an allowed `/` would take it in past an excluded folder it lies
-/// in. The page judges such a URL by the file it names; the host keeps nothing for it.
+/// Outside every allowed folder, or inside an excluded one. A `file:` URL is refused outright:
+/// `path_under` does not decode one as the page's `normalizePath` does, so an allowed `/` would
+/// take it in past an excluded folder.
 fn folder_refused(path: &str, state: &PrivacyState) -> bool {
     if has_dot_segment(path) || path.trim().get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:")) {
         return true;
@@ -1066,9 +942,8 @@ fn folder_refused(path: &str, state: &PrivacyState) -> bool {
     !allowed || state.roots.iter().any(|root| path_under(path, root))
 }
 
-/// Whether nothing may be kept about `src` under these rules. Every branch that cannot decide
-/// refuses: under a whitelist, a spelling the comparison does not recognize is a video not
-/// remembered rather than a leak.
+/// Whether nothing may be kept about `src`. Every branch that cannot decide refuses: under a
+/// whitelist, an unknown spelling is a video not remembered rather than a leak.
 pub(crate) fn decide(src: &str, state: &PrivacyState) -> bool {
     if state.all {
         return true;
@@ -1103,19 +978,12 @@ pub(crate) fn waits_for_torrent_root(src: &str, state: &PrivacyState) -> bool {
         && !state.roots.iter().any(|root| path_under(src, root))
 }
 
-/// Is `path` inside `root`? Matching is on a component boundary — otherwise
-/// "/Movies" would swallow "/Movies2" — and case-insensitive, because macOS and
-/// Windows file systems are so by default. Mirrored in JS (`isPrivatePath`);
-/// change one, change the other.
+/// Is `path` inside `root`? On a component boundary ("/Movies" is not "/Movies2") and
+/// case-insensitive, as macOS and Windows file systems are by default. Mirrored in JS
+/// (`pathUnder`), held by `shared/path-under.txt`.
 pub(crate) fn path_under(path: &str, root: &str) -> bool {
-    // Separators normalized on **both** sides, matching the JS twin
-    // (`pathUnder` in history.svelte.ts). The two strings come from different
-    // places — a folder picked in the OS dialog against whatever mpv reports as
-    // `path` — and on Windows they disagree about the slash direction. Accepting
-    // either only on the *path* side, which is what this did, leaves a root
-    // spelled `E:\Films` failing to match `E:/Films/a.mkv`: a privacy root that
-    // does not match is a leak, so this is the one comparison that must not be
-    // laxer than the queue's `samePath`, which has normalized all along.
+    // Separators are normalized on both sides: a folder from the OS dialog and mpv's `path`
+    // disagree about the slash on Windows, and a privacy root that does not match is a leak.
     let norm = |s: &str| s.to_lowercase().replace('\\', "/");
     let root = norm(root);
     let root = root.trim_end_matches('/');
@@ -1126,22 +994,18 @@ pub(crate) fn path_under(path: &str, root: &str) -> bool {
     p == root || p.starts_with(&format!("{root}/"))
 }
 
-/// Held by every purge of the disk caches (a folder excluded, the cache
-/// cleared, one file forgotten) and around every commit of a write to them, so
-/// that a write prepared before a purge cannot land after it
-/// (`commit_cache_write`). What it guards is when each purge happened.
+/// Held by every purge of the disk caches and around every commit of a write to them, so that a
+/// write prepared before a purge cannot land after it (`commit_cache_write`).
 static CACHE_GATE: Mutex<Purges> = Mutex::new(Purges { count: 0, cleared: 0, forgotten: None });
 
-/// The purges, counted: a writer notes the count when it starts
-/// (`cache_epoch`), and its commit is refused if a purge that covers its
-/// source came after that.
+/// The purges, counted: a commit is refused if a purge that covers its source came after the count
+/// its writer started at (`cache_epoch`).
 struct Purges {
     count: u64,
     /// The count at the last clear of the caches.
     cleared: u64,
-    /// The count at which each path — a file, or a folder for everything in
-    /// it — was last forgotten; emptied by a clear,
-    /// which revokes everything older anyway.
+    /// The count at which each path (a folder: everything in it) was last forgotten; emptied by a
+    /// clear, which revokes everything older.
     forgotten: Option<HashMap<String, u64>>,
 }
 
@@ -1149,12 +1013,9 @@ fn cache_gate() -> MutexGuard<'static, Purges> {
     CACHE_GATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// `Purges::count`, mirrored for reading without the gate: a purge holds the gate while it deletes
-/// files (a whole cache, for a clear), and the page reads the count on its own thread as it asks for
-/// a poster (`host/thumbs.ts`), which must not wait for that. Written only under the gate, by
-/// `bump`, before the purge deletes anything: a writer that read the old count is refused at its
-/// commit (which takes the gate, so it comes after the deletions), and one that read the new count
-/// started after the purge, exactly as if it had waited for the gate.
+/// `Purges::count`, read without the gate, which a purge holds while it deletes files: the page
+/// reads it on its own thread (`host/thumbs.ts`). Written only under the gate and before anything
+/// is deleted, so a writer that read the old count is refused at its commit.
 static PURGE_COUNT: AtomicU64 = AtomicU64::new(0);
 
 /// One more purge, under the gate: the count it is known by.
@@ -1169,26 +1030,21 @@ pub(crate) fn cache_epoch() -> u64 {
     PURGE_COUNT.load(Ordering::SeqCst)
 }
 
-/// The purge count a page request carried (`cache_epoch`, read synchronously when the page asked), as
-/// the host's methods take numbers: `None` for anything that is not a whole count.
+/// The purge count a page request carried; `None` for anything that is not a whole count.
 pub fn request_epoch(at: f64) -> Option<u64> {
     (at.is_finite() && at >= 0.0 && at.fract() == 0.0).then_some(at as u64)
 }
 
-/// Runs `commit` (the rename that puts a finished file in place) only if
-/// `source` is still not private, and neither the caches were cleared nor
-/// `source` forgotten since `epoch`, under the gate the purges hold. The page
-/// sets the private folders before it purges one, so a write either commits
-/// before the purge (and the purge removes it) or sees the folder private and
-/// drops itself.
+/// Runs `commit` (the rename that puts a finished file in place) under the gate, only if `source`
+/// is still not private and was neither cleared nor forgotten since `epoch`. The page sets the
+/// private folders before it purges one, so a write lands before the purge or not at all.
 pub(crate) fn commit_cache_write(source: &str, epoch: u64, commit: impl FnOnce() -> bool) -> bool {
     commit_write(source, None, epoch, commit)
 }
 
-/// `commit_cache_write` for a saved poster or its failure mark, which also belong to an entry: refused
-/// as well when that entry's poster was forgotten since `epoch` (`forget_poster`), as a capture or a
-/// decode under way when its entry left the list would otherwise file it after the removal. So is a
-/// link's or a plugin film's begun before their posters were purged (`purge_link_posters`).
+/// `commit_cache_write` for a saved poster or its failure mark: refused as well when that entry's
+/// poster was forgotten since `epoch` (`forget_poster`), or, for what came over the network, when
+/// those posters were purged (`purge_link_posters`).
 fn commit_write(source: &str, id: Option<&str>, epoch: u64, commit: impl FnOnce() -> bool) -> bool {
     let gate = cache_gate();
     let forgotten = gate.forgotten.iter().flatten().any(|(what, at)| *at > epoch && path_under(source, what));
@@ -1209,15 +1065,13 @@ fn poster_revocation(id: &str) -> String {
     format!("\0poster:{id}")
 }
 
-/// A temporary file of a cache write: it holds what the finished file would,
-/// so every purge takes it too.
+/// A cache write's temporary file holds what the finished one would, so every purge takes it too.
 fn is_tmp(path: &Path) -> bool {
     path.extension().and_then(|s| s.to_str()) == Some("tmp")
 }
 
-/// A hash of the source's path alone, which both caches' temporary files start
-/// with (and the fingerprints' own names are): what a file is forgotten by,
-/// with nothing to read and whether or not the file is still there.
+/// A hash of the source's path alone: what both caches' temporary files (and the fingerprints'
+/// names) start with, so a file is forgotten with nothing to read, even when it is gone.
 pub(crate) fn path_hash(path: &str) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     path.hash(&mut h);
@@ -1230,9 +1084,8 @@ pub(crate) fn tmp_name(source: &str) -> String {
     format!("{:016x}.{}-{}.tmp", path_hash(source), std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
-/// Removes `dir`'s temporary files: those of `source` when one is given, else
-/// those of every process but this one — what an interrupted write left (run
-/// once at start, `sweep_leftovers`).
+/// Removes `dir`'s temporary files: those of `source`, or with none those of every other process,
+/// which an interrupted write left.
 pub(crate) fn remove_tmps(dir: &Path, source: Option<&str>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let ours = format!(".{}-", std::process::id());
@@ -1253,9 +1106,7 @@ pub(crate) fn remove_tmps(dir: &Path, source: Option<&str>) {
     }
 }
 
-/// The temporary files a write interrupted in an earlier run left in both
-/// caches (the process stopped between the write and the rename), removed once
-/// per run in the background.
+/// What a write interrupted in an earlier run left in the caches, removed once per run.
 fn sweep_leftovers() {
     std::thread::spawn(|| {
         if let Some(dir) = thumbs_dir() {
@@ -1268,30 +1119,15 @@ fn sweep_leftovers() {
     });
 }
 
-/// Delete every cached storyboard for files inside a folder.
-///
-/// Called when a folder is added to the exclusions: hiding those videos from
-/// the start screen while their frames stay on disk is the wrong half of a
-/// privacy control. This is what the source path in the cache header is for —
-/// the file name is a hash, so before v4 an entry could not be attributed to a
-/// folder at all.
-///
-/// Entries in an older format carry no path and cannot be attributed either, so
-/// they are removed as well: they are unreadable to the current build anyway
-/// and would otherwise be the one place an excluded video could still be found.
+/// Delete everything the disk caches keep about files inside a folder, called when it is added to
+/// the exclusions. An entry with no readable source cannot be attributed, so it goes too.
 pub fn forget_thumbs_under(folder: String) -> usize {
     let mut gate = cache_gate();
-    // One rule with forgetting and deleting: a write of a file in the folder
-    // already under way is revoked, and commits only if it started after this.
+    // A write already under way is revoked; it commits only if it started after this.
     revoke(&mut gate, &folder);
-    // Saved posters are the same kind of thing kept in a different file, so a
-    // folder excluded from the history must take them with it — one caller,
-    // both stores, or the second one is the leak nobody checks. Under the gate
-    // and after the revocation, as the storyboards below are: a poster's commit
-    // (`file_poster`) either landed before this and is removed here, or comes
-    // after it and is refused — whatever order the page set the private folders in.
+    // After the revocation and under the gate: a poster's commit (`file_poster`) either landed
+    // before this and is removed here, or is refused.
     purge_posters(&folder);
-    // The openings' fingerprints are a third (intro.rs `disk`).
     crate::intro::disk::forget_under(&folder);
     let Some(dir) = thumbs_dir() else {
         return 0;
@@ -1302,10 +1138,8 @@ pub fn forget_thumbs_under(folder: String) -> usize {
     let mut removed = 0;
     for entry in entries.flatten() {
         let file = entry.path();
-        // Not the temporary files: one may be another video's save under way,
-        // and a save of a file in this folder is revoked (above) and drops its
-        // own. What an interrupted write left goes at the next start
-        // (`sweep_leftovers`) or by age (`prune_dir`).
+        // Not the temporary files: one may be another video's save under way, and a save of a file
+        // in this folder is revoked above and drops its own.
         if file.extension().and_then(|s| s.to_str()) != Some("ktb") {
             continue;
         }
@@ -1320,11 +1154,8 @@ pub fn forget_thumbs_under(folder: String) -> usize {
     removed
 }
 
-/// A torrent's folder whose data the player is deleting or moving away (a
-/// re-upload taking its place, torrent/storage.rs):
-/// the openings' fingerprints of the files in it go with it, and so does any
-/// still being made. Their names are hashes of paths that will not exist any
-/// more, so this is the one time they can be found by folder.
+/// A torrent's folder whose data the player is deleting or moving away: the openings' fingerprints
+/// go now, since they are named by hashes of paths that will no longer exist.
 pub fn forget_deleted_folder(dir: &Path) {
     let dir = dir.to_string_lossy();
     let mut gate = cache_gate();
@@ -1332,10 +1163,8 @@ pub fn forget_deleted_folder(dir: &Path) {
     crate::intro::disk::forget_under(&dir);
 }
 
-/// `all` means history is off entirely. A separate flag rather than a `/`
-/// root: such a root gets trimmed to an empty string and would match nothing.
-/// `allowed`, `links` and `torrent_root` are the whitelist (`decide`); an empty
-/// `allowed` is none, an empty `torrent_root` not known.
+/// `all`: history is off entirely. A flag, because a `/` root is trimmed to nothing and would match
+/// nothing. `allowed`, `links` and `torrent_root` are the whitelist (`decide`).
 pub fn set_private_paths(paths: Vec<String>, all: bool, allowed: Vec<String>, links: bool, torrent_root: String) {
     let mut state = privacy().lock().unwrap_or_else(|e| e.into_inner());
     state.all = all;
@@ -1345,19 +1174,14 @@ pub fn set_private_paths(paths: Vec<String>, all: bool, allowed: Vec<String>, li
     state.torrent_root = torrent_root;
 }
 
-/// Delete what the disk caches hold about every source that is private now: called when the
-/// whitelist narrows (a first allowed folder, one taken off, links switched off, the torrent folder
-/// moved out), after the page has set the new rules. A whitelist names what stays, not what goes,
-/// so there is no folder to purge by: each entry's own source is asked. A write already under way
-/// is refused at its commit, which asks `is_private` too (`commit_cache_write`). Entries that cannot
-/// be attributed go, as in `forget_thumbs_under`.
+/// Delete what the disk caches hold about every source private now: called when the whitelist
+/// narrows, after the page has set the new rules, so each entry's own source is asked. Entries that
+/// cannot be attributed go.
 ///
-/// Asked with the history switch left out: switching the history off stops writing and deletes
-/// nothing, so a purge run while it is off must not read it as "everything is private".
+/// The history switch is left out: switching it off stops writing and deletes nothing.
 pub fn forget_private_thumbs() -> usize {
     let rules = PrivacyState { all: false, ..privacy().lock().unwrap_or_else(|e| e.into_inner()).clone() };
-    // A torrent under a whitelist waits for the torrents' folder (`doomed_now`); the page marks
-    // the purge to run again once that is known.
+    // A torrent waits for the torrents' folder (`doomed_now`); the page runs the purge again then.
     let is_private = |source: &str| doomed_now(source, &rules);
     let _gate = cache_gate();
     remove_posters_where(|source| source.is_none_or(is_private));
@@ -1386,9 +1210,8 @@ pub fn forget_private_thumbs() -> usize {
     removed
 }
 
-/// The pictures of plugins' pages (`plugins::kept_on_disk`), every one of them, once links are private under `rules`:
-/// each came by a link, and a file says nothing of its address, so none can be judged by its own. Under the gate,
-/// where a write of one under way finds its address private at its commit.
+/// The pictures of plugins' pages (`plugins::kept_on_disk`), all of them, once links are private: a file says nothing
+/// of its address, so none can be judged by its own. Under the gate.
 fn forget_plugin_pictures(rules: &PrivacyState, pictures: &crate::plugins::kept_on_disk::Place) {
     // Asked of a link that names no place: the rule is the same for every link.
     if !doomed_now("https://", rules) {
@@ -1405,20 +1228,17 @@ fn thumbs_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
-/// A write already under way for `what` (a file, or anything in a folder) —
-/// a fingerprint being made, a storyboard handed to its saving thread — is
-/// revoked, not raced: its commit sees this (`commit_cache_write`).
+/// A write already under way for `what` (a file, or anything in a folder) is revoked: its commit
+/// sees this (`commit_cache_write`).
 fn revoke(gate: &mut Purges, what: &str) {
     let at = bump(gate);
     gate.forgotten.get_or_insert_with(HashMap::new).insert(what.to_string(), at);
 }
 
-/// Forget one file: delete its storyboard, and its opening's fingerprint, from disk.
-/// Makes no folder: a cache never made has nothing to forget.
+/// Forget one file: its storyboard and its opening's fingerprint. Makes no folder.
 pub fn forget_thumbs(path: String) {
     let dir = cache_dir().join("thumbs");
-    // The storyboard is named by the file's size and mtime, so this is asked
-    // while the file is still there (`trash_file` forgets before it trashes).
+    // Named by size and mtime, so asked while the file is still there: before `trash_file`.
     let storyboard = std::fs::metadata(&path)
         .ok()
         .map(|meta| dir.join(format!("{:016x}.ktb", source_hash(&path, meta.len(), meta.modified().ok()))));
@@ -1433,9 +1253,7 @@ pub fn forget_thumbs(path: String) {
 
 /// Delete the whole thumbnail disk cache (the "clear history" action).
 pub fn clear_thumb_cache() {
-    // "Clear the thumbnail cache" means every frame this player kept, and a
-    // saved poster is a frame this player kept — as is a frame mpv
-    // wrote and nothing filed yet.
+    // Every frame the player kept: saved posters, and what mpv wrote and nothing filed yet.
     sweep_poster_frames();
     let mut gate = cache_gate();
     gate.cleared = bump(&mut gate);
@@ -1465,8 +1283,7 @@ pub fn clear_thumb_cache() {
 }
 
 fn cache_path_for(path: &str) -> Option<PathBuf> {
-    // A private file gets no cache file at all: without one, load/save_cache
-    // become no-ops and thumbnails live only in session memory.
+    // Without a cache file a private file's thumbnails live only in the session's memory.
     if is_private(path) {
         return None;
     }
@@ -1475,8 +1292,7 @@ fn cache_path_for(path: &str) -> Option<PathBuf> {
     Some(thumbs_dir()?.join(format!("{hash:016x}.ktb")))
 }
 
-/// The name a file's storyboard is filed under: its path, size and mtime (to
-/// the second), so a file rewritten in place is a new name.
+/// A storyboard's name: the file's path, size and mtime (to the second).
 fn source_hash(path: &str, len: u64, modified: Option<std::time::SystemTime>) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     path.hash(&mut h);
@@ -1487,17 +1303,11 @@ fn source_hash(path: &str, len: u64, modified: Option<std::time::SystemTime>) ->
     h.finish()
 }
 
-/// Poster frame for the start screen: [f64 pts LE][JPEG].
+/// Poster frame for the start screen: [f64 pts LE][JPEG], from the storyboard if it has one, else
+/// one keyframe decoded in a session of its own (the shared one would be reset for every file).
 ///
-/// A throwaway session rather than the shared ThumbState: the start screen
-/// shows several posters at once, and running them through the shared session
-/// would reset it for every file. A ready frame from the storyboard is tried
-/// first (then there is no decoding at all), and only failing that is a single
-/// keyframe decoded: a poster needs speed, not precision.
-///
-/// `id` is the start screen's entry the poster is for, empty for any other caller (the queue, the
-/// stills): with one, a decoded poster is filed under it and a file that gives none is remembered
-/// (`poster_decode`).
+/// `id` is the start screen's entry, empty for any other caller (the queue, the stills): with one,
+/// a decoded poster is filed and a file that gives none is remembered (`poster_decode`).
 pub fn poster_frame(path: String, pos: f64, id: String, epoch: Option<u64>) -> Result<Vec<u8>, String> {
     init();
     {
@@ -1506,8 +1316,7 @@ pub fn poster_frame(path: String, pos: f64, id: String, epoch: Option<u64>) -> R
         }
         if let Some(cf) = cache_path_for(&path) {
             if let Some((_, interval, map, pq)) = load_cache(&cf) {
-                // No duration here, and none needed: a miss simply falls
-                // through to decoding a keyframe below.
+                // No duration here, and none needed: a miss falls through to decoding.
                 let bucket = bucket_for(pos, interval, 0.0);
                 if let Some((pts, jpeg)) = map.get(&bucket) {
                     return Ok(respond(*pts, &storyboard_poster(jpeg, pq.get(&bucket), !id.is_empty())?));
@@ -1518,9 +1327,8 @@ pub fn poster_frame(path: String, pos: f64, id: String, epoch: Option<u64>) -> R
     }
 }
 
-/// The frame of one of the home screen's large cards: `poster_frame` decoded wider, to fit the card's
-/// box in device pixels (`width`, 0 for the widest; `poster_box`). The storyboard is not asked, its
-/// frames are the size of a hover preview. Filed and remembered as `poster_frame`'s.
+/// `poster_frame` for a large card, decoded to fit its box in device pixels (`width`, 0 for the
+/// widest; `poster_box`). The storyboard is not asked: its frames are a hover preview's size.
 pub fn poster_frame_wide(path: String, pos: f64, width: u32, id: String, epoch: Option<u64>) -> Result<Vec<u8>, String> {
     init();
     if !std::path::Path::new(&path).exists() {
@@ -1532,7 +1340,6 @@ pub fn poster_frame_wide(path: String, pos: f64, width: u32, id: String, epoch: 
 /// What became of a poster's decode, for `poster_decode` to act on (pure: `poster_outcome`).
 #[derive(Debug, PartialEq, Eq)]
 enum PosterOutcome {
-    /// A frame: shown, and filed when there is an entry to file it under.
     Frame,
     /// None, and none will come from this file as it is: remembered (`FAILED_EXT`).
     Never,
@@ -1540,18 +1347,12 @@ enum PosterOutcome {
     NotNow,
 }
 
-/// `decoded`: whether a frame came out; `trip`: the guard's state after it; `opened`: whether the
-/// file was opened, and if not, whether the error says the file is no video FFmpeg can read (rather
-/// than that the disk could not be read).
+/// `decoded`: a frame came out; `opened`: `Err(true)` when the error says the file is no video
+/// FFmpeg can read, `Err(false)` when it may be the disk's.
 ///
-/// **A frame decoded while the reads stalled is not kept**: the stall may be a hole of zeros, and a
-/// frame next to one is a picture of the hole. Nor is the stall remembered, as it is not proof of a
-/// hole: a complete Matroska file without cues reads its way to the seek's target, and a long way
-/// into a high-bitrate remux can be more than `POSTER_STALL_BYTES` of real data. Such a file is
-/// skipped for the rest of the run and costs at most the budget once per launch; an incomplete
-/// download is told apart before the decode where the system can tell it (`incomplete_on_disk`)
-/// and remembered there. A frame decoded before the deadline ran out is kept (the forward decode to
-/// the exact time stops there with a frame in hand, `frame_at`).
+/// A frame decoded while the reads stalled is not kept: it may be a picture of a hole of zeros. Nor
+/// is the stall remembered: a long seek through a complete Matroska file without cues can exceed
+/// `POSTER_STALL_BYTES` too. A frame decoded before the deadline ran out is kept.
 fn poster_outcome(decoded: bool, trip: Trip, opened: Result<(), bool>) -> PosterOutcome {
     match (decoded, trip, opened) {
         (_, Trip::Stalled, _) => PosterOutcome::NotNow,
@@ -1562,15 +1363,13 @@ fn poster_outcome(decoded: bool, trip: Trip, opened: Result<(), bool>) -> Poster
     }
 }
 
-/// Keeps a read's error for `poster_read_error` and words it for the caller.
 fn keep_read_error(slot: &mut Option<ffmpeg::Error>, error: ffmpeg::Error, what: &str) -> String {
     *slot = Some(error);
     format!("{what}: {error}")
 }
 
-/// What a read that ended with `error` after the file opened says, as `poster_outcome`'s `opened`: a
-/// disk that stopped answering (an I/O error, a drive unplugged) is not the file's fault, and a file
-/// that ends early or reads as garbage is. The guard's own stop (`Exit`) is told by the trip instead.
+/// `poster_outcome`'s `opened` for a read that ended with `error` after the open: a disk that
+/// stopped answering is not the file's fault. The guard's own stop (`Exit`) is the trip's to tell.
 fn poster_read_error(error: Option<&ffmpeg::Error>) -> Result<(), bool> {
     match error {
         Some(e) if *e != ffmpeg::Error::Exit && !open_error_is_the_file(e) => Err(false),
@@ -1578,9 +1377,8 @@ fn poster_read_error(error: Option<&ffmpeg::Error>) -> Result<(), bool> {
     }
 }
 
-/// Whether an open error says what the file is (no container FFmpeg reads, no stream, no decoder):
-/// that does not change until the file does. Anything else may be the disk's (a file held open by
-/// another program, a drive asleep or unplugged).
+/// Whether an open error says what the file is, which holds until the file changes. Anything else
+/// may be the disk's (a file held open by another program, a drive asleep).
 fn open_error_is_the_file(e: &ffmpeg::Error) -> bool {
     matches!(
         e,
@@ -1592,25 +1390,16 @@ fn open_error_is_the_file(e: &ffmpeg::Error) -> bool {
     )
 }
 
-/// A poster decoded outside playback, under a budget: `POSTER_STALL_BYTES` read without a packet and
-/// `POSTER_DEADLINE` from the open on (`ReadGuard`). `card`: the large card's width (`poster_box`), or
-/// `None` for a small card (a hover preview's width).
+/// A poster decoded under a budget: `POSTER_STALL_BYTES` without a packet, `POSTER_DEADLINE` from
+/// the open on. `card`: the large card's width (`poster_box`), `None` for a small one.
 ///
-/// With an `id` (the start screen's), the frame is decoded at the width posters are filed at, filed
-/// under `id` as the frames captured during playback are (`file_poster`), and answered fitted to the
-/// card, so the next launch reads it (`poster_saved`) instead of opening the file; and a file that
-/// gives no poster is remembered beside the posters, keyed by its size and mtime (`FailMark`), and not
-/// opened again until it changes. A decode that ran out of its budget is not remembered (a sleeping
-/// disk is no reason to give up on a file, nor a long seek through real data, `poster_outcome`), only
-/// for the rest of this run (`POSTER_LATE`), so the small card's retry after a large card's failure
-/// does not spend the budget twice.
+/// With an `id` the frame is decoded at the filed width, filed (`file_poster`) and answered fitted
+/// to the card, and a file that gives none is remembered until it changes (`FailMark`). One that
+/// ran out of its budget is remembered only for this run (`POSTER_LATE`), so a small card's retry
+/// does not spend the budget twice. Without an `id` nothing is remembered.
 ///
-/// **The deadline is cooperative**: FFmpeg asks the interrupt callback between reads, so it bounds
-/// a slow disk, not a read the system never returns from (a network share that stopped answering).
-/// Such a read holds this task's worker, as the `metadata` call above would before FFmpeg is even
-/// reached; the page asks for one card at a time, so it holds the cards after it too, until the
-/// system gives the read up. Without an `id` (the queue's
-/// and the stills' posters) nothing is remembered, not even for the run.
+/// The deadline is cooperative: FFmpeg asks between reads, so a read the system never returns from
+/// (a dead network share) holds this worker, and the cards after it, until the system gives up.
 fn poster_decode(id: &str, path: &str, pos: f64, card: Option<u32>, asked: Option<u64>) -> Result<Vec<u8>, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("file is gone: {e}"))?;
     let mark = FailMark::of(path, &meta);
@@ -1625,10 +1414,8 @@ fn poster_decode(id: &str, path: &str, pos: f64, card: Option<u32>, asked: Optio
     // removal after it refuses the filing, even one that came while this task waited for a worker.
     let epoch = asked.map_or_else(cache_epoch, |at| at.min(cache_epoch()));
     let started = std::time::Instant::now();
-    // Only the start screen's posters skip a file with holes unread: a card's frame is any frame, and
-    // a marker remembers the refusal until the download changes the file. The queue's and the stills'
-    // posters ask for one position, which may already be on disk while other parts are not, so they
-    // go to FFmpeg with the read budget as their bound, as before the skip existed.
+    // Only for the start screen, whose card may be any frame. The queue's and the stills' posters
+    // ask for one position, which may be on disk while other parts are not.
     if remember && incomplete_on_disk(path, &meta) {
         eprintln!("[poster] {}: an incomplete download (holes in the file), not decoded", log_name(path));
         remember_failure(id, path, &mark, epoch);
@@ -1696,9 +1483,7 @@ fn poster_decode(id: &str, path: &str, pos: f64, card: Option<u32>, asked: Optio
     }
 }
 
-/// The name a poster's log line goes by: the file's name, never its folder, and not even that for a
-/// file the player keeps no traces of (`is_private`): the chapter stills still decode those, and the
-/// log is a file on disk.
+/// The file's name, never its folder, and nothing for a private file: the log is a file on disk.
 fn log_name(path: &str) -> &str {
     if is_private(path) {
         return "(a private file)";
@@ -1706,9 +1491,8 @@ fn log_name(path: &str) -> &str {
     Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path)
 }
 
-/// Files a frame the start screen decoded (`poster_decode`) as a saved poster, if it may be one: the
-/// degenerate frame is refused as it is from playback's (`poster_usable`), and that file is simply
-/// decoded again next time. It only fills a gap: a capture filed meanwhile stays (`file_cache`). Its failure mark, if one was left by an earlier state of the file, goes.
+/// Files a frame the start screen decoded, unless it is degenerate (`poster_usable`). It only fills
+/// a gap: a capture filed meanwhile stays (`file_cache`). An old failure mark goes.
 fn file_decoded_poster(id: &str, source: &str, epoch: u64, jpeg: &[u8]) {
     let usable = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg)
         .map(|img| poster_usable(img.to_rgb8().as_raw()))
@@ -1728,17 +1512,15 @@ fn file_decoded_poster(id: &str, source: &str, epoch: u64, jpeg: &[u8]) {
     }
 }
 
-/// Files whose decode ran out of its budget this run, time or bytes (`poster_decode`): not opened again
-/// until the next launch.
+/// Files whose decode ran out of its budget this run: not opened again until the next launch.
 static POSTER_LATE: Mutex<std::collections::BTreeSet<FailMark>> = Mutex::new(std::collections::BTreeSet::new());
 
 fn late_this_run(mark: &FailMark) -> bool {
     POSTER_LATE.lock().unwrap_or_else(|e| e.into_inner()).contains(mark)
 }
 
-/// A file as it was when it gave no poster: its path, size and mtime, the mtime to the nanosecond the
-/// file system keeps (a file rewritten within the same second to the same size is a new file too). A
-/// file rewritten, or a download that went on, is a different mark, and is tried again.
+/// A file as it was when it gave no poster. One rewritten, or a download that went on, is a
+/// different mark and is tried again.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct FailMark {
     path: String,
@@ -1782,9 +1564,8 @@ impl FailMark {
     }
 }
 
-/// "No poster from this file": a few dozen bytes beside the posters, under the entry's hash, so that
-/// everything that removes an entry's poster removes it too (`forget_poster`, `prune_posters`,
-/// `purge_posters`, `clear_thumb_cache`).
+/// "No poster from this file", beside the posters under the entry's hash, so that whatever removes
+/// the entry's poster removes it too.
 const FAILED_MAGIC: &[u8; 4] = b"FPX1";
 const FAILED_EXT: &str = "fpx";
 
@@ -1799,8 +1580,7 @@ fn failed_before(id: &str, mark: &FailMark) -> bool {
         .is_some_and(|stored| stored == *mark)
 }
 
-/// Remembers that `path` gave no poster, the way a poster is filed: a temporary file renamed under the
-/// gate, refused for a private source or one forgotten or cleared since `epoch` (`file_poster`).
+/// Put in place as a poster is (`file_poster`), and refused for the same reasons.
 fn remember_failure(id: &str, path: &str, mark: &FailMark, epoch: u64) {
     let Some(file) = fail_file(id) else { return };
     if let Err(e) = file_poster(&file, path, Some(id), epoch, &mark.bytes()) {
@@ -1808,10 +1588,9 @@ fn remember_failure(id: &str, path: &str, mark: &FailMark, epoch: u64) {
     }
 }
 
-/// Whether the file has holes, which read back as zeros: an incomplete download a torrent client
-/// preallocated as a sparse file. Windows only (the sparse attribute and the allocated size); macOS has
-/// no such attribute, and the read budget covers it there. A sparse file that is complete (clients
-/// leave the attribute on) has as much allocated as its length and is decoded as any other.
+/// Whether the file has holes, which read back as zeros: a download preallocated as a sparse file.
+/// Windows only; elsewhere the read budget covers it. A complete file may keep the sparse
+/// attribute, so its allocated size is compared too.
 #[cfg(windows)]
 fn incomplete_on_disk(path: &str, meta: &std::fs::Metadata) -> bool {
     use std::os::windows::ffi::OsStrExt;
@@ -1841,25 +1620,19 @@ fn has_holes(len: u64, allocated: u64) -> bool {
     allocated < len - len / 100
 }
 
-/// How many frames `crop_detect` looks at, spread over 10–90 % of the file.
-/// Eight keyframe decodes is about a second on a 4K HEVC file in software, and
-/// enough that one scene cannot decide the answer (see crop.rs).
+/// Frames `crop_detect` looks at, over 10–90 % of the file: about a second on 4K HEVC in software,
+/// and enough that one scene cannot decide the answer (crop.rs).
 const CROP_SAMPLES: usize = 8;
 
-/// The black bars baked into this file's picture, as the rectangle to keep:
-/// `None` when there are none worth removing.
-///
-/// Keyframes only, never a decode forward to an exact time. Where exactly a
-/// sample lands does not matter, only that the samples are far apart, and a
-/// keyframe is the cheap frame to reach.
+/// The black bars baked into the picture, as the rectangle to keep; `None` when there are none
+/// worth removing. Keyframes only: samples need only be far apart.
 pub fn crop_detect(path: String, positions: Option<Vec<f64>>) -> Result<Option<crop::Rect>, String> {
     init();
     detect_crop(&path, positions)
 }
 
-/// `positions` are where to look, in seconds, when the caller knows better than
-/// an even spread: a torrent still arriving, where only the downloaded stretches
-/// hold frames and a seek into a hole decodes nothing worth measuring.
+/// `positions`: where to look, s, when an even spread will not do: a torrent still arriving, where
+/// a seek into a hole decodes nothing worth measuring.
 fn detect_crop(path: &str, positions: Option<Vec<f64>>) -> Result<Option<crop::Rect>, String> {
     let mut session = ThumbSession::open(path)?;
     let duration = {
@@ -1897,8 +1670,7 @@ fn detect_crop(path: &str, positions: Option<Vec<f64>>) -> Result<Option<crop::R
     Ok(rect)
 }
 
-/// The luma plane of a decoded frame, or `None` for a layout it cannot be read
-/// from: RGB, big-endian, or a sample wider than two bytes.
+/// `None` for a layout luma cannot be read from: RGB, big-endian, or a sample wider than two bytes.
 fn luma_of(frame: &Video) -> Option<crop::Luma<'_>> {
     let desc = frame.format().descriptor()?;
     // SAFETY: a descriptor pointer from FFmpeg's static table, valid for the
@@ -1930,20 +1702,16 @@ fn luma_of(frame: &Video) -> Option<crop::Luma<'_>> {
 fn fit_even(w: f64, h: f64, max_w: u32, max_h: u32) -> (u32, u32) {
     let (w, h) = (w.max(1.0), h.max(1.0));
     let scale = (f64::from(max_w) / w).min(f64::from(max_h) / h).min(1.0);
-    // Rounding either side can step past its bound (720×3840 into 640×360 rounds to 68 wide and so
-    // 362 high), so each is held to its own.
+    // Rounding either side can step past its bound (720×3840 into 640×360 gives 68×362).
     let out_w = (((w * scale).round().max(2.0) as u32).min(max_w).max(2)) & !1;
     let out_h = (((out_w as f64 * h / w).round().max(2.0) as u32).min(max_h).max(2)) & !1;
     (out_w, out_h)
 }
 
-/// The box a card of `width` device pixels shows its picture in: that width by 16:9 of it, an upright
-/// picture standing whole inside it. 0 asks for the widest.
-///
-/// **A poster is decoded at the size it is drawn.** Skathi keeps the decoded pixels of every `<img>`
-/// it shows (gpui's `RenderImage`, in its asset cache) besides the texture, and an image drawn below
-/// 0.8 of its size gets a second, smaller copy from its resampler on top of both. A 960 px frame on a
-/// 640 px card was two textures and two pixel buffers.
+/// The box of a card `width` device pixels wide: that width by 16:9 of it, an upright picture
+/// standing whole inside; 0 asks for the widest. A poster is decoded at the size it is drawn,
+/// because Skathi keeps the pixels of every `<img>` beside its texture, and a second, smaller copy
+/// of one drawn below 0.8 of its size.
 fn poster_box(width: u32) -> (u32, u32) {
     let w = if width == 0 { POSTER_WIDE } else { width.clamp(POSTER_MIN, POSTER_WIDE) };
     (w, (w * 9).div_ceil(16))
@@ -1956,13 +1724,12 @@ fn respond(pts: f64, jpeg: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Returns the source path alongside the frames — the path is what makes a
-/// cache entry attributable to a folder.
 /// A cache file's frames: position key → (time, JPEG).
 type CachedFrames = HashMap<u32, (f64, Vec<u8>)>;
 /// A cache file's PQ cells (an HDR file's): position key → JPEG of PQ code values.
 type CachedPq = HashMap<u32, Vec<u8>>;
 
+/// `(source path, interval, frames, PQ cells)`.
 fn load_cache(file: &PathBuf) -> Option<(String, f64, CachedFrames, CachedPq)> {
     let mut f = std::fs::File::open(file).ok()?;
     let mut buf = Vec::new();
@@ -1997,13 +1764,10 @@ fn load_cache(file: &PathBuf) -> Option<(String, f64, CachedFrames, CachedPq)> {
     Some((source, interval, map, pq))
 }
 
-/// Disk cache ceiling for thumbnails. One film is a few megabytes, so this is
-/// one or two hundred watched files; the oldest are evicted first.
+/// Disk cache ceiling for thumbnails: one or two hundred films at a few megabytes each.
 const CACHE_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
 
-/// The cache is keyed by path + size + mtime, so a file that was overwritten
-/// or renamed leaves an orphan behind — the directory never shrinks on its own.
-/// Pruning is by budget: sort by mtime and delete the oldest until it fits.
+/// A file overwritten or renamed leaves an orphan behind, so the folder never shrinks by itself.
 fn prune_cache(dir: &std::path::Path, keep: &std::path::Path) {
     prune_dir(dir, "ktb", CACHE_BUDGET_BYTES, keep);
 }
@@ -2022,9 +1786,8 @@ pub(crate) fn prune_dir(dir: &std::path::Path, ext: &str, budget: u64, keep: &st
             let e = e.ok()?;
             let path = e.path();
             let meta = e.metadata().ok()?;
-            // A temporary file left by a write that never finished (the
-            // process stopped between the write and the rename) goes once it
-            // is older than any write takes.
+            // A temporary file of a write that never finished goes once it is older than any write
+            // takes.
             if is_tmp(&path) {
                 let stale = meta.modified().ok().and_then(|m| m.elapsed().ok()).is_some_and(|age| age > STALE_TMP);
                 if stale {
@@ -2053,8 +1816,7 @@ pub(crate) fn prune_dir(dir: &std::path::Path, ext: &str, budget: u64, keep: &st
         if total <= budget {
             break;
         }
-        // Never touch the current file's cache, even if it is the oldest:
-        // the storyboard is writing to it right now.
+        // The storyboard is writing to it right now.
         if path == keep {
             continue;
         }
@@ -2064,14 +1826,11 @@ pub(crate) fn prune_dir(dir: &std::path::Path, ext: &str, budget: u64, keep: &st
     }
 }
 
-/// `true` when the storyboard is on disk; `false` leaves it dirty, so the next
-/// save tries again (a refused commit is refused again, which costs nothing).
+/// `true` when the storyboard is on disk; `false` leaves it dirty, so the next save tries again.
 fn save_cache(file: &PathBuf, source: &str, epoch: u64, interval: f64, thumbs: &HashMap<u32, (f64, Vec<u8>)>, pq: &HashMap<u32, Vec<u8>>) -> bool {
     let mut out = Vec::new();
     out.extend_from_slice(&CACHE_MAGIC.to_le_bytes());
-    // The video this belongs to. Only ever read to decide whether the entry is
-    // inside a folder the viewer has excluded — the cache is still addressed by
-    // the hashed name.
+    // Read only to tell which folder the entry belongs to.
     let named = source.as_bytes();
     out.extend_from_slice(&(named.len() as u32).to_le_bytes());
     out.extend_from_slice(named);
@@ -2086,13 +1845,10 @@ fn save_cache(file: &PathBuf, source: &str, epoch: u64, interval: f64, thumbs: &
         out.extend_from_slice(&(cell.len() as u32).to_le_bytes());
         out.extend_from_slice(cell);
     }
-    // A temporary name and a rename, so that a reader (the same file opened
-    // again while this is written) sees the old storyboard or the new one,
-    // never half of one.
+    // Written aside and renamed, so a reader sees the old storyboard or the new one, never half.
     let Some(tmp) = file.parent().map(|dir| dir.join(tmp_name(source))) else { return false };
     let written = std::fs::File::create(&tmp).and_then(|mut f| f.write_all(&out));
-    // The rename is the commit, and it is refused for a file that became
-    // private, or a cache cleared, while the storyboard was being made.
+    // Refused for a file that became private, or a cache cleared, meanwhile.
     if written.is_err() || !commit_cache_write(source, epoch, || std::fs::rename(&tmp, file).is_ok()) {
         let _ = std::fs::remove_file(&tmp);
         return false;
@@ -2103,12 +1859,9 @@ fn save_cache(file: &PathBuf, source: &str, epoch: u64, interval: f64, thumbs: &
     true
 }
 
-/// Resets the state for a new file (if it changed).
-///
-/// What the old file's storyboard had not saved yet is saved on the way out,
-/// on a thread of its own so that opening the next file does not wait for the
-/// write. Not when the old file is being let go of (`path` empty:
-/// `release_file`, `release_under`) — that is a file about to leave the disk.
+/// Resets the state for a new file. What the old one's storyboard had not saved is saved on a
+/// thread of its own, but not when the old file is being let go of (`path` empty): it is about to
+/// leave the disk.
 fn ensure_path(inner: &mut ThumbInner, path: &str) {
     if inner.path != path {
         if !path.is_empty() && inner.dirty {
@@ -2136,13 +1889,9 @@ fn ensure_path(inner: &mut ThumbInner, path: &str) {
     }
 }
 
-/// Let go of a file that is about to leave the disk (`trash::trash_file`).
-///
-/// The decode session holds the file open for as long as it is the current
-/// one, and the background pass would keep writing its storyboard back into
-/// the cache — a cache file for a video that no longer exists. Bumping the
-/// generation stops the pass at its next cell; forgetting the path drops the
-/// session with its handle.
+/// Let go of a file about to leave the disk (`trash_file`): the session holds it open, and the
+/// background pass would write its storyboard back. The new generation stops the pass at its next
+/// cell.
 pub fn release_file(state: &ThumbState, path: &str) {
     state.generation.fetch_add(1, Ordering::SeqCst);
     let mut inner = lock(&state.inner);
@@ -2151,19 +1900,10 @@ pub fn release_file(state: &ThumbState, path: &str) {
     }
 }
 
-/// Let go of the file if it is anywhere under `dir`: a torrent's folder about
-/// to be deleted, pruned or renamed (torrent/storage.rs).
-///
-/// A torrent's file becomes the storyboard's source the moment it is complete
-/// (thumbs.svelte.ts reads it from disk rather than through the loopback
-/// stream), and the session keeps it open after the film is closed. **On
-/// Windows that handle is the one a deletion trips on**: FFmpeg opens without
-/// `FILE_SHARE_DELETE`, unlike everything `std::fs` and librqbit open, so
-/// forgetting a torrent watched in the same run answered "used by another
-/// process" (os error 32) until some other file had been played. On macOS the
-/// unlink succeeds and the session goes on reading a file with no name. Taking
-/// the lock waits out a cell that is decoding; dropping the session closes the
-/// handle before this returns. A pass over some other file is left alone.
+/// Let go of the file if it is under `dir`: a torrent's folder about to be deleted, pruned or
+/// renamed. On Windows FFmpeg opens without `FILE_SHARE_DELETE`, so the session's handle, which
+/// outlives the film, fails the deletion with os error 32. Taking the lock waits out a cell being
+/// decoded; the handle is closed before this returns.
 pub fn release_under(state: &ThumbState, dir: &Path) {
     let mut inner = lock(&state.inner);
     if !inner.path.is_empty() && Path::new(&inner.path).starts_with(dir) {
@@ -2172,28 +1912,17 @@ pub fn release_under(state: &ThumbState, dir: &Path) {
     }
 }
 
-/// Number of grid cells the storyboard generates for a file.
 fn bucket_count(duration: f64, interval: f64) -> usize {
     ((duration / interval).ceil() as usize).clamp(1, MAX_BUCKETS)
 }
 
-/// The grid cell for a position: the NEAREST one, not the one containing it.
-///
-/// Truncation made the preview systematically earlier than the position being
-/// aimed at — by up to a full step, which is 10 s on anything longer than
-/// 40 minutes — while the seek that follows a click is exact. The two errors
-/// therefore added instead of canceling, and the previewed frame was reliably
-/// behind the frame playback started from. Measured on a 24-minute file (6 s
-/// step, 30 hover positions): the preview showed a different scene in 60 % of
-/// them with truncation, 37 % with rounding.
-///
-/// Cell N still holds the frame at `N*interval`, so this changes only the
-/// lookup — caches written before it stay valid.
+/// The nearest cell to a position, not the one containing it: truncated, the preview is up to a
+/// whole step earlier than the exact seek of a click (docs/rules/thumbnails.md). Cell N holds the
+/// frame at `N*interval`.
 fn bucket_for(pos: f64, interval: f64, duration: f64) -> u32 {
     let bucket = (pos.max(0.0) / interval + 0.5) as u32;
     if duration > 0.0 {
-        // Rounding up near the end of the file would otherwise address a cell
-        // the storyboard never makes, at a position the decoder cannot reach.
+        // Rounding up near the end would address a cell the storyboard never makes.
         bucket.min(bucket_count(duration, interval).saturating_sub(1) as u32)
     } else {
         bucket
@@ -2218,47 +1947,32 @@ fn thumb_at(inner: &mut ThumbInner, pos: f64) -> Result<(u32, Vec<u8>), String> 
     Ok((bucket, jpeg))
 }
 
-/// Thumbnail grid step: ~TARGET_BUCKETS per file, but no finer than
-/// MIN_INTERVAL, no coarser than MAX_INTERVAL and no more than MAX_BUCKETS.
-/// The storyboard of the file open now: cells decoded, and cells in all for a file this long. The
-/// selftests wait on it, so that what they time next does not share the decoder with the pass.
+/// Cells decoded, and cells in all for a file this long. The selftests wait on it, so that what
+/// they time next does not share the decoder with the pass.
 pub fn storyboard_progress(duration: f64) -> (usize, usize) {
     (lock(&state().inner).thumbs.len(), bucket_count(duration, interval_for(duration)))
 }
 
+/// ~TARGET_BUCKETS per file, within MIN_INTERVAL..MAX_INTERVAL and no more than MAX_BUCKETS.
 fn interval_for(duration: f64) -> f64 {
     (duration / TARGET_BUCKETS)
         .clamp(MIN_INTERVAL, MAX_INTERVAL)
         .max(duration / MAX_BUCKETS as f64)
 }
 
-/// Lowers the service class of the current thread.
+/// Lowers the service class of the current thread for good; a thread that is kept and reused takes
+/// [`background_qos_scoped`].
 ///
-/// macOS: the worker threads ffmpeg creates for frame-threaded decoding inherit
-/// their creator's QoS, so one call at thread start is enough.
+/// macOS: UTILITY, which ffmpeg's decoding threads inherit. Not BACKGROUND, which pins to
+/// efficiency cores: a three-minute 4K60 storyboard then took minutes.
 ///
-/// UTILITY, not BACKGROUND: on Apple Silicon, BACKGROUND pins the thread to
-/// efficiency cores entirely, and a three-minute 4K60 storyboard stretched to
-/// minutes — thumbnails were not ready by the time they were reached for.
-/// UTILITY means "long work with a user-visible result": performance cores stay
-/// available, but the player preempts the storyboard rather than the reverse.
-///
-/// Windows: the thread's background mode (`THREAD_MODE_BACKGROUND_BEGIN`),
-/// which lowers its CPU priority and, what matters more here, its disk and
-/// memory priority, so a storyboard or an opening's fingerprint reading a file
-/// does not queue ahead of mpv reading the one that plays. Threads do not
-/// inherit it, so ffmpeg's decoding threads stay at normal priority; the
-/// reading is done on this one. Without either, the YIELD_RATIO duty cycle is
-/// what keeps the storyboard out of the way.
-///
-/// Only on a thread that is ours for the whole job (the storyboard's); a job on
-/// a thread that is kept and reused takes [`background_qos_scoped`].
+/// Windows: the thread's background mode lowers its CPU, disk and memory priority, so its reads do
+/// not queue ahead of mpv's. ffmpeg's threads do not inherit it, but the reading is done here.
 pub(crate) fn background_qos() {
     lower_thread();
 }
 
-/// Lowers the calling thread; `true` when Windows' background mode was entered
-/// by this call and must be left again.
+/// `true` when this call entered Windows' background mode, which must be left again.
 fn lower_thread() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -2282,12 +1996,8 @@ fn lower_thread() -> bool {
     }
 }
 
-/// `background_qos` for the length of one job on a thread that is not ours.
-///
-/// Skathi's task workers are kept and reused, so a class lowered for a search
-/// would stay lowered for whatever interactive task (a preview frame) runs on
-/// that worker next. The guard puts back the class the thread had, and on
-/// Windows leaves the background mode it entered.
+/// `background_qos` for one job on a thread that is not ours: Skathi's task workers are reused, and
+/// whatever runs there next (a preview frame) must not stay lowered.
 pub(crate) struct QosGuard {
     #[cfg(target_os = "macos")]
     previous: Option<(libc::qos_class_t, libc::c_int)>,
@@ -2347,10 +2057,9 @@ pub fn thumb_stop() {
     state().generation.fetch_add(1, Ordering::SeqCst);
 }
 
-/// The grid a link's cells go into (stream_cells.rs), made anew for another file and for another opening of the
-/// same address, which may hold another film by then: its step, and the cells it has.
-/// Nothing of it is saved. `None` while the service is busy with a frame: asked on the page's thread, which
-/// does not wait for a decoder.
+/// A link's grid (stream_cells.rs): its step, and the cells it has. Made anew for another opening of the same address,
+/// which may hold another film; nothing of it is saved. `None` while the service is busy with a frame: asked on the
+/// page's thread, which does not wait for a decoder.
 pub(crate) fn link_grid(path: &str, duration: f64, opening: u64) -> Option<(f64, Vec<u32>)> {
     let arc = &state().inner;
     let mut inner = match arc.try_lock() {
@@ -2402,10 +2111,9 @@ pub(crate) struct Stretch {
 }
 
 impl Stretch {
-    /// `end` is where the film's time the stretch was cut at: mpv writes each stream until its first keyframe
-    /// at or past it, which for sound is the next packet, so the end of the last one is that moment, and the
-    /// only point of the stretch whose time in the film is known (it starts at whatever keyframe came before
-    /// the one asked for, and the file's own time starts anew). Hence no cells without sound.
+    /// `end`: the film's time the stretch was cut at. mpv writes each stream up to its first keyframe at or past it,
+    /// for sound the next packet, so the end of the last sound packet is the one point whose time in the film is known.
+    /// Hence no cells without sound.
     pub(crate) fn open(bytes: Vec<u8>, container: &str, end: f64) -> Result<Self, String> {
         init();
         let (keep, mut ictx) = crate::torrent::present::open_bytes(bytes, &format!("stretch.{container}"))?.split();
@@ -2470,7 +2178,6 @@ impl Stretch {
     }
 }
 
-/// Starts background storyboard generation for a file.
 pub fn thumb_start(path: String, duration: f64) {
     init();
     let state = state();
@@ -2512,22 +2219,15 @@ pub fn thumb_start(path: String, duration: f64) {
             let inner = lock(&inner_arc);
             (inner.interval, bucket_count(duration, inner.interval))
         };
-        // A storyboard on a long file runs for minutes: without intermediate
-        // saves, closing the player halfway threw all the work away. But each
-        // save rewrites the whole file (every cell so far), so saving every
-        // 10 s wrote 16.8 MB for a 4.94 MB storyboard. The interval grows
-        // instead — 15 s, 30 s, then every minute — so a crash or a kill loses
-        // at most the last minute of cells, which the next open makes again.
-        // Moving to another file saves what is left (`ensure_path`), as does the
-        // end of the pass; a new pass over the same file keeps what this one
-        // made in memory and saves it itself.
+        // Each save rewrites the whole file, so the wait between them grows (`SAVE_FIRST`,
+        // `SAVE_MOST`); a crash loses at most the last minute of cells. A new pass over the same
+        // file keeps what this one made in memory.
         let mut last_save = std::time::Instant::now();
         let mut save_every = SAVE_FIRST;
         for b in 0..buckets as u32 {
             if gen_arc.load(Ordering::SeqCst) != gen {
                 return;
             }
-            // hover requests outrank background generation — yield to them
             let mut waited = 0u32;
             while pending_arc.load(Ordering::SeqCst) > 0 && waited < 1000 {
                 std::thread::sleep(std::time::Duration::from_millis(5));
@@ -2552,17 +2252,9 @@ pub fn thumb_start(path: String, duration: f64) {
                     save_every = (save_every * 2).min(SAVE_MOST);
                 }
             }
-            // Duty cycle: rest for a fraction of what was spent. On cheap
-            // cells (cache hit, keyframe) that is the same ~5 ms as before; on
-            // expensive ones (refining a whole 4K GOP) it is tens of
-            // milliseconds during which the machine belongs to the player. The
-            // mutex is released meanwhile, so hover requests skip the queue.
-            //
-            // On battery the same arithmetic runs with the other pair of
-            // numbers, asked per cell so that unplugging is noticed within a
-            // few of them. Only the *background* pass changes: a hover request
-            // is somebody waiting, and it decodes at full speed on either
-            // supply.
+            // The duty cycle, with the mutex released so hover requests skip the queue. The supply
+            // is asked per cell, so unplugging is noticed at once. A hover request decodes at full
+            // speed on either.
             let spent = started.elapsed();
             let rest = if power::on_battery() {
                 (spent * BATTERY_YIELD_MULT)
@@ -2587,13 +2279,11 @@ pub fn thumb_start(path: String, duration: f64) {
 #[allow(clippy::items_after_test_module)]
 #[cfg(test)]
 mod tests {
-    /// `FP_TEST_POSTERS=<file>|<file>…` (and `FP_TEST_POSTER_AT`, a fraction of the duration, 0.3 by
-    /// default): a poster's decode as the start screen makes it, at the filed width, with no deadline,
-    /// timed and with the bytes read, to measure what the budget (`POSTER_DEADLINE`,
-    /// `POSTER_STALL_BYTES`) must leave room for. Run it on files the disk has not read lately for a
-    /// cold figure, then again for a warm one: `cargo test --release poster_smoke -- --nocapture`.
-    /// `FP_TEST_DUMP=<folder>` keeps the pictures.
-    /// `FP_TEST_POSTER_BUDGET=1` decodes under the poster's real budget instead, and says what stopped it.
+    /// `FP_TEST_POSTERS=<file>|<file>…` (`FP_TEST_POSTER_AT`: a fraction of the duration, 0.3):
+    /// times a poster's decode at the filed width with no deadline, for setting `POSTER_DEADLINE`
+    /// and `POSTER_STALL_BYTES`: `cargo test --release poster_smoke -- --nocapture`.
+    /// `FP_TEST_DUMP=<folder>` keeps the pictures; `FP_TEST_POSTER_BUDGET=1` decodes under the real
+    /// budget and says what stopped it.
     #[test]
     fn poster_smoke() {
         use super::{open_input, poster_box, ReadGuard, ThumbSession, MAX_INTERVAL, POSTER_DEADLINE, POSTER_STALL_BYTES};
@@ -2652,7 +2342,6 @@ mod tests {
         assert_eq!(read_budget(0, 256 << 20, now + Duration::from_secs(3600), None), Trip::No);
     }
 
-    /// What is kept, remembered or tried again after a poster's decode.
     #[test]
     fn a_poster_outcome_remembers_only_what_the_file_is() {
         use super::{poster_outcome, PosterOutcome::*, Trip};
@@ -2693,8 +2382,7 @@ mod tests {
         assert_eq!(poster_read_error(slot.as_ref()), Ok(()));
     }
 
-    /// A poster the start screen decoded fills a gap only: one captured during playback and filed
-    /// while it decoded stays.
+    /// It fills a gap only: one captured during playback and filed while it decoded stays.
     #[test]
     fn a_decoded_poster_never_replaces_a_filed_one() {
         use super::{cache_epoch, file_cache, poster_bytes};
@@ -2712,7 +2400,6 @@ mod tests {
         std::fs::remove_file(&file).unwrap();
         assert!(file_cache(&file, &source, None, epoch, &decoded, false).unwrap());
         assert_eq!(std::fs::read(&file).unwrap(), decoded);
-        // A file there that is no poster (a torn or foreign header) is a gap the decode fills.
         std::fs::write(&file, b"FPP?garbage").unwrap();
         assert!(file_cache(&file, &source, None, epoch, &decoded, false).unwrap());
         assert_eq!(std::fs::read(&file).unwrap(), decoded);
@@ -2731,8 +2418,7 @@ mod tests {
         drop(gate);
     }
 
-    /// A request holds its filing to the count the page read when it asked: the entry removed after
-    /// that and before the decode's task ran refuses it, however late the task started.
+    /// The filing is held to the count the page read when it asked, however late the task started.
     #[test]
     fn a_poster_asked_before_its_entry_left_is_not_filed() {
         use super::{cache_epoch, file_cache, forget_poster, request_epoch};
@@ -2755,7 +2441,6 @@ mod tests {
         assert_eq!(request_epoch(7.0), Some(7));
     }
 
-    /// A failure mark reads back as written, and a file that changed is a different mark.
     #[test]
     fn a_failure_mark_holds_until_the_file_changes() {
         use super::{stored_parse, FailMark, FAILED_MAGIC, POSTER_MAGIC};
@@ -2791,8 +2476,7 @@ mod tests {
         assert!(!has_holes(0, 0));
     }
 
-    /// A poster write begun before its entry's poster was forgotten is refused; one begun after is let
-    /// in, as is any write for another entry.
+    /// One begun after the entry was forgotten is let in, as is any write for another entry.
     #[test]
     fn a_poster_write_is_refused_after_its_entry_is_forgotten() {
         use super::{cache_epoch, cache_gate, file_poster, poster_revocation, revoke};
@@ -2811,8 +2495,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Turning the links' posters off refuses the ones whose capture was asked for before it, a link's and
-    /// a plugin film's, and no file's.
+    /// Refused for a link and a plugin's film, never for a file.
     #[test]
     fn a_capture_from_before_the_links_were_purged_is_not_filed() {
         use super::{poster_file, poster_frame_path, poster_from_frame, purge_link_posters};
@@ -2858,8 +2541,7 @@ mod tests {
         assert!(brighter > plain * 1.2, "{plain} as drawn, {brighter} brightened");
     }
 
-    /// The storyboard's picture is brightened for a card of an HDR film alone: the queue's and the stills'
-    /// (no card), and an SDR film's (no PQ cell), stay the hover's bytes.
+    /// The queue's and the stills' (no card) and an SDR film's (no PQ cell) stay the hover's bytes.
     #[test]
     fn a_storyboard_frame_is_brightened_for_an_hdr_card_alone() {
         use super::{jpeg_of, storyboard_poster};
@@ -2870,7 +2552,6 @@ mod tests {
         assert_ne!(*storyboard_poster(&hover, Some(&cell), true).unwrap(), hover[..]);
     }
 
-    /// The averaging keeps the picture's levels, short blocks at the edges included, and stops at the size asked.
     #[test]
     fn averaging_keeps_the_levels() {
         use super::averaged;
@@ -2880,8 +2561,7 @@ mod tests {
         assert_eq!(averaged(&image::RgbImage::new(64, 36), 1920, 1080).dimensions(), (64, 36));
     }
 
-    /// Links made private under a whitelist take every picture kept for plugins' pages, whose files do
-    /// not say their addresses; links kept, or no whitelist, take none.
+    /// Those files do not say their addresses, so links made private take all of them.
     #[test]
     fn links_made_private_take_the_pictures_of_plugins_pages() {
         use super::{forget_plugin_pictures, PrivacyState};
@@ -2899,8 +2579,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// A card's box is its width by 16:9, within the poster's limits; an upright picture stands whole
-    /// in it, and nothing is enlarged.
+    /// An upright picture stands whole in the box, and nothing is enlarged.
     #[test]
     fn a_poster_fits_its_cards_box() {
         use super::{fit_even, poster_box};
@@ -2917,8 +2596,7 @@ mod tests {
         assert_eq!(fit_even(1920.0, 800.0, 320, u32::MAX), (320, 132));
     }
 
-    /// A poster from the screen is put in place by a rename once it is let in, never written in place
-    /// first: refused (its folder forgotten since the write began), nothing is left under either name.
+    /// Refused, nothing is left under either name.
     #[test]
     fn a_frame_poster_is_in_place_only_once_let_in() {
         use super::{cache_epoch, cache_gate, file_poster, revoke};
@@ -2962,8 +2640,6 @@ mod tests {
         assert!(matches!(fit_jpeg(&jpeg, 0).unwrap(), std::borrow::Cow::Borrowed(_)));
     }
 
-    /// A torrent's folder going away takes the storyboard's file with it when
-    /// the file is inside that folder, and only then (`release_under`).
     #[test]
     fn release_under_lets_go_of_a_file_in_the_folder() {
         use super::{lock, release_under, ThumbState};
@@ -2999,19 +2675,8 @@ mod tests {
 
     use super::*;
 
-    /// The privacy predicate, against the vectors the JS twin also reads.
-    ///
-    /// `shared/path-under.txt` is the contract, not this file: `path_under` here
-    /// and `pathUnder` in src/lib/format.ts are one rule written in two
-    /// languages, and a disagreement between them is a leak with nothing on
-    /// screen to show for it — this is the copy that decides whether a thumbnail
-    /// lands on disk for a file inside an excluded folder. Reading the cases
-    /// from a shared file rather than restating them is what makes "change one,
-    /// change the other" enforceable: a case added there fails on whichever side
-    /// does not already agree.
-    ///
-    /// `include_str!` rather than a runtime read, so the vectors travel with the
-    /// binary and rustc rebuilds the test when they change.
+    /// `shared/path-under.txt` is the contract between `path_under` and `pathUnder` in the page's
+    /// format.ts: a disagreement is a leak nothing shows.
     #[test]
     #[cfg(any())] // shared/path-under.txt is in the player's tree, not here
     fn path_under_agrees_with_the_shared_vectors() {
@@ -3041,17 +2706,12 @@ mod tests {
             );
             checked += 1;
         }
-        // A vectors file that parsed to nothing — moved, renamed, or reformatted
-        // so every line looks like a comment — would otherwise pass in silence,
-        // which is the one way a shared contract can quietly stop being one. A
-        // floor rather than an exact count, so adding a case does not mean
-        // editing two test files to let it in.
+        // A floor, so that a file moved or reformatted cannot pass in silence.
         assert!(checked >= 15, "only {checked} vectors parsed — did the file move?");
     }
 
-    /// `shared/privacy-decision.txt` is the contract (`src-skathi/shared/`): `decide` here and `isPrivateUnder` in the
-    /// page's privacy.ts are the whole privacy decision written twice, and this side is the one that
-    /// decides whether anything lands on disk.
+    /// `src-skathi/shared/privacy-decision.txt` is the contract between `decide` and
+    /// `isPrivateUnder` in the page's privacy.ts; this side decides whether anything lands on disk.
     #[test]
     fn decide_agrees_with_the_shared_vectors() {
         let vectors = include_str!("../shared/privacy-decision.txt");
@@ -3121,10 +2781,7 @@ mod tests {
 
     /// FP_TEST_VIDEO=<path> cargo test container_title_smoke -- --nocapture
     ///
-    /// Prints rather than asserts a value: most files carry no title tag at
-    /// all (measured on an ordinary MKV rip: the container held only `encoder`
-    /// and `creation_time`), so the thing under test is that the read is fast
-    /// and does not leak the context — not that any given file has a name.
+    /// Prints the value rather than asserting one: most files carry no title tag.
     #[test]
     fn container_title_smoke() {
         let Ok(path) = std::env::var("FP_TEST_VIDEO") else {
@@ -3138,12 +2795,10 @@ mod tests {
         }
     }
 
-    /// Smoke test: FP_TEST_VIDEO=<path> cargo test thumb_smoke -- --nocapture
+    /// FP_TEST_VIDEO=<path> cargo test thumb_smoke -- --nocapture
     ///
-    /// `FP_TEST_POS=2100,2400` picks the positions and `FP_TEST_DUMP=<dir>`
-    /// writes the JPEGs out — which is the only way to check a *color* change,
-    /// since a thumbnail that is the right size and the wrong hue passes every
-    /// assertion that can be written about it.
+    /// `FP_TEST_POS=2100,2400` picks the positions, and `FP_TEST_DUMP=<dir>` writes the JPEGs out:
+    /// a wrong color passes every assertion, so it has to be looked at.
     #[test]
     fn thumb_smoke() {
         let Ok(path) = std::env::var("FP_TEST_VIDEO") else {
@@ -3172,8 +2827,6 @@ mod tests {
     /// A black frame is refused, a dark but real scene is not.
     #[test]
     fn black_frames_are_refused() {
-        // 320x180 of pure black, and of mid-gray noise, through the same math
-        // the scorer runs on the scaled buffer.
         let black = vec![0u8; 320 * 180 * 3];
         let mut noisy = Vec::with_capacity(320 * 180 * 3);
         for i in 0..320 * 180 {
@@ -3192,11 +2845,9 @@ mod tests {
         assert!(poster_usable(&dark));
     }
 
-    /// Rounding, and the clamp that keeps it from running off the end.
     #[test]
     fn bucket_rounding() {
-        // Nearest cell, not the containing one: 7 s on a 10 s grid belongs to
-        // cell 1 (10 s), which is 3 s away, not cell 0, which is 7 s away.
+        // The nearest cell, not the containing one: 7 s is 3 s from cell 1 and 7 s from cell 0.
         assert_eq!(bucket_for(7.0, 10.0, 0.0), 1);
         assert_eq!(bucket_for(4.9, 10.0, 0.0), 0);
         assert_eq!(bucket_for(0.0, 10.0, 0.0), 0);
@@ -3208,8 +2859,6 @@ mod tests {
                 "pos {pos} -> cell {cell}: further than half a step"
             );
         }
-        // The far right of the seekbar must not address a cell the storyboard
-        // never generates, at a position past the end of the file.
         let last = bucket_count(100.0, 10.0) as u32 - 1;
         assert_eq!(bucket_for(100.0, 10.0, 100.0), last);
         assert!((last as f64 * 10.0) <= 100.0);
@@ -3219,8 +2868,7 @@ mod tests {
         );
     }
 
-    /// The exact preview has to land on the position asked for, not on the
-    /// keyframe before it — that difference is the whole point of it.
+    /// It must land on the position asked for, not on the keyframe before it.
     /// FP_TEST_VIDEO=<path> cargo test thumb_exact_lands -- --nocapture
     #[test]
     fn thumb_exact_lands() {
@@ -3244,9 +2892,7 @@ mod tests {
         assert!(!s.refine_mode, "frame_exact_at must not set refine_mode");
     }
 
-    /// The grid's key property: neighboring cells are different frames, even
-    /// when the GOP is longer than the step (otherwise the preview appears
-    /// stuck for seconds of seekbar).
+    /// Neighboring cells are different frames, even when the GOP is longer than the step.
     /// FP_TEST_VIDEO=<path> cargo test thumb_grid_distinct -- --nocapture
     #[test]
     fn thumb_grid_distinct() {
@@ -3279,8 +2925,7 @@ mod tests {
         println!("step {interval:.3} s, 40 cells — every frame distinct");
     }
 
-    /// A source longer than the header's `u16` is cut on a character
-    /// boundary, so the file still parses.
+    /// A source longer than the header's `u16` is cut on a character boundary.
     #[test]
     fn poster_header_cuts_long_sources_on_a_char_boundary() {
         // Two-byte characters only: byte 65535 is the middle of one.
@@ -3294,8 +2939,6 @@ mod tests {
         assert_eq!(poster_parse(&short).unwrap().1, "https://example.com/v");
     }
 
-    /// Which saved posters the switch for link frames takes: a link's, never a
-    /// torrent's (filed with the file's path on this disk) or a local file's.
     #[test]
     fn link_posters_are_told_from_file_posters_by_their_source() {
         for url in ["https://example.com/v", "HTTP://x", " rtsp://cam", "magnet:?xt=urn"] {
@@ -3304,8 +2947,7 @@ mod tests {
         for path in ["/Users/me/Movies/a.mkv", r"C:\Films\a.mkv", "file:///a.mkv", "httpx://a", "edl://a"] {
             assert!(!is_network_source(path), "{path}");
         }
-        // A plugin's film is filed under its reference: not a link by its scheme, and still a frame
-        // of something that came over the network, which the links' switch takes away.
+        // Not a link by its scheme, and still a frame of something that came over the network.
         assert!(!is_network_source("plugin://org.example.shelf/item-1"));
         assert!(came_over_the_network("plugin://org.example.shelf/item-1"));
         assert!(came_over_the_network("https://media.example.com/a.mkv"));
@@ -3315,16 +2957,10 @@ mod tests {
 
 /// Thumbnail for a position: [f64 key LE][JPEG].
 ///
-/// `exact = false` (the cursor is moving) answers from the grid, which is what
-/// the storyboard fills and the disk cache holds; the key is the cell index —
-/// deterministic, unlike PTS, which some containers do not carry at all and
-/// which would collapse different positions into one key.
-///
-/// `exact = true` (the cursor has come to rest) decodes the frame at that exact
-/// position instead, and the key is its PTS. Such a frame is deliberately NOT
-/// stored in `thumbs`: the map is the grid, one cell per index, and it is what
-/// gets written to disk. The two key spaces overlap numerically, so the caller
-/// keeps them in separate maps.
+/// `exact = false` (the cursor is moving) answers from the grid; the key is the cell's index, since
+/// some containers carry no PTS. `exact = true` (at rest) decodes the frame at that position; the
+/// key is its PTS, and the frame is not stored in `thumbs`, which is the grid that goes to disk.
+/// The two key spaces overlap, so the caller keeps them in separate maps.
 pub fn thumb_get(path: String, pos: f64, exact: bool) -> Result<Vec<u8>, String> {
     init();
     let state = state();
@@ -3371,9 +3007,8 @@ fn open_session(inner: &mut ThumbInner) -> Result<(), String> {
     Ok(())
 }
 
-/// The file whose storyboard is HDR, as far as is known: from its session, or from PQ cells in its
-/// cache. A small lock of its own, never held while decoding, so the page's thread may ask it at
-/// every hover (`has_pq_cells`).
+/// The file whose storyboard is known to be HDR or not. A lock of its own, never held while
+/// decoding: the page's thread asks at every hover (`has_pq_cells`).
 static HDR_SOURCE: Mutex<Option<(String, bool)>> = Mutex::new(None);
 
 fn hdr_source(path: &str, hdr: bool) {
@@ -3392,9 +3027,8 @@ pub fn has_pq_cells(path: &str) -> bool {
     HDR_SOURCE.lock().unwrap_or_else(|p| p.into_inner()).as_ref().is_some_and(|(p, hdr)| p == path && *hdr)
 }
 
-/// A hover's frame as its PQ cell, for the preview layer (ROADMAP-v2 V2-12, step 5): `thumb_get`
-/// with the HDR picture of the same frame. The key is the cell's index for a grid frame and the
-/// frame's time for an exact one, as there; an error for a file that is not HDR.
+/// `thumb_get` with the PQ picture of the same frame, for the preview layer; the key is the same.
+/// An error for a file that is not HDR.
 pub fn thumb_get_pq(path: &str, pos: f64, exact: bool) -> Result<(f64, Vec<u8>), String> {
     init();
     let state = state();
@@ -3427,10 +3061,9 @@ pub fn dump_pq_cell(path: &str, jpeg: &[u8], name: &str) {
     }
 }
 
-/// A PQ cell (`thumb_get_pq`) as the preview layer takes it: 10-bit words with two bits of alpha,
-/// `bgr` for Metal's `BGR10A2Unorm` (blue in the low ten bits), else D3D's `R10G10B10A2_UNORM` (red
-/// there), cut to `crop` (x, y, w, h as fractions of the frame: the part of the picture the popup's
-/// box shows). Its width and height with it.
+/// A PQ cell as the preview layer takes it, with its width and height: 10-bit words with two bits
+/// of alpha, `bgr` for Metal's `BGR10A2Unorm`, else D3D's `R10G10B10A2_UNORM`, cut to `crop` (x, y,
+/// w, h as fractions of the frame).
 pub fn pq_cell_words(jpeg: &[u8], crop: [f64; 4], bgr: bool) -> Result<(Vec<u32>, u32, u32), String> {
     let img = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg).map_err(|e| format!("the PQ cell: {e}"))?.into_rgb8();
     let (fw, fh) = (img.width() as f64, img.height() as f64);
@@ -3453,19 +3086,9 @@ pub fn pq_cell_words(jpeg: &[u8], crop: [f64; 4], bgr: bool) -> Result<(Vec<u32>
     Ok((out, w, h))
 }
 
-/// Container titles for a list of local files, in the order given.
-///
-/// Reads the header and nothing else: `avformat_open_input` *without*
-/// `avformat_find_stream_info`, because a title lives in the container header
-/// while the probe exists to identify streams — which this does not need.
-/// Measured on an MKV (warm): 0.10 ms per file this way against 0.27 ms with
-/// the probe, and the first read of a cold file is dominated by the disk in
-/// either case. That is what makes it affordable to name a whole folder at
-/// once; it is also why the caller still does it off the opening path.
-///
-/// A file with no title tag answers `None` rather than a guess — the caller
-/// already has a better fallback (the file name, tidied) than anything that
-/// could be invented here.
+/// Container titles for local files, in the order given; `None` for a file with no title tag. Opens
+/// without `avformat_find_stream_info`, which a title does not need: 0.10 ms a file against 0.27 ms
+/// (MKV, warm).
 pub fn container_titles(paths: Vec<String>) -> Vec<Option<String>> {
     init();
     paths.iter().map(|p| container_title(p)).collect()
@@ -3501,7 +3124,6 @@ fn container_title(path: &str) -> Option<String> {
                 .to_string();
             (!value.is_empty()).then_some(value)
         };
-        // Always closed, on every path out of the block above.
         ffmpeg::sys::avformat_close_input(&mut ctx);
         title
     }
@@ -3509,22 +3131,11 @@ fn container_title(path: &str) -> Option<String> {
 
 // ---- Saved posters ---------------------------------------------------------
 //
-// A poster is normally decoded on demand from the file at the watch position,
-// which needs the file to still be there and readable — and for a torrent still
-// downloading it is neither: the holes read back as zeros, so the "poster" would
-// be a black rectangle presented as a frame of the film. Capturing one *while it
-// plays* removes both problems at once, because the data is on disk exactly then
-// and the picture outlives the file.
-//
-// Stored beside the thumbnail cache with the source path written into the file,
-// for the same reason `CACHE_MAGIC` v4 carries it: without the path an entry
-// cannot be attributed to a folder, and `forget_thumbs_under` could not honor a
-// privacy root being excluded.
+// A frame captured while the film plays: the data is on disk then (a torrent's holes read back as
+// zeros), and the picture outlives the file. The source path is written into the file, by which an
+// excluded folder finds it.
 
-/// v2 for the same reason `CACHE_MAGIC` went to v5: a poster captured before
-/// the color conversion existed is a wrongly-colored picture of the right
-/// film, and nothing else would ever replace it — this one is captured once,
-/// while the file plays, and then kept.
+/// Bumped when the conversion of colors changes: a poster is captured once and then kept.
 const POSTER_MAGIC: &[u8; 4] = b"FPP3";
 
 /// Mean luma and its mean absolute deviation, on a packed RGB buffer.
@@ -3543,14 +3154,9 @@ fn rgb_stats(rgb: &[u8]) -> (f64, f64) {
     (mean, spread)
 }
 
-/// Whether a frame may be a poster. **Only the degenerate frame is refused,
-/// never a dark or a dull one.** Measured on a real 4K HDR release decoded
-/// without tone mapping: a perfectly legible scene had a luma spread of 2.7 and
-/// a bright one 8.6, so any absolute threshold tuned on ordinary SDR content
-/// refuses most of an HDR film and the card keeps its mark for ever. What is worth
-/// refusing is only the *degenerate* frame — the black one at the head of a
-/// release, a white flash, a flat card — and that is a fact about the pixels
-/// rather than a judgment about the scene.
+/// Only the degenerate frame is refused (a black one, a white flash, a flat card), never a dark or
+/// a dull one: a legible scene of a 4K HDR release had a luma spread of 2.7, so a threshold set on
+/// SDR content would refuse most of an HDR film.
 fn poster_usable(rgb: &[u8]) -> bool {
     let (mean, spread) = rgb_stats(rgb);
     mean >= 2.0 && spread >= 2.0
@@ -3568,12 +3174,8 @@ fn poster_file(id: &str) -> Option<PathBuf> {
     Some(posters_dir()?.join(format!("{:016x}.fpp", h.finish())))
 }
 
-/// The saved poster for `id`, if there is one, fitted to the box of a card `width` device pixels
-/// wide (`poster_box`; 0 as it was filed). Answers with the same 8-byte header the decoded posters
-/// use, so the caller cannot tell them apart.
-///
-/// The file keeps the widest size, so one file serves every card; a smaller card is given a smaller
-/// picture rather than the page being handed 960 px to draw at 400 (`poster_box` says why).
+/// The saved poster for `id`, fitted to a card `width` device pixels wide (`poster_box`; 0 as
+/// filed), with the 8-byte header the decoded posters have. The file keeps the widest size.
 pub fn poster_saved(id: String, width: u32) -> Result<Vec<u8>, String> {
     let file = poster_file(&id).ok_or("no cache directory")?;
     let bytes = std::fs::read(file).map_err(|_| "no saved poster".to_string())?;
@@ -3595,8 +3197,7 @@ fn fit_jpeg(jpeg: &[u8], width: u32) -> Result<std::borrow::Cow<'_, [u8]>, Strin
     }
     let decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?.to_rgb8();
     let (out_w, out_h) = fit_even(f64::from(w), f64::from(h), max_w, max_h);
-    // Catmull-Rom: a reduction of at most a few times keeps its edges, where the triangle filter the
-    // filing uses softens a second time what was softened once.
+    // Catmull-Rom keeps the edges the filing's triangle filter has already softened once.
     let small = image::imageops::resize(&decoded, out_w, out_h, image::imageops::FilterType::CatmullRom);
     let mut out = Vec::new();
     // Above the filing's quality: this is a second encoding of the same picture.
@@ -3624,38 +3225,26 @@ fn stored_parse<'a>(bytes: &'a [u8], magic: &[u8; 4]) -> Option<(&'a [u8], Strin
     Some((bytes.get(6 + n..)?, path))
 }
 
-/// Drop saved posters whose source is inside `root` — the poster half of
-/// `forget_thumbs_under`, and the reason the source path is stored in the file.
+/// The posters' half of `forget_thumbs_under`.
 pub fn purge_posters(root: &str) {
-    // Unreadable or from an older format: cannot be attributed, so it goes —
-    // the same call the thumbnail cache makes.
+    // Unreadable or from an older format: cannot be attributed, so it goes.
     remove_posters_where(|source| source.is_none_or(|src| path_under(src, root)));
 }
 
 // ---- A poster from the frame on screen -------------------------------------
 //
-// The start screen's poster of every source, a file's, a link's and a
-// torrent's (ROADMAP-v2 V2-12, step 3): the frame playback shows, rendered and
-// tone-mapped by playback's renderer, where a decode here would be our own
-// color and, for a link, the stream pulled a second time. mpv writes it
-// (`screenshot-to-file … video` with the `async` prefix, frame-poster.ts), and
-// `poster_from_frame` scales it to the wide cards' width, refuses a degenerate
-// one and files it under the source id.
+// The start screen's poster of every source is the frame playback shows, tone-mapped by its
+// renderer: decoded here it would be other colors and, for a link, the stream pulled a second time.
+// mpv writes it (`screenshot-to-file … video`, `async`, frame-poster.ts); `poster_from_frame` files
+// it.
 
-/// The frame mpv is writing for the capture under way, if one is. Ours rather
-/// than passed in: it is read and deleted, and neither is something to do to a
-/// path the page chose.
+/// The frame mpv is writing for the capture under way: ours rather than passed in, since it is read
+/// and deleted. With it, `cache_epoch` at the request, which the filing is held to, and whether the
+/// picture was on screen as HDR then (`lifted`).
 ///
-/// **A new name for every capture.** With the `async` prefix the command
-/// answers before the file exists, and mpv may still write it after anything
-/// here has given up waiting (`wait_for_frame`) and deleted it. Under a fixed
-/// name that late write would be taken for the next capture's frame, or left
-/// behind; under its own name it is only ever swept (`sweep_poster_frames`: at
-/// the next capture, at start, on clearing).
-///
-/// With it, the purges counted when the capture was asked for (`cache_epoch`): the filing is held to
-/// that, however late it gets its turn. And whether the picture was on screen as HDR then, which by the
-/// filing may be another file's: such a frame is brightened (`lifted`).
+/// A new name for every capture: mpv may write the file after `wait_for_frame` has given up, and
+/// under a fixed name that would be taken for the next capture's frame. Swept by
+/// `sweep_poster_frames`.
 static INCOMING_FRAME: Mutex<Option<(PathBuf, u64, bool)>> = Mutex::new(None);
 static FRAME_SEQ: AtomicU64 = AtomicU64::new(0);
 const FRAME_PREFIX: &str = "poster-frame";
@@ -3664,8 +3253,7 @@ fn incoming_frame() -> Option<(PathBuf, u64, bool)> {
     INCOMING_FRAME.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-/// Delete every frame mpv was asked to write and nothing filed: one a capture
-/// gave up on, one written after it did, one from a run that ended mid-way.
+/// Delete every frame mpv was asked to write and nothing filed.
 pub fn sweep_poster_frames() {
     let Ok(entries) = std::fs::read_dir(cache_dir()) else { return };
     for entry in entries.flatten() {
@@ -3689,17 +3277,14 @@ pub fn poster_frame_path(hdr: bool) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// Whether mpv has finished writing the frame: every way out of a capture asks
-/// this before it decides anything, so nothing is deleted under mpv's hands and
-/// nothing is filed from a grab that happened after the file changed (the page
-/// checks the file again once this answers).
+/// Whether mpv has finished writing the frame. Every way out of a capture asks this first, so that
+/// nothing is deleted under mpv's hands; the page then checks that the file has not changed.
 pub fn poster_frame_ready() -> bool {
     incoming_frame().is_some_and(|(frame, ..)| wait_for_frame(&frame).is_ok())
 }
 
-/// The frame mpv is writing, once it is a whole JPEG. With the `async` prefix
-/// the command answers before the file is written; a JPEG is whole when it
-/// ends with the end-of-image marker.
+/// The frame once it is a whole JPEG (it ends with the end-of-image marker): with `async` the
+/// command answers before the file is written.
 fn wait_for_frame(frame: &Path) -> Result<Vec<u8>, String> {
     let started = std::time::Instant::now();
     loop {
@@ -3715,12 +3300,10 @@ fn wait_for_frame(frame: &Path) -> Result<Vec<u8>, String> {
     }
 }
 
-/// A poster from the frame mpv wrote, for a source that is not a file on this
-/// disk. The frame is deleted whatever happens.
+/// Files the frame mpv wrote as the entry's poster. The frame is deleted whatever happens.
 pub fn poster_from_frame(id: String, source: String) -> Result<bool, String> {
     let (frame, epoch, hdr) = incoming_frame().ok_or("no frame asked for")?;
-    // Waited for before anything else, the privacy refusal included: a delete
-    // before mpv has written the file is undone by mpv.
+    // Before the privacy refusal too: a delete before mpv has written the file is undone by mpv.
     let saved = wait_for_frame(&frame).and_then(|bytes| save_frame_poster(&id, &source, epoch, hdr, &bytes));
     let _ = std::fs::remove_file(&frame);
     saved
@@ -3739,9 +3322,7 @@ fn save_frame_poster(id: &str, source: &str, epoch: u64, hdr: bool, frame: &[u8]
     if w < 2 || h < 2 {
         return Ok(false);
     }
-    // The wide cards' size (`poster_frame_wide`), even sides like the decoded
-    // ones: a saved poster is read before anything is decoded, for the large
-    // cards too, so a smaller one would leave them blurred.
+    // The wide cards' size: a saved poster is read before anything is decoded, for them too.
     let out_w = (POSTER_WIDE.min(w)).max(2) & !1;
     let out_h = ((f64::from(h) * f64::from(out_w) / f64::from(w)).round() as u32).max(2) & !1;
     let (plain, brighter) = if hdr {
@@ -3802,23 +3383,16 @@ fn storyboard_poster<'a>(jpeg: &'a [u8], pq: Option<&Vec<u8>>, card: bool) -> Re
     Ok(jpeg_of(&color::pq_to_card(cell.as_raw()), w, h)?.into())
 }
 
-/// Puts a poster in place at `file` the way the storyboards are (`commit_cache_write`): written
-/// under a temporary name beside it, then renamed under the gate the purges hold, and only if its
-/// source is still not private and nothing covering it was cleared or forgotten since `epoch`.
-/// **A saved read never sees a poster that was not let in**: written in place and deleted when the
-/// second check refused it, the file was there in between for any read of it (`poster_saved`).
-/// False when refused; the temporary file goes either way (one an interrupted run left is swept
-/// at start, `sweep_leftovers`). `id`: the entry it is filed for, whose forgetting refuses it too
-/// (`commit_write`). The failure marks of `poster_decode` are put in place the same way.
+/// Puts a poster in place at `file`: written under a temporary name, then renamed under the gate
+/// (`commit_write`), so a read (`poster_saved`) never sees one that was not let in. False when
+/// refused. `id`: the entry it is filed for. Failure marks go the same way.
 fn file_poster(file: &Path, source: &str, id: Option<&str>, epoch: u64, bytes: &[u8]) -> Result<bool, String> {
     file_cache(file, source, id, epoch, bytes, true)
 }
 
-/// `file_poster`, and with `replace` false only into a gap: a poster the start screen decoded never
-/// takes the place of one captured during playback that was filed while it decoded (the check and the
-/// rename are under the gate, as every poster write is). A file there that is no poster
-/// (`poster_parse`, the test `poster_saved` reads it by) is a gap too: left, it would send the card
-/// to a decode at every launch.
+/// `file_poster`, and with `replace` false only into a gap: a decoded poster never replaces one
+/// captured during playback. A file there that is no poster is a gap too, or its card would be
+/// decoded at every launch.
 fn file_cache(file: &Path, source: &str, id: Option<&str>, epoch: u64, bytes: &[u8], replace: bool) -> Result<bool, String> {
     let dir = file.parent().ok_or("no poster folder")?;
     let tmp = dir.join(tmp_name(source));
@@ -3834,23 +3408,17 @@ fn file_cache(file: &Path, source: &str, id: Option<&str>, epoch: u64, bytes: &[
     Ok(true)
 }
 
-/// The frame of a capture that files nothing (the file changed, the switch
-/// went off, mpv failed): called after `poster_frame_ready` has answered, so
-/// mpv is done with it — or gave up past the wait, and then the sweep at the
-/// next capture or at start takes what it writes late.
+/// The frame of a capture that files nothing. Called after `poster_frame_ready`, so mpv is done
+/// with it, or gave up past the wait, and then the next sweep takes what it writes late.
 pub fn discard_poster_frame() {
     if let Some((frame, ..)) = incoming_frame() {
         let _ = std::fs::remove_file(frame);
     }
 }
 
-/// Drops the saved poster of one entry — the poster half of forgetting it. The
-/// storyboard is addressed by path (`forget_thumbs`), a saved poster by source
-/// id, so forgetting one did not reach the other.
-///
-/// Its failure mark goes with it, and a poster or a mark still being made for it is revoked, not
-/// raced (`commit_write`): the page forgets an entry's poster when the entry leaves the list, and a
-/// decode for its card may be under way.
+/// Drops the saved poster and the failure mark of one entry, and revokes one still being made for
+/// it (`commit_write`). `forget_thumbs` does not reach these: they are addressed by source id, not
+/// path.
 pub fn forget_poster(id: String) {
     let mut gate = cache_gate();
     revoke(&mut gate, &poster_revocation(&id));
@@ -3860,29 +3428,22 @@ pub fn forget_poster(id: String) {
     }
 }
 
-/// Drops every saved poster taken from a link's picture — the switch for them
-/// going off. Hiding them on read would leave each file on disk with a frame of
-/// the film and its address in it. A torrent's saved poster names the file on
-/// this disk, not a URL, and stays; an unreadable one cannot be attributed and
-/// goes, as in `purge_posters`. One still being made is refused at its commit (`commit_write`).
+/// Drops every saved poster that came over the network, when the switch for links' posters goes
+/// off: each holds a frame of the film and its address. A torrent's names a file on this disk and
+/// stays; an unreadable one goes. One being made is refused (`commit_write`).
 pub fn purge_link_posters() -> usize {
     let mut gate = cache_gate();
     revoke(&mut gate, NETWORK_POSTERS);
     remove_posters_where(|source| source.is_none_or(came_over_the_network))
 }
 
-/// Whether a saved poster is a frame of something that came over the network: a link, or a film a
-/// plugin opened, whose poster is filed under the film's reference (`plugin://<plugin>/<key>`) and
-/// never under its address. Both are kept only while the switch for links' posters is on.
+/// A link, or a film a plugin opened, filed under its reference (`plugin://<plugin>/<key>`).
 fn came_over_the_network(source: &str) -> bool {
     is_network_source(source) || source.trim_start().starts_with("plugin://")
 }
 
-/// Drops every saved poster whose entry the page no longer holds (`keep`: the
-/// positions, the pins, the file playing, a removal that can still be undone).
-/// The history deletes entries past the finished fraction, for a song and past
-/// its cap without knowing a poster may be filed beside them; without this
-/// `posters/` has no bound.
+/// Drops every saved poster whose entry the page no longer holds (`keep`): the history deletes
+/// entries without knowing of posters, and nothing else bounds `posters/`.
 pub fn prune_posters(keep: Vec<String>) -> usize {
     let Some(dir) = posters_dir() else { return 0 };
     let kept: std::collections::HashSet<PathBuf> = keep.iter().filter_map(|id| poster_file(id)).collect();
@@ -3908,7 +3469,6 @@ fn remove_posters_where(doomed: impl Fn(Option<&str>) -> bool) -> usize {
     for entry in entries.flatten() {
         let p = entry.path();
         let bytes = std::fs::read(&p).ok();
-        // A poster or a failure mark: both carry their source (`stored_bytes`).
         let source = bytes.as_deref().and_then(|b| stored_parse(b, POSTER_MAGIC).or_else(|| stored_parse(b, FAILED_MAGIC))).map(|(_, src)| src);
         if doomed(source.as_deref()) && std::fs::remove_file(&p).is_ok() {
             removed += 1;
@@ -3917,8 +3477,7 @@ fn remove_posters_where(doomed: impl Fn(Option<&str>) -> bool) -> usize {
     removed
 }
 
-/// A source mpv reaches over the network — the Rust half of `isNetworkSource`
-/// (the page's player/files.ts), same schemes.
+/// The Rust half of `isNetworkSource` (the page's player/files.ts), same schemes.
 fn is_network_source(source: &str) -> bool {
     const SCHEMES: [&str; 10] = ["http", "https", "rtmp", "rtmps", "rtsp", "srt", "udp", "mms", "mmsh", "magnet"];
     source
@@ -3927,9 +3486,8 @@ fn is_network_source(source: &str) -> bool {
         .is_some_and(|(scheme, _)| SCHEMES.iter().any(|k| scheme.eq_ignore_ascii_case(k)))
 }
 
-/// A stored poster: magic, the source's length and bytes, the JPEG. The length
-/// is a `u16`, so a longer source (a URL with a long query) is cut — on a
-/// character boundary, or `poster_parse` refuses the file as invalid UTF-8.
+/// A stored poster: magic, the source's length and bytes, the JPEG. The length is a `u16`; a longer
+/// source is cut on a character boundary, or `poster_parse` would refuse it as invalid UTF-8.
 fn poster_bytes(source: &str, jpeg: &[u8]) -> Vec<u8> {
     stored_bytes(POSTER_MAGIC, source, jpeg)
 }
@@ -3982,7 +3540,6 @@ pub fn selftest(args: &[String]) -> i32 {
         forget_thumbs(path.clone());
         release_file(state(), "");
 
-        // The storyboard from scratch, with hover requests arriving while it runs.
         let t0 = Instant::now();
         thumb_start(path.clone(), duration);
         let mut during = Vec::new();
@@ -4025,7 +3582,6 @@ pub fn selftest(args: &[String]) -> i32 {
         );
         println!("   thumb_get grid while the storyboard ran: {}", during.join(", "));
 
-        // Hover on a warm grid, then the resting cursor's exact frame.
         for f in [0.1, 0.5, 0.9, 0.1371, 0.5129, 0.8713] {
             let pos = duration * f;
             let t = Instant::now();
@@ -4055,8 +3611,7 @@ pub fn selftest(args: &[String]) -> i32 {
             }
         }
 
-        // An HDR file's PQ cells (the storyboard on the preview layer): how many, their size, and what a
-        // hover adds to the JPEG it already had (the cell read again and made into the layer's words).
+        // An HDR file's PQ cells, and what a hover adds to the JPEG it already had.
         let pq: Vec<usize> = lock(&state().inner).pq.values().map(Vec::len).collect();
         if !pq.is_empty() {
             println!(
@@ -4089,7 +3644,6 @@ pub fn selftest(args: &[String]) -> i32 {
             }
         }
 
-        // A reopen: the session dropped, the grid read back from the disk cache.
         release_file(state(), &path);
         let t = Instant::now();
         thumb_start(path.clone(), duration);
@@ -4100,7 +3654,6 @@ pub fn selftest(args: &[String]) -> i32 {
         println!("   reopen: {loaded} cells from disk in {:.1} ms; first grid hover {:.2} ms ({first} B)", ms(tl), ms(t.elapsed()));
         release_file(state(), &path);
 
-        // The rest of the surface, once each.
         let t = Instant::now();
         let poster = poster_frame(path.clone(), duration * 0.3, String::new(), None).map(|b| b.len());
         let tp = t.elapsed();
