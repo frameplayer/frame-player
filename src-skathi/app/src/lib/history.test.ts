@@ -1,23 +1,13 @@
 /**
- * The watch history, and the privacy rules around it.
- *
- * These are the tests with the highest cost of being wrong and the lowest chance
- * of being noticed. A privacy leak here is invisible by construction: the start
- * screen looks clean while the disk is not, and nobody finds out until they
- * remove a folder from the exclusion list and everything they thought was never
- * recorded comes back. There are five enforcement points in the app and this
- * module owns the predicate all of them ask.
- *
- * The path matching is mirrored in Rust (`path_under`), so the boundary cases
- * here are also the contract that copy has to keep.
+ * The watch history and its privacy rules. A leak here shows nothing on screen, only on disk. This
+ * module owns the predicate every enforcement point asks; the host has the same path rule
+ * (`path_under`), and the boundary cases here are its contract too.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The purge paths talk to Rust (thumbnails on disk) and to the folder picker.
-// Neither is what is under test here — what is, is that every store keyed by a
-// video is emptied — so both are stubbed at the module boundary rather than
-// worked around inside the test.
+// Stubbed at the module boundary: under test is that every store keyed by a video is emptied, not
+// the host's thumbnails or the folder picker.
 vi.mock('$host/dialogs', () => ({ open: vi.fn(async () => '/Private') }));
 vi.mock('$host/thumbs', async (orig) => ({
   ...(await orig<typeof import('$host/thumbs')>()),
@@ -146,8 +136,7 @@ describe('a downloaded subtitle', () => {
 
 describe('isPrivatePath', () => {
   it('matches on a path component boundary, not on a prefix', () => {
-    // The bug this exists to prevent: excluding /Movies must not silently
-    // exclude /Movies2, which is a different folder with a similar name.
+    // Excluding /Movies must not exclude /Movies2.
     history.prefs = { enabled: true, excluded: ['/Movies'] };
     expect(isPrivatePath('/Movies/a.mkv')).toBe(true);
     expect(isPrivatePath('/Movies')).toBe(true);
@@ -156,8 +145,8 @@ describe('isPrivatePath', () => {
   });
 
   it('is case-insensitive and accepts either separator', () => {
-    // The two sides come from different places: a stored record, a directory
-    // read in Rust, or mpv's `path` — and on Windows they disagree about both.
+    // A stored record, a directory read by the host and mpv's `path` disagree on Windows about
+    // both.
     history.prefs = { enabled: true, excluded: ['E:\\Films'] };
     expect(isPrivatePath('e:\\films\\a.mkv')).toBe(true);
     expect(isPrivatePath('E:/Films/a.mkv')).toBe(true);
@@ -170,9 +159,8 @@ describe('isPrivatePath', () => {
   });
 
   it('treats an empty root as matching nothing', () => {
-    // "History off" is a separate flag and **not** a synthetic `/` root: roots
-    // are trimmed of trailing separators, so `/` collapses to `''`, and if that
-    // matched everything the two controls would be impossible to tell apart.
+    // Roots are trimmed of trailing separators, so `/` collapses to `''`: were that everything, it
+    // would read as the history switched off.
     history.prefs = { enabled: true, excluded: ['/'] };
     expect(isPrivatePath('/Movies/a.mkv')).toBe(false);
   });
@@ -185,10 +173,8 @@ describe('isPrivatePath', () => {
 });
 
 /**
- * Issue #66: a whole drive excluded (`X:\\`, as the folder picker returns it)
- * and files from it still turning up. Every spelling of a file on that drive
- * the player can be handed has to be refused, and whatever was recorded before
- * the drive was excluded has to go and stay gone.
+ * A whole drive excluded (`X:\\`, as the folder picker returns it): every spelling of a file on it
+ * is refused, and what was recorded before goes and stays gone.
  */
 describe('a drive excluded whole', () => {
   it('covers every spelling of a file on it, and nothing on another drive', () => {
@@ -212,8 +198,8 @@ describe('a drive excluded whole', () => {
     persistPosition('C:\\Films\\a.mkv', 600, 3600);
     rememberTitle('X:\\Shows\\ep 1.mkv', 'Episode One');
     (open as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce('X:\\');
-    // The purge ends by reloading the start screen, which asks Rust which of
-    // the remaining files still exist.
+    // The purge ends by reloading the start screen, which asks the host which of the remaining
+    // files still exist.
     existing.mockImplementation(async (args: { paths: string[] }) => args.paths.map(() => true));
     try {
       await addExcludedFolder();
@@ -229,9 +215,8 @@ describe('a drive excluded whole', () => {
 });
 
 /**
- * The whitelist: with an allowed folder, nothing outside it is kept, and a change that makes
- * something private deletes what was held about it rather than hiding it — the same rule as the
- * exclusions, from the other side.
+ * With an allowed folder, nothing outside it is kept, and a change that makes something private
+ * deletes what was held about it, as the exclusions do.
  */
 describe('allowed folders', () => {
   const TORRENT = 'torrent:0123456789abcdef0123456789abcdef01234567/0';
@@ -552,9 +537,8 @@ describe('persistPosition', () => {
   });
 
   it('can record a clip shorter than the flat threshold', () => {
-    // The relative half of the floor is not optional: with a flat 15 s a 17 s
-    // clip had a two-second window between "not started" and "already
-    // finished", and anything under ~15.5 s could never be recorded at all.
+    // The relative half of the floor: a flat 15 s would leave a 17 s clip two seconds between "not
+    // started" and "finished".
     persistPosition('/f/clip.mkv', 1, 17); // 5% of 17 s is 0.85 s
     expect(positionsLoad()['/f/clip.mkv']).toMatchObject({ pos: 1 });
   });
@@ -565,15 +549,14 @@ describe('persistPosition', () => {
     expect(positionsLoad()['/m/01 song.flac']).toBeUndefined();
     persistPosition('/m/chapter.mp3', 900, 3600);
     expect(positionsLoad()['/m/chapter.mp3']).toMatchObject({ pos: 900 });
-    // A record from before the rule goes as the song plays.
+    // A record of a song goes as the song plays.
     localStorage.setItem(POSITIONS, JSON.stringify({ '/m/old.mp3': { pos: 60, dur: 200, ts: 1 } }));
     persistPosition('/m/old.mp3', 70, 200);
     expect(positionsLoad()['/m/old.mp3']).toBeUndefined();
   });
 
   it('keeps the title a real one, and never lets a null erase it', () => {
-    // mpv reports `media-title` a beat after the file opens; the null in
-    // between must not wipe what an earlier viewing recorded.
+    // mpv reports `media-title` a beat after the file opens; the null in between must not erase it.
     persistPosition('/f/a.mkv', 20, 3600, 'The Real Title');
     expect(positionsLoad()['/f/a.mkv'].title).toBe('The Real Title');
     persistPosition('/f/a.mkv', 25, 3600, undefined);
@@ -581,8 +564,7 @@ describe('persistPosition', () => {
   });
 
   it('records the openable source beside the identity', () => {
-    // The id answers "which video is this", `src` answers "how do I open it",
-    // and for anything but a local file they are different strings.
+    // The id says which video, `src` how to open it: the same string only for a local file.
     const url = 'https://youtu.be/abc?si=tracking';
     persistPosition(url, 30, 600);
     const entry = Object.entries(positionsLoad())[0];
@@ -607,13 +589,8 @@ describe('remembered tracks', () => {
   });
 
   it('gives a network source no folder scope', () => {
-    // A URL has no folder: taking one would put every video on a site into a
-    // single `youtube.com/watch` bucket deciding the dub for all of them.
-    //
-    // Guarded on **both** sides — the write does not create a folder entry and
-    // the read does not consult one — so each has to be asserted separately.
-    // This test started by checking only the read, which meant the write guard
-    // could have been deleted without anything noticing.
+    // A URL's folder would be one `youtube.com/watch` bucket for every video of the site. Guarded
+    // on both sides, so the write and the read are asserted apart.
     rememberTrack('https://youtube.com/watch?v=one', 'audio', {
       lang: 'ru',
       title: null,
@@ -627,11 +604,8 @@ describe('remembered tracks', () => {
   });
 
   it('gives a torrent a folder scope, so the next episode inherits the dub', () => {
-    // The bug this exists for: an episode plays from a loopback URL, so it read
-    // as a network source and lost the folder scope on both sides — every
-    // episode of a season an island. Picking a dub on the first one taught the
-    // second nothing, and mpv's `alang` then took the first track of the right
-    // language, which on a release carrying seven Russian dubs is the wrong one.
+    // An episode plays from a loopback URL, which must not read as a network source: `alang` alone
+    // takes the first dub of the language, whichever the viewer picked before.
     const HASH = '78bcf88ca2dca689d8e0ac2551b7a38e9a404773';
     const ep = (i: number) => `http://127.0.0.1:51234/t/${HASH}/${i}/ep${i}.mkv`;
     rememberTrack(ep(0), 'audio', {
@@ -646,17 +620,15 @@ describe('remembered tracks', () => {
     // A different torrent does not inherit it.
     const other = `http://127.0.0.1:51234/t/${'a'.repeat(40)}/1/ep1.mkv`;
     expect(trackWishFor(other, 'audio')).toBeNull();
-    // And the port is not part of the scope: it belongs to the session and is a
-    // different number next launch, which is the whole reason ids are not URLs.
+    // The port belongs to the session and is another number next launch.
     expect(trackWishFor(ep(1).replace('51234', '60000'), 'audio')).toMatchObject({
       title: 'Lostfilm',
     });
   });
 
   it('files a torrent under the same string the torrent purge asks about', () => {
-    // The folder key doubles as `purgeTorrentHistory`'s prefix, so forgetting a
-    // season takes the dub chosen for it. Spelled apart, the leak is silent —
-    // a purge that misses one store looks exactly like one that worked.
+    // The folder key doubles as `purgeTorrentHistory`'s prefix. Spelled apart, a purge that misses
+    // the store looks like one that worked.
     const HASH = '78bcf88ca2dca689d8e0ac2551b7a38e9a404773';
     rememberTrack(`http://127.0.0.1:51234/t/${HASH}/0/ep0.mkv`, 'audio', {
       lang: 'rus',
@@ -781,17 +753,9 @@ describe('a corrupt store', () => {
 });
 
 /**
- * Forgetting, and the three ways to ask for it.
- *
- * These are the tests with the same shape as the privacy ones and the same cost
- * of being wrong: what is left behind is invisible. The start screen shows
- * nothing about a purged folder whether or not its titles are still in
- * localStorage, so the only way to find out is to look — which is what this
- * does, by writing into every store and then reading all of them back.
- *
- * The store list is deliberately restated here rather than imported. A test
- * that walked the same registry the code walks would pass for a store the
- * registry has forgotten, which is the one failure worth catching.
+ * What a purge leaves behind shows nowhere on the start screen, so every store is written into and
+ * read back. The store list is restated here, not imported: walking the registry would pass for a
+ * store the registry forgot.
  */
 describe('purging', () => {
   const STORES = {
@@ -821,19 +785,15 @@ describe('purging', () => {
     localStorage.setItem(STORES.resume, JSON.stringify({ path, pos: 60 }));
     localStorage.setItem(STORES.seen, JSON.stringify({ [path]: { ts: 1, pos: 600, dur: 600, src: path, done: true } }));
     localStorage.setItem(STORES.upNext, JSON.stringify({ [`${folder}/next.mkv`]: { ts: 1, src: `${folder}/next.mkv` } }));
-    // Not about this file, and that is the point: a magnet names a season as
-    // plainly as a position names a film, and it holds which episodes were
-    // finished. "Forget everything" left every one of them behind until this
-    // store joined the list.
+    // Not about this file: a magnet names a season, and it holds which episodes were finished.
     localStorage.setItem(
       STORES.torrents,
       JSON.stringify({ abc: { infoHash: 'abc', magnet: 'magnet:?xt=urn:btih:abc', watched: ['e1'] } }),
     );
   }
 
-  /// `links` and `torrents` are keyed by something that is not a path, so a
-  /// folder exclusion legitimately leaves them alone; `clearHistory` checks
-  /// them by name instead.
+  /// `links` and `torrents` are not keyed by a path, so a folder exclusion leaves them alone;
+  /// `clearHistory` checks them by name.
   const leftovers = () =>
     Object.entries(STORES)
       .filter(([name]) => name !== 'links' && name !== 'torrents')
@@ -852,12 +812,8 @@ describe('purging', () => {
   });
 
   it('adds the folder to the list before deleting, so a racing write is refused', async () => {
-    // The position timer fires every ~5 s and the purge ends in a round trip to
-    // Rust, so a write genuinely does land in the middle of this — which is the
-    // only moment the ordering can be observed at all. The thumbnail call is the
-    // seam: it happens after the stores are emptied, so a write arriving there
-    // survives unless the folder is *already* excluded and `persistPosition`
-    // refuses it. Ordered the other way this entry comes back for good.
+    // The thumbnail call comes after the stores are emptied: a write arriving there (the position
+    // timer) survives unless the folder is already excluded.
     seedFile('/Private/a.mkv', '/Private');
     thumbsForgotten.mockImplementationOnce(async () => {
       persistPosition('/Private/a.mkv', 600, 3600);
@@ -884,10 +840,8 @@ describe('purging', () => {
   });
 
   it('leaves nothing behind when the history is cleared', async () => {
-    // The bug this pins: `clearHistory` named three keys by hand and cleared
-    // three of six. The titles store survived — and keyed by source id, which
-    // for a local file is the path, that store on its own is a list of
-    // everything ever watched.
+    // The titles store is keyed by the path for a local file: on its own it lists everything
+    // watched.
     seedFile('/Films/a.mkv', '/Films');
     localStorage.setItem(STORES.links, JSON.stringify(['https://x.test/v']));
     await clearHistory();
@@ -899,19 +853,12 @@ describe('purging', () => {
   describe('purgeTorrentHistory', () => {
     const HASH = 'ABCDEF0123456789abcdef0123456789abcdef01';
     const id = (i: number) => `torrent:${HASH.toLowerCase()}/${i}`;
-    /// What a torrent episode is actually opened from: the port belongs to the
-    /// session and is gone by the next launch, which is why the id above is what
-    /// gets stored.
+    /// What a torrent episode is opened from; the port is gone by the next launch, so the id above
+    /// is what is stored.
     const stream = (i: number) => `http://127.0.0.1:51234/t/${HASH.toLowerCase()}/${i}/ep${i}.mkv`;
 
-    // **Seeded through the writer, not by hand.** These entries used to be
-    // written straight into localStorage as `{ pos: 1 }`, and that one omission
-    // is what let this whole describe pass over a purge that did not work:
-    // `persistPosition` always stores `src` beside the position, the store list
-    // read the identity out of `src`, and for a torrent that is a loopback URL
-    // rather than anything `torrent:<hash>/` matches. Every real episode
-    // survived being forgotten. A fixture that cannot be produced by the app is
-    // not a fixture.
+    // Seeded through the writer, not by hand: `persistPosition` stores a loopback `src` beside the
+    // position, and a purge that read the identity from it would miss every episode.
     beforeEach(() => {
       persistPosition(stream(0), 60, 600);
       persistPosition(stream(1), 60, 600);
@@ -926,9 +873,7 @@ describe('purging', () => {
     });
 
     it('takes an entry written before positions carried a source', () => {
-      // Records from before source ids existed have no `src` at all, and the
-      // store falls back to the key for them. They are the only entries the old
-      // reading was right about, so they need their own case now.
+      // Records without `src` are matched by their key too.
       localStorage.setItem(
         STORES.positions,
         JSON.stringify({ [id(0)]: { pos: 1 }, '/Films/a.mkv': { pos: 3 } }),
@@ -938,14 +883,9 @@ describe('purging', () => {
     });
 
     it('matches the hash whatever case either side arrives in', () => {
-      // Both sides, and they fail differently. The *argument* is upper-case
-      // whenever it comes from a folder name in the older layout, which is the
-      // mismatch that once cost a torrent its "continue watching" line. The
-      // *stored id* is lower-case everywhere the current code writes one
-      // (`torrentId` and `parseTorrentUrl` both normalize), so that half is
-      // defense against a store this build did not write — an entry left by an
-      // older version, or edited by hand. Cheap, and the alternative is an
-      // orphan nothing can ever delete.
+      // The argument is upper-case when it comes from a folder name in the older layout. Stored ids
+      // are lower-case (`torrentId`, `parseTorrentUrl`), but a store written elsewhere may hold
+      // another case, and nothing else could delete that entry.
       localStorage.setItem(
         STORES.positions,
         JSON.stringify({ [`torrent:${HASH.toUpperCase()}/0`]: { pos: 1 }, '/Films/a.mkv': { pos: 3 } }),
@@ -962,14 +902,8 @@ describe('purging', () => {
   });
 
   /**
-   * Forgetting one card, which is the same mistake one scale down.
-   *
-   * It was reported as "I delete something from the history and it is back after
-   * a restart", and the restart is a red herring: the card leaves the in-memory
-   * list immediately, so nothing re-reads localStorage until the next visit to
-   * the start screen. What was actually happening is that the delete was aimed
-   * at `item.path` — how to open the video — while every store is keyed by what
-   * it is, and the two agree only for a local file.
+   * Forgetting one card: it is asked by `item.path`, how to open the video, while every store is
+   * keyed by what the video is, and the two agree only for a local file.
    */
   describe('forgetRecent', () => {
     const HASH = 'abcdef0123456789abcdef0123456789abcdef01';
@@ -983,8 +917,7 @@ describe('purging', () => {
     });
 
     it('forgets a link whose id is not the URL it was opened from', () => {
-      // A share button hands over `?si=<tracking>`, which `sourceId` strips —
-      // so this is the ordinary case for a link, not an exotic one.
+      // A share button hands over `?si=<tracking>`, which `sourceId` strips.
       const shared = 'https://youtu.be/ID?si=track';
       persistPosition(shared, 60, 600);
       expect(Object.keys(positionsLoad())).toEqual(['https://youtu.be/ID']);
@@ -999,9 +932,6 @@ describe('purging', () => {
     });
 
     it('takes the remembered title with it', () => {
-      // Left behind by the two hand-written deletes, and keyed by identity —
-      // which for a local file is the path, so this store on its own is a list
-      // of everything ever watched.
       persistPosition('/Films/a.mkv', 60, 600);
       rememberTitle('/Films/a.mkv', 'A Film');
       forgetRecent('/Films/a.mkv');
@@ -1009,9 +939,8 @@ describe('purging', () => {
     });
 
     it('leaves the torrent it belongs to alone', () => {
-      // One episode is not the season: the magnet is what reopens the rest, and
-      // the store that holds it is filed under `torrent:<hash>/` rather than
-      // under any one episode's id.
+      // One episode is not the season: the magnet reopens the rest, and it is filed under
+      // `torrent:<hash>/`, not one episode's id.
       localStorage.setItem(
         STORES.torrents,
         JSON.stringify({ [HASH]: { infoHash: HASH, magnet: `magnet:?xt=urn:btih:${HASH}` } }),
@@ -1031,9 +960,8 @@ describe('purging', () => {
 });
 
 /**
- * The start screen's own data: the pins, the removal that can be taken back,
- * the file that was found again. All of it names what was watched, so every
- * rule above holds for it too.
+ * The pins, the removal that can be taken back, the file found again: all of it names what was
+ * watched, so the rules above hold for it too.
  */
 describe('the start screen', () => {
   const PINS = 'frameplayer.pins';
@@ -1389,8 +1317,8 @@ describe('link posters switched off', () => {
     await loadRecent();
     const id = history.recent[0].id;
     history.prefs = { ...history.prefs, linkPosters: false };
-    // A frame filed as the switch went off is on disk until its capture deletes it again: no read
-    // is started for the card, and none would be shown (`posterAllowed`).
+    // A frame filed as the switch went off is on disk until its capture deletes it: no read is
+    // started for the card, and none would be shown (`posterAllowed`).
     savedPoster.mockClear();
     await wantPosters([{ id, width: 384, wide: false }]);
     expect(savedPoster).not.toHaveBeenCalled();
@@ -1415,8 +1343,8 @@ describe('link posters switched off', () => {
 });
 
 describe('a poster decoded for the start screen', () => {
-  // With the entry's id the host files the frame as the entry's saved poster and remembers a file
-  // that gives none, so the next launch reads one file per card instead of opening the video.
+  // With the entry's id the host files the frame as its saved poster and remembers a file that
+  // gives none, so the next launch does not open the video.
   it('is asked for under its entry, large card and small', async () => {
     persistPosition('/films/decoded.mkv', 30, 600);
     existing.mockImplementationOnce(async (args: { paths: string[] }) => args.paths.map(() => true));
@@ -1453,8 +1381,8 @@ describe('a poster decoded for the start screen', () => {
     const next = history.recent.find((r) => r.path === '/films/b.mkv')!.id;
     posterForgotten.mockClear();
     clearRecent();
-    // Forgotten as one removed entry's is, which refuses a poster still being decoded for it. The
-    // file played is in "Recently watched" too, and its card there keeps the picture.
+    // Which refuses a poster still being decoded for it. The file played keeps its card in
+    // "Recently watched", picture and all.
     expect(posterForgotten.mock.calls.map(([arg]) => arg.id)).toEqual([next]);
   });
 

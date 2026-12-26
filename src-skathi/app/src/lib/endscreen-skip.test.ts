@@ -1,7 +1,4 @@
-/**
- * The skip that takes itself, told by position reports, as the page tells it: at once, the
- * first episode, and the choice kept for one series.
- */
+/** The skip that takes itself, told by position reports as the page tells it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const went = vi.hoisted(() => ({ seeks: [] as number[] }));

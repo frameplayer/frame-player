@@ -48,8 +48,7 @@ describe('autoStep', () => {
   });
 
   it('starts whenever the offer appears, if the film played into it', () => {
-    // Found by its sound twelve seconds in, a menu closed over it, a next
-    // episode that arrived: the button comes late and still counts down.
+    // Found by its sound, a menu closed over it: the button comes late and still counts down.
     expect(autoStep(null, offer, 112, played(112)).auto).toEqual({ from: 3, start: 112, last: 112, seconds });
   });
 

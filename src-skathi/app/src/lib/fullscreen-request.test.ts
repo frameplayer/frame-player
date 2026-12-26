@@ -16,7 +16,6 @@ function harness(veil = true) {
       return new Promise<void>((r) => answers.push(r));
     },
   });
-  // What the page's toggle does: decide against `current()`, ask for the other state.
   const toggle = () => fs.request(!fs.current());
   const settle = async () => {
     for (let i = 0; i < 10; i++) {
@@ -37,7 +36,7 @@ describe('fullscreen requests', () => {
       decided.push(!h.fs.current());
       void h.toggle();
     }
-    // The bug this replaces: in, out, in, in (the third and fourth read a stale mirror).
+    // A stale mirror gives in, out, in, in.
     expect(decided).toEqual([true, false, true, false]);
     expect(h.fs.pending()).toBe(true);
     await h.settle();

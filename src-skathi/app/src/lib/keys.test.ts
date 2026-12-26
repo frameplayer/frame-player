@@ -1,14 +1,7 @@
 /**
- * The hotkey table, where the failures are all of the same kind: a binding that
- * looks accepted and never fires, or one that quietly takes a key from
- * somewhere else.
- *
- * Two properties carry most of the weight. **Overrides are stored sparsely** —
- * only what the viewer changed — so a default corrected in a later version still
- * reaches anyone who has opened the editor; storing the whole table once would
- * freeze every default at whatever it was that day, silently and for good.
- * And **assigning a chord takes it off every other action**, not only off the one
- * the lookup map names, or a row keeps advertising a key it no longer answers.
+ * The hotkey table: a binding that looks accepted and never fires, or one that takes a key from
+ * elsewhere. Overrides are stored sparsely, so a corrected default still reaches whoever has opened
+ * the editor; assigning a chord takes it off every other action.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,13 +44,12 @@ describe('chordOf', () => {
     expect(
       chordOf(key('KeyS', { shiftKey: true, ctrlKey: true, altKey: true, metaKey: true })),
     ).toBe('ctrl+alt+shift+meta+KeyS');
-    // Same set, and the order of the flags in the event cannot change the string.
+    // The order of the flags in the event does not change the string.
     expect(chordOf(key('KeyS', { metaKey: true, ctrlKey: true }))).toBe('ctrl+meta+KeyS');
   });
 
   it('uses the physical key, so a binding survives a layout change', () => {
-    // `e.code`, never `e.key`: on a Russian layout the same physical key
-    // reports "я", and a binding stored as a letter would stop working.
+    // `e.code`, never `e.key`: on a Russian layout the same physical key reports "я".
     expect(chordOf(key('KeyZ'))).toBe('KeyZ');
   });
 
@@ -69,8 +61,7 @@ describe('chordOf', () => {
 
 describe('reserved chords', () => {
   it('keeps the bare digits as a family', () => {
-    // Ten keys for one parameterized action: letting one be taken would punch a
-    // hole in the family with nothing in the editor to show for it.
+    // Ten keys for one parameterized action: one taken would be a hole the editor does not show.
     expect(reservedReason('Digit0')).toBe('digits');
     expect(reservedReason('Digit7')).toBe('digits');
     // With a modifier they are ordinary chords again.
@@ -112,9 +103,7 @@ describe('isModifierCode', () => {
 
 describe('assign / unassign', () => {
   it('takes the chord off whoever had it, and says who that was', () => {
-    // A silently stolen binding reads as two features breaking at once.
-    // The victim is read from the table rather than named, so the test says
-    // what it means — "whoever held it" — and does not rot when a default moves.
+    // The victim is read from the table, so a moved default does not break the test.
     const victim = ACTIONS.find((a) => a.id !== 'mute' && chordsOf(a.id).length > 0)!;
     const chord = chordsOf(victim.id)[0];
     const previous = assign('mute', chord);
@@ -128,8 +117,7 @@ describe('assign / unassign', () => {
   });
 
   it('stores only what changed', () => {
-    // Sparse overrides are what let a corrected default still reach someone who
-    // has opened the editor.
+    // So a corrected default still reaches someone who has opened the editor.
     assign('mute', 'KeyQ');
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     expect(Object.keys(stored).sort()).toEqual(['mute']);
@@ -138,8 +126,7 @@ describe('assign / unassign', () => {
   });
 
   it('reads the store back on the next launch', async () => {
-    // The load happens when the module is evaluated, so this re-evaluates it
-    // against a seeded store — the real path, not a re-implementation of it.
+    // The load happens when the module is evaluated.
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ mute: ['KeyQ'] }));
     vi.resetModules();
     const fresh = await import('./keys.svelte');
@@ -158,8 +145,8 @@ describe('assign / unassign', () => {
   });
 
   it('deduplicates a hand-edited chord list', async () => {
-    // Svelte keys the editor's badges by the chord string and throws on a
-    // duplicate — one `["KeyQ","KeyQ"]` would take the whole panel down.
+    // Svelte keys the editor's badges by the chord string and throws on a duplicate, which would
+    // take the whole panel down.
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ mute: ['KeyQ', 'KeyQ'] }));
     vi.resetModules();
     const fresh = await import('./keys.svelte');
@@ -170,8 +157,7 @@ describe('assign / unassign', () => {
     unassign('mute', 'KeyM');
     expect(chordsOf('mute')).not.toContain('KeyM');
     expect(actionFor('KeyM')).toBeNull();
-    // ...and `hint` yields an empty string, so a menu row does not read
-    // "Звук ()".
+    // ...and `hint` yields an empty string, so a menu row shows no empty brackets.
     expect(hint('mute')).toBe('');
   });
 
@@ -194,7 +180,6 @@ describe('assign / unassign', () => {
 
 describe('the shipped table', () => {
   it('has no two actions on one chord', () => {
-    // A collision means one of them silently never fires.
     const seen = new Map<string, string>();
     for (const def of ACTIONS) {
       for (const chord of chordsOf(def.id)) {
@@ -205,8 +190,7 @@ describe('the shipped table', () => {
   });
 
   it('binds nothing the player has reserved', () => {
-    // A default on a reserved chord would look bound in the editor and never
-    // fire, because the reserved family is checked first in `onKeydown`.
+    // The reserved family is checked first in `onKeydown`: such a default would never fire.
     for (const def of ACTIONS) {
       for (const chord of chordsOf(def.id)) {
         expect(reservedReason(chord), `${def.id} on ${chord}`).toBeNull();
@@ -215,9 +199,7 @@ describe('the shipped table', () => {
   });
 
   it('gives every action a non-empty label in both languages', () => {
-    // `actionLabel` is typed against the dictionary, so a *missing* key is a
-    // compile error — but an empty string is not, and it renders as a blank row
-    // in the editor with a key badge beside it.
+    // A missing key is a compile error; an empty string is not.
     for (const locale of ['en', 'ru'] as const) {
       setLocale(locale);
       for (const def of ACTIONS) {
@@ -230,8 +212,8 @@ describe('the shipped table', () => {
 
 describe('chordLabel', () => {
   it('prints the US-QWERTY name of the physical key', () => {
-    // Deliberately not the active layout: `navigator.keyboard` is Blink-only, so
-    // using it would print different badges on Windows and macOS from one build.
+    // Not the active layout: `navigator.keyboard` is Blink-only, and the badges would differ
+    // between Windows and macOS.
     expect(chordLabel('KeyZ')).toContain('Z');
     expect(chordLabel('Digit1')).toContain('1');
   });

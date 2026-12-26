@@ -1,6 +1,6 @@
 /**
- * The crop mode is the playlist's and the rectangle is each file's own. The
- * failure to guard against is one file's bars cutting another file's picture.
+ * The crop mode is the playlist's and the rectangle is each file's own: one file's bars must not
+ * cut another's picture.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

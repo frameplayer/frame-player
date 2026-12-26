@@ -1,9 +1,6 @@
 /**
- * The placement arithmetic three surfaces share — tooltips, the context menu and
- * its submenu. Each of them used to place itself and each was wrong in a
- * different way, which is the argument for the module and also the argument for
- * these tests: the failures are geometric and only show at a window edge, which
- * is exactly where nobody clicks while testing by hand.
+ * The placement arithmetic of tooltips, the context menu and its submenu: its failures show only at
+ * a window's edge.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -14,14 +11,12 @@ const PAD = 8;
 
 describe('flipAxis', () => {
   it('takes the preferred side when it fits', () => {
-    // A tooltip on a bar in the middle of the window: above, as asked.
     const r = flipAxis({ near: 400, far: 440, size: 30, limit: 800, preferBefore: true });
     expect(r.before).toBe(true);
     expect(r.pos).toBe(370);
   });
 
   it('flips when the preferred side has no room', () => {
-    // The same tooltip on an element at the top of the window.
     const r = flipAxis({ near: 10, far: 50, size: 30, limit: 800, preferBefore: true });
     expect(r.before).toBe(false);
     expect(r.pos).toBe(50);
@@ -34,10 +29,8 @@ describe('flipAxis', () => {
   });
 
   it('takes the roomier side when neither fits, overriding the preference', () => {
-    // The mini player: the menu is taller than the window, so no position shows
-    // all of it. `preferBefore` is false and the roomier side is nonetheless
-    // `before`, so this also pins that the preference loses — and `room` is what
-    // the caller turns into a `max-height`.
+    // The mini player: the menu is taller than the window. The roomier side wins over the
+    // preference, and `room` becomes the caller's `max-height`.
     const r = flipAxis({ near: 250, far: 280, size: 500, limit: 300, preferBefore: false });
     expect(r.before).toBe(true);
     expect(r.room).toBe(250 - PAD);
@@ -51,15 +44,13 @@ describe('flipAxis', () => {
   });
 
   it('keeps the gap out of the room it reports', () => {
-    // `room` is the cap the caller may use, so a gap that is not available must
-    // not be counted as space.
+    // `room` is the cap the caller may use.
     const r = flipAxis({ near: 100, far: 140, size: 10, limit: 800, gap: 6, preferBefore: true });
     expect(r.room).toBe(100 - 6 - PAD);
     expect(r.pos).toBe(100 - 6 - 10);
   });
 
   it('never places the box past the near edge', () => {
-    // Even when it does not fit, the box starts inside the window.
     const r = flipAxis({ near: 20, far: 30, size: 100, limit: 800, preferBefore: true });
     expect(r.pos).toBeGreaterThanOrEqual(PAD);
   });
@@ -76,8 +67,7 @@ describe('shiftAxis', () => {
   });
 
   it('parks a box wider than the window at the near edge', () => {
-    // Something has to be cut off, and the start of a menu item is worth more
-    // than its end.
+    // The start of a menu item is worth more than its end.
     expect(shiftAxis(50, 1000, 400)).toBe(PAD);
     expect(shiftAxis(-50, 1000, 400)).toBe(PAD);
   });
@@ -95,8 +85,8 @@ describe('previewWidth', () => {
   });
 
   it('shrinks to the height left above the bar, keeping the aspect', () => {
-    // A mini player dragged down to its minimum: ~73px over the popup's bottom.
-    // 73 − 8 of margin − 22 of text leaves 43px of frame, 76px wide at 16:9.
+    // A mini player at its minimum: 73 − 8 of margin − 22 of text leaves 43px of frame, 76px wide
+    // at 16:9.
     expect(previewWidth({ ...full, across: 208, above: 73 })).toBe(76);
   });
 
@@ -125,7 +115,7 @@ describe('pointAxis', () => {
   });
 
   it('slides up, whole, when neither side has room and the window has', () => {
-    // The menu in the middle of a 960x540 window: 262px on either side of the point.
+    // A 960x540 window: 262px on either side of the point.
     const r = pointAxis(270, 412, 540);
     expect(r.pos).toBe(540 - 8 - 412);
     expect(r.room).toBeGreaterThanOrEqual(412);

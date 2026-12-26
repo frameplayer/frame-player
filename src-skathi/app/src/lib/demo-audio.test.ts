@@ -48,8 +48,8 @@ describe('the shipped loop', () => {
   it('escapes a path for both parsers that read it', () => {
     expect(graphPath('/plain/path.ogg')).toBe('/plain/path.ogg');
     expect(graphPath('/Applications/Frame Player 2.app/x.ogg')).toBe('/Applications/Frame Player 2.app/x.ogg');
-    // The option's separator is escaped once for the option parser, and that
-    // backslash once more for the graph parser.
+    // The option's separator is escaped once for the option parser, and that backslash again for
+    // the graph parser.
     expect(graphPath('C:\\a\\b.ogg')).toBe('C\\\\:\\\\\\\\a\\\\\\\\b.ogg');
     expect(graphPath("it's")).toBe("it\\\\\\'s");
     expect(graphPath('a,b;c[d]')).toBe('a\\,b\\;c\\[d\\]');

@@ -1,7 +1,6 @@
 /**
- * The A–B loop's marks have to be mpv's own position. B written from the
- * `time-pos` mirror, which is always a little behind, lands before the position
- * mpv is at, and mpv then leaves the loop off: playback runs on past B.
+ * The A–B loop's marks have to be mpv's own position. The `time-pos` mirror is a little behind: B
+ * written from it lands before the position mpv is at, and mpv leaves the loop off.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
