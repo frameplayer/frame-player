@@ -83,6 +83,13 @@ accepts the seek. No file is ever found slow, and a drag over rare keyframes ask
 **Port.** Version 2's `lib/seek-cost.ts`: timed to `playback-restart`, with keyframes while the drag is fast
 ([ROADMAP-v2.md](ROADMAP-v2.md), V2-41). **Check.** A drag by hand over a file with a keyframe every 10 s.
 
+### 25. A path with a letter across its seventh byte panics
+
+**What.** `normalize_path` in `src-tauri/src/thumb_service.rs` slices `p[..7]` to look for `file://`, which panics when that
+byte is inside a letter: `E:\电影\a.mkv`, once there is an excluded folder to compare with. Found by reading, not run.
+**Port.** `get(..7)`, as `file_url_path` in version 2's `thumbs.rs`, with its test
+`a_name_that_cannot_be_decoded_or_cut_at_a_byte_is_still_compared`.
+
 ## Torrents
 
 ### 6. The prune leaves the torrent's metadata copy
