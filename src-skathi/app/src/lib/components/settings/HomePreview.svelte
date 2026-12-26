@@ -11,6 +11,7 @@
   /// on a pixel at any display scale.
   import { APP_NAME } from '$lib/app-name';
   import { history } from '$lib/history.svelte';
+  import { shownOnHome } from '$lib/home.svelte';
   import type { HomeLayout } from '$lib/home-layout';
   import { t } from '$lib/i18n.svelte';
   import { opening } from '$lib/open.svelte';
@@ -57,7 +58,7 @@
 
   /// Five cards' worth: the newest that are there, then samples.
   const cards = $derived.by(() => {
-    const items = history.recent.filter((i) => !i.missing).slice(0, 5);
+    const items = shownOnHome(history.recent).filter((i) => !i.missing).slice(0, 5);
     return Array.from({ length: 5 }, (_, i) => items[i] ?? null);
   });
   const torrents = $derived(

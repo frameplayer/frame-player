@@ -28,7 +28,7 @@
     type PosterAsk,
   } from '$lib/history.svelte';
   import { CAPTION, GAP, TORRENT_GAP, TORRENT_PICTURE, gridCard, homeSize, inView, listIn, posterWidth, railLength, tabIn, tabsOf, torrentGrid, type HomeTab } from '$lib/home-layout';
-  import { endSearch, home, resetHome, setHomeTab } from '$lib/home.svelte';
+  import { endSearch, home, resetHome, setHomeTab, shownOnHome } from '$lib/home.svelte';
   import { locale, t } from '$lib/i18n.svelte';
   import { naturalOrder } from '$lib/music';
   import { isPluginRef } from '$lib/plugins/sources';
@@ -142,8 +142,11 @@
   let windowH = $state(window.innerHeight);
   const size = $derived(homeSize(home.layout, windowW, windowH));
 
+  /// What the lists and the search are made of: all the history holds, or what lies in the folders
+  /// chosen for this screen. What asks about one source (a torrent's frame) reads the whole.
+  const shown = $derived(shownOnHome(history.recent));
   /// What "continue watching" is made of; the rest of the list is in "Recently watched" alone.
-  const listed = $derived(history.recent.filter((r) => !r.seenOnly));
+  const listed = $derived(shown.filter((r) => !r.seenOnly));
   /// The torrents' record by info hash, as it is now: read again whenever it is written, purged or
   /// cleared (`history.stores`) and whenever the folder rules change (`rememberedTorrents` asks them).
   /// What a card is called by and what a search finds it by come from here, never from the row's
@@ -169,12 +172,12 @@
   }
   const groups = $derived(named(groupRecents(listed)));
   /// "Recently watched": one card per file, newest first.
-  const seen = $derived(history.prefs.enabled ? named(seenCards(history.recent, seenLimit())) : []);
+  const seen = $derived(history.prefs.enabled ? named(seenCards(shown, seenLimit())) : []);
   const ordered = $derived(homeOrder(groups));
   const query = $derived(home.searching ? home.query.trim() : '');
   const hits = $derived(query ? searchGroups(groups, query) : null);
   const rows = $derived(query ? torrentRows.filter((row) => answers(torrentWords({ known: recordOf(row), name: row.name }, torrentTitle(row)), searchWords(query))) : torrentRows);
-  const first = $derived(history.prefs.enabled && !groups.length && !seen.length && !torrentRows.length);
+  const first = $derived(history.prefs.enabled && !history.recent.length && !torrentRows.length);
   const series = $derived(home.series === null ? null : (groups.find((g) => g.key === home.series) ?? null));
 
   /// What is offered at all, whatever a search leaves of it.
