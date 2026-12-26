@@ -1,10 +1,9 @@
 // AirPlay's objects (airplay.rs): one AVPlayer, AVKit's route picker laid invisibly over the page's cast
-// button, and the route detector. Everything here runs on the main thread; airplay.rs hops there.
+// button, and the route detector. All on the main thread; airplay.rs hops there.
 //
-// The picker is a subview of the window's content view, which the page covers whole (the title bar is the
-// page's own, the content view full-size), so a point of the page in CSS px is a point of that view, with
-// the vertical axis turned over unless the view is flipped. The system's list opens beside the picker, on
-// the side the system chooses: the anchor is what decides where it appears.
+// The picker is a subview of the window's content view, which the page covers whole, so a point of the
+// page in CSS px is a point of that view, with the vertical axis turned over unless the view is flipped.
+// The system's list opens beside the picker, on the side the system chooses.
 #import <AVFoundation/AVFoundation.h>
 #import <AVKit/AVKit.h>
 #import <AppKit/AppKit.h>
@@ -29,8 +28,8 @@ static AVPlayer *g_player;
 static AVRoutePickerView *g_picker;
 static FPAirPlayDelegate *g_delegate;
 static AVRouteDetector *g_detector;
-// When the system's list closed, on the system's uptime (monotonic: a change of the wall clock does
-// not move the grace period); -1 while it is open or has never been.
+// When the system's list closed, on the system's uptime (a change of the wall clock does not move
+// the grace period); -1 while it is open or has never been.
 static NSTimeInterval g_closed_at = -1;
 static BOOL g_log;
 
@@ -76,7 +75,7 @@ static AVPlayerItem *fp_item(const char *url, double position) {
 }
 
 // The picker at the anchor, invisible and (until it is pressed) hidden: a hidden view presents nothing
-// and takes no clicks, an invisible one presents and takes them.
+// and takes no clicks, an invisible one does both.
 static int fp_place(double x, double y, double w, double h) {
     NSView *view = fp_content();
     if (!view) return 1;
@@ -124,16 +123,14 @@ int fpui_airplay_open(const char *url, double position, double x, double y, doub
     if (fp_place(x, y, w, h)) return 1;
     g_player = [AVPlayer playerWithPlayerItem:item];
     g_player.allowsExternalPlayback = YES;
-    // Version 1 sets this through bindings that do not carry the header's "not available on macOS", and
-    // every measurement of the transport was made with it set: so it is set here the same way, where
-    // the player answers to it, and not at all where it does not.
+    // The header calls this one unavailable on macOS, but version 1 sets it and the transport was
+    // measured with it set: sent by selector where the player answers to it.
     SEL screens = NSSelectorFromString(@"setUsesExternalPlaybackWhileExternalScreenIsActive:");
     if ([g_player respondsToSelector:screens]) ((void (*)(id, SEL, BOOL))objc_msgSend)(g_player, screens, YES);
-    // Muted while the viewer chooses: the picked television picks up where the player is, and the Mac
-    // makes no sound of its own meanwhile. Unmuted when the route is external (airplay.rs).
+    // Muted while the viewer chooses: the Mac makes no sound of its own beside mpv. Unmuted when the
+    // route is external (airplay.rs).
     g_player.muted = YES;
-    // Left to itself AVPlayer picks subtitles from the system's language settings: a film with
-    // subtitles nobody asked for.
+    // Left to itself AVPlayer picks subtitles from the system's language settings.
     g_player.appliesMediaSelectionCriteriaAutomatically = NO;
     g_picker.player = g_player;
     [g_player play];
@@ -181,9 +178,9 @@ int fpui_airplay_set_item(const char *url, double position) {
     return 0;
 }
 
-// Which tracks of an HLS rendition play, as indices in its master's groups (`sub` < 0: none); a legible
-// option that carries only forced subtitles is not counted. 1 when the item was ready and it was done
-// (`said`: what was selected, for the log), 0 when the item is not ready yet.
+// Which tracks of an HLS rendition play, as indices in its master's groups (`sub` < 0: none); an option
+// that carries only forced subtitles is not counted. 1 when done (`said`: what was selected, for the
+// log), 0 when the item is not ready yet.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 int fpui_airplay_select(int audio, int sub, char *said, int cap) {
@@ -224,8 +221,8 @@ void fpui_airplay_detect(int on) {
 }
 int fpui_airplay_routes(void) { return g_detector.multipleRoutesDetected; }
 
-// ---- For a check that needs no receiver (FPUI_GLASS_SEQ `airplay:`): the picker made and placed as a
-// session places it, with no player and never pressed, and what it is then.
+// For a check that needs no receiver (FPUI_GLASS_SEQ `airplay:`): the picker placed as a session
+// places it, with no player and never pressed.
 
 // out: the picker's box in the page's coordinates (x, y from the top-left corner, w, h), hidden, alpha,
 // the content view's size (w, h), flipped, whether it has a button. 0, or 1 when there is no view.

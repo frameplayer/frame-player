@@ -1,8 +1,7 @@
-// The default app for a file type, asked and set through LaunchServices (default_app.rs).
-//
-// Every string handed back is malloc'd and freed by the caller with `fpui_da_free`. None of these
-// runs on the main thread: `fpui_da_set` waits for NSWorkspace's completion handler, which the
-// system calls on a queue of its own.
+// The default app for a file type, asked and set through LaunchServices (default_app.rs). Every
+// string handed back is malloc'd and freed with `fpui_da_free`. Never on the main thread:
+// `fpui_da_set` waits for NSWorkspace's completion handler, which the system calls on a queue of
+// its own.
 #import <Cocoa/Cocoa.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -13,9 +12,9 @@ static char *fp_copy(NSString *s) {
 
 void fpui_da_free(char *s) { free(s); }
 
-// The type Finder gives a file with this extension: a real one when anybody (the system, an
-// application, our own Info.plist) declares it, `dyn.*` otherwise. Among several declarations for
-// one extension the one LaunchServices prefers, which is the one whose default matters.
+// The type Finder gives a file with this extension: a real one when anybody declares it, `dyn.*`
+// otherwise. Among several declarations the one LaunchServices prefers, whose default is the one
+// that matters.
 char *fpui_da_type_for_ext(const char *ext) {
     @autoreleasepool {
         NSString *e = [NSString stringWithUTF8String:ext];
@@ -75,7 +74,7 @@ char *fpui_da_set(const char *uti, const char *bundle_id) {
 }
 
 // Where the application with this bundle identifier is installed, or NULL: LaunchServices' first
-// answer, which is the one it would open. Read for onboarding's list of other players (players.rs).
+// answer, the one it would open. For onboarding's list of other players (players.rs).
 char *fpui_da_app_path(const char *bundle_id) {
     @autoreleasepool {
         NSURL *app = [[NSWorkspace sharedWorkspace]
@@ -85,17 +84,16 @@ char *fpui_da_app_path(const char *bundle_id) {
 }
 
 // The icon Finder shows for the application at `path`, as a PNG `px` pixels square, malloc'd, its
-// length in `len`; NULL when there is none. Drawn into a bitmap of that size rather than asking for
-// a representation, so the size is the one asked for whatever the icon file holds.
+// length in `len`; NULL when there is none. Drawn into a bitmap, so the size is the one asked for
+// whatever the icon file holds.
 unsigned char *fpui_da_icon_png(const char *path, int px, size_t *len) {
     @autoreleasepool {
         *len = 0;
         NSString *app = [NSString stringWithUTF8String:path];
         NSImage *icon = nil;
-        // An app whose icon predates macOS 26's format (an .icns named by CFBundleIconFile, no asset
-        // catalog name) is drawn by the system inside a gray rounded square: its own file is read
-        // instead, as its makers drew it. One with CFBundleIconName is already in the new format, and
-        // the system's icon is that.
+        // An app whose icon predates macOS 26's format (an .icns named by CFBundleIconFile, no
+        // CFBundleIconName) is drawn by the system inside a gray rounded square: its own file is read
+        // instead.
         NSBundle *bundle = [NSBundle bundleWithPath:app];
         NSString *named = [bundle objectForInfoDictionaryKey:@"CFBundleIconFile"];
         if (bundle && [named isKindOfClass:[NSString class]] && named.length && ![bundle objectForInfoDictionaryKey:@"CFBundleIconName"]) {

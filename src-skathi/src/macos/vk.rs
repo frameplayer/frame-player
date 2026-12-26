@@ -1,12 +1,7 @@
-//! The Vulkan render API of our own libmpv (`render_vk.h`, a downstream draft; the patch is in
-//! `src-skathi/patches/`) as the producer, in place of route A's OpenGL. Added to the first
-//! producer: the overlay target
-//! (`MPV_RENDER_PARAM_VULKAN_OVERLAY_FBO`) and the Metal un-premultiply pass for it.
-//!
-//! The app owns a MoltenVK device (through the Vulkan loader, so that the validation layers can
-//! be put in front of it), and a ring of `'RGhA'` IOSurfaces, each imported into Vulkan with
-//! `VkImportMetalIOSurfaceInfoEXT` and given a timeline semaphore of its own, exported as an
-//! `MTLSharedEvent`. One timeline per slot carries both directions:
+//! The producer: the Vulkan render API of our own libmpv (`render_vk.h`; the patch is in
+//! `src-skathi/patches/`). The app owns a MoltenVK device and a ring of IOSurfaces, each imported
+//! into Vulkan with a timeline semaphore of its own, exported as an `MTLSharedEvent`. One timeline
+//! per slot carries both directions:
 //!
 //! ```text
 //!   value v      the slot is free (Skathi's copy of the previous frame is done)
@@ -15,8 +10,7 @@
 //!   refused:     nothing was submitted; the next acquire is v + 1 itself
 //! ```
 //!
-//! Nothing waits on the CPU in the frame loop: mpv's GPU work waits for Skathi's copy, Skathi's
-//! copy waits for mpv's frame. The CPU waits only when a slot is destroyed or read back.
+//! The CPU waits only when a slot is destroyed or read back, never in the frame loop.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::time::Duration;
@@ -58,8 +52,7 @@ extern "C" {
 /// composites (`unpremul.m`).
 pub struct Unpremul(*mut c_void, bool);
 unsafe impl Send for Unpremul {}
-/// The Metal context goes with the render thread that made it. It was never released: `drop(unpremul)` at the
-/// end of `render_thread_child` did nothing while this type had no `Drop` (clippy's `drop_non_drop`, 1.100).
+/// The Metal context goes with the render thread that made it.
 impl Drop for Unpremul {
     fn drop(&mut self) {
         unsafe { fpui_unpremul_free(self.0) };
@@ -75,18 +68,18 @@ extern "C" fn fp_metallib(len: &mut usize) -> *const c_void {
 
 impl Unpremul {
     /// `linear`: mpv's overlay holds linear values (target-trc=linear), so an 8-bit output is
-    /// sRGB-encoded here; with an sRGB target (section 17's 8-bit picture) it is not.
+    /// sRGB-encoded here; with an sRGB target it is not.
     pub fn new(linear: bool) -> Result<Self, String> {
         let p = unsafe { fpui_unpremul_new() };
         if p.is_null() { Err("the Metal un-premultiply pass did not build".into()) } else { Ok(Self(p, linear)) }
     }
-    /// Section 21: whether an 8-bit output holds linear values, set again when the picture's
-    /// format follows the file.
+    /// Whether an 8-bit output holds linear values, set again when the picture's format follows the
+    /// file.
     pub fn set_linear(&mut self, linear: bool) {
         self.1 = linear;
     }
-    /// Section 21: the drawn rows (top, bottom) the last completed scan found, None if nothing was
-    /// drawn or no scan has completed; and the count of completed scans.
+    /// The drawn rows (top, bottom) the last completed scan found, None if nothing was drawn or no
+    /// scan has completed; and the count of completed scans.
     pub fn last_box(&self) -> (Option<(u32, u32)>, u64) {
         let mut n = 0u64;
         let b = unsafe { fpui_unpremul_box(self.0, &mut n) };
@@ -106,8 +99,7 @@ impl Unpremul {
         }
         unsafe { fpui_unpremul_run(self.0, slot.mtl_texture, std::ptr::null_mut(), slot.event, wait, signal, 0, (slot.eight && self.1) as u32, scan as c_int) == 0 }
     }
-    /// The band (section 17): rows `offset_y..` of `slot` into `band`, un-premultiplied, on the
-    /// slot's timeline.
+    /// The band: rows `offset_y..` of `slot` into `band`, un-premultiplied, on the slot's timeline.
     pub fn run_band(&self, slot: &mut Slot, band: &mut Band, offset_y: u32, wait: u64, signal: u64, scan: bool) -> bool {
         if !self.texture(slot) {
             return false;
@@ -123,8 +115,8 @@ impl Unpremul {
     }
 }
 
-/// A cropped copy of an overlay slot (section 17's band): its own IOSurface, opened in Skathi on
-/// the source slot's timeline. Output 8-bit when `eight`.
+/// A cropped copy of an overlay slot: its own IOSurface, opened in Skathi on the source slot's
+/// timeline. Output 8-bit when `eight`.
 pub struct Band {
     pub surface: IoSurface,
     pub shared: SharedTexture,
@@ -187,8 +179,7 @@ pub struct Fbo {
     pub release_value: u64,
 }
 
-/// The C sizes and offsets, measured with the header; a mismatch would
-/// hand mpv garbage, so it is checked before anything is created.
+/// The C sizes and offsets, measured with the header: a mismatch would hand mpv garbage.
 pub fn check_layout() -> Result<(), String> {
     let init = std::mem::size_of::<InitParams>();
     let fbo = std::mem::size_of::<Fbo>();
@@ -231,9 +222,9 @@ pub struct VkEnv {
 }
 
 unsafe impl Send for VkEnv {}
-/// Shared between playback's render thread and the preview core's (mpv/preview.rs) when it is made with
-/// [`VkEnv::shared`]: Vulkan's device calls are thread-safe but for the queue, which both mpv contexts
-/// then take through `lock_queue`.
+/// Shared between playback's render thread and the preview core's when made with [`VkEnv::shared`]:
+/// Vulkan's device calls are thread-safe but for the queue, which both mpv contexts then take through
+/// `lock_queue`.
 unsafe impl Sync for VkEnv {}
 
 /// The one queue's lock, for a device two render contexts draw on (`mpv_vulkan_init_params.lock_queue`).
@@ -252,12 +243,9 @@ extern "C" fn unlock_queue(_ctx: *mut c_void, _family: u32, _index: u32) {
     QUEUE.1.notify_one();
 }
 
-/// The Vulkan loader and MoltenVK the app ships, never a system or Homebrew one: an installed copy's
-/// `Contents/Frameworks/libvulkan.1.dylib` with its ICD file in `Contents/Resources/vulkan/icd.d`,
-/// a development build's `src-skathi/lib` (`scripts/build-macos-libs-v2.sh`). Each only when the
-/// variable is not set already, so `MP_VK_LIB` (another library, e.g. a MoltenVK dylib loaded
-/// directly) and `VK_DRIVER_FILES` still override. Sets the environment, so it runs before any
-/// thread starts.
+/// The Vulkan loader and MoltenVK the app ships, never a system or Homebrew one: from the bundle, or
+/// in a development build from `src-skathi/lib` (`scripts/build-macos-libs-v2.sh`). `MP_VK_LIB` and
+/// `VK_DRIVER_FILES` still override. Sets the environment, so it runs before any thread starts.
 pub fn default_env() {
     let (lib, icd) = match crate::commands::bundle_contents() {
         Some(c) => (c.join("Frameworks/libvulkan.1.dylib"), c.join("Resources/vulkan/icd.d/MoltenVK_icd.json")),
@@ -345,8 +333,7 @@ impl VkEnv {
             if has(ash::khr::portability_subset::NAME) {
                 extensions.push(ash::khr::portability_subset::NAME.as_ptr());
             }
-            // Without synchronization2, libplacebo's legacy barriers carry srcStageMask = 0
-            // (night report, section 1).
+            // Without synchronization2, libplacebo's legacy barriers carry srcStageMask = 0.
             if !has(ash::khr::synchronization2::NAME) {
                 return Err("VK_KHR_synchronization2 is missing".into());
             }
@@ -416,14 +403,14 @@ impl VkEnv {
         self.slot_on(IoSurface::bgr10(width, height), width, height, false, false)
     }
 
-    /// `eight`: a `'BGRA'` / `B8G8R8A8_UNORM` slot (section 17), else `'RGhA'` / half float.
+    /// `eight`: a `'BGRA'` / `B8G8R8A8_UNORM` slot, else `'RGhA'` / half float.
     pub fn slot_fmt(&self, width: u32, height: u32, skathi: bool, eight: bool) -> Result<Slot, String> {
         let surface = if eight { IoSurface::bgra(width, height) } else { IoSurface::rgba_half(width, height) };
         self.slot_on(surface, width, height, skathi, eight)
     }
 
-    /// Section 26: a slot on an IOSurface somebody else made (a CAMetalLayer drawable's). The
-    /// surface is retained here and released with the slot.
+    /// A slot on an IOSurface somebody else made (a CAMetalLayer drawable's), retained here and
+    /// released with the slot.
     pub fn slot_ext(&self, iosurface: *mut c_void, width: u32, height: u32, eight: bool) -> Result<Slot, String> {
         extern "C" {
             fn CFRetain(cf: *const c_void) -> *const c_void;
@@ -501,8 +488,8 @@ impl VkEnv {
                 return Err("the semaphore exported no MTLSharedEvent".into());
             }
             let shared = if skathi {
-                // `NoDevice` until the window has drawn once: the caller retries, so a refusal
-                // must not leak the Vulkan objects made above (found by the validation layers).
+                // `NoDevice` until the window has drawn once: the caller retries, so a refusal must
+                // not leak the Vulkan objects made above.
                 match SharedTexture::from_iosurface(surface.0)
                     .and_then(|t| t.with_shared_event(event.mtl_shared_event))
                 {
@@ -600,7 +587,7 @@ pub struct Slot {
 }
 
 impl Slot {
-    /// Section 26: the timeline's MTLSharedEvent.
+    /// The timeline's MTLSharedEvent.
     pub fn event(&self) -> *mut c_void {
         self.event
     }

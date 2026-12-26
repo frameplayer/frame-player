@@ -1,17 +1,13 @@
-// The verbose log's view of AppKit while a context menu is open (menu_watch.rs; issue #140). Diagnostics only:
-// nothing here changes an event, a window or the activation.
+// The verbose log's view of AppKit while a context menu is open (menu_watch.rs). Diagnostics only: nothing here
+// changes an event, a window or the activation.
 //
-// - Activation: the app becoming active or not, and which of our windows became or stopped being key or main.
-//   Observed from the first menu opened with the verbose log on, for the rest of the process (a notification
-//   costs nothing); written only while a menu is open, otherwise remembered as the last change, which the next
-//   opening writes.
-// - Presses: a local monitor (mouse down and up, every button) that names the window an event is for and its
-//   place in it, and a global one that says a press went to another application. Both only while a menu is open,
-//   removed when its last level closes. The local monitor returns the event it was given.
+// - Activation: the app becoming active or not, and which windows became or stopped being key or main. Written
+//   only while a menu is open; the last change before that is remembered for the next opening.
+// - Presses: a local monitor and a global one (a press that went to another application), only while a menu is
+//   open.
 //
-// Windows are named by what they are to the player, never by a title: `player`, `menu<N>` (a window under the
-// player's: a level of the menu, N its place among them, depth first), `settings` (another window of the
-// page's own), `other:<class>` for anything else of this process, `none`.
+// Windows are named by what they are, never by a title: `player`, `menu<N>` (N its place under the player, depth
+// first), `settings`, `other:<class>`, `none`.
 #import <Cocoa/Cocoa.h>
 
 static void (*g_line)(const char *);
@@ -43,8 +39,8 @@ static NSWindow *fp_player(void) {
 }
 
 // The player's descendants, depth first: a submenu's window is a child of the level that opened it. Only the
-// engine's own windows: the player has children that are no menu (the backing window of a fullscreen without a
-// Space, `fullscreen.m`), and one of those must not be named, or pressed, as a level.
+// engine's own windows: the backing window of a fullscreen without a Space (`fullscreen.m`) is the player's
+// child too, and no menu.
 static void fp_descend(NSWindow *w, NSMutableArray<NSWindow *> *into, BOOL visibleOnly) {
     for (NSWindow *c in w.childWindows) {
         if (![NSStringFromClass([c class]) containsString:@"GPUI"]) continue;
@@ -163,8 +159,7 @@ void fpui_menu_watch(int open, void (*line)(const char *)) {
     g_line = line;
     if (open) {
         fp_observe();
-        // Only a recent one: it is this menu's context when it happened just before it, and an old one (noted
-        // while the verbose log was off, perhaps) is nobody's.
+        // Only a recent one: an old one is nobody's.
         if (g_last && fp_wall() - g_last_at < 5.0) {
             fp_say([NSString stringWithFormat:@"host last activation change before this menu: %@, %.0f ms ago", g_last,
                                               (fp_wall() - g_last_at) * 1000.0]);
@@ -180,11 +175,10 @@ void fpui_menu_watch(int open, void (*line)(const char *)) {
     }
 }
 
-// FPUI_GLASS_MENU_SEQ `npress` (dev/menu-drive.ts): a left press or release made here and posted to the application's
-// own queue, so it travels as a real one does from there (the local monitor above, `sendEvent:`, the window, the
-// engine, the page); nothing is posted to the system and the real pointer does not move. `window`: -1 the player,
-// N the N-th visible window under the player's, depth first (a menu level: 0 the top, 1 the submenu out). `x`, `y`: points from the window's top left.
-// 1 when posted.
+// FPUI_GLASS_MENU_SEQ `npress` (dev/menu-drive.ts): a left press or release posted to the application's own queue, so
+// it travels as a real one does from there; nothing is posted to the system. `window`: -1 the player, N the N-th
+// visible window under the player's, depth first (a menu level). `x`, `y`: points from the window's top left. 1 when
+// posted.
 int fpui_menu_post(int up, int window, double x, double y) {
     NSWindow *player = fp_player();
     NSWindow *w = player;
