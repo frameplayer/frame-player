@@ -1,9 +1,6 @@
-//! The members' offers, passed through the relay as it is today.
-//!
-//! A prototype's road, not the feature's: an offer travels as the room's content, which the relay
-//! repeats to everybody without reading it, so no relay has to be changed or deployed to try this.
-//! The real thing wants a message of its own in `shared/sync-protocol.txt`, because a room that is
-//! watching something has its content taken.
+//! The members' offers, passed through the relay as it is, for `share-lab` alone: an offer travels
+//! as the room's content, which the relay repeats to everybody without reading it. A room that is
+//! watching something has its content taken, so the player does not use this.
 
 use std::{sync::Arc, time::Duration};
 

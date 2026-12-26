@@ -1,15 +1,9 @@
-//! Copied from the player's src-tauri/src/subtitle_fonts.rs (main d6ea334), with Tauri taken out:
-//! the fonts live in version 2's data directory, and the commands are plain functions.
+//! Began as version 1's `subtitle_fonts.rs`.
 
-//! Viewer-managed fonts for mpv's subtitle renderer.
-//!
-//! The files live in `subtitle-fonts/` under the app's data directory, which
-//! `initPlayer` hands to mpv as `sub-fonts-dir` (and `sublines.lua` copies to
-//! `osd-fonts-dir`, so the second line and the overlay that measures the
-//! first see the same fonts). What the viewer picks is a *family*, not a
-//! file — `sub-font` is matched by libass against the families a font
-//! declares — so every file is listed with the family names read out of its
-//! `name` table, and a file that declares none is refused as not a font.
+//! Viewer-managed fonts for mpv's subtitle renderer, in `subtitle-fonts/` under the data directory:
+//! `initPlayer` hands it to mpv as `sub-fonts-dir`, `sublines.lua` copies it to `osd-fonts-dir`.
+//! What the viewer picks is a *family* (`sub-font` is matched by libass against those), so every
+//! file is listed with the families of its `name` table, and one that declares none is refused.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -22,8 +16,7 @@ const FONT_EXTENSIONS: &[&str] = &["otc", "otf", "ttc", "ttf"];
 pub const MAX_FONT_BYTES: u64 = 100 * 1024 * 1024;
 const FONT_DIR: &str = "subtitle-fonts";
 
-/// The errors the settings sheet tells apart; anything else is shown as a
-/// general failure and its text goes to the console.
+/// The errors the settings sheet tells apart; any other is a general failure.
 const ERR_EXISTS: &str = "font_exists";
 const ERR_INVALID: &str = "font_invalid";
 const ERR_SIZE: &str = "font_size";
@@ -45,12 +38,9 @@ fn supported_font_name(name: &str) -> bool {
 
 // ---- Family names -----------------------------------------------------------
 //
-// Only what libass matches on is read: name ID 1, the family as GDI knows it
-// (ass_fontselect.c collects every ID 1 record plus the full and PostScript
-// names). The typographic family (ID 16) is deliberately not used — for
-// "Noto Sans SemiBold" it says "Noto Sans", which would select the regular
-// weight instead. Reading seeks to the tables it needs: `name` usually sits
-// after `glyf`, at the end of a file that may be tens of megabytes.
+// Only what libass matches on is read: name ID 1. Not the typographic family (ID 16): for "Noto
+// Sans SemiBold" it says "Noto Sans", which would select the regular weight. Reading seeks to the
+// tables it needs: `name` is usually at the end of a file that may be tens of megabytes.
 
 fn be16(data: &[u8], at: usize) -> Option<u16> {
     data.get(at..at + 2)
@@ -202,8 +192,7 @@ fn copy_font(source: &Path, destination: &Path) -> Result<SubtitleFont, String> 
         return Err(ERR_SIZE.to_string());
     }
     let mut input = File::open(&source).map_err(|e| e.to_string())?;
-    // A file named .ttf that declares no family is not something libass can
-    // ever select, and it would sit in the list as a font that does nothing.
+    // A file that declares no family is not something libass can ever select.
     let families = font_families(&mut input);
     if families.is_empty() {
         return Err(ERR_INVALID.to_string());

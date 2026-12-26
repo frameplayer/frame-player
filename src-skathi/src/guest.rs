@@ -1,34 +1,11 @@
-//! Another window of the player: a second process, started by one that runs ("Open in a new
-//! window", ROADMAP-v2 V2-13).
+//! Another window of the player: a second process ("Open in a new window", ROADMAP-v2 V2-13), a
+//! **guest**. Its data folder is its own, under the cache (`guests/<id>`): a copy of the settings,
+//! deleted when it ends. What it changes in the page's storage goes to the first player
+//! (`guest_save.rs`). The rules: .claude/rules/v2-host.md, "Another window of the player".
 //!
-//! Skathi runs one page per process (one runtime, one document), and the host has one mpv and one
-//! video layer, so a window that plays something else is a process of its own. Two processes on one
-//! data folder would overwrite each other: the page's storage is one file written whole, and the
-//! torrent session is one file too. So the new process is a **guest**: its data folder is a folder
-//! of its own under the cache (`guests/<id>`), filled with a copy of the settings as they are at
-//! that moment, and deleted when it ends. What a guest changes in the page's storage — a setting,
-//! the watch history, a position — is handed to the first player to keep (`guest_save.rs`); what
-//! it changes in the files beside it (mpv's settings, a font, yt-dlp) and what it downloads from a
-//! swarm ends with it.
-//!
-//! A guest is told by its environment: `FP_GUEST_DIR` (its folder, which `commands::data_dir` and
-//! `cache_dir` answer with), `FP_GUEST_ROOT` (the folder all guests live in) and `FP_GUEST_ORIGIN`
-//! (the first player's data folder), so a guest that opens a window makes a sibling, not a guest of
-//! its own. It does not make it itself while the first player runs: it asks that one to
-//! (`guest_ask.rs`), whose settings the copy is of and which alone can write them out first. The
-//! system itself is not a copy: a guest does not change the default player (`macos/default_app.rs`)
-//! or register the file types (`windows/shell.rs`), whose record of what to give back would go with
-//! its folder, and does not update (`velo::not_updatable`). The account in the system's keychain or
-//! Credential Manager is the first player's alone: a guest reads none and files none
-//! (`credentials.rs`), and a subtitle it downloads stays in its folder.
-//!
-//! The same on both systems; what differs is how a process is asked after and started, and how the
-//! shaders are linked. On Windows the single instance (`"singleInstance"` of sk.config.json) would
-//! hand a second start of an installed copy to the running player, so a guest is started with
-//! `SK_SINGLE_INSTANCE=0` and without Skathi's desktop launch (`windows/app.rs`): it neither hands
-//! its own start over nor takes the instance's pipe, so a file opened from Explorer while it runs
-//! goes to the first player, never to a guest. With the first player closed, the next start from
-//! Explorer is a first player again (no guest holds the instance), and its sweep leaves live guests be.
+//! Told by its environment: `FP_GUEST_DIR` (its folder, which `commands::data_dir` and `cache_dir`
+//! answer with), `FP_GUEST_ROOT` (the folder all guests live in), `FP_GUEST_ORIGIN` (the first
+//! player's data folder).
 use std::path::{Path, PathBuf};
 
 const DIR: &str = "FP_GUEST_DIR";
@@ -40,11 +17,9 @@ const ROOT: &str = "FP_GUEST_ROOT";
 const ORIGIN: &str = "FP_GUEST_ORIGIN";
 /// The file in a guest's folder that names its process; a folder without one is still being made.
 const PID_FILE: &str = "guest.pid";
-/// What is copied from the first player's data folder: the page's storage, mpv's settings, the
-/// small files the host keeps beside them, the imported subtitle fonts, yt-dlp and, by `NETWORKS`,
-/// the networks for animation. Copied and not linked, though the last three may be large: a guest
-/// can remove a font or the networks or update yt-dlp, and that must end with it too (on APFS a copy is a clone, which takes no room until it is written; on NTFS
-/// it is a copy, a few megabytes each). `default-handlers.json` is macOS' alone (`default_app.rs`).
+/// What is copied from the first player's data folder. Copied, not linked, though the fonts and
+/// yt-dlp may be large: a guest can remove or update them, and that must end with it (on APFS a
+/// copy is a clone). `default-handlers.json` is macOS' alone (`default_app.rs`).
 const COPIED: [&str; 7] =
     ["localStorage.json", "config", "default-handlers.json", "preview-verdicts.json", "opensubtitles.key", "subtitle-fonts", "bin"];
 
@@ -62,16 +37,14 @@ pub fn is_guest() -> bool {
     dir().is_some()
 }
 
-/// Whether this process may delete a file the page's records call its own download. The first
-/// player: always. A guest's records began as a copy of the first player's, and its own downloads
-/// are all in its folder (`opensubtitles::save`), so only a file there is its own.
+/// Whether this process may delete a file the page's records call its own download. A guest's
+/// records began as a copy, and its own downloads are all in its folder (`opensubtitles::save`).
 pub fn may_delete(file: &Path) -> bool {
     dir().is_none_or(|dir| file.starts_with(dir))
 }
 
-/// The files a guest was started with, once. Not on its command line: an argument is resolved
-/// there (a link followed to its target), and a file handed over by the system is opened under the
-/// name it was given, which is what says it is a `.torrent`.
+/// The files a guest was started with, once. Not on its command line, where a link is followed to
+/// its target: the name given is what says a file is a `.torrent`.
 pub fn take_files() -> Vec<String> {
     let files = std::env::var(FILES).unwrap_or_default();
     std::env::remove_var(FILES);
@@ -104,9 +77,8 @@ pub fn origin() -> PathBuf {
 /// Start another window that plays `paths` (none: its start screen).
 pub fn open(paths: &[String]) -> Result<(), String> {
     use std::process::{Command, Stdio};
-    // A guest asks the first player, whose settings the new window is a copy of: that one writes
-    // them out first (guest_ask.rs). When it is not running they are all on disk, and the copy is
-    // made here.
+    // The first player writes its settings out before the copy (guest_ask.rs). When it is not
+    // running they are all on disk.
     if is_guest() {
         if let Some(answer) = crate::guest_ask::ask(&crate::guest_ask::socket(&origin()), paths) {
             eprintln!("[guest] a window asked of the first player: {answer:?}");
@@ -145,8 +117,7 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     if let Some(seq) = std::env::var_os("FPUI_GUEST_SEQ").filter(|_| !HANDED.swap(true, std::sync::atomic::Ordering::SeqCst)) {
         command.env("FPUI_GLASS_SEQ", seq);
     }
-    // Not handed to the running player by the single instance, which is this one (windows/app.rs
-    // also leaves Skathi's desktop launch out in a guest).
+    // Or the single instance would hand the start to the running player (see windows/app.rs).
     #[cfg(windows)]
     command.env("SK_SINGLE_INSTANCE", "0");
     // On this player's card, whatever is chosen for its next start (windows/gpu_choice.rs).
@@ -163,17 +134,14 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     if crate::velo::log_file().is_some() {
         command.stdout(Stdio::null()).stderr(Stdio::null());
     }
-    // Written again, for its time: the minute a dead name is given (`in_use`) is counted from the
-    // spawn, not from before a copy that may itself take longer than that.
-    // Renamed into place, as the guest's name below: a sweep never reads the file emptied.
-    // A folder whose name could not be refreshed starts no guest: its minute may be spent already.
+    // Written again, for its time: the minute a dead name is given (`in_use`) counts from the
+    // spawn, not from before a long copy. Without it no guest is started.
     if let Err(e) = name(&dir, std::process::id()) {
         let _ = std::fs::remove_dir_all(&dir);
         return Err(format!("new window: {e}"));
     }
     let spawned = command.spawn();
-    // A job that lets nothing break away from it (a launcher's): the guest stays in it, and may end
-    // with whatever started this player.
+    // A job that lets nothing break away from it (a launcher's): the guest stays in it.
     #[cfg(windows)]
     let spawned = spawned.or_else(|e| {
         if e.raw_os_error() != Some(ERROR_ACCESS_DENIED) {
@@ -189,8 +157,7 @@ pub fn open(paths: &[String]) -> Result<(), String> {
             return Err(format!("new window: {e}"));
         }
     };
-    // A guest that runs without its name in its folder would lose the folder to the next sweep.
-    // Renamed into place: a sweep by another window never reads the file half written.
+    // A guest without its name in its folder would lose the folder to the next sweep.
     if let Err(e) = name(&dir, child.id()) {
         let _ = child.kill();
         let _ = child.wait();
@@ -210,21 +177,18 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// A process group of its own (Ctrl+C in a development console is not the guest's), and no console
-/// window for a console build (a release build is a GUI program, which opens none).
+/// Ctrl+C in a development console is not the guest's, and a console build opens no window.
 #[cfg(windows)]
 const SPAWN_FLAGS: u32 = 0x0000_0200 /* CREATE_NEW_PROCESS_GROUP */ | 0x0800_0000 /* CREATE_NO_WINDOW */;
-/// Out of a job this player may be in: one that kills its processes when it closes (a terminal's,
-/// a launcher's) would take the guest with the player that opened it.
+/// Out of a job that kills its processes when it closes (a terminal's, a launcher's).
 #[cfg(windows)]
 const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 #[cfg(windows)]
 const ERROR_ACCESS_DENIED: i32 = 5;
 
 /// A guest's folder removed once its process is gone. On Windows a file can stay open a moment past
-/// the end of the process that had it (a child it started, a virus scanner, the indexer), and a
-/// folder with an open file in it is not removed: tried for a few seconds, then left to the next
-/// sweep, which takes a folder whose process is gone whatever is left in it.
+/// that (a child, a virus scanner, the indexer): tried for a few seconds, then left to the next
+/// sweep.
 fn remove_when_free(dir: &Path) {
     #[cfg(windows)]
     for wait in [100, 200, 400, 800, 1600, 3200] {
@@ -237,10 +201,8 @@ fn remove_when_free(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Names the process a guest's folder belongs to. Written beside and renamed into place: a sweep
-/// by another window reads the old name or the new one, never a file emptied or half written.
-/// (On Windows a rename replaces a file another process has open for reading: std opens with
-/// every sharing mode, deletion included.)
+/// Names the process a guest's folder belongs to. Renamed into place, so a sweep never reads it
+/// half written (std opens files with every sharing mode, so on Windows a reader does not stop it).
 fn name(dir: &Path, pid: u32) -> std::io::Result<()> {
     let new = dir.join(format!("guest.pid.{}", std::process::id()));
     std::fs::write(&new, pid.to_string())?;
@@ -254,9 +216,8 @@ pub fn save(changes: &str, closing: bool) -> Result<(), String> {
     if !is_guest() {
         return Err("not a window opened by another".into());
     }
-    // One at a time, and never an older batch after a newer: the save as the window closes does
-    // not wait for one started before it on a worker, which may get here second. What the newer
-    // one carries was worked out with the older in mind, so the older is nothing lost.
+    // One at a time, and never an older batch after a newer: the save as the window closes may
+    // overtake one started on a worker. The newer one was worked out with the older in mind.
     let mut last = SAVED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let number = serde_json::from_str::<serde_json::Value>(changes).ok().and_then(|batch| batch["n"].as_u64());
     if !in_order(&mut last, number) {
@@ -298,10 +259,9 @@ fn fill(origin: &Path, root: &Path, dir: &Path) -> std::io::Result<()> {
     if let Err(e) = copy(&origin.join(NETWORKS), &dir.join(NETWORKS)) {
         eprintln!("[guest] the networks for animation were not copied: {e}");
     }
-    // The one thing linked, not copied: mpv's compiled shaders are the first player's, so a guest's
-    // first frame does not wait for a compile. A cache named by its content, which mpv only adds
-    // to; nothing a viewer can change or remove is shared (`remove_dir_all` takes a link, never
-    // what it points at). Without the link a guest compiles its own.
+    // The one thing linked, not copied: mpv's compiled shaders, so a guest's first frame does not
+    // wait for a compile. Named by content and only added to; `remove_dir_all` takes a link, never
+    // what it points at.
     if let Some(shaders) = root.parent().map(|cache| cache.join("shaders")) {
         if std::fs::create_dir_all(&shaders).is_ok() {
             let _ = link_dir(&shaders, &dir.join("cache").join("shaders"));
@@ -310,11 +270,8 @@ fn fill(origin: &Path, root: &Path, dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// A link to a folder. macOS: a symbolic link. Windows: a junction, which any user may make (a
-/// symbolic link needs Developer Mode or an administrator), and which Windows' renderer reads as
-/// the folder itself: mpv's D3D11 shader cache (libplacebo's compiled shaders) and anything else
-/// under `cache/shaders`. Removing the guest's folder removes the junction, never what it points at
-/// (std's `remove_dir_all` does not descend into a name-surrogate reparse point).
+/// macOS: a symbolic link. Windows: a junction, which any user may make (a symbolic link needs
+/// Developer Mode or an administrator).
 #[cfg(target_os = "macos")]
 fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)
@@ -389,12 +346,9 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// A guest names itself in its folder at its start. The player that opened it does so too, right
-/// after the spawn, but may be gone before it has: then the folder would still name that player,
-/// and be swept from under a guest that runs.
-///
-/// A guest that cannot name itself does not start: a folder that names nobody alive is deleted by
-/// the next sweep, with the settings and the storage of a window that plays.
+/// A guest names itself in its folder at its start: the player that opened it may be gone before it
+/// has. One that cannot does not start, or the next sweep would delete the folder of a window that
+/// plays.
 pub fn claim() {
     let Some(dir) = dir() else { return };
     let pid = std::process::id();
@@ -413,9 +367,7 @@ pub fn claim() {
     std::process::exit(1);
 }
 
-/// The folders of guests that are gone. Called by the first player at its start and before each
-/// new window: a guest's folder is normally removed by the process that opened it, which may have
-/// ended first.
+/// The folders of guests that are gone: the process that opened one may have ended before it.
 pub fn sweep_at_start() {
     if !is_guest() {
         sweep(&root());
@@ -441,10 +393,9 @@ fn in_use(dir: &Path) -> bool {
     // Written less than a minute ago, or unreadable: too new to say.
     let young = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|age| age < std::time::Duration::from_secs(60));
     match named() {
-        // The name changes hands once, from the opener to the guest: a name found dead is read
-        // again, since the opener may have handed over and gone between the read and the probe.
-        // And a dead name that was written a moment ago may be an opener's that went before its
-        // guest, already started, has named itself (`claim`): that folder waits out the minute.
+        // Read again: the opener may have handed over and gone between the read and the probe. A
+        // dead name just written may be an opener's whose guest has not named itself yet (`claim`):
+        // it waits out the minute.
         Some(pid) => alive(pid) || named().is_some_and(|now| now != pid && alive(now)) || young(&dir.join(PID_FILE)),
         // Between the folder's making and the spawn there is no file yet.
         None => young(dir),
@@ -459,10 +410,8 @@ fn alive(pid: i64) -> bool {
     pid > 0 && (unsafe { libc::kill(pid, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))
 }
 
-/// Whether a process with this id is there and has not ended. A process this user may not open is
-/// there (an id taken by another user's process since: its folder waits for that one, as on macOS);
-/// one that cannot be found, or whose handle is signaled, is gone. A process that has ended stays
-/// findable while something holds its handle (the opener's waiting thread), so it is waited on.
+/// Whether a process with this id is there and has not ended. One this user may not open is there.
+/// One that has ended stays findable while something holds its handle, so it is waited on.
 #[cfg(windows)]
 fn alive(pid: i64) -> bool {
     use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, WAIT_TIMEOUT};

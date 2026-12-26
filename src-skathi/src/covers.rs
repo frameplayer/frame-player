@@ -1,30 +1,13 @@
-//! Covers for the start screen's cards: which film or series a file or a torrent is, asked of the
-//! metadata service (TMDB through our proxy, `catalog.rs`) by its name.
+//! Covers for the start screen's cards: which film or series a file or a torrent is, asked of TMDB
+//! through our proxy (`catalog.rs`) by its name.
 //!
-//! **This is the tenth privacy enforcement point**, and the reason it is a module of its own rather
-//! than two more calls in `catalog.rs`. A catalog search sends what the viewer typed; this sends the
-//! name of a file they hold, or of a torrent they downloaded — what is being watched, as surely as a
-//! stored position names it. So the decision whether anything may leave is taken **here, at the
-//! point the request leaves**, not only in the page that asked:
+//! **A privacy enforcement point**: this names what is being watched, so whether anything may leave
+//! is decided **here, where the request leaves**, whatever the page asked: the viewer's switch
+//! (`allow`, off until the page says so), a source that is a file or a torrent and never a link,
+//! and `thumbs::is_private`. A torrent is held to more (`torrent_excluded`).
 //!
-//! - the viewer's switch ("Look up covers"), which only counts while the catalog is on and not
-//!   suppressed: the page hands the combined answer over (`allow`) whenever one of the three changes,
-//!   and it starts off, so a host whose page never said yes sends nothing;
-//! - the source must be a file on this machine or a torrent (`thumbs::is_file_or_torrent`): a link's
-//!   name is its site's, and anything that cannot be placed is refused;
-//! - and the privacy decision (`thumbs::is_private`): the history switched off, an excluded folder,
-//!   outside the allowed ones. The same function the thumbnail cache and the subtitle hash ask.
-//!   A torrent is held to more (`torrent_excluded`): its own folder and the torrents' folder must
-//!   be outside every excluded folder, with or without a whitelist.
-//!
-//! The page applies the same rules before it asks (`lib/covers/`), which is what keeps it from
-//! asking; this is what keeps a page that forgot one from being answered. What the page sends with
-//! the source is the query it parsed from that source's name, and this module cannot check that
-//! the two belong together — only that the source it names may be spoken of at all.
-//!
-//! A `.nfo` file beside a local video is read here too (`read_nfo`): when it names the TMDB id, the
-//! page needs no search. It sends nothing, and is refused for a private file all the same, since its
-//! answer is only ever used to look the title up.
+//! That the query belongs to the source cannot be checked here. A `.nfo` (`read_nfo`) is refused
+//! for a private file too.
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -75,9 +58,8 @@ fn folder_refused(folder: Option<&str>, private: impl Fn(&str) -> bool) -> bool 
     folder.is_none_or(private)
 }
 
-/// `refusal` with the switch and the privacy decisions given, for the tests. `torrents_excluded`:
-/// the torrents' folder is inside an excluded one (or unknown while one is), which refuses every
-/// torrent here even without a whitelist — stricter than the shared decision, for what leaves.
+/// `refusal` with the decisions given, for the tests. `torrents_excluded` refuses every torrent
+/// even without a whitelist: stricter than the shared decision, for what leaves.
 fn refusal_under(source: &str, allowed: bool, private: impl Fn(&str) -> bool, torrents_excluded: impl Fn(&str) -> bool) -> Option<&'static str> {
     if !allowed {
         return Some("cover_off");
@@ -98,9 +80,8 @@ fn checked_kind(kind: &str) -> Result<&str, String> {
     }
 }
 
-/// Films or series named like the query: TMDB's `/search/movie` or `/search/tv`, adult titles
-/// excluded, in the interface's language. `source` is the file or torrent the query was parsed
-/// from, which is what the gate is asked about.
+/// Films or series named like the query, adult titles excluded. `source` is the file or torrent it
+/// was parsed from, which the gate is asked about.
 pub async fn search(proxy: String, source: String, kind: String, query: String, locale: String) -> Result<Vec<CatalogItem>, String> {
     if let Some(why) = refusal(&source) {
         return Err(why.into());
@@ -154,8 +135,7 @@ pub struct CoverDetails {
     pub imdb: Option<String>,
 }
 
-/// A title's details: a film's runtime, or a series' episode length, one season's episodes and its IMDb
-/// id — in the same request (`append_to_response`, which the proxy passes on).
+/// A title's details, in one request (`append_to_response`, which the proxy passes on).
 pub async fn details(proxy: String, source: String, kind: String, id: i64, season: Option<i32>, locale: String) -> Result<CoverDetails, String> {
     if let Some(why) = refusal(&source) {
         return Err(why.into());
@@ -212,11 +192,9 @@ pub struct NfoId {
 const MAX_NFO: u64 = 256 * 1024;
 
 /// The TMDB id a `.nfo` beside `path` names: `<stem>.nfo` or `movie.nfo` in its folder, else
-/// `tvshow.nfo` there or one folder up (a season's folder). None while the switch is off, for a
-/// private file, a source that is not a file, or nothing found.
+/// `tvshow.nfo` there or one folder up (a season's folder).
 pub fn read_nfo(path: &str) -> Option<NfoId> {
-    // The whole gate, the switch included: a lookup that was waiting when the switch went off
-    // reads nothing (`refusal` asks `is_private` too).
+    // The whole gate: a lookup that was waiting when the switch went off reads nothing.
     if !is_local_path(path) || refusal(path).is_some() {
         return None;
     }
@@ -234,8 +212,7 @@ pub fn read_nfo(path: &str) -> Option<NfoId> {
         tries.push(up.join("tvshow.nfo"));
     }
     tries.into_iter().find_map(|nfo| {
-        // The `.nfo` itself is judged too: the series' one in the folder over a season's may be
-        // outside the allowed folders while the season's folder is inside.
+        // The series' `.nfo`, in the folder over a season's, may be outside the allowed folders.
         if crate::thumbs::is_private(&nfo.to_string_lossy()) {
             return None;
         }
@@ -247,10 +224,9 @@ pub fn read_nfo(path: &str) -> Option<NfoId> {
     })
 }
 
-/// The id out of a `.nfo`'s text: a TMDB address (`themoviedb.org/movie/123`, `/tv/456`), else
-/// Kodi's `<uniqueid type="tmdb">` or an older `<tmdbid>`, whose kind is the document's: `<movie>`
-/// a film, `<tvshow>` a series. An episode's own file names the *episode's* id there, which is no
-/// title's, so only an address counts in one.
+/// The id out of a `.nfo`'s text: a TMDB address, else Kodi's `<uniqueid type="tmdb">` or an older
+/// `<tmdbid>`, whose kind is the document's. An episode's own file names the *episode's* id there,
+/// so only an address counts in one.
 pub fn parse_nfo(text: &str) -> Option<NfoId> {
     let lower = text.to_ascii_lowercase();
     for (marker, kind) in [("themoviedb.org/movie/", "movie"), ("themoviedb.org/tv/", "tv")] {

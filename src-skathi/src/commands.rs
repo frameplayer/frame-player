@@ -1,7 +1,5 @@
-//! The player's small Rust commands, as plain functions the `native:mpv` module exports. Each one
-//! mirrors the command of the same name in version 1's `src-tauri/src` (cited per function), minus
-//! Tauri. Paths come from version 2's own data and resource directories (`data_dir`,
-//! `resource_dir`), so nothing here reads or writes version 1's settings.
+//! The player's small commands, plain functions the `native:mpv` module exports, most named after
+//! version 1's. Paths come from version 2's own directories (`data_dir`, `resource_dir`).
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -13,8 +11,7 @@ use crate::sys;
 
 const MPV_CONF_TEMPLATE: &str = include_str!("mpv.conf.template");
 
-/// An argument that asks for fullscreen: `-f`, `--fullscreen`, or mpv's own `--fs`. It is never a file,
-/// even where one of that name lies in the working directory.
+/// An argument that asks for fullscreen; never a file, even where one of that name exists.
 pub fn is_fullscreen_flag(arg: &str) -> bool {
     matches!(arg, "-f" | "--fullscreen" | "--fs")
 }
@@ -24,9 +21,8 @@ pub fn wants_fullscreen(args: &[String]) -> bool {
     args.iter().skip(1).any(|a| is_fullscreen_flag(a))
 }
 
-/// What the player opens for a URL the system hands it (macOS: Finder, Open With, the Dock): the
-/// path of a `file:` URL, percent-decoded, and any other URL as it is, as a link on the command line
-/// would be. `None` for a `file:` URL that names no absolute path.
+/// What the player opens for a URL the system hands it (macOS): the path of a `file:` URL,
+/// percent-decoded, any other URL as it is. `None` for a `file:` URL that names no absolute path.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub fn opened_path(url: &str) -> Option<String> {
     let Some(rest) = url.strip_prefix("file://") else {
@@ -61,15 +57,13 @@ pub fn opened_path(url: &str) -> Option<String> {
 /// Version 1's `frameplayer://` is not ours and is never declared here.
 pub const LINK_SCHEME: &str = "frameplayer2";
 
-/// Whether a URL the system hands the player (an Apple Event on macOS, an argument on Windows) is a
-/// link to the player itself, for the page to offer, and not something to play.
+/// Whether a URL the system hands the player is a link to the player itself, not something to play.
 pub fn is_player_link(url: &str) -> bool {
     url.split_once(':').is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(LINK_SCHEME))
 }
 
-/// Frame Player 2's identifier, which names its data folder: version 1's is `app.frameplayer`, and the
-/// two must never share one. It is permanent: "beta" is a state of a version (`2.0.0-beta.N`), never part
-/// of a name, an identifier, a folder or a feed.
+/// Frame Player 2's identifier, which names its data folder: never version 1's `app.frameplayer`,
+/// and permanent ("beta" is a state of a version).
 pub const APP_ID: &str = "app.frameplayer2";
 
 /// The folder a portable copy keeps everything in, at its root beside `current/` (which an update
@@ -77,11 +71,10 @@ pub const APP_ID: &str = "app.frameplayer2";
 /// portable folder finds that one there and must not write it (ROADMAP-v2, V2-29).
 pub const PORTABLE_DATA: &str = "FramePlayer2-data";
 
-/// Windows: the root of a portable copy, the folder Velopack's `Portable.zip` unpacks: this executable
-/// runs from its `current\`, and the root holds `Update.exe` and Velopack's `.portable` marker (the
-/// test Velopack's own locator makes, `locator.rs` in the 1.2.161 crate). Read once, before any path
-/// is resolved. `None` for an installed copy, a development build, and on macOS, where Velopack calls
-/// every bundle portable and the state stays in the user's Library.
+/// Windows: the root of a portable copy, where Velopack's `Portable.zip` was unpacked: this
+/// executable runs from its `current\`, and the root holds `Update.exe` and the `.portable` marker
+/// (the test of Velopack's own locator). `None` for an installed copy, a development build, and on
+/// macOS, whose bundles Velopack all calls portable.
 pub fn portable_root() -> Option<&'static Path> {
     static ROOT: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     ROOT.get_or_init(|| {
@@ -104,10 +97,9 @@ fn portable_root_of(exe: &Path, exists: impl Fn(&Path) -> bool) -> Option<&Path>
     (exists(&root.join(".portable")) && exists(&root.join("Update.exe"))).then_some(root)
 }
 
-/// Where version 2 keeps its state: Skathi's storage, settings files, caches, fonts, screenshots.
-/// `FPUI_DATA_DIR` overrides it (tests, isolated runs); a portable copy keeps it in
-/// [`PORTABLE_DATA`] at its root; otherwise the per-user application data folder under [`APP_ID`].
-/// On Windows that is the roaming one (`%APPDATA%`), where version 1 keeps its own.
+/// Where version 2 keeps its state. `FPUI_DATA_DIR` overrides it; a portable copy keeps it in
+/// [`PORTABLE_DATA`]; otherwise the per-user application data folder under [`APP_ID`] (on Windows
+/// the roaming one).
 pub fn data_dir() -> PathBuf {
     // A window opened by another has a folder of its own, before anything else (guest.rs).
     if let Some(dir) = crate::guest::dir() {
@@ -126,16 +118,11 @@ pub fn data_dir() -> PathBuf {
     base.join(APP_ID)
 }
 
-/// Where the player's caches go (torrent data, thumbnails and posters, prepared cast copies): a
-/// place the system treats as disposable and never backs up or roams. macOS: `~/Library/Caches`
-/// under [`APP_ID`] (Time Machine skips it; Application Support would put a season of partial
-/// downloads into every backup). Windows: `%LOCALAPPDATA%` under [`APP_ID`], not the roaming
-/// `%APPDATA%` a domain logon copies to a server. `FPUI_DATA_DIR` and a portable copy keep
-/// everything in one folder.
+/// Where the player's caches go: a place the system may clear and never backs up or roams
+/// (`~/Library/Caches`, `%LOCALAPPDATA%`), since Application Support would put partial downloads
+/// into every backup. `FPUI_DATA_DIR` and a portable copy keep everything in one folder.
 pub fn cache_dir() -> PathBuf {
-    // A test run never touches the installed player's caches: every purge a
-    // test reaches (a torrent's folder deleted, a file forgotten) works on a
-    // folder of its own.
+    // Every purge a test reaches works on a folder of its own.
     #[cfg(test)]
     return std::env::temp_dir().join(format!("fp-test-cache-{}", std::process::id()));
     #[cfg_attr(test, allow(unreachable_code))]
@@ -153,10 +140,8 @@ pub fn cache_dir() -> PathBuf {
     data_dir().join("cache")
 }
 
-/// Betas before [`cache_dir`] kept the thumbnails, the posters and the cast copies in the data
-/// folder's `cache/`. Moved once, at start, by a rename (the same volume on both systems); a folder
-/// that cannot be moved stays where it is and is simply not read again. mpv's compiled shaders
-/// (`cache/shaders`) moved later and go the same way; Skathi's own `cache/http` stays: it is its.
+/// Caches an earlier version kept in the data folder's `cache/`, moved once at start by a rename;
+/// one that cannot be moved is not read again. Skathi's own `cache/http` stays.
 pub fn move_old_caches() {
     if crate::guest::is_guest() || std::env::var_os("FPUI_DATA_DIR").is_some() || portable_root().is_some() {
         return;
@@ -176,19 +161,16 @@ pub fn move_old_caches() {
     }
 }
 
-/// The page's `portableState`: `{ portable, installed, location }`. `installed` is version 1's
-/// question (did an installer put this copy here, and so own its registration); a Velopack portable
-/// copy never ran one, so it is the opposite of `portable`. `location` is the data folder either way.
+/// The page's `portableState`: `{ portable, installed, location }`. `installed`: an installer put
+/// this copy here, and so owns its registration.
 #[cfg(windows)]
 pub fn portable_state() -> Value {
     let portable = portable_root().is_some();
     json!({ "portable": portable, "installed": !portable, "location": data_dir().to_string_lossy() })
 }
 
-/// A copy laid out as a release lays it out: the payload lies beside the executable on Windows (a
-/// Velopack install, a portable copy, or a folder laid out like one), in `Contents/Resources` of an
-/// app bundle on macOS; not in the source tree. A portable copy is one too: it logs to a file and
-/// updates itself; what it must not do unasked is register itself ([`portable_root`], shell.rs).
+/// A copy laid out as a release lays it out, a portable one included, rather than the source tree.
+/// A portable copy must not register itself unasked ([`portable_root`], shell.rs).
 pub fn installed() -> bool {
     installed_payload().is_some()
 }
@@ -207,8 +189,7 @@ pub fn bundle_contents() -> Option<&'static Path> {
         .as_deref()
 }
 
-/// Where an installed copy keeps its read-only files: `Contents/Resources` of the bundle (macOS),
-/// the executable's folder (Windows).
+/// An installed copy's read-only files: `Contents/Resources` (macOS), the executable's folder.
 fn installed_root() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     return bundle_contents().map(|c| c.join("Resources"));
@@ -221,10 +202,8 @@ fn installed_payload() -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
-/// What Tauri calls the resource directory: `lua/`, `shaders/` and the notices. `FPUI_RESOURCES`,
-/// else an installed copy's (the bundle's `Contents/Resources` on macOS, `resources/` beside the
-/// executable on Windows), else the one `scripts/stage.mjs` fills in the source tree (a development
-/// build).
+/// `lua/`, `shaders/` and the notices: `FPUI_RESOURCES`, else an installed copy's, else the folder
+/// `scripts/stage.mjs` fills in the source tree.
 pub fn resource_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("FPUI_RESOURCES") {
         return PathBuf::from(dir);
@@ -236,8 +215,7 @@ pub fn resource_dir() -> PathBuf {
     beside_exe("resources").unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources"))
 }
 
-/// The interface's payload: `FPUI_PAYLOAD`, else an installed copy's `app.skpk`, else the one
-/// `sk publish --payload-only` writes in the source tree.
+/// `FPUI_PAYLOAD`, else an installed copy's `app.skpk`, else `sk publish --payload-only`'s.
 pub fn payload_file() -> PathBuf {
     if let Some(file) = std::env::var_os("FPUI_PAYLOAD") {
         return PathBuf::from(file);
@@ -471,8 +449,7 @@ pub fn third_party_notices() -> Result<String, String> {
 
 // ---- screenshot.rs
 
-/// Where screenshots go. Version 1's is `~/Pictures/Frame Player`; version 2 keeps its own until
-/// the settings move (V2-3).
+/// Where screenshots go: version 2's own folder.
 pub fn screenshot_dir() -> Result<String, String> {
     let dir = data_dir().join("screenshots");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -484,8 +461,7 @@ pub fn screenshot_clip_path() -> String {
     std::env::temp_dir().join("fpui-clipboard.png").to_string_lossy().into_owned()
 }
 
-/// Puts the PNG mpv wrote on the clipboard and deletes it. The player decodes it to RGBA for
-/// arboard; NSPasteboard takes the PNG bytes as they are.
+/// Puts the PNG mpv wrote on the clipboard and deletes it.
 pub fn screenshot_to_clipboard(path: &str) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     sys::clipboard_png(bytes)?;
@@ -493,8 +469,7 @@ pub fn screenshot_to_clipboard(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// trash.rs `trash_file`: an existing regular file at an absolute path, to the Trash and nowhere
-/// else. (The player also lets its storyboard decoder go of the file first; there is none here.)
+/// An existing regular file at an absolute path, to the Trash and nowhere else.
 pub fn trash_file(path: &str) -> Result<(), String> {
     let p = Path::new(path);
     if !p.is_absolute() {
@@ -507,9 +482,8 @@ pub fn trash_file(path: &str) -> Result<(), String> {
     sys::trash(path)
 }
 
-// ---- lib.rs `debug_log_state` / `debug_log_set`: the verbose switch, live and forgotten at
-// restart. Libraries' debug lines (`logs::install_logger`), the protocol logs of casting and
-// the size of the report's log tails read it.
+// The verbose switch, live and forgotten at restart: libraries' debug lines
+// (`logs::install_logger`), casting's protocol logs and the size of the report's log tails read it.
 
 static VERBOSE: AtomicBool = AtomicBool::new(false);
 static SINCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -530,9 +504,7 @@ pub fn debug_log_set(on: bool) -> Value {
     debug_log_state()
 }
 
-/// lib.rs `mpv_shader_cache_dir`: where mpv keeps compiled shaders (libmpv has none by default).
-/// With the other caches ([`cache_dir`]): a compiled pass is rebuilt when it is missing, so it
-/// belongs where the system may clear it and nothing backs it up or roams it.
+/// Where mpv keeps compiled shaders (libmpv has no default). A cache: a missing pass is rebuilt.
 pub fn mpv_shader_cache_dir() -> Result<String, String> {
     let dir = cache_dir().join("shaders");
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
@@ -588,9 +560,8 @@ mod tests {
         assert!(!is_player_link("/Users/x/a.mkv"));
     }
 
-    /// A portable copy is Velopack's zip as unpacked: the executable in `current`, the marker and
-    /// `Update.exe` at the root. Anything less is an installation or a build, which keep their state
-    /// in the profile.
+    /// The executable in `current`, the marker and `Update.exe` at the root; anything less is an
+    /// installation or a build.
     #[test]
     fn a_portable_copy_is_velopacks_layout() {
         let root = PathBuf::from("stick").join("Frame Player 2");

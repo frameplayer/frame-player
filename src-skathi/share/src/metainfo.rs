@@ -120,10 +120,9 @@ pub struct Shared {
     pub pieces: usize,
 }
 
-/// What another member's metainfo says, or why it is not taken.
-///
-/// It comes from somebody else and names a file this player will write, so it has to be exactly what
-/// `make` writes: one file, private, with a name that is a name and not a way out of the folder.
+/// What another member's metainfo says, or why it is not taken. It names a file this player will
+/// write, so it has to be exactly what `make` writes: one file, private, with a name that is not a
+/// way out of the folder.
 pub fn read(bytes: &[u8]) -> Result<Shared> {
     let meta = librqbit::torrent_from_bytes(bytes).map_err(|e| anyhow::anyhow!("{e:#}"))?;
     let info = &meta.info.data;

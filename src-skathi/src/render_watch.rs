@@ -1,16 +1,11 @@
-//! Says when one `mpv_render_context_render` call has run long, on either system.
+//! Says when one `mpv_render_context_render` call has run long, on either system: a shader
+//! libplacebo has not compiled yet is compiled inside the call, for seconds, while the picture
+//! stands still and the position goes on moving.
 //!
-//! A shader that libplacebo has not compiled yet (the upscaler's first run, or a pass list rebuilt
-//! for a new size) is compiled inside the render call, on our render thread: the call takes
-//! seconds, mpv's VO drops every frame meanwhile, and the picture stands still while the core
-//! goes on answering and the position goes on moving, so nothing the page can read shows it.
-//!
-//! The render thread writes one atomic around the call (when it began, 0 once it returned): no
-//! lock and no call into anything on the hot path. A thread of its own looks at it every
-//! `LOOK_MS` and emits the `mpv` module's `render-busy` event: `{since}` (the call's start, in
-//! milliseconds since the Unix epoch, which is `Date.now()` on the page) once a call has run past
-//! `BUSY_MS`, and `{done: true}` when it has returned. Not the control thread: it calls into
-//! mpv's core, which a compile started by a redraw can hold.
+//! The render thread writes one atomic around the call, no lock on the hot path. A thread of its
+//! own looks at it and emits the `mpv` module's `render-busy` event: `{since}` (`Date.now()` of the
+//! call's start) once a call has run past `BUSY_MS`, `{done: true}` when it has returned. Not the
+//! control thread, which a compile can hold through mpv's core.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;

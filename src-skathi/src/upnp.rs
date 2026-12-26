@@ -1,32 +1,10 @@
-//! Asking the router whether the BitTorrent port is really open.
+//! Asking the router whether the BitTorrent port is really open: most peers of a swarm are behind
+//! NAT and can only be reached if they dial us. librqbit's forwarder
+//! (`enable_upnp_port_forwarding`) reports to nobody, so this asks the gateway for the mapping
+//! librqbit created.
 //!
-//! **Why this exists at all is a measurement, not a feature request.** One private tracker
-//! swarm was probed one peer at a time: of ~30 addresses the tracker handed out,
-//! **20–22 never answered a SYN**, 5 completed a handshake, 2–3 refused the
-//! connection outright and exactly **1** showed the mid-handshake cut that means
-//! DPI. So the swarm is not dead and it is not being filtered — it is behind NAT,
-//! and those peers can only ever be reached if *they* dial *us*. Everything else
-//! that suggests itself was measured and is worth nothing here: public trackers
-//! know 0–1 extra peers for a tracker-exclusive release, `numwant` is capped by
-//! the tracker, `peers6` is not sent at all, and PEX is already running. Being
-//! reachable is the only large lever left.
-//!
-//! librqbit will ask the router for a mapping (`enable_upnp_port_forwarding`),
-//! but its forwarder is a `run_forever` task that reports to nobody — so a switch
-//! wired only to that flag would say "on" whether or not a single packet ever
-//! reached the router, which is the kind of setting that is worse than none. This
-//! module closes that: it finds the gateway, asks it for **the mapping librqbit
-//! created**, and answers with what the router itself said.
-//!
-//! Deliberately a read, never a write. The mapping is librqbit's to make and
-//! renew (60 s lease, refreshed); a second writer would be two things fighting
-//! over one port with no way to tell which won.
-//!
-//! On macOS this needs Local Network permission, exactly as casting does — and so
-//! does librqbit's own forwarder, since both start with a multicast search. A
-//! refused permission therefore reports "no router", which is the honest answer:
-//! from here the two are indistinguishable, and the mapping did not happen either
-//! way.
+//! A read, never a write: a second writer would fight librqbit over the port. On macOS it needs the
+//! Local Network permission; refused, it reports "no router".
 
 use std::time::Duration;
 
@@ -34,9 +12,8 @@ use serde::Serialize;
 
 use crate::dlna::{absolute, chunks, header, router_http as http, ssdp_sockets, tag, SSDP_ADDR};
 
-/// An Internet Gateway Device announces itself under one of these, and the
-/// connection service that owns port mappings is one of the two below. Both
-/// spellings are live in the field: PPP is what DSL routers expose.
+/// What an Internet Gateway Device announces itself as, and the two services that own port mappings
+/// (PPP is what DSL routers expose).
 const IGD_ST: &str = "urn:schemas-upnp-org:device:InternetGatewayDevice:1";
 const WAN_IP: &str = "urn:schemas-upnp-org:service:WANIPConnection:1";
 const WAN_PPP: &str = "urn:schemas-upnp-org:service:WANPPPConnection:1";
@@ -46,21 +23,14 @@ const WAN_PPP: &str = "urn:schemas-upnp-org:service:WANPPPConnection:1";
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(2);
 const SOAP_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// What the router said, as an id the frontend translates plus whatever data
-/// only this side can see.
-///
-/// Rust returns an id and never prose — the same rule the cast diagnosis
-/// follows, and for the same reason: the sentence has to be localized and Rust
-/// cannot reach the dictionary.
+/// What the router said, as an id the frontend translates plus what only this side can see.
 #[derive(Serialize, Default)]
 pub struct PortStatus {
     /// `off` | `mapped` | `unmapped` | `no_router` | `no_port`
     pub state: String,
     /// The port librqbit is listening on, once there is a session.
     pub port: u16,
-    /// Where the mapping points, or the router's own refusal — shown as-is
-    /// beside the sentence, because on somebody else's router this is the only
-    /// thing that distinguishes one failure from another.
+    /// Where the mapping points, or the router's own refusal, shown as it is.
     pub detail: Option<String>,
 }
 
@@ -76,28 +46,18 @@ pub async fn check(port: u16) -> PortStatus {
     let mut last_error = None;
 
     let gateways = search().await;
-    // Logged because the two ways this comes back empty are indistinguishable
-    // from the answer alone — a router with UPnP switched off, and macOS
-    // dropping the multicast because Local Network permission was refused — and
-    // the second one is not a fact about the network at all.
+    // Logged: a router with UPnP off and macOS dropping the multicast (no Local Network permission)
+    // look the same in the answer.
     eprintln!("[upnp] {} gateway(s) answered for port {port}", gateways.len());
 
     for location in gateways {
         let Some(xml) = fetch(client, &location).await else {
             continue;
         };
-        // Services are found by scanning for `<service>` rather than parsed
-        // properly, exactly as the renderer description is read in dlna/description.rs: the
-        // one thing wanted out of this document is a control URL next to a
-        // service type, and a real XML parser for that is a dependency to carry
-        // for one field.
-        //
-        // **The whole document is the right scope here, and it is the wrong one
-        // there.** An InternetGatewayDevice keeps the service that owns port
-        // mappings two levels down — root → WANDevice → WANConnectionDevice —
-        // so narrowing to the root device's own `serviceList`, which is what
-        // `renderer_device` does for a MediaRenderer, would find nothing at all.
-        // The two modules read the same shape of document for opposite reasons.
+        // Found by scanning for `<service>`, as dlna/description.rs reads a renderer: one control
+        // URL is not worth an XML parser. The whole document on purpose, where `renderer_device`
+        // narrows to the root device: a gateway keeps the service that owns port mappings two
+        // levels down (root → WANDevice → WANConnectionDevice).
         for chunk in chunks(&xml, "service") {
             let Some(kind) = tag(chunk, "serviceType") else {
                 continue;
@@ -117,8 +77,7 @@ pub async fn check(port: u16) -> PortStatus {
                         detail: Some(client_addr),
                     }
                 }
-                // The router answered and has no such mapping: it is there, it
-                // understands the question, and librqbit's request did not take.
+                // The router understands the question, and librqbit's request did not take.
                 Ok(None) => {
                     return PortStatus {
                         state: "unmapped".into(),
@@ -170,10 +129,8 @@ async fn mapping(
         return Ok(Some(format!("{host}:{internal}")));
     }
 
-    // **714 is the answer, not an error.** `NoSuchEntryInArray` is how an IGD
-    // says "nothing is mapped on that port", and treating it as a failure would
-    // report a working router as an absent one — which is the difference between
-    // "your router refuses" and "turn UPnP on in your router".
+    // **714 is the answer, not an error**: `NoSuchEntryInArray` is how an IGD says nothing is
+    // mapped on that port. As a failure it would report a working router as an absent one.
     let code = tag(&text, "errorCode").unwrap_or("");
     if code == "714" {
         return Ok(None);

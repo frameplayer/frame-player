@@ -1,15 +1,9 @@
 //! The viewer's "HDR output" choice (Settings, Video), on either system.
 //!
-//! In version 2 mpv draws through the render API, where `target-colorspace-hint` does nothing: the
-//! host itself puts an HDR file on screen as HDR whenever the display can show it (Windows: the HDR10
-//! swap chain of the layer routes; macOS: PQ into a BT.2100 EDR layer). The page's row still writes
-//! that option, in mpv.conf and live with `set`, so the option stays the one place the choice is kept,
-//! and the hosts' control threads read it: `no` is SDR (an HDR file is tone-mapped by mpv to SDR and
-//! drawn into an 8-bit sRGB target, on an HDR display too), anything else (`auto`, `yes`) is Auto.
-//! The page starts mpv with `auto`, so mpv's own default for the option does not decide it.
-//!
-//! One flag, written by a control thread and read by the render thread (Windows `layer_hdr`) and by
-//! whoever asks whether HDR output is chosen.
+//! mpv draws through the render API, where `target-colorspace-hint` does nothing, so the option is
+//! only where the choice is kept (mpv.conf, and `set` live) and the hosts' control threads read it:
+//! `no` is SDR (mpv tone-maps into an 8-bit sRGB target, on an HDR display too), anything else is
+//! Auto. The page starts mpv with `auto`, so mpv's own default does not decide.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 

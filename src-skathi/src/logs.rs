@@ -1,24 +1,12 @@
-//! The host's half of the issue report, and version 1's `logs.rs` as far as version 2 has it.
+//! The host's half of the issue report:
+//! - The verbose switch, and `remember`: a television's own name, learned where discovery reads it,
+//!   for the page's redaction (a name is not a pattern).
+//! - mpv's log, `logs/mpv.log` in the cache folder. The report reads the file the running mpv was
+//!   started with ([`mpv_log_opened`]) and no other.
+//! - The host's own log, stderr in `frameplayer.log` (`velo.rs`), and libraries' `log` lines
+//!   ([`install_logger`]).
 //!
-//! - The verbose switch (Settings → Report a problem, `commands::debug_log_set`) and `remember`,
-//!   which keeps a television's own name out of the report: the name is learned where discovery
-//!   reads it and handed to the page's redaction as a literal (`native:cast`'s `castSecrets`),
-//!   because a name is not a pattern.
-//! - mpv's log: a file in the cache folder (`logs/mpv.log`, last session's kept as `mpv.prev.log`),
-//!   which the page sets as `log-file` before `init`; a `log-file` in the viewer's mpv.conf wins.
-//!   Which file that was is recorded by the host when mpv has started ([`mpv_log_opened`]: mpv's own
-//!   `log-file`, expanded by mpv's own `expand-path`, so `~~/` is mpv's config folder as mpv has it),
-//!   and the report reads that file and no other: not one named by the page, and not one mpv.conf
-//!   names now, after an edit mpv has not seen.
-//! - The host's own log: an installed copy writes stderr to `frameplayer.log` in the data folder
-//!   (`velo.rs`); its tail is the report's native log. A run whose stderr is a terminal or a pipe
-//!   has no file, and the report says so. Version 1 captures stderr into a ring with a passthrough;
-//!   version 2 reads the file instead, so nothing here sits between a writer and its stderr.
-//! - Libraries' `log` lines: [`install_logger`]. Velopack's go to `velopack.log` in an installed
-//!   copy; everything else at warn and above (debug while the verbose switch is on) to stderr,
-//!   which puts it in `frameplayer.log`.
-//!
-//! The redaction stays in the page, over the assembled report (`redact.ts`): nothing here filters.
+//! Nothing here filters: the redaction is the page's, over the assembled report (`redact.ts`).
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,10 +46,9 @@ struct HostLog {
     installed: bool,
 }
 
-/// Crates whose debug lines are kept out even with the verbose log on: the style engine's selector
-/// matching writes a line for every selector it tries on every element, about 13 000 a second while
-/// a window is redrawn (measured: 405 528 lines in a 30 s run). Written to stderr that took the page
-/// from 8 ms frames to 44 ms, and they would fill the very log tail the report carries.
+/// Crates whose debug lines are kept out even with the verbose log on: the style engine writes one
+/// for every selector it tries, 13 000 a second while a window is redrawn, which took the page from
+/// 8 ms frames to 44 ms.
 const NOT_VERBOSE: &[&str] = &["parcel_selectors", "selectors", "lightningcss", "cssparser"];
 
 fn quiet_at_debug(target: &str) -> bool {
@@ -137,10 +124,8 @@ fn rotate_in(dir: &Path, blanked: bool) {
     }
 }
 
-/// Where mpv writes its log for this session: `logs/mpv.log` in the cache folder, which is worth
-/// nothing after the session. The first call of a process keeps last session's file as
-/// `mpv.prev.log` (mpv truncates the file it opens); a later one (the page reloaded) leaves the
-/// file mpv may still hold alone.
+/// Where mpv writes its log this session. The first call of a process keeps last session's file as
+/// `mpv.prev.log` (mpv truncates the file it opens); a later one leaves it alone.
 pub fn mpv_log_path() -> Result<String, String> {
     let dir = mpv_log_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
@@ -153,17 +138,12 @@ pub fn mpv_log_path() -> Result<String, String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// The file mpv opened as its log at its start, as mpv expanded it; `None` before a start or when
-/// mpv writes no file.
+/// The log file mpv opened at its start; `None` before a start or when it writes none.
 static MPV_LOG: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// The host, right after `mpv_initialize` succeeded: mpv's `log-file` as mpv itself expanded it
-/// (`expand-path`), empty when there is none. Whatever the page or mpv.conf ask later, the report
-/// reads this file: the one the running mpv was started with.
-///
-/// The answer can be relative: libmpv runs without a config folder (`config=no`), and then mpv
-/// takes `~~/x.log` as `x.log` and opens it in the process's working folder (measured). It is made
-/// absolute here, against the folder mpv opened it in, so a later change of folder reads the same file.
+/// Right after `mpv_initialize`: mpv's `log-file` as its own `expand-path` gives it, empty when
+/// there is none. The answer can be relative: with `config=no` mpv opens `~~/x.log` in the
+/// process's working folder. Made absolute here, against that folder.
 pub fn mpv_log_opened(expanded: Option<String>) {
     let path = expanded.filter(|p| !p.is_empty()).map(PathBuf::from).map(|p| match std::env::current_dir() {
         Ok(cwd) if p.is_relative() => cwd.join(p),
@@ -178,11 +158,8 @@ pub fn mpv_log_opened(expanded: Option<String>) {
     }
 }
 
-/// mpv is gone (the start screen's unload), and the next one truncates the file it opens: what this one wrote
-/// stays as `mpv.prev.log`, and is what a report reads until then. A viewer's own `log-file` is not touched.
-///
-/// What a plugin's film left in it is blanked first ([`mpv_log_closed`]); a log that could not be blanked is
-/// not kept, since its mark speaks of `mpv.log` and the next mpv's start rewrites that mark.
+/// mpv is gone (the start screen's unload), and the next one truncates the file: this one's stays as `mpv.prev.log`,
+/// blanked first ([`mpv_log_closed`]), and is not kept when it could not be. A viewer's own `log-file` is not touched.
 #[cfg(target_os = "macos")]
 pub fn mpv_log_unloaded() {
     if !close_in(&mpv_log_dir()) {
@@ -207,8 +184,7 @@ fn mpv_log_in_force(recorded: Option<&Path>, ours: &Path) -> Option<(PathBuf, &'
     Some((path.to_path_buf(), if path == ours || path == ours.with_file_name("mpv.prev.log") { "player" } else { "mpv.conf" }))
 }
 
-/// The end of a file: at most `want` bytes, starting on a whole line when it does not start at the
-/// beginning. `(text, total, shown)`.
+/// The end of a file: at most `want` bytes, from a whole line. `(text, total, shown)`.
 fn tail(path: &Path, want: u64) -> Option<(String, u64, u64)> {
     tail_of(std::fs::File::open(path).ok()?, want)
 }
@@ -241,8 +217,7 @@ fn tail_text(bytes: &[u8], start: u64, total: u64) -> (String, u64, u64) {
     (text, total, shown)
 }
 
-/// 256 KiB is the last few minutes of a debug-level log; with the verbose log on it is a megabyte,
-/// since the point of turning it on was to reproduce something and collect at once.
+/// 256 KiB is the last few minutes of a debug-level log.
 fn want() -> u64 {
     if verbose() {
         1 << 20
@@ -251,12 +226,9 @@ fn want() -> u64 {
     }
 }
 
-/// `{ source, tail, total, shown }` of mpv's log, or null when there is no file to read: mpv has not
-/// started, writes no log, or could not open the one it was given.
-///
-/// Since a plugin's film was opened (the mark beside our log), what is read is blanked first, as the next
-/// blanking would: a report collected between two blankings does not carry what mpv wrote in between. A
-/// log of the viewer's own (`mpv.conf`) is not blanked, so it is not read at all then.
+/// `{ source, tail, total, shown }` of mpv's log, or null when there is no file to read. Once a
+/// plugin's film was opened it is blanked first; a log of the viewer's own (`mpv.conf`) is not
+/// blanked, so it is not read then.
 pub fn diag_mpv_tail() -> Value {
     // Opened under the lock: the unload renames the file under the same one (`mpv_log_unloaded`).
     let recorded = MPV_LOG.lock().unwrap_or_else(|p| p.into_inner());
@@ -291,13 +263,9 @@ pub fn diag_mpv_tail() -> Value {
 /// had then. A file, so that a run that was ended half way is blanked by the next one.
 const PRIVATE_FROM: &str = "mpv.private-from";
 
-/// A plugin's film is about to be opened: every address mpv writes from here on is blanked by
-/// [`blank_in_mpv_log`]. mpv writes the lines of two films mixed, and a playlist names servers nobody
-/// knew of, so neither the film nor the server of a line can be told: the addresses of other films
-/// opened after a plugin's in the same session go as well.
-///
-/// A mark that cannot be written is an error, and the film is not opened: a run ended before its own
-/// blanking would leave the next start nothing to say the log holds a plugin's addresses.
+/// A plugin's film is about to be opened: every address mpv writes from here on is blanked, other
+/// films' included, since a line does not tell whose it is. A mark that cannot be written is an
+/// error, and the film is not opened: the next start would not know what the log holds.
 pub fn plugin_film_opens() -> Result<(), String> {
     PLUGIN_FILMS.store(true, Ordering::Relaxed);
     // Before the mark of this run: mpv is started for its first film after this, and the last run's mark goes then.
@@ -328,10 +296,8 @@ fn close_in(dir: &Path) -> bool {
     !mark.exists() || (blank_in(dir, &[]).is_ok() && std::fs::remove_file(mark).is_ok())
 }
 
-/// What a plugin's film carries that can be told without knowing it, each to the end of its line: an
-/// address (one in a playlist may have a space or a quote in it), the cookies (`film_cookies` gives them as
-/// a `hex:` address, and FFmpeg has them as `name=value; path=…`, a line each) and the headers, which
-/// mpv writes as an option's value and hands to FFmpeg as one.
+/// What a plugin's film carries that can be told without knowing it, each to the end of its line:
+/// an address, the cookies (a `hex:` address, and FFmpeg's `name=value; path=…`) and the headers.
 const PRIVATE: [&[u8]; 6] = [b"http://", b"https://", b"hex://", b"; path=", b"http-header-fields", HEADERS];
 const HEADERS: &[u8] = b"AVOption headers";
 
@@ -379,10 +345,8 @@ fn private_ranges(text: &[u8], values: &[String], from: usize) -> Vec<std::ops::
 }
 
 /// Writes `*` over `values` and over every address since [`plugin_film_opens`] in the log mpv is
-/// writing: what a plugin's film carried (its token, its cookies, where it plays from) is nobody's to
-/// read there, and mpv writes its options and every address it opens. In place and byte for byte,
-/// because mpv goes on writing at its own offset. A log the viewer asked mpv for in mpv.conf is theirs
-/// and left alone.
+/// writing. In place and byte for byte: mpv goes on writing at its own offset. A log of the
+/// viewer's own is left alone.
 pub fn blank_in_mpv_log(values: &[String]) -> Result<(), String> {
     let dir = mpv_log_dir();
     let recorded = MPV_LOG.lock().unwrap_or_else(|p| p.into_inner()).clone();
@@ -427,8 +391,7 @@ pub fn diag_native_tail() -> Value {
     json!({ "lines": lines, "dropped": 0, "capture": format!("file {NATIVE_LOG}") })
 }
 
-/// The file "Open log folder" shows in its folder: the host's log when there is one, otherwise
-/// mpv's (the player's own, which is in the cache folder).
+/// The file "Open log folder" shows: the host's log when there is one, otherwise mpv's.
 pub fn diag_log_file() -> Option<String> {
     let path = match crate::velo::log_file() {
         Some(p) => p.to_path_buf(),
@@ -459,7 +422,6 @@ pub fn diag_build() -> Value {
 mod tests {
     use super::*;
 
-    /// Lines as mpv writes them.
     #[test]
     fn no_address_of_a_plugins_film_stays_readable_on_whatever_server() {
         let dir = scratch("blank");

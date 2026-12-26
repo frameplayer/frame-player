@@ -1,42 +1,24 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/audio_meta.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files. What differs:
-//! no Tauri (the three readers are plain functions, which `native:mpv` runs as tasks).
+//! What an audio file carries besides its sound: the cover, the track number, how long it runs.
+//! Began as version 1's `audio_meta.rs`; a fix both need is made in both files.
 //!
-//! What an audio file carries besides its sound: the cover, the track number
-//! and how long it runs.
-//!
-//! All are read from the container header alone — `avformat_open_input`
-//! without `avformat_find_stream_info`, the same arrangement as
-//! `container_titles` — because both live there: FFmpeg parses an ID3 `APIC`,
-//! a FLAC `PICTURE` block, an MP4 `covr` atom and a Vorbis-comment
-//! `METADATA_BLOCK_PICTURE` while reading the header and hands each one back as
-//! a stream with `AV_DISPOSITION_ATTACHED_PIC`, its bytes already in
-//! `attached_pic`. Nothing is decoded: the picture goes to the page as the
-//! JPEG or PNG it was stored as.
-//!
-//! The cover is shown by the page, not by mpv (`audio-display=no` in the
-//! page's session): mpv drawing it would make it the video, and the window would take
-//! its square shape, at its size — 250 px for a typical netlabel release.
+//! Read from the container header alone (`avformat_open_input` without
+//! `avformat_find_stream_info`): FFmpeg hands a cover back as a stream with
+//! `AV_DISPOSITION_ATTACHED_PIC`, its bytes already in `attached_pic`. The page shows it, not mpv
+//! (`audio-display=no`), or it would be the video and give the window its shape.
 
 use ffmpeg_the_third as ffmpeg;
 use std::path::Path;
 
-/// Larger than any cover worth showing and small enough to cross to the
-/// page without a visible stall. A scan this big is a print master, not a
-/// thumbnail, and the folder search skips it rather than the whole lookup.
+/// Larger than any cover worth showing, small enough to reach the page without a stall.
 const COVER_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "bmp", "gif"];
 
-/// Names a ripper or a store gives the front cover, in the order they win.
-/// Matched against the stem, lower-cased. `AlbumArt_{GUID}_Large` is what
-/// Windows Media Player writes, hence the prefix match below.
+/// Names a ripper or a store gives the front cover, in the order they win, against the lower-cased
+/// stem. Windows Media Player writes `AlbumArt_{GUID}_Large`, hence the prefix match.
 const COVER_NAMES: &[&str] = &["cover", "folder", "front", "album", "albumart", "thumb"];
 
 /// The cover of an audio file: the picture inside it, or one beside it.
-///
-/// `None` for none — a file without a cover is the ordinary case and not an
-/// error. Shared with the Now Playing listing, which wants the same picture.
 pub fn cover_bytes(path: &str) -> Option<Vec<u8>> {
     if !is_local(path) {
         return None;
@@ -44,16 +26,14 @@ pub fn cover_bytes(path: &str) -> Option<Vec<u8>> {
     embedded_cover(path).or_else(|| folder_cover(Path::new(path)))
 }
 
-/// `(disc, track)` per file, in the order given; `None` where the tags do not
-/// say. A disc that is not written is disc 1, which is what keeps a two-disc
-/// set with the disc tag on only some files in a sensible order.
+/// `(disc, track)` per file, in the order given; `None` where the tags do not say. A disc that is
+/// not written is disc 1.
 pub fn track_numbers(paths: &[String]) -> Vec<Option<(u32, u32)>> {
     paths.iter().map(|p| track_number(p)).collect()
 }
 
-/// How long each file runs, in seconds, in the order given; `None` where it
-/// cannot be told. A drop of audio onto a film asks this to tell a dub (as long
-/// as the film) from a song (anything else) — see `looksLikeDub` in the page.
+/// How long each file runs, s, in the order given; `None` where it cannot be told. Tells a dub
+/// dropped onto a film from a song (`looksLikeDub` in the page).
 pub fn durations(paths: &[String]) -> Vec<Option<f64>> {
     paths.iter().map(|p| duration_of(p)).collect()
 }
@@ -61,13 +41,9 @@ pub fn durations(paths: &[String]) -> Vec<Option<f64>> {
 /// An open format context that is closed on every way out.
 struct Header(*mut ffmpeg::sys::AVFormatContext);
 
-/// Whether this is a file on disk as far as its spelling says: no scheme. FFmpeg opens a URL as
-/// readily as a path, and nothing here is to make a request: a link whose name ends in `.mp3` is
-/// sorted with the audio files by the page, and its length, tags and cover are simply not known.
-/// A scheme is two or more of its characters before the first colon, with or without `//` after
-/// it (FFmpeg takes `http:host/a.mp3` too); one letter is a Windows drive. A file whose own name
-/// begins that way (`mix:live.mp3`, opened by a relative path) is refused with them, which costs
-/// it its cover and nothing else: the paths that come here are absolute.
+/// Whether this is a file on disk by its spelling: no scheme. FFmpeg opens a URL as readily as a
+/// path, and nothing here is to make a request. A scheme is two or more characters before the first
+/// colon (FFmpeg takes `http:host/a.mp3` too); one letter is a Windows drive.
 fn is_local(path: &str) -> bool {
     let Some((before, _)) = path.split_once(':') else {
         return true;
@@ -113,9 +89,8 @@ impl Header {
         }
     }
 
-    /// A tag from the container, or failing that from its first audio stream:
-    /// Ogg and Opus keep their comments on the stream, every other format on
-    /// the container.
+    /// A tag from the container, or failing that from its first audio stream, where Ogg and Opus
+    /// keep their comments.
     fn tag(&self, key: &str) -> Option<String> {
         let key = std::ffi::CString::new(key).ok()?;
         // SAFETY: the dictionaries belong to the open context and its streams;
@@ -167,12 +142,9 @@ fn embedded_cover(path: &str) -> Option<Vec<u8>> {
     })
 }
 
-/// A picture in the file's folder that is plainly the album's cover.
-///
-/// Only plainly: one named after the file, one named as covers are named, or
-/// the folder's only picture. A folder holding several unnamed pictures — the
-/// back, the disc, the booklet — answers nothing rather than a guess, because a
-/// scan of the inlay presented as the cover is worse than no cover.
+/// A picture in the file's folder that is plainly the album's cover: named after the file, named as
+/// covers are, or the only one. Several unnamed ones answer nothing: a wrong scan is worse than no
+/// cover.
 fn folder_cover(file: &Path) -> Option<Vec<u8>> {
     let dir = file.parent()?;
     let stem = file.file_stem()?.to_string_lossy().to_lowercase();
@@ -190,8 +162,7 @@ fn folder_cover(file: &Path) -> Option<Vec<u8>> {
             if name.starts_with('.') {
                 return None;
             }
-            // Before the choice, not after it: an oversized `cover.jpg` then gives way to
-            // the `folder.jpg` beside it instead of ending the lookup.
+            // Before the choice: an oversized `cover.jpg` gives way to the `folder.jpg` beside it.
             if e.metadata().map(|m| m.len() > COVER_MAX_BYTES).unwrap_or(true) {
                 return None;
             }
@@ -216,10 +187,8 @@ fn pick_cover(names: &[&str], stem: &str) -> Option<usize> {
     (names.len() == 1).then_some(0)
 }
 
-/// The header first: FLAC's STREAMINFO, Matroska's segment duration and an MP3's
-/// Xing frame are all read by `avformat_open_input`. A raw `.ac3`/`.dts`/`.aac`
-/// has no such field, and only `avformat_find_stream_info` estimates one — from
-/// the bitrate, which is close enough to tell a film from a song.
+/// The header first. A raw `.ac3`/`.dts`/`.aac` has no duration there; `avformat_find_stream_info`
+/// estimates one from the bitrate, close enough to tell a film from a song.
 fn duration_of(path: &str) -> Option<f64> {
     let header = Header::open(path)?;
     header.duration().or_else(|| {

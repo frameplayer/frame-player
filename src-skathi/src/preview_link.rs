@@ -1,15 +1,12 @@
-//! A link opened by the preview core (ROADMAP-v2 V2-12, step 4): which sources are links, and which of
-//! playback's options go with one.
+//! A link opened by the preview core (ROADMAP-v2 V2-12, step 4): which sources are links, and which
+//! of playback's options go with one.
 //!
-//! A link has no storyboard and no frame service (either would pull the stream a second time), so its
-//! one preview is the core's frame under a resting cursor: the core opens what playback opened — the
-//! stream a resolver gave (`stream-open-filename`), never the page's address, so yt-dlp is not run a
-//! second time — with playback's own headers, cookies and proxy, and its usual still-picture options
-//! (no read-ahead, no cache), so one rest is one seek and one request. It is not measured and has no
-//! Auto verdict: a network's time is not the machine's.
+//! The core opens what playback opened, the stream a resolver gave (`stream-open-filename`), never
+//! the page's address, so yt-dlp is not run a second time. One rest is one seek and one request. It
+//! has no Auto verdict: a network's time is not the machine's.
 //!
-//! A torrent's loopback address is not a link: the core opens a torrent's file on disk, and only where
-//! it has arrived, or the stream server would ask the swarm for a piece for a preview.
+//! A torrent's loopback address is not a link: the stream server would ask the swarm for a piece
+//! for a preview.
 
 use std::ffi::CStr;
 
@@ -41,9 +38,8 @@ pub fn is_link(path: &str) -> bool {
     SCHEMES.iter().any(|k| scheme.eq_ignore_ascii_case(k)) && !is_torrent_loopback(rest)
 }
 
-/// Whether the frame at `pts` is no answer to a rest at `pos`. An exact seek lands on the frame asked for or on
-/// one shown just before it; a frame well after it is mpv's last one, as on a link whose server went away in
-/// the middle of the seek (a rest at 6:00 was answered with a picture of 1:04 "at 6:40").
+/// Whether the frame at `pts` is no answer to a rest at `pos`. An exact seek lands on the frame asked for or one just
+/// before it; a frame well after it is mpv's last one, as when the server went away in the middle of the seek.
 pub fn is_astray(pos: f64, pts: f64) -> bool {
     pts > pos + 2.0
 }
