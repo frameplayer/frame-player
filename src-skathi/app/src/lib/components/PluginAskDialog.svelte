@@ -1,13 +1,12 @@
 <script lang="ts">
-  /// A question about a plugin that only the viewer can answer: install this package, switch on these
-  /// files, let this plugin reach this address.
+  /// A question about a plugin that only the viewer can answer: install this package, switch on these files, let this
+  /// plugin reach this address.
   ///
-  /// **Every word here is the player's.** The plugin supplies its name, its author, its addresses and
-  /// one line of reason for each permission, shown as the author's; the sentences come from the
-  /// dictionaries, so a plugin cannot word its own consent.
+  /// **Every word here is the player's**, so a plugin cannot word its own consent: it supplies its name, its author, its
+  /// addresses and one line of reason for each permission, shown as the author's.
   ///
-  /// **Neither answer is the default button**: one of them lets somebody else's code run or talk to a
-  /// server, and a keystroke meant for something else must not give that.
+  /// **Neither answer is the default button**: one of them lets somebody else's code run or talk to a server, and a
+  /// keystroke meant for something else must not give that.
   import Dialog from '$lib/components/Dialog.svelte';
   import ConsentLines from '$lib/components/plugins/ConsentLines.svelte';
   import PluginCard from '$lib/components/plugins/PluginCard.svelte';
@@ -196,7 +195,6 @@
     font-size: 12.5px;
   }
 
-  /* A fold of the player's own: its chevron, turned down while open. A button, not a summary. */
   .ask-fold {
     display: flex;
     align-items: center;

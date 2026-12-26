@@ -1,10 +1,7 @@
 <script lang="ts">
-  /// The handle the main subtitle line is dragged up and down by. mpv draws the
-  /// line, and keeps drawing it — frame export keeps it, and ASS and image
-  /// subtitles have nothing else to be drawn by — so only `sub-pos` moves, the
-  /// lever the settings slider and the bar's lift already use (main-line.ts).
-  /// Only for a plain-text track: sublines.lua can say where such a line is,
-  /// and an ASS line's place is the file's own.
+  /// The handle the main subtitle line is dragged up and down by. mpv draws the line, and keeps drawing it, so only
+  /// `sub-pos` moves (main-line.ts). Only for a plain-text track: sublines.lua can say where such a line is, and an ASS
+  /// line's place is the file's own.
   import { chrome } from '$lib/chrome.svelte';
   import { dragSubPos, parseMainLine, type MainLine } from '$lib/main-line';
   import { playback } from '$lib/playback.svelte';
@@ -18,12 +15,11 @@
   /// The last `sub-pos` the drag wrote.
   let last: number | null = null;
 
-  /// Where the handle goes: the line as drawn, or — dragged across the gap
-  /// between two cues — where it was when the drag began.
+  /// Where the handle goes: the line as drawn, or, dragged across the gap between two cues, where it was when the drag
+  /// began.
   const box = $derived(drawn?.box ?? drag?.box ?? null);
-  /// Only while the bars are up — the pointer is moving — or while in use, as
-  /// for the second line: an idle film relays out nothing at every cue. Not
-  /// while a television plays: mpv's line is a frozen one then.
+  /// Only while the bars are up or while in use: an idle film relays out nothing at every cue. Not while a television
+  /// plays: mpv's line is a frozen one then.
   const handle = $derived(
     drag !== null || (!playback.remote && drawn !== null && (!chrome.idle || hovered)),
   );
@@ -34,8 +30,7 @@
     holdSubtitles(over);
   }
 
-  // A cue that ends under a resting pointer takes the handle away without a
-  // `pointerleave`; nothing is over the line any more.
+  // A cue that ends under a resting pointer takes the handle away without a `pointerleave`.
   $effect(() => {
     if (!handle && hovered) hover(false);
   });

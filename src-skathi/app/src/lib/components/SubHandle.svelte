@@ -1,13 +1,10 @@
 <script lang="ts">
-  /// The invisible box a subtitle line is dragged by. mpv draws the lines; this
-  /// is laid over where a script reports one is (sublines.lua), and turns the
-  /// pointer into a hover and a drag for the line's own component to apply —
-  /// `SecondSubLine` moves its line anywhere, `MainSubLine` moves mpv's up and
-  /// down.
+  /// The invisible box a subtitle line is dragged by, laid over where a script reports one is (sublines.lua): mpv draws the
+  /// lines. The line's own component applies the hover and the drag (`SecondSubLine` anywhere, `MainSubLine` up and
+  /// down).
   import type { Box } from '$lib/second-line';
 
-  /// The pixels of slack round the line to grab it by, on every side. Written into the box's own size:
-  /// Skathi sizes every box border-box, so a padding with `box-sizing: content-box` stayed inside it.
+  /// Slack round the line to grab it by, px. Written into the box's own size: Skathi sizes every box border-box.
   const SLACK = 6;
 
   let {
@@ -22,8 +19,7 @@
     box: Box;
     /// Draw the window's middle under the line (a snap is holding it there).
     guide?: boolean;
-    /// The pointer came onto the line, or left it — a drag in progress counts
-    /// as being on it until it ends.
+    /// The pointer came onto the line, or left it; a drag counts as being on it until it ends.
     onhover: (over: boolean) => void;
     /// A drag begins.
     onstart: () => void;
@@ -35,22 +31,19 @@
   } = $props();
 
   let drag = $state<{ id: number; x: number; y: number; moved: boolean } | null>(null);
-  /// The pointer left during the drag and did not come back: dropped onto the other line, whose handle lies
-  /// over this one, it is not over this one any more, and no second `pointerleave` will say so.
+  /// The pointer left during the drag and did not come back: dropped onto the other line, whose handle lies over this
+  /// one, no second `pointerleave` will say so.
   let left = false;
 
   function down(e: PointerEvent) {
     if (e.button !== 0) return;
-    // The picture's own handler leaves a press that is not on the picture
-    // alone (no window drag, no pan), so this only keeps the press from
-    // selecting anything. It still bubbles: a press here closes an open menu
-    // like a press anywhere else.
+    // Only keeps the press from selecting anything. It still bubbles: a press here closes an open menu like a press
+    // anywhere else.
     e.preventDefault();
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
-      // A pointer the browser no longer knows: the drag still follows the
-      // moves that reach the handle.
+      // A pointer the engine no longer knows: the drag still follows the moves that reach the handle.
     }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
     left = false;
@@ -61,7 +54,7 @@
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
-    // A press that has not moved is not a drag yet — it stays a click.
+    // Not a drag yet: a click.
     if (!drag.moved && dx * dx + dy * dy < 9) return;
     drag.moved = true;
     onmove(dx, dy);
@@ -111,9 +104,7 @@
 {/if}
 
 <style>
-  /* Over the picture and under every surface, like the line it stands for: the
-     bars, the menus and the dialogs all cover it. Nothing is painted — the
-     line is mpv's — only a few pixels of slack round it to grab by. */
+  /* Over the picture and under every surface: the bars, the menus and the dialogs all cover it. */
   .handle {
     position: absolute;
     cursor: grab;

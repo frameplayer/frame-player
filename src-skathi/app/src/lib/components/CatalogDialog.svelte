@@ -604,7 +604,7 @@
     cursor: pointer;
   }
 
-  /* Not `.card-poster`'s 16:9, which frames a video frame. */
+  /* Upright, unlike a card's 16:9 still. */
   .cat-poster {
     position: relative;
     display: block;

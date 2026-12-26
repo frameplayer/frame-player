@@ -1,20 +1,12 @@
 <script lang="ts">
-  /// The issue report, shown before anything can be done with it, and a
-  /// problem or an idea sent from here (ROADMAP-v2 V2-26).
+  /// The issue report, shown before anything can be done with it, and a problem or an idea sent from here.
   ///
-  /// The text in the box is the text the buttons act on — the same
-  /// string, already redacted — so what the viewer reads is exactly what is
-  /// sent, copied, saved or attached. Send posts it, with the viewer's words
-  /// and an optional email, to the player's own intake and shows the id that
-  /// comes back; an idea carries no report. The GitHub row sends none of it:
-  /// it opens a new issue with the version and the OS and asks for the report.
+  /// The text in the box is the text the buttons act on, already redacted: what the viewer reads is exactly what is
+  /// sent, copied or saved. Send posts it with the viewer's words and an optional email to the player's own intake; an
+  /// idea carries no report. The GitHub row sends none of it: it opens a new issue with the version and the OS.
   ///
-  /// The verbose switch serves a sequence: turn it on, close this, reproduce
-  /// the problem, open this again. "Open folder" shows the log files
-  /// themselves (the host's and mpv's), for the rare report that needs more
-  /// than their tails; it is a row of its own, since a fourth button does not
-  /// fit the bottom row.
-  /// Opening the dialog *is* collecting, so the second visit has the detail.
+  /// Opening the dialog *is* collecting: with the verbose switch on, the viewer closes this, reproduces the problem and
+  /// opens it again.
   import { openUrl, revealItemInDir } from '$host/app';
   import { saveText } from '$host/dialogs';
   import { scrollSource } from '$host/input';
@@ -47,18 +39,16 @@
 
   let report = $state<Report | null>(null);
   let busy = $state(false);
-  /// Why is the console's business: the viewer is told that it did not work.
+  /// The viewer is told that it did not work; why goes to the console.
   let failed = $state(false);
 
-  /// The kind, the words, the email, the receipt, a failure and the saved file's name: outside this
-  /// instance (`report-draft.svelte.ts`), so a move of the settings between their window and the
-  /// sheet, which makes a new dialog, keeps them. Cleared when the report is closed.
+  /// Outside this instance (`report-draft.svelte.ts`), so a move of the settings between their window and the sheet,
+  /// which makes a new dialog, keeps it. Cleared when the report is closed.
   const draft = reportDraft;
   const sending = $derived(outbox.sending);
 
   const problem = $derived(draft.kind === 'problem');
-  /// A problem is sent with its report, and may be the report alone; an idea is its words and
-  /// needs no report.
+  /// A problem may be the report alone; an idea is its words.
   const canSend = $derived(
     !sending && draft.sentId === null && (problem ? !!report && !busy : draft.message.trim() !== ''),
   );
@@ -84,8 +74,7 @@
     // Busy from the press, not from the collection after it, so Send cannot start in between.
     busy = true;
     await setDebugLog(!debugLog.on);
-    // The report says whether the verbose log is on, so it is collected again
-    // rather than left contradicting the switch above it.
+    // The report says whether the verbose log is on, so it is collected again.
     await collect();
   }
 
@@ -143,16 +132,15 @@
     }
   }
 
-  /// The host's word for a send that may have arrived: its request timed out after the body went
-  /// out, or it did not answer at all in the page's own time (`no_answer`, `host/catalog.ts`).
+  /// The host's words for a send that may have arrived: its request timed out after the body went out, or it did not
+  /// answer in the page's own time (`no_answer`, `host/catalog.ts`).
   function unconfirmed(word: string): boolean {
     return word === 'unconfirmed' || word === 'no_answer';
   }
 
-  /// The log box scrolls inside the dialog's body. Skathi keeps a gesture on the box it started over (0.14.2),
-  /// but still hands what the log has no room for to the body, at any point of the gesture, which a browser
-  /// does only for one that began with the log at its end: the rest of a swipe that reached the end in the log
-  /// stops here.
+  /// The log box scrolls inside the dialog's body. Skathi hands what the log has no room for to the body at any point of
+  /// the gesture, where a browser does so only for one that began with the log at its end: the rest of a swipe that
+  /// reached the end in the log stops here.
   let logBox = $state<HTMLElement | null>(null);
   $effect(() => {
     const log = logBox;
@@ -173,8 +161,8 @@
         if (!chained) e.preventDefault();
         return;
       }
-      // The log's notches are paid here: in the engine's glide its end would not be known, and a notch past it
-      // went on to the body.
+      // The log's notches are paid here: in the engine's glide its end would not be known, and a notch past it would go
+      // on to the body.
       if (!isNotch(scrollSource(), e.deltaX, e.deltaY)) return;
       e.preventDefault();
       steps.by(log, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1));
@@ -186,8 +174,8 @@
     };
   });
 
-  /// Typing goes to the field, not to the player's hotkeys; Escape still closes, and Tab reaches
-  /// the dialog, which keeps focus inside it.
+  /// Typing goes to the field, not to the player's hotkeys; Escape still closes, and Tab reaches the dialog, which
+  /// keeps focus inside it.
   function fieldKeys(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -281,8 +269,7 @@
 
   <p class="report-note report-send-note">{t('report.send_note')}</p>
 
-  <!-- The switches and the buttons first, the long text last (the owner, beta.85): what a viewer acts
-       on stays near the top of the sheet rather than under several screens of log. -->
+  <!-- The switches and the buttons first, the long text last, or they would be under several screens of log. -->
   {#if problem}
   <div class="row-toggle report-verbose">
     <div class="row-text">
@@ -335,8 +322,8 @@
     {#if !report.logs}
       <div class="note wait report-part"><Glyph name="info" />{t('report.partial')}</div>
     {/if}
-    <!-- In blocks of lines (`textBlocks`): one run of the whole text was drawn on every frame of a
-         scroll. The blocks joined are `report.text`, what every button acts on. -->
+    <!-- In blocks of lines (`textBlocks`): one run of the whole text would be drawn on every frame of a scroll. The blocks
+         joined are `report.text`, what every button acts on. -->
     <div class="report-text" data-selectable class:stale={busy} bind:this={logBox}>{#each blocks as block, i (i)}<div class="report-lines">{block}</div>{/each}</div>
   {:else if failed}
     <div class="note bad report-part" role="alert"><Glyph name="warn" />{t('report.failed')}</div>
@@ -404,10 +391,8 @@
     margin-bottom: 12px;
   }
 
-  /* The licenses' text box, for the same reasons: selectable (the page turns
-     selection off), wrapped anywhere (a URL or a JSON line has no spaces to
-     break at), and a height of its own under several megabytes of log. Its
-     text is in blocks (`.report-lines`). */
+  /* Selectable (the page turns selection off), wrapped anywhere (a URL or a JSON line has no spaces to break at), and a
+     height of its own under several megabytes of log. */
   .report-text {
     margin: 0;
     padding: 12px;
@@ -425,7 +410,7 @@
     -webkit-user-select: text;
   }
 
-  /* Said on the block too, not only inherited: each is a run of its own. */
+  /* Said on the block too: each is a run of its own. */
   .report-lines {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

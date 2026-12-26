@@ -1,10 +1,9 @@
 <script lang="ts">
-  /// The questions of a plugin link (`plugins/link-install.svelte.ts`): "A link asks to install a
-  /// plugin", put before anything is downloaded, and what became of it when it did not end in the
-  /// consent sheet; and developer mode's, about a folder `fp-plugin dev` offers (`dev-mode.svelte.ts`).
+  /// The questions of a plugin link (`plugins/link-install.svelte.ts`), put before anything is downloaded, and what became
+  /// of it when it did not end in the consent sheet; and developer mode's, about a folder `fp-plugin dev` offers
+  /// (`dev-mode.svelte.ts`).
   ///
-  /// **Neither answer is the default button**, as in `PluginAskDialog`: a page can fire the link without a
-  /// click, and a keystroke meant for something else must not be the yes.
+  /// **Neither answer is the default button**, as in `PluginAskDialog`: a page can fire the link without a click.
   import Dialog from '$lib/components/Dialog.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import PluginCard from '$lib/components/plugins/PluginCard.svelte';

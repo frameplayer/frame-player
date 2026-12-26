@@ -1,11 +1,7 @@
 <script lang="ts">
-  /// The television picker: one row per set, merged by IP address.
-  ///
-  /// Discovery runs only while this panel is up — mounting *is* opening, so the
-  /// browse starts in an effect here and its cleanup covers every way the panel
-  /// closes (Escape, an outside click, a cast starting). Nothing multicasts at
-  /// startup, which is the rule that keeps the app from asking for Local
-  /// Network permission before anyone has asked to cast.
+  /// The television picker: one row per set, merged by IP address. Discovery runs only while this panel is up, so
+  /// nothing multicasts at startup and the app does not ask for Local Network permission before anyone has asked to
+  /// cast.
   import {
     airplaySummary,
     cast,
@@ -42,20 +38,17 @@
 
   interface Props {
     close: () => void;
-    /// Which row is running a check. The report itself is a dialog the page
-    /// owns, so the run is started from there.
+    /// Which row is running a check. The report is a dialog the page owns.
     diagBusy: string | null;
     onDiagnose: (device: TvDevice) => void;
   }
 
   let { close, diagBusy, onDiagnose }: Props = $props();
 
-  /// The search has been going long enough to say something about it. The panel
-  /// must not announce failure while it is still looking: on macOS the system's
-  /// Local Network prompt is usually still on screen at six seconds.
+  /// The search has been going long enough to say something about it. At six seconds the system's Local Network
+  /// prompt is usually still on screen on macOS, so what it says is no verdict.
   let castSearchLong = $state(false);
-  /// Which device row has its profile expanded. One at a time: two open rows in
-  /// a panel this size read as a form rather than a list of televisions.
+  /// Which device row has its profile expanded, one at a time.
   let tvSettingsFor = $state<string | null>(null);
 
   $effect(() => {
@@ -70,7 +63,7 @@
     };
   });
 
-  /// The rows' second lines, read again when what they depend on is changed by hand (the revisions).
+  /// Read again when what they depend on is changed by hand (the revisions).
   function summaryOf(device: Parameters<typeof deviceSummary>[0]): string[] {
     void cast.profileRevision;
     return deviceSummary(device);
@@ -105,10 +98,8 @@
       </button>
     {:else}
       {#each cast.tvs as device (device.key)}
-        <!-- One row per television, however many protocols reach it. The
-             second line states the consequence for the open file; the gear
-             holds the per-device profile, which is where the protocol names
-             live for whoever came looking for them. -->
+        <!-- One row per television, however many protocols reach it. The second line states the consequence for the open
+             file; the protocol names are behind the gear. -->
         <div class="tv-row">
           <button
             class="menu-item cast-device"
@@ -132,8 +123,7 @@
               aria-label={t('cast.looking_for_transports')}
             ><span class="tv-sweep-ring" {@attach spin}></span></div>
           {:else}
-            <!-- Every row has one: the device check is behind it, whatever reaches the set; the
-                 transport choice inside is only for a set both reach. -->
+            <!-- On every row: the device check is behind it. The transport choice is only for a set both reach. -->
             <button
               class="tv-gear"
               class:open={tvSettingsFor === device.key}
@@ -147,17 +137,10 @@
           {/if}
         </div>
         {#if tvSettingsFor === device.key}
-          <!-- Expanded in place rather than in a second floating panel: a
-               panel hoisted out of this one would need the submenu's hover
-               bridge, its click guards and its drill-down fallback for a
-               window too narrow to hold two — all of that for one control. -->
+          <!-- In place rather than in a second floating panel, which would need the submenu's hover bridge, click guards
+               and drill-down. -->
           <div class="tv-settings">
-            <!-- Two blocks, in the order a person needs them: the choice
-                 with its explanation directly under it, then — behind a
-                 hairline, so it reads as a different subject — the way out
-                 when the choice is not the problem. The check used to sit
-                 between the control and its own hint, which split one
-                 thought in half. -->
+            <!-- The choice with its explanation under it, then the way out when the choice is not the problem. -->
             {#if device.cast && device.dlna}
             <div class="tv-block">
               <div class="tv-settings-label">{t('cast.transport')}</div>
@@ -183,10 +166,7 @@
               </div>
             </div>
             {/if}
-            <!-- The row says what the button is FOR. "Проверить устройство"
-                 on its own is a button whose purpose a viewer has to guess;
-                 the question in front of it is the whole affordance, and the
-                 action shrinks to a link-sized thing beside it. -->
+            <!-- The question says what the button is for. -->
             <div class="tv-block tv-trouble">
               <span class="tv-trouble-q">{t('cast.trouble')}</span>
               <button
@@ -200,28 +180,17 @@
           </div>
         {/if}
       {:else}
-        <!-- **Never a verdict while the search is still running.** The
-             first version said "no devices found" after six seconds, which
-             is exactly when a permission prompt is still on screen waiting
-             to be answered — so the panel announced failure at the moment
-             the viewer was in the middle of fixing it, and the only way
-             forward was to close it and open it again. It now says what is
-             true: still looking, and an allowed prompt will be picked up. -->
+        <!-- **Never a verdict while the search is still running**: a permission prompt may be on screen, and an allowed
+             one is picked up without reopening the panel. -->
         <div class="cast-empty">
           <span class="cast-spin" {@attach spin}></span>
           {castSearchLong ? t('cast.still_looking') : t('cast.searching')}
         </div>
       {/each}
       {#if IS_MAC && cast.airplayRoutes}
-        <!-- AirPlay is one row, not one per television: macOS lists its
-             receivers only in its own picker, so this row opens that list.
-             It is anchored to the bar's button rather than to the row: the
-             system decides the side itself (below, unless the screen has no
-             room), so from a row above the seekbar it opened over the
-             seekbar and grew down across it as receivers arrived. From the
-             button it opens below the window, or — fullscreen, or a window
-             at the bottom of the screen — above the button, growing up. The
-             rectangles are read before the panel closes. -->
+        <!-- AirPlay is one row: macOS lists its receivers only in its own picker, which this opens. Anchored to the bar's
+             button, not to the row: the system puts the list below its anchor when the screen has room, and from a row it
+             would cover the seekbar. The rectangles are read before the panel closes. -->
         <div class="tv-row">
           <button
             class="menu-item cast-device"
@@ -250,9 +219,8 @@
           </button>
         </div>
         {#if tvSettingsFor === 'airplay'}
-          <!-- One setting for every AirPlay receiver, since the system's list
-               is where a receiver is chosen; what each one has been found to
-               refuse is shown under it, by the name it announces. -->
+          <!-- One setting for every AirPlay receiver, since one is chosen in the system's list; what each has been found
+               to refuse is under it, by the name it announces. -->
           {@const mode = (cast.airplayRevision, airplayMode())}
           {@const known = (cast.airplayRevision, Object.entries(airplayRefusals()))}
           <div class="tv-settings">
@@ -305,16 +273,9 @@
           </div>
         {/if}
       {/if}
-      <!-- The number-one cause of "casting doesn't work" is the network,
-           not the code, so the panel says so up front: the Defender prompt
-           before the first cast, and the usual reasons a TV is invisible
-           once the search has clearly come up dry. -->
-      <!-- Three ages of the same panel. Before anything is known: the
-           platform's permission warning, so the prompt is expected rather
-           than a surprise. Once the search has run a while with nothing:
-           what to do about it. Only after discovery has been rebuilt a few
-           times — by then a granted prompt would have taken effect — the
-           reasons a television is genuinely invisible. -->
+      <!-- Three ages of the same panel: the platform's permission warning, so the prompt is expected; what to do about
+           it, once the search has run a while with nothing; and only after discovery has been rebuilt a few times, by
+           when a granted prompt would have taken effect, the reasons a television is invisible. -->
       <div class="cast-hint">
         {#if cast.tvs.length}
           {IS_MAC ? t('cast.perm_warn_mac') : t('cast.firewall_warn')}
@@ -375,8 +336,8 @@
     background: none;
     border: none;
     cursor: pointer;
-    /* Three strengths in color, never opacity: a thin glyph re-rasterizes
-       when it leaves full opacity, and in WebKit that reads as a twitch. */
+    /* Three strengths in color, never opacity: a thin glyph re-rasterizes when it leaves full opacity, a visible
+       twitch. */
     color: var(--fg3);
   }
 
@@ -384,10 +345,7 @@
     color: var(--fg2);
   }
 
-  /* Deliberately not `.btn-outline`: that button is 15px with 20px of padding,
-     which inside a 280px panel row reads as the panel's main action rather
-     than as a way out of a rare problem. The question beside it carries the
-     meaning; this only has to be pressable. */
+  /* Not `.btn-outline`, which here would read as the panel's main action. */
   .tv-check {
     flex: none;
     background: transparent;
@@ -415,9 +373,7 @@
     align-items: center;
     gap: 10px;
     padding: 4px 14px 8px;
-    /* Explicit: this is a bare div, not a .menu-item button, so it inherits
-       the document's default (black) rather than the menu's text color —
-       which is exactly how the device name shipped unreadable. */
+    /* Explicit: a bare div inherits the document's default (black), not the menu's text color. */
     color: var(--fg);
   }
 
@@ -432,11 +388,8 @@
   }
 
   .cast-spin {
-    /* Centered on the label by the row's `align-items` rather than nudged down
-       with `vertical-align`, which needs a line box: Skathi does not have one.
-       The flex row also drops the space after the spinner that an inline row
-       kept, so the margin takes that space in: 7px + one space of 12.5px text
-       (3px in WebKit) = 10px. */
+    /* Centered by the row's `align-items`: `vertical-align` needs a line box, which Skathi does not have. The margin
+       takes in the space after the spinner, which a flex row drops. */
     flex: none;
     width: 11px;
     height: 11px;
@@ -454,14 +407,8 @@
     color: var(--fg3);
   }
 
-  /* `.cast-hint` lives in app.css: the track menu says the same kind of thing
-     about a DLNA session and was rendering it unstyled. */
-
-  /* Takes the panel's width rather than proposing one. The panel is as wide
-     as its longest row, and a paragraph's longest row is the whole paragraph
-     on one line: the AirPlay hint alone asked for more than the 520px cap, so
-     opening the gear took the panel from 314px to its ceiling (css.md). The
-     rows above decide the width; these hints wrap inside it. */
+  /* Takes the panel's width rather than proposing one: a panel is as wide as its longest row, and a paragraph's
+     longest row is the whole of it on one line (css.md). */
   .tv-settings {
     contain: inline-size;
     display: flex;
@@ -482,18 +429,13 @@
     color: var(--fg3);
   }
 
-  /* The expanded row is two subjects, and the hairline is what says so: the
-     choice with its explanation, then the way out when the choice is not the
-     problem. */
   .tv-block {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
-  /* Written to win rather than left to source order: `.tv-block` sets a column
-     and this element carries both classes, which is the two-class trap that has
-     already cost this project two bugs. */
+  /* Two classes, to win over `.tv-block`'s column whatever the source order. */
   .tv-block.tv-trouble {
     flex-direction: row;
     align-items: baseline;
@@ -503,8 +445,7 @@
     border-top: 1px solid var(--line);
   }
 
-  /* A set one protocol reaches has no transport to choose: the check is all the panel holds, and a
-     hairline with nothing above it separates nothing. */
+  /* A set one protocol reaches has no choice above the check, and so nothing for a hairline to separate. */
   .tv-block.tv-trouble:first-child {
     padding-top: 0;
     border-top: none;
@@ -515,16 +456,14 @@
     color: var(--fg3);
   }
 
-  /* Written to win against .menu-item's display: block (the two-class lesson:
-     a lone modifier class of equal weight loses to source order). */
+  /* Two classes, to win over `.menu-item`'s `display: block`. */
   .menu-item.cast-device {
     display: flex;
     align-items: center;
     gap: 10px;
   }
 
-  /* The name over its consequence line, beside the icon. `min-width: 0` is
-     what lets the two ellipsize instead of widening the row (css.md). */
+  /* `min-width: 0` lets the two ellipsize instead of widening the row (css.md). */
   .cast-text {
     display: flex;
     flex-direction: column;
@@ -533,18 +472,13 @@
     min-width: 0;
   }
 
-  /* Without this the long consequence line grows the row instead of
-     ellipsizing, and the panel sprouts a horizontal scrollbar — min-width: auto
-     is the flex default and every ancestor between the label and the fixed box
-     needs it cleared. */
+  /* Without `min-width: 0` a long consequence line widens the row, and the panel gets a horizontal scrollbar. */
   .tv-row > .menu-item.cast-device {
     flex: 1;
     min-width: 0;
   }
 
-  /* Written to beat the container's own hover: Svelte scopes the descendant
-     selector with a free :where(), so `.tv-row:hover .tv-gear` outweighs a bare
-     `.tv-gear:hover` and the glyph would never reach full strength. */
+  /* Outweighs the container's own hover: `.tv-row:hover .tv-gear` wins over a bare `.tv-gear:hover`. */
   .tv-row:hover .tv-gear:hover,
   .tv-gear.open {
     color: var(--fg);

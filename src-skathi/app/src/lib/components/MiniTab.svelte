@@ -1,8 +1,7 @@
 <script lang="ts">
-  /// The mini player put away past the edge of the screen (`mini.stashed`): the whole window is this tab then,
-  /// an arrow towards the screen over the film's own colors. mpv draws the whole frame over the small window
-  /// (`pictureFills`) and the tab blurs it, so the colors move as the film does. A click brings the mini player
-  /// back; a drag moves the tab along the edge, or pulls it off.
+  /// The mini player put away past the edge of the screen (`mini.stashed`): the whole window is this tab then, an arrow
+  /// towards the screen over the film's own colors. mpv draws the whole frame over the small window (`pictureFills`) and
+  /// the tab blurs it. A click brings the mini player back; a drag moves the tab along the edge, or pulls it off.
   import { mainWindow } from '$host/window';
   import { t } from '$lib/i18n.svelte';
   import { TAB_W } from '$lib/mini-geometry';
@@ -19,7 +18,7 @@
   }
 
   /// The button must not keep the keyboard once it is gone, or Enter would stay with it (`takeOffer`). Focused by the
-  /// keyboard only (`onmousedown`): a key right after a press went nowhere, and all of them once it left under the press.
+  /// keyboard only (`onmousedown`): focused by a press, it would take the keys that follow and lose them as it left.
   const letGo = (e: Event) => (e.currentTarget as HTMLElement).blur();
 
   function move(e: PointerEvent) {

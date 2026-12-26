@@ -1,13 +1,7 @@
 <script lang="ts">
-  /// What the open file actually is: container, codecs, color, decoder — plus
-  /// the swarm, when the bytes are arriving over BitTorrent.
-  ///
-  /// A live readout rather than a snapshot, which is why the refresh timer is
-  /// owned here and not by whoever opens the panel: `video-bitrate` is a rolling
-  /// average of recent packets, so it is simply absent for the first seconds of
-  /// a file and drifts afterwards. Mounting *is* opening — the caller renders
-  /// this component only while the panel is up, so the effect's lifetime is the
-  /// panel's and nothing has to be torn down by hand.
+  /// What the open file actually is: container, codecs, color, decoder, plus the swarm when the bytes arrive over
+  /// BitTorrent. A live readout: `video-bitrate` is a rolling average of recent packets, absent for the first seconds
+  /// and drifting afterwards. Mounted only while the panel is up, so the effect's lifetime is the panel's.
   import Dialog from '$lib/components/Dialog.svelte';
   import Parts from '$lib/components/Parts.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
@@ -35,16 +29,11 @@
 
   let mediaInfo = $state<MediaInfo | null>(null);
 
-  /// The largest desync seen since this file opened. A stall of the picture is
-  /// a step in `avsync` that mpv then works off over the next few seconds, so
-  /// the current value is almost always back to nothing by the time it is read.
-  /// Only ever as good as the panel's own uptime, unlike the drop counters —
-  /// which is exactly why those live in `player` and this does not: a peak is
-  /// worth having when you are watching for one, an event has to be caught
-  /// whether anybody was watching or not.
+  /// The largest desync seen since this file opened: a stall is a step in `avsync` that mpv works off over the next few
+  /// seconds, so the current value is almost always back to nothing by the time it is read. Only as good as the panel's
+  /// own uptime, unlike the drop counters, which are in `player`.
   let worstSync = $state(0);
-  /// Refreshed with the readings, so "47 s ago" ticks with the panel rather
-  /// than needing a clock of its own.
+  /// Refreshed with the readings, so "47 s ago" ticks with them.
   let now = $state(Date.now());
 
   $effect(() => {
@@ -53,8 +42,7 @@
     return () => clearInterval(timer);
   });
 
-  // The peak belongs to one file. Nothing else here is remembered across a file
-  // change, so this must not be either.
+  // The peak belongs to one file.
   $effect(() => {
     void player.filePath;
     worstSync = 0;
@@ -73,11 +61,8 @@
     if (avsync !== null && avsync !== undefined) worstSync = Math.max(worstSync, Math.abs(avsync));
   }
 
-  /// The last time this process was stopped, and the worst it has been.
-  ///
-  /// "Nothing" is a real answer here rather than a missing value, and is said
-  /// out loud: a quiet watchdog beside a drop counter that moved is what points
-  /// at mpv rather than at the machine.
+  /// The last time this process was stopped, and the worst it has been. "Nothing" is said out loud: a quiet watchdog
+  /// beside a drop counter that moved points at mpv rather than at the machine.
   function stallLine(): Value {
     if (!stalls.last) return t('info.stall_none');
     const secs = Math.max(0, Math.round((now - stalls.last.at) / 1000));
@@ -97,9 +82,8 @@
     rows: [label: string, value: Value][];
   }
 
-  /// A row with nothing in it is worse than a missing row: half of these
-  /// properties are simply absent depending on the container, the codec and
-  /// how long the file has been playing. A section without rows goes with them.
+  /// Half of these properties are absent depending on the container, the codec and how long the file has been playing:
+  /// such a row is dropped, and a section without rows with it.
   function section(title: string, rows: [string, Value | null | undefined][]): Section {
     return { title, rows: rows.filter((r): r is [string, Value] => !!r[1] && r[1].length > 0) };
   }
@@ -141,9 +125,6 @@
         [t('info.samplerate'), info.audio.sampleRate ? t('info.khz', { value: info.audio.sampleRate / 1000 }) : null],
         [t('info.bitrate'), info.audio.bitrate ? fmtRate(info.audio.bitrate) : null],
       ]),
-      // How it is going, as opposed to what it is. Deliberately below the two
-      // track sections: this is a diagnosis and not part of identifying a
-      // file, and the rows only mean anything while something is playing.
       section(t('info.playback'), [
         [
           t('info.avsync'),
@@ -157,17 +138,13 @@
         [t('info.fps_actual'), info.playback.fpsActual ? fmtFps(info.playback.fpsActual) : null],
         [t('info.drop_decoder'), counter(player.dropDecoder)],
         [t('info.drop_vo'), counter(player.dropVo)],
-        // Read together with the two rows above, never on its own: which of
-        // them moved at the same moment is the whole diagnosis.
+        // Read with the two rows above: which of them moved at the same moment is the diagnosis.
         [t('info.stalls'), stallLine()],
         [
           t('info.cache_ahead'),
           info.playback.cacheAhead === null ? null : t('info.seconds', { value: Math.round(info.playback.cacheAhead) }),
         ],
       ]),
-      // Torrent state lives here rather than in chrome of its own: this panel
-      // already answers "what is this and how is it being played", and where
-      // the bytes are coming from is the same question.
       section(t('torrent.info'), [
         [t('torrent.info_peers'), ts && String(ts.peers)],
         [t('torrent.info_speed'), ts && fmtSpeed(ts.down_bps)],
@@ -176,8 +153,7 @@
     ].filter((s) => s.rows.length);
   });
 
-  /// The panel as plain text, for pasting into a forum post or an issue: the
-  /// rows the viewer is looking at, in their language.
+  /// The panel as plain text: the rows the viewer is looking at, in their language.
   async function copyInfo() {
     const text = sections
       .map((s) => [s.title, ...s.rows.map(([label, value]) => `${label}: ${typeof value === 'string' ? value : plainLine(value)}`)].join('\n'))
@@ -193,8 +169,7 @@
 </script>
 
 <Dialog title={t('info.title')} scrollable {onclose}>
-  <!-- Selectable, unlike the rest of the interface (app-wide user-select:
-       none): codec names and file names are what people copy out of here. -->
+  <!-- Selectable, unlike the rest of the interface: codec and file names are what people copy out of here. -->
   <div class="info-body" data-selectable>
     {#each sections as s (s.title)}
       <div class="info-section">{s.title}</div>
@@ -258,8 +233,7 @@
     color: var(--fg3);
   }
 
-  /* Codec names and file names are long and arbitrary; the dialog has a fixed
-     width, so this is the column that has to give. */
+  /* Long and arbitrary, in a dialog of a fixed width: this column has to give. */
   .info-value {
     flex: 1;
     min-width: 0;

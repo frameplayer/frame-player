@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// The menu of every text field: a right click on one, or the menu key in it, offers Cut, Copy, Paste and Select
-  /// all. Skathi has no menu of its own there. One for the page, mounted once, so a new field has it by being a
-  /// text field; what a field offers besides is `pasteAnd` (`field-edit.ts`).
+  /// The menu of every text field, on a right click or the menu key: Skathi has none of its own there. One for the page,
+  /// mounted once, so a new field has it by being a text field; what a field offers besides is `pasteAnd` (`field-edit.ts`).
   import { onMount } from 'svelte';
   import CardMenu, { type CardMenuState, type MenuRow } from '$lib/components/start/CardMenu.svelte';
   import { cleanText, editField, isSecret, pasteOffer, selectionOf, textFieldAt, undoKey, type TextField } from '$lib/field-edit';

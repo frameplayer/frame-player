@@ -1,8 +1,7 @@
 <script lang="ts">
-  /// Onboarding's import step: what the copy of version 1 found here would bring, one switch per
-  /// kind, all on. The counts are what the merge would take against what is here now, so a second
-  /// import offers only what is new. While version 1 is running nothing is read: the step says so
-  /// and waits (`import-v1.svelte.ts` looks again by itself); version 1 is never asked to quit.
+  /// Onboarding's import step: what the copy of version 1 found here would bring, one switch per kind, all on. The counts
+  /// are what the merge would take against what is here now. While version 1 is running nothing is read: the step waits
+  /// (`import-v1.svelte.ts` looks again by itself), and version 1 is never asked to quit.
   import { untrack } from 'svelte';
   import { IS_WINDOWS } from '$lib/platform';
   import { chooseOrigin, onboarding } from '$lib/onboarding.svelte';
@@ -12,17 +11,14 @@
   import { fmtSize } from '$lib/units';
 
   interface Props {
-    /// Under version 1's card of the `from` step, which says already that a copy was found: the
-    /// line saying so again is left out.
+    /// Under version 1's card of the `from` step, which says already that a copy was found.
     compact?: boolean;
   }
   let { compact = false }: Props = $props();
 
-  // Onboarding's version 1 card (and the last step's retry after a failed import): its values
-  // arrive after the store is read, change with the copy chosen, and leave with the settings'
-  // switch. The preview follows all three, so what the Habits step showed is what is imported. Not
-  // while the store is being read again (version 1 started, and is waited for): the preview stays
-  // as it was, or the Habits choices made over it would be taken for the preset's and replaced.
+  // Onboarding's version 1 card: its values arrive after the store is read, change with the copy chosen, and leave with
+  // the settings' switch, and the preview follows. Not while the store is being read again: the Habits choices made over
+  // the preview would be taken for the preset's and replaced.
   $effect(() => {
     if (!compact) return;
     const data = importV1.data;
@@ -34,13 +30,11 @@
   /// The folder chosen was not a portable copy.
   let notACopy = $state(false);
 
-  /// Compact (under version 1's card): the switches fold under one line saying what is brought, so
-  /// the panel stays near the step's height and the line reads as a section, not as another card.
-  /// A copy that failed opens them: what could not be copied is chosen there.
+  /// Compact: the switches fold under one line saying what is brought, so the panel stays near the step's height. A copy
+  /// that failed opens them: what could not be copied is chosen there.
   let opened = $state(false);
   const expanded = $derived(!compact || opened || importV1.failed === 'copy');
-  /// The line is there only with switches to fold: with none (nothing found, version 1 running, read
-  /// or nothing new) nothing is folded, the folder chooser included.
+  /// With no switches (nothing found, version 1 running, nothing new) nothing is folded, the folder chooser included.
   const foldable = $derived(
     compact &&
       !!importV1.source &&

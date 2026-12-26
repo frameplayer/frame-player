@@ -1,15 +1,7 @@
 <script lang="ts">
-  /// While the TV plays, this window is a remote — the picture is over there,
-  /// so the video area becomes a status card: the owner's «Тихий центр» in the
-  /// window and «Строка» in the mini player, on the accent's glow (2026-12-08).
-  ///
-  /// Opaque: mpv sits paused behind on the frame the cast started from, which
-  /// the television has long moved past, so no part of it shows — not through
-  /// the card, and not while the card is away for a fullscreen change (its
-  /// ground is drawn once more under the whole interface, `sk-cast-ground` in
-  /// shell/Root.svelte). It carries its own click handler because otherwise the
-  /// gesture the player is built around — click to pause — simply stops
-  /// existing the moment a cast starts.
+  /// While the TV plays, this window is a remote: the video area becomes a status card. Opaque, because mpv sits paused
+  /// behind on a frame the television has long moved past; its ground is drawn once more under the whole interface
+  /// (`sk-cast-ground` in shell/Root.svelte), for when the card is away during a fullscreen change.
   import { formatTime } from '$lib/format';
   import { t } from '$lib/i18n.svelte';
   import { fadeTo } from '$lib/loop';
@@ -21,23 +13,19 @@
   import Parts from './Parts.svelte';
 
   interface Props {
-    /// What is playing, by the same name the title bar shows. One line: nothing
-    /// in the page splits a name into a show and an episode, so the mock-up's
-    /// second line (the episode) is not drawn.
+    /// What is playing, by the same name the title bar shows.
     title: string;
     onclick: (e: MouseEvent) => void;
   }
 
-  /// A double click is the picture's (`onVideoDblClick` on the page's root, where it bubbles): fullscreen,
-  /// with the single click's pause still waiting canceled before it reaches the television. The card had
-  /// a handler of its own as well, and the two asked for fullscreen twice: in and straight back out.
+  /// A double click is the picture's (`onVideoDblClick` on the page's root, where it bubbles): with a handler here as
+  /// well, fullscreen would be asked for twice, in and straight back out.
   let { title, onclick }: Props = $props();
   const stateLine = $derived([
     cast.duration > 0 ? t('cast.position', { time: formatTime(cast.time), total: formatTime(cast.duration) }) : null,
     castStateLabel(),
   ]);
-  /// The dot before the state: steady while it plays, dim while paused, the accent and pulsing while
-  /// the television is not yet playing (connecting, preparing, converting, buffering).
+  /// The dot before the state: the accent and pulsing while the television is not yet playing.
   /** The waiting dot's pulse (1.2 s each way, to 0.25; still under reduced motion). */
   const dotWait = fadeTo(0.25, 1200, true);
   const dot = $derived(cast.state === 'playing' ? 'play' : cast.state === 'paused' ? 'hold' : 'wait');
@@ -49,16 +37,11 @@
   const stop = (e: Event) => e.stopPropagation();
 </script>
 
-<!-- The status card covers the video area, so without a handler of its own
-     the gesture the player is built around — click to pause — simply stops
-     existing the moment a cast starts. It routes to the same deferred path
-     as the video underneath. -->
+<!-- A click on the card is a click on the picture: it goes to the same deferred path as the video underneath. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<!-- It stands for the picture in the drag too (`data-drag-surface`, read by
-     `onVideoPointerDown`): a press on the card's ground or its words moves the
-     window as a press on the picture does, the button keeps its own press.
-     The words take no pointer (below), so a press on them is the box's. -->
+<!-- In a drag too (`data-drag-surface`, read by `onVideoPointerDown`): a press on the ground or the words moves the
+     window, the button keeps its own press. -->
 <div
   class="overlay castscreen cast-ground"
   data-drag-surface
@@ -68,11 +51,9 @@
   }}
 >
   {#if mini.on}
-    <!-- The mini player (M1, «Строка»). Its own controls stay its own (MiniButton.svelte): the way back
-         in the top left corner, play and pause in the middle, the seekbar with its two times along the
-         bottom, all shown under the pointer. At rest: the television in a chip top left, the title and
-         the state bottom left. Under the pointer the chip steps right of the way back, and ending the
-         cast takes the free top right corner; the title gives way to the seekbar. -->
+    <!-- The mini player. Its own controls stay its own (MiniButton.svelte), shown under the pointer: the chip then steps
+         right of the way back, ending the cast takes the free top right corner, and the title gives way to the
+         seekbar. -->
     <!-- Away while the seekbar is held: the finer drag's hint (PreciseHint.svelte) stands in the same place. -->
     {#if !seek.dragging}
       <span class="cs-mini-chip">
@@ -94,7 +75,7 @@
       <Glyph name="here" size={18} />
     </button>
   {:else}
-    <!-- The window (F1, «Тихий центр»): one centered column between the bars. -->
+    <!-- The window: one centered column between the bars. -->
     <div class="castscreen-box" data-drag-surface>
       <span class="castscreen-on">
         <CastIcon kind={cast.kind ?? 'tv'} size={19} />
@@ -122,11 +103,9 @@
 </div>
 
 <style>
-  /* The ground is `.cast-ground` (app.css): the accent's glow, one rule with the ground drawn under the
-     interface through a fullscreen change (`sk-cast-ground`, shell/Root.svelte) and the macOS cover over the
-     video layer (child.rs `set_covered`), so the hand-over between them does not show. Until beta.86 the card
-     was 84 % with a blur, letting the paused frame ghost through as "what is on the TV"; it read as a stale
-     picture. */
+  /* The ground is `.cast-ground` (app.css), one rule with the ground drawn under the interface through a fullscreen
+     change (`sk-cast-ground`, shell/Root.svelte) and the macOS cover over the video layer (child.rs `set_covered`), so
+     the hand-over between them does not show. */
 
   /* Between the two bars. */
   .castscreen-box {
@@ -140,8 +119,7 @@
     text-align: center;
   }
 
-  /* The words are the card's ground for a press: a drag started on the title
-     moves the window, and a click on it is the box's click. */
+  /* The words are the card's ground for a press. */
   .castscreen-on,
   .castscreen-title,
   .castscreen-state,
@@ -183,7 +161,7 @@
     letter-spacing: var(--tight2);
     overflow-wrap: anywhere;
     text-wrap: balance;
-    /* Three lines at most, two in a low window: a longer name pushed the button under the control bar. */
+    /* Three lines at most, two in a low window, or a long name pushes the button under the control bar. */
     display: -webkit-box;
     -webkit-line-clamp: 3;
     line-clamp: 3;
@@ -259,13 +237,10 @@
     }
   }
 
-  /* The mini player (the block above). Its corners are 30px squares 10px in (MiniButton.svelte), play a
-     64px circle in the middle, the seekbar with its times the bottom 46px or so (`.osc.pip` in
-     Overrides.svelte), all of them there only under the pointer (`.idle-ui` away). */
-  /* The television: a chip of the corner buttons' own shape and material (MiniButton.svelte `.mini-corner`:
-     30px high, 10px in from the top and the side, an 8px radius, the same plate), so under the pointer it
-     stands as a third control in their row, 8px right of the way back, and at rest in the way back's place.
-     It is a label: no pointer, no hover. */
+  /* The mini player. Its corners are 30px squares 10px in (MiniButton.svelte), play a 64px circle in the middle, the
+     seekbar with its times the bottom 46px or so (`.osc.pip` in Overrides.svelte), shown only under the pointer
+     (`.idle-ui` away). The television's chip has the corners' shape and material (`.mini-corner`), and is a label: no
+     pointer, no hover. */
   .cs-mini-chip {
     position: absolute;
     top: 10px;
@@ -294,8 +269,7 @@
     transform: none;
   }
 
-  /* Under 160px of height the chip's row comes within a few px of play's circle (its top is half the height
-     less 32px, the row's bottom 40px): under the pointer the chip goes, and comes back at rest. */
+  /* Under 160px of height the chip's row comes within a few px of play's circle: under the pointer the chip goes. */
   @media (max-height: 159px) {
     .cs-mini-chip {
       opacity: 0;
@@ -368,8 +342,7 @@
     }
   }
 
-  /* Tall enough that the two lines stand clear of the times under them and of play over them (its
-     lower edge is half the height less 32px over the bottom): the line stays, lifted over the times. */
+  /* Tall enough for the two lines between play and the times: the line stays, lifted over the times. */
   @media (min-height: 250px) {
     .cs-mini-line {
       opacity: 1;

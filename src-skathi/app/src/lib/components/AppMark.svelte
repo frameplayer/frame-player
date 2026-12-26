@@ -1,17 +1,14 @@
 <script lang="ts">
   import type { MarkShape } from '$lib/mark-home';
 
-  /// The app's mark as the icon draws it (`icons/icon-macos.svg`): amber corners on a gradient and a
-  /// pale cream triangle. Never the accent: the mark is the app's, wherever it stands (the title bar,
-  /// About, the news badge). The size is the caller's (`class`).
+  /// The app's mark as the icon draws it (`icons/icon-macos.svg`). Never the accent: the mark is the app's, wherever it
+  /// stands. The size is the caller's (`class`).
   ///
-  /// `bright` (the title bar's mark): also the mark in two flat colors, each path a `currentColor`
-  /// mask, shown instead while what stands over an HDR picture is brighter than SDR white
-  /// (`html[data-hdr-text]`, shell/hdr-text.svelte.ts). A gradient or a color of the SVG's own is
-  /// clipped at SDR white by Skathi; only `currentColor` takes a color above it.
+  /// `bright` (the title bar's mark): also the mark in two flat colors, shown instead while what stands over an HDR picture
+  /// is brighter than SDR white (`html[data-hdr-text]`, shell/hdr-text.svelte.ts). Skathi clips a gradient or a color of
+  /// the SVG's own at SDR white; only `currentColor` takes a color above it.
   ///
-  /// `shape`: another drawing of the same two parts (the title bar's mark on its way to a house,
-  /// mark-home.ts); none is the mark itself.
+  /// `shape`: another drawing of the same two parts (mark-home.ts, the mark on its way to a house); none is the mark.
   let { class: cls = '', bright = false, shape = null }: { class?: string; bright?: boolean; shape?: MarkShape | null } =
     $props();
   const uid = $props.id();

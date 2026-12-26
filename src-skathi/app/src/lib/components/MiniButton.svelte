@@ -1,14 +1,9 @@
 <script lang="ts">
-  /// The mini player's own controls, as the system's picture in picture has them (the owner,
-  /// 2026-12-02): the way back to the window in the top left corner and play and pause in the middle of
-  /// the picture. No close button (the owner, later the same day): the keys and the window's own close
-  /// stay. The seekbar with its two times is the control bar's
-  /// (Osc.svelte, `.pip`), which has no row of buttons here. All of it fades with the rest of the
-  /// interface (`.idle-ui` on the page's root) and is not there outside the mini player. A click on
-  /// the picture and the keys do what they did.
+  /// The mini player's own controls, as the system's picture in picture has them: the way back to the window in the top
+  /// left corner and play and pause in the middle of the picture. No close button: the keys and the window's own close
+  /// stay. The seekbar is the control bar's (Osc.svelte, `.pip`), which has no row of buttons here.
   ///
-  /// The corner is a rounded square as the system's: its radius is no answer to the window's own
-  /// corner, which the system decides, and it stands 10px in from it.
+  /// The corner's radius is no answer to the window's own corner, which the system decides; it stands 10px in from it.
   import { deferWhileResizing, forgetDeferred } from '$lib/chrome.svelte';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
   import { t } from '$lib/i18n.svelte';
@@ -22,12 +17,9 @@
 
   const stop = (e: Event) => e.stopPropagation();
 
-  /// The hover preview's picture where the host draws it (an HDR file playing as HDR, and the exact frame
-  /// under a resting cursor: `thumbs.layered`) is a native layer under the whole page, so this button,
-  /// page content, would paint over it where the two meet; the preview's outline, page content too and
-  /// later in the page, stays over the button. The button is therefore cut where that layer is: a
-  /// `clip-path` with the layer's rounded box as a hole, in the button's own coordinates, so what is left
-  /// of it is what the page's own frame (an SDR storyboard cell) would have left uncovered.
+  /// The preview the host draws (`thumbs.layered`: an HDR film, an exact frame) is a native layer under the whole page, so
+  /// this button would paint over it where the two meet. The button is cut there: a `clip-path` with the layer's rounded
+  /// box as a hole, in the button's own coordinates.
   let playEl = $state<HTMLElement | null>(null);
   let playCut = $state('');
   $effect(() => {
@@ -37,8 +29,8 @@
       return;
     }
     const el = playEl;
-    // The box changes on a hover move, but an exact frame can also arrive while the window is resized by
-    // hand, and nothing reads a box from script then: put off to the release (`deferWhileResizing`).
+    // An exact frame can arrive while the window is resized by hand, and nothing reads a box from script then: put off
+    // to the release.
     const measure = () => {
       const r = el.getBoundingClientRect();
       const x = b.x - r.left;
@@ -73,9 +65,8 @@
     </svg>
   </button>
   {#if player.hasFile}
-    <!-- Away while the seekbar is held: the drag's popup stands where it is, and in the smallest mini
-         player the two would overlap. Not rendered rather than faded: the class's opacity was not
-         drawn over this button's drop-shadow (task 11's captures), and a hidden button takes no click. -->
+    <!-- Away while the seekbar is held: the drag's popup would overlap it in the smallest mini player. Not rendered rather
+         than faded: the class's opacity is not drawn over this button's drop-shadow, and a hidden button takes no click. -->
     {#if !seek.dragging}
     <button
       bind:this={playEl}
@@ -141,7 +132,7 @@
     color: #fff;
   }
 
-  /* Play and pause in the picture's middle, white with a shade under it and no plate, as the system's. */
+  /* White with a shade under it and no plate, as the system's. */
   .mini-play {
     position: absolute;
     left: 50%;
@@ -161,8 +152,6 @@
     transition: opacity var(--chrome-fade, 0.25s) ease;
   }
 
-  /* Across the picture, the plate in its middle: a box hung from the middle shrank to the half of the
-     width right of it and cut the line in the smallest mini player. */
   .mini-play svg {
     width: 44px;
     height: 44px;

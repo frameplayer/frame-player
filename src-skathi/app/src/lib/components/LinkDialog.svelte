@@ -1,8 +1,6 @@
 <script lang="ts">
-  /// The "open a link" box: a URL, a magnet, a .torrent or a torrent RSS feed —
-  /// plus the way in for
-  /// a .torrent *file*, which is the one thing a box that takes text cannot
-  /// accept and the reason torrent support used to be invisible here.
+  /// The "open a link" box: a URL, a magnet, a .torrent or a torrent RSS feed, plus the way in for a .torrent *file*,
+  /// which a box that takes text cannot accept.
   import { openUrl } from '$host/app';
   import { managesYtdlp } from '$host/system';
   import Dialog from '$lib/components/Dialog.svelte';
@@ -19,8 +17,7 @@
   import { ytdlp } from '$lib/player.svelte';
 
   interface Props {
-    /// The box's own state, owned by the page: it survives the dialog closing
-    /// (a failed link reopens it with the same text and an explanation).
+    /// The box's own state, owned by the page: a failed link reopens the dialog with the same text and an explanation.
     link: {
       value: string;
       failed: boolean;
@@ -30,8 +27,7 @@
       titles: Record<string, string>;
       inputEl: HTMLInputElement | undefined;
     };
-    /// The yt-dlp install/update button's progress, which is the page's: the
-    /// download outlives this dialog being closed and reopened.
+    /// The yt-dlp button's progress, owned by the page: the download outlives this dialog.
     ytdlpBusy: boolean;
     ytdlpPct: number | null;
     /// A feed is being read or one of its torrents fetched.
@@ -53,9 +49,8 @@
 </script>
 
 <Dialog title={t('link.title')} variant="link" {onclose}>
-  <!-- The field's box is the row, and the input in it is bare and of a fixed height, as the settings'
-       search is: an input of its own 44px (`min-height` and padding) was drawn by Skathi with its
-       text and its caret's area up from the box's middle (beta.67). -->
+  <!-- The field's box is the row, and the input in it is bare and of a fixed height: Skathi draws an input 44px high by
+       `min-height` and padding with its text up from the middle. -->
   <div class="link-field">
     <Glyph name="link" size={17} />
   <input
@@ -69,8 +64,7 @@
     bind:value={link.value}
     {@attach pasteAnd(() => ({ label: t('link.paste_open'), off: torrent.resolving || feedBusy, run: onSubmit }))}
     onkeydown={(e) => {
-      // Enter submits and Escape closes from inside the field, where the
-      // window-level handler never sees them.
+      // From inside the field, where the window-level handler never sees them.
       if (e.key === 'Enter') { e.preventDefault(); onSubmit(); }
       if (e.key === 'Escape') { e.preventDefault(); onclose(); }
       e.stopPropagation();
@@ -82,11 +76,8 @@
     </button>
   {/if}
   </div>
-  <!-- Resolving a magnet is a DHT lookup, routinely ten seconds and
-       occasionally a minute, so the dialog stays up and says what it is
-       waiting for rather than closing on a black window. -->
-  <!-- A feed read comes first because it comes first in time: the magnet
-       resolve that may follow it has its own line below. -->
+  <!-- Resolving a magnet is a DHT lookup, routinely ten seconds and occasionally a minute: the dialog stays up and says
+       what it is waiting for. A feed read comes first in time. -->
   {#if feedBusy}
     <div class="link-progress">
       <span class="loading-spin" {@attach spin}></span>
@@ -116,9 +107,7 @@
       text={t(!managesYtdlp ? 'link.failed_here' : ytdlp.present ? 'link.failed_stale' : 'link.failed_missing')}
     />
   {:else if isFeedLink(link.value)}
-    <!-- Said as soon as the link is recognized, so what pressing "Open" will do
-         differently — remember the feed and watch it — is known before it is
-         done rather than discovered in the torrent list a week later. -->
+    <!-- Said as soon as the link is recognized: "Open" will remember the feed and watch it. -->
     <div class="setting-hint">{t('link.feed_tip')}</div>
   {:else}
     <div class="setting-hint">{t(ytdlp.present ? 'link.hint_ytdlp' : 'link.hint_plain')}</div>
@@ -127,10 +116,8 @@
     <div class="menu-title link-recent-title">{t('link.recent')}</div>
     <div class="link-recent">
       {#each link.recent as url (url)}
-        <!-- Two controls, so the row is a flex container: opening the
-             link is the row, forgetting it is the cross. Every ancestor
-             between the ellipsized name and the dialog's fixed width
-             needs `min-width: 0`, or the row grows to the name instead. -->
+        <!-- Every ancestor between the ellipsized name and the dialog's fixed width needs `min-width: 0`, or the row grows to
+             the name instead. -->
         <div class="link-recent-row">
           <button
             class="link-recent-item"
@@ -157,14 +144,8 @@
     </div>
   {/if}
   {#snippet footer()}
-    <!-- The one thing this dialog could not do, and the reason torrent
-         support was invisible in it: a magnet is pasted, but a
-         `.torrent` is a *file* — there is nothing to type, so a box that
-         only takes text silently excluded half of how torrents arrive.
-         Sits at the left, away from the primary action, because it is
-         the other route rather than a variant of this one; the tooltip
-         names dropping, which is the cheaper gesture of the two and
-         which nothing on screen would otherwise reveal. -->
+    <!-- At the left, away from the primary action: the other route, not a variant of this one. Its tooltip names
+         dropping, which nothing else on screen reveals. -->
     <button
       class="btn-outline"
       data-tip={t('link.torrent_file_tip')}
@@ -174,14 +155,9 @@
       <Glyph name="file" />{t('link.torrent_file')}
     </button>
     <span class="dlg-space"></span>
-    <!-- Offered only for the copy we installed: someone else's yt-dlp is
-         their package manager's to update, and pressing -U on it would
-         either fail or start a fight. -->
+    <!-- Offered only for the copy we installed: someone else's yt-dlp is their package manager's to update. -->
     {#if managesYtdlp && (!ytdlp.present || (link.failed && ytdlp.managed))}
-      <!-- The progress is the button's own fill rather than a separate
-           bar: a 36 MB download over a slow link otherwise leaves a
-           button saying "downloading…" for a minute, which is
-           indistinguishable from one that has hung. -->
+      <!-- The progress is the button's own fill: a 36 MB download over a slow link would otherwise look hung. -->
       <button
         class="btn-outline"
         class:progressing={ytdlpPct !== null}
@@ -256,8 +232,7 @@
     padding: 14px 0 4px;
   }
 
-  /* Shown only while the field is empty: once something is typed the list is
-     about the past and the field is about the present. */
+  /* Shown only while the field is empty. */
   .link-recent {
     display: flex;
     flex-direction: column;
@@ -267,10 +242,7 @@
   .link-recent-row {
     display: flex;
     align-items: center;
-    /* The dialog is a fixed width and the name is arbitrary. Without this the
-       row grows to the name instead of letting it ellipsize — `min-width: auto`
-       is the default on a flex item, and it has to be cleared on every ancestor
-       between the label and the fixed box, not only on the label. */
+    /* See the markup: cleared on every ancestor of the name. */
     min-width: 0;
     padding-right: 6px;
     border-radius: var(--r1);
@@ -329,9 +301,8 @@
     font-size: 12.5px;
   }
 
-  /* Always on screen, never faded in: taking a 1.4px stroke off full opacity
-     makes the engine re-rasterize it and the glyph visibly twitches in
-     WKWebView. The strengths are color. */
+  /* Never faded in: a 1.4px stroke taken off full opacity is re-rasterized and twitches (WKWebView). The strengths are
+     color. */
   .link-recent-forget {
     color: var(--fg3);
   }
@@ -354,9 +325,7 @@
     margin-left: auto;
   }
 
-  /* The hint's own 5px glues it to the line above, which here is a live status
-     rather than a label — the same problem the language pills had, and fixed the
-     same way: a sibling rule, so it holds wherever the pair occurs. */
+  /* The hint's own 5px glues it to the line above, which here is a live status rather than a label. */
   .link-progress + .setting-hint {
     margin-top: 11px;
   }

@@ -1,16 +1,11 @@
 <script lang="ts">
-  /// Onboarding's `from` step: where the viewer comes from, as one card per player — version 1 where
-  /// its data was found, the players this system has a preset for (those on this machine first, with
-  /// the icon their own installation shows), and this player's own. A card is the preset itself,
-  /// applied as it is picked (`chooseOrigin`): the Habits step after it is already set as that player
-  /// has it. Version 1's card opens the import's switches; the import runs at the last step's button.
+  /// Onboarding's `from` step: where the viewer comes from, one card per player: version 1 where its data was found, the
+  /// players this system has a preset for (those on this machine first), and this player's own. A card is the preset itself,
+  /// applied as it is picked (`chooseOrigin`). Version 1's opens the import's switches; the import runs at the last step's
+  /// button.
   ///
-  /// A player that is not installed has no icon of its own here: no other player's artwork ships
-  /// with this one (YouTube's included: its mark is Google's), so its card shows a neutral tile.
-  /// This player's own cards, and version 1's, show their own icons (`PlayerMark`).
-  ///
-  /// One card per row, the name and its line side by side: two columns left a name like
-  /// "Frame Player 1" breaking inside itself in a panel this narrow.
+  /// A player that is not installed shows a neutral tile: no other player's artwork ships with this one, YouTube's
+  /// included.
   import Glyph from '$lib/components/start/Glyph.svelte';
   import PlayerMark from '$lib/components/PlayerMark.svelte';
   import ImportChoices from '$lib/components/ImportChoices.svelte';

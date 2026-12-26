@@ -1,20 +1,15 @@
 <script lang="ts">
-  /// What an audio file shows instead of a picture: its cover over a blurred
-  /// copy of itself, the title, the artist and the album, and the line of the
-  /// lyrics being sung. See `audio-screen.svelte.ts` for when it is up and
-  /// where each of those comes from.
+  /// What an audio file shows instead of a picture: its cover over a blurred copy of itself, the title, the artist and the
+  /// album, and the line of the lyrics being sung (`audio-screen.svelte.ts`).
   ///
-  /// Takes no pointer events at all: a click on it is a click on the video —
-  /// pause, a double click for fullscreen, the wheel for the volume — which
-  /// `onVideoClick` only answers when the click lands on the player itself.
+  /// Takes no pointer events: a click on it is a click on the video, which `onVideoClick` only answers when it lands on the
+  /// player itself.
   import AudioGround from '$lib/components/AudioGround.svelte';
   import { audioScreen } from '$lib/audio-screen.svelte';
   import { player } from '$lib/player.svelte';
   import Parts from './Parts.svelte';
 
   const byline = $derived(audioScreen.tags.artist);
-  // The same separator the track menus put between a track's name and its
-  // language: two facts about one thing, not a list.
   const album = $derived([audioScreen.tags.album, audioScreen.tags.year]);
   const hasAlbum = $derived(album.some(Boolean));
 </script>
@@ -56,14 +51,11 @@
     inset: 0;
     overflow: hidden;
     pointer-events: none;
-    /* The screen's own box, asked by the `@container` rules below. Since the Skathi pin `9d8757e3` a container
-       query no longer costs every screen a whole restyle at each step of a live resize (it did on `06671c4e`,
-       KNOWN-ISSUES 89): measured the same or faster, and the same pictures, against the window-size version. */
+    /* The screen's own box, asked by the `@container` rules below. */
     container-type: size;
   }
 
-  /* The space between the title bar and the control bar, so neither ever
-     covers the cover. */
+  /* The space between the title bar and the control bar. */
   .audio-body {
     position: absolute;
     inset: calc(var(--top-reach, 48px) + 8px) 40px calc(var(--bar-floor, 98px) + 12px);
@@ -92,10 +84,10 @@
     display: block;
   }
 
-  /* A cover with a border of its own (cover-edge.ts), on that border's color. A square clears a round corner
-     when it stands 0.293 of the radius in from the sides (1 - 1/sqrt 2), and 2px more leave a line at the
-     corner. The border's own thickness counts towards both, so a thick one stands as it is. Never more than a tenth of the card,
-     which has no size at all in the smallest mini player. */
+  /* A cover with a border of its own (cover-edge.ts), on that border's color. A square clears a round corner when it
+     stands 0.293 of the radius in from the sides (1 - 1/sqrt 2), and 2px more leave a line at the corner; the border's own
+     thickness counts towards both. Never more than a tenth of the card, which has no size at all in the smallest mini
+     player. */
   .audio-cover.edged {
     box-sizing: border-box;
     padding: max(0px, min(var(--size) * 0.1, calc(var(--r2) * 0.3 + 2px - var(--size) * var(--line))));
@@ -131,9 +123,8 @@
   }
 
   .audio-title {
-    /* The clamp clips at the box, and lines this tight are shorter than the letters: Onest's "g" goes 0.241em
-       below the baseline where the line leaves 0.228, and "Å" over its top. The padding is the room they need,
-       taken back by the margins. */
+    /* The clamp clips at the box, and lines this tight are shorter than the letters: Onest's "g" goes 0.241em below the
+       baseline where the line leaves 0.228. The margins take the padding back. */
     padding: 0.1em 0;
     margin: -0.1em 0 calc(4px - 0.1em);
     font-size: 36px;
