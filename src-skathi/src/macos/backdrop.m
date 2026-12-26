@@ -1,16 +1,12 @@
-// mpv's drawable as the picture of `<sk-layer name="video">` (Skathi's `Layer::picture`, #129):
-// while a backdrop effect reads it, each drawable is handed to the picture surface in the command
-// buffer that presents it. Skathi copies it on a queue of its own after a GPU wait on our event,
-// which this command buffer signals once the frame is written, so nothing waits on the CPU.
+// mpv's drawable as the picture of `<sk-layer name="video">` (Skathi's `Layer::picture`;
+// backdrop.rs): each drawable is handed over in the command buffer that presents it. Skathi copies
+// it on a queue of its own after a GPU wait on our event, so nothing waits on the CPU.
 //
-// The strip (FPUI_GLASS_STRIP, backdrop.rs): only the drawable's bottom rows are handed over, copied
-// into a ring of three textures of the strip's size; the `<sk-layer>` fits that picture with
-// `object-fit: contain; object-position: 50% 100%`, so it lands on the bottom of the video's box.
-// The whole picture (strip 0, or a strip as tall as the drawable) goes as the drawable itself for
-// SDR. HDR drawables (BGR10A2Unorm, PQ) are mapped, strip only, into the 8-bit ring: PQ to linear
-// BT.709 with SDR white at 100 nits, identity to 0.8 and a shoulder above, sRGB-encoded. The window
-// stays SDR, and Skathi takes 8-bit sRGB or half-float frames only; a half-float frame would be
-// clipped at 1.0 in an SDR window.
+// The strip (FPUI_GLASS_STRIP) is copied into a ring of three textures. The whole picture goes as
+// the drawable itself for SDR. HDR drawables (BGR10A2Unorm, PQ) are mapped, strip only, into the
+// 8-bit ring: PQ to linear BT.709 with SDR white at 100 nits, identity to 0.8 and a shoulder above,
+// sRGB-encoded. The window stays SDR, and Skathi takes 8-bit sRGB or half-float frames only;
+// half-float would be clipped at 1.0.
 #import <Metal/Metal.h>
 #import <os/lock.h>
 #include <stdio.h>
@@ -20,9 +16,9 @@
 // The ring is the render thread's, except `fp_backdrop_trim` (the watch thread): under this lock.
 static os_unfair_lock sRingLock = OS_UNFAIR_LOCK_INIT;
 static id<MTLTexture> sRing[RING];
-// Each slot's texture lies in a buffer of its own, kept while it is large enough: the strip changes
-// width at every step of an animated resize (measured: a new texture per frame, 30 in a 0.6 s
-// resize), and a new view on the same memory costs no allocation. Grown with 25 % to spare.
+// Each slot's texture lies in a buffer of its own, kept while it is large enough and grown with 25
+// % to spare: an animated resize changes the strip's width at every step, and a new view on the
+// same memory costs no allocation.
 static id<MTLBuffer> sBuf[RING];
 static uint64_t sRelease[RING]; // the release value Skathi's copy of each slot signals
 static int sNext;
@@ -113,12 +109,11 @@ static int ring_slot(id<MTLDevice> dev, NSUInteger w, NSUInteger h, uint64_t rel
 }
 
 /// Prepares the drawable texture `src` for the picture surface, in the command buffer that presents
-/// it: `*out` the texture to present (the drawable's own, or a ring slot its bottom `strip` rows
-/// were copied or mapped into; `strip` 0 or at least the drawable's height: all of it),
-/// `*event`/`*value` the shared event and value this command buffer signals once `*out` is
-/// written. `released` is Skathi's release event's value: a ring slot is reused only once its last
-/// copy is done. Returns the ring slot, -1 for the drawable itself, -2 when nothing can be given
-/// (a format not handled, or every slot still being copied).
+/// it: `*out` the texture to present (the drawable's own, or a ring slot with its bottom `strip`
+/// rows; `strip` 0 or at least the drawable's height: all of it), `*event`/`*value` what this
+/// command buffer signals once `*out` is written. `released` is Skathi's release event's value: a
+/// ring slot is reused only once its last copy is done. Returns the ring slot, -1 for the drawable
+/// itself, -2 when nothing can be given (a format not handled, or every slot still being copied).
 int fp_backdrop_prepare(void *cbp, void *srcp, uint32_t strip, uint64_t released, void **out, void **event, uint64_t *value, int *hdr) {
     id<MTLCommandBuffer> cb = (__bridge id<MTLCommandBuffer>)cbp;
     id<MTLTexture> src = (__bridge id<MTLTexture>)srcp;
@@ -179,11 +174,9 @@ int fp_backdrop_prepare(void *cbp, void *srcp, uint32_t strip, uint64_t released
     return slot;
 }
 
-// Present-with-page (FPUI_GLASS_SYNC, backdrop.rs `sync_mode`): while the glass reads the picture, the drawable is
-// not presented by its command buffer but held here, and presented right after Skathi submits the
-// page frame that took its picture (`fp_backdrop_release_held`, backdrop.rs), so the picture and
-// the glass over it reach the same refresh. A newer drawable presents an older one still held; a
-// held one is presented anyway after `fallback_ms` (a page that stopped repainting).
+// Present-with-page (FPUI_GLASS_SYNC, backdrop.rs `sync_mode`): the drawable is held here and presented after
+// Skathi submits the page frame that took its picture (`fp_backdrop_release_held`). A newer drawable presents an
+// older one still held; a held one is presented anyway after `fallback_ms` (a page that stopped repainting).
 #import <QuartzCore/QuartzCore.h>
 #import <os/lock.h>
 #import <stdatomic.h>
@@ -192,9 +185,9 @@ static id<CAMetalDrawable> sHeld;
 static uint64_t sHeldSeq;
 static long sHeldBy[3]; // presented by: page, fallback, superseded
 static double sHeldAt, sHeldSum, sHeldMax; static long sHeldN;
-// glass3 (FPUI_BENCH=1): a held drawable presented by `[d present]` gets no presentedTime from Core
-// Animation (measured: 0 for every one), so under the benchmark it goes through a command buffer of
-// its own, which does report it.
+// FPUI_BENCH=1: a held drawable presented by `[d present]` gets no presentedTime from Core
+// Animation (always 0), so under the benchmark it goes through a command buffer of its own, which
+// does report it.
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -300,23 +293,18 @@ uint64_t fp_backdrop_flush_held(void) {
     return seq;
 }
 
-// ---- a new size's first drawable goes with the layer's new frame --------------------------------------
+// ---- a new size's first drawable goes with the layer's new frame (KNOWN-ISSUES 45) ----------------------
 //
 // A placement of another size sets the layer's frame in the main thread's transaction, which reaches the
-// screen with the window's own new size 50 to 100 ms later in onboarding (measured: the page is painted at
-// the new size first). The render thread meanwhile draws the new size in a few ms and presents it, so for
-// most of every step of a resize the screen has the window and the layer at the old size with the new size's
-// picture in them, scaled by the layer's gravity. For a picture laid out in the window (the demo's sun) that
-// is the picture at another scale than its window calls for, for as long as the resize lasts.
+// screen 50 to 100 ms later in onboarding, while the render thread draws the new size in a few ms; presented
+// by itself, that picture would stand scaled in the old window and layer.
 //
-// So the first drawable of a new size is kept by the render thread (`fp_resize_hold`) and goes with the
-// frame: the placement waits a few ms for it and presents it in its own transaction
-// (`presentsWithTransaction`, `fp_resize_present`), so the two arrive as one change. That happens once a turn
-// of the run loop: a second placement before the transaction is committed would wait for a drawable the
-// layer cannot hand out (its pool is two, one on screen and one in the transaction; measured: the placement's
-// whole wait, every time). Such a drawable, and one that came too late for the wait, is presented when the
-// turn's transaction has been committed (`after_commit`). Until its size's frame is on its way no drawable
-// of another size is shown, nor after it (one drawn for a size already replaced).
+// So the first drawable of a new size is kept by the render thread (`fp_resize_hold`), and the placement
+// waits a few ms for it and presents it in its own transaction (`fp_resize_present`). Once a turn of the run
+// loop: a second placement before the commit would wait for a drawable the layer cannot hand out (its pool is
+// two, one on screen and one in the transaction). Such a drawable, and one too late for the wait, is
+// presented when the turn's transaction has been committed (`after_commit`). No drawable of another size is
+// shown before its size's frame is on its way, nor after it.
 static os_unfair_lock sSizeLock = OS_UNFAIR_LOCK_INIT;
 static id<CAMetalDrawable> sSizeHeld;
 static dispatch_semaphore_t sSizeReady;
@@ -328,8 +316,7 @@ static BOOL sSizeOpen, sSizeIsReady, sSizeShown;
 static BOOL sSizeUncommitted, sSizeArmed;
 
 // Main thread: `d` presented as part of the current transaction, so it cannot reach the screen before a
-// frame committed earlier. An async present can: the window's new size takes 50 to 100 ms from its commit
-// to the screen (measured), and a drawable presented by itself in that time is shown at once.
+// frame committed earlier, as an async present can.
 static void present_in_transaction(id<CAMetalDrawable> d) {
     if (!d) return;
     CAMetalLayer *layer = (CAMetalLayer *)d.layer;
@@ -458,10 +445,8 @@ void fp_backdrop_hold_stats(long *out, double *ms) {
 
 // ---- the window out of sight and back (KNOWN-ISSUES 63) ------------------------------------------------
 //
-// While the window cannot be seen (covered by other windows, minimized, its app hidden, another Space) the page
-// draws nothing: its layer keeps the last frame, glass included, and that is what the system shows the moment
-// the window is back, over a video that went on. The page's first frame then composites the picture it was
-// last handed, as old. backdrop.rs `fp_backdrop_window_seen` has the picture handed over anew as the window
+// While the window cannot be seen the page draws nothing: its layer keeps the last frame, glass included, over
+// a video that goes on. backdrop.rs `fp_backdrop_window_seen` has the picture handed over anew as the window
 // returns. FPUI_GLASS_LOG: every change of what the player's window can be seen as, on the logs' clock.
 #import <AppKit/AppKit.h>
 extern double fp_now_ms(void);

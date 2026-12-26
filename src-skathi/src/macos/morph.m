@@ -1,12 +1,9 @@
 // The mini player's way in and out as one animated change of the window's frame (morph.rs).
 //
-// The window's frame is stepped once per display frame from a CADisplayLink on its content view, as the
-// fullscreen transition without a Space steps it (fullscreen.m `fp_animate`), eased by the time each step will
-// be on screen. While it runs the picture is mpv's last drawable held and scaled by Core Animation with the
-// window (child.rs `freeze`), and the page's views are hidden: no page frame is laid out mid-way, so neither
-// the controls nor a placement a frame behind the window can show. The target is clamped here, in AppKit's
-// own coordinates, into the visible frame of the screen it is on, and the mini player's corner is counted
-// from the visible frame of the screen the window is on: no conversion through the page's screen and scale.
+// Stepped once per display frame from a CADisplayLink on the content view, eased by the time each step will be
+// on screen, while the picture is mpv's last drawable held and scaled (child.rs `freeze`) and the page's views
+// are hidden. The target is clamped here, in AppKit's own coordinates, into the visible frame of the screen it
+// is on, with no conversion through the page's screen and scale.
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -39,9 +36,9 @@ extern void fpui_tab_lock(NSWindow *w, int on);
 @end
 
 static FPMorph *g_morph;
-// The page's views (Skathi's GPUI views) keep their size while a way runs: hidden, they are not seen, and
-// sized with every step they laid the page out at every step on the main thread, which held the steps 10-65 ms
-// apart (measured). They take the window's size once, at the end.
+// The page's views (Skathi's GPUI views) keep their size while a way runs and take the window's once, at the
+// end: sized with every step they lay the page out each time on the main thread, though hidden (steps 10-65 ms
+// apart).
 static NSMutableArray<NSView *> *g_pinned;
 static NSMutableArray<NSNumber *> *g_pinnedMasks;
 static void fp_pin_page(NSWindow *window) {
@@ -91,12 +88,10 @@ static void fp_morph_log(NSString *what) {
     [self catchUp:link.targetTimestamp frame:frame];
     [self stepAt:link.targetTimestamp];
 }
-// The first step waits for the main thread to be free: three display link frames on time in a row (a fit: one,
-// `settleFrames`), 150 ms at most. The page switches mode as the way starts (the picture held, its views hidden), and
-// that is a restyle of the whole page (`restyle_all`, 45 and 25 ms in two frames, measured) which, landing after the
-// first steps, held the window still mid-way. Done before, it is a hold of the frame where it stands, which nobody
-// sees as a jerk.
-// `FPUI_MORPH_SETTLE=0`: at once, for measuring against.
+// The first step waits for the main thread to be free: three display link frames on time in a row (a fit:
+// `settleFrames`), 150 ms at most. The page switches mode as the way starts, and that restyle of the whole page (45
+// and 25 ms in two frames) would hold the window still mid-way. `FPUI_MORPH_SETTLE=0`: at once, for measuring
+// against.
 - (BOOL)settled:(CFTimeInterval)when frame:(CFTimeInterval)frame {
     static int off = -1;
     if (off < 0) off = getenv("FPUI_MORPH_SETTLE") && !strcmp(getenv("FPUI_MORPH_SETTLE"), "0");
@@ -110,10 +105,9 @@ static void fp_morph_log(NSString *what) {
     self.t0 = when - frame;
     return YES;
 }
-// A fit waits one frame on time (`FIT_SETTLE`): the page changes no mode around it, and each frame waited is a frame
-// of the new film beside bars in the old window. Measured over 15 fits each, the steps of a fit's first 120 ms stood
-// no further apart with one frame waited than with three (at most 22-25 ms against 24-26), and no wait at all held
-// them up to 33 ms apart (KNOWN-ISSUES 112). `FPUI_MORPH_FIT_SETTLE=<frames>` for measuring against (3: the ways').
+// A fit waits one frame on time: the page changes no mode around it, and each frame waited is a frame of the new
+// film beside bars. Three frames space the steps no better, none at all worse (KNOWN-ISSUES 112).
+// `FPUI_MORPH_FIT_SETTLE=<frames>` for measuring against (3: the ways').
 static const int FIT_SETTLE = 1;
 - (int)settleFrames {
     static int fit = -2;
@@ -123,11 +117,10 @@ static const int FIT_SETTLE = 1;
     }
     return self.easeOut ? fit : 3;
 }
-// A step that comes late (the main thread held by the page laying itself out in the other mode, 18-37 ms in the
-// first 100 ms of a way, measured) moves the curve on by one frame, not by the time that passed: the clock is
-// put back by the lateness. Eased by the clock alone, each such hold was followed by a jump of two to four
-// frames' travel, which read as jerks; now it reads as a short hold. At most 120 ms in all, so a long stall
-// still ends the way. `FPUI_MORPH_STRETCH=0`: by the clock alone, for measuring against.
+// A step that comes late (the main thread held by the page's layout) moves the curve on by one frame, not by
+// the time that passed: eased by the clock alone, each hold is followed by a jump of two to four frames'
+// travel. At most 120 ms in all, so a long stall still ends the way. `FPUI_MORPH_STRETCH=0`: by the clock
+// alone, for measuring against.
 - (void)catchUp:(CFTimeInterval)when frame:(CFTimeInterval)frame {
     static int off = -1;
     if (off < 0) off = getenv("FPUI_MORPH_STRETCH") && !strcmp(getenv("FPUI_MORPH_STRETCH"), "0");
@@ -168,11 +161,9 @@ static const int FIT_SETTLE = 1;
     double p = (when - self.t0) / self.duration;
     if (p >= 1.0) p = 1.0;
     if (p < 0) p = 0;
-    // Cubic ease in and out: the window leaves its place softly and settles in the corner. A fit eases out
-    // (quadratic): the new film is already on screen with bars beside it, and under the ease in the window moved
-    // less than a pixel a frame for the first 20-40 ms, longest when the shape changed least (KNOWN-ISSUES 112).
-    // It starts at twice the mean speed (the ease in and out peaks at one and a half times it, mid-way) and comes
-    // to rest as softly. `FPUI_MORPH_EASE=inout`: a fit eased as the ways, for measuring against.
+    // Cubic ease in and out. A fit eases out (quadratic): the new film is already on screen with bars beside it,
+    // and under the ease in the window hardly moves for the first 20-40 ms (KNOWN-ISSUES 112).
+    // `FPUI_MORPH_EASE=inout`: a fit eased as the ways, for measuring against.
     static int inout = -1;
     if (inout < 0) inout = getenv("FPUI_MORPH_EASE") && !strcmp(getenv("FPUI_MORPH_EASE"), "inout");
     double e = self.easeOut && !inout ? 1 - (1 - p) * (1 - p) : p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2;
@@ -289,7 +280,7 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
     m.minBefore = window.contentMinSize;
     window.contentMinSize = NSMakeSize(1, 1);
     // The window that is ordered out after the way (Skathi's panel swap) goes without AppKit's closing animation,
-    // which showed its last page frame for 40-70 ms (KNOWN-ISSUES 79).
+    // which shows its last page frame for 40-70 ms (KNOWN-ISSUES 79).
     m.behavior = window.animationBehavior;
     window.animationBehavior = NSWindowAnimationBehaviorNone;
     g_activity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityLatencyCritical | NSActivityUserInitiated
@@ -327,8 +318,7 @@ int fpui_morph_busy(void) { return g_morph != nil; }
 
 // The frame of the window the picture is in, in the page's coordinates (CSS px, `y` down from the primary
 // screen's top), and its screen's scale. Skathi's `appWindow.getBounds()` answers the window whose frame is being
-// committed, and a click in a menu's own window is handled in that window's: read then, the frame kept for the
-// way back from the mini player was the menu's (an upright 256x395 at the menu's place, measured).
+// committed: in a click on a menu's row, the menu's own.
 int fpui_window_frame(void *win, double *out) {
     NSWindow *window = (__bridge NSWindow *)win;
     if (!window) return 0;
@@ -368,11 +358,9 @@ int fpui_screen_edges(void *win, int *out) {
     return 1;
 }
 
-// Skathi's panel (the mini player's window: always on top, over other apps' Spaces) is ordered in by a swap at the
-// frame the window has, and AppKit constrains a window it orders in: one mostly past the screen's edge was moved
-// whole onto it (measured: x 1400 to 410 for a 1318 px window on a 1728 px screen) before the way into the mini
-// player began, which the owner saw as a jump. Where the mini player stands is the page's and the morph's to say (kept
-// inside the work area, or a tab of it left past the edge), so the panel takes its frame as it is.
+// Skathi's panel (the mini player's window) is ordered in at the frame the window has, and AppKit constrains a window
+// it orders in: one mostly past the screen's edge is moved whole onto it. Where the mini player stands is the page's
+// and the morph's to say, so the panel takes its frame as it is.
 static NSRect (*g_constrain)(id, SEL, NSRect, NSScreen *);
 static NSRect fp_constrain(id self, SEL cmd, NSRect r, NSScreen *s) {
     static Class panel;

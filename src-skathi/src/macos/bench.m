@@ -1,7 +1,7 @@
-// glass3 (measurement, FPUI_BENCH=1): how late each video frame reaches the screen against the time
-// mpv meant it for (mpv_render_frame_info.target_time), on both routes, and the distances between
-// consecutive shown video frames in display refreshes. One clock: mach_absolute_time in ns, which
-// is Core Animation's presentedTime (seconds) and Skathi's monotonic_ns.
+// Measurement (FPUI_BENCH=1): how late each video frame reaches the screen against the time mpv
+// meant it for (mpv_render_frame_info.target_time), and the distances between shown frames in
+// display refreshes. One clock: mach_absolute_time in ns, which is Core Animation's presentedTime
+// (seconds) and Skathi's monotonic_ns.
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #include <mach/mach_time.h>
@@ -46,11 +46,9 @@ void fp_bench_shown(int64_t shown_ns, int64_t target_ns) {
     while (us < m && !atomic_compare_exchange_weak(&lMinUs, &m, us)) {}
 }
 
-// Held drawables (present-with-page): Core Animation gives them no presentedTime (measured, with
-// `[d present]` and through a command buffer alike), so each is timed by the page frame it was
-// released with: the picture frame that page took, whose `FrameEvent::Presented` (Skathi's, the
-// presented time of the page frame that composited it) arrives through `fp_bench_page_shown`.
-// Whichever of the two handlers runs second completes the pair.
+// Held drawables (present-with-page): Core Animation gives them no presentedTime, so each is timed
+// by the page frame it was released with, whose `FrameEvent::Presented` arrives through
+// `fp_bench_page_shown`. Whichever of the two handlers runs second completes the pair.
 #import <os/lock.h>
 #define PT 512
 static os_unfair_lock tLock = OS_UNFAIR_LOCK_INIT;
@@ -144,10 +142,10 @@ void fp_bench_take(double *out, long *h /* LBINS */) {
     for (int i = 0; i < 10; i++) out[7 + i] = atomic_exchange(&gHist[i], 0);
 }
 
-// ---- FPUI_MAIN_SAMPLE=<period ms>:<from ms>:<for ms>: where the main thread is, running or waiting. A thread
-// of its own stops the main thread every period, walks its frame records and lets it go; the stacks are
-// counted and printed when the time is over, as `[sample] <count> <leaf> < <caller> < …`. Time Profiler counts
-// running threads only, and `sample` held this process for seconds (KNOWN-ISSUES 38).
+// FPUI_MAIN_SAMPLE=<period ms>:<from ms>:<for ms>: where the main thread is, running or waiting. A thread of
+// its own stops it every period, walks its frame records and lets it go; the stacks are printed when the time
+// is over. Time Profiler counts running threads only, and `sample` held this process for seconds (KNOWN-ISSUES
+// 41).
 #import <dlfcn.h>
 #import <mach/mach.h>
 #import <pthread.h>
@@ -209,8 +207,8 @@ __attribute__((constructor)) static void fp_main_sample(void) {
           usleep((useconds_t)(period * 1000));
       }
       fprintf(stderr, "[sample] %d samples every %.2f ms from t=%.1f to t=%.1f\n", n, period, g_sample_at[0], n ? g_sample_at[n - 1] : 0);
-      // One write a sample: stderr is unbuffered, and the other threads' lines landed inside a stack
-      // written a frame at a time.
+      // One write a sample: stderr is unbuffered, and other threads' lines would land inside a
+      // stack.
       for (int i = 0; i < n; i++) {
           char *line = NULL;
           size_t size = 0;
@@ -230,10 +228,9 @@ __attribute__((constructor)) static void fp_main_sample(void) {
     });
 }
 
-// FPUI_FOLLOW_LOG=1 (KNOWN-ISSUES 97): each video drawable's present and its size (`[follow] present`), and when it
-// reached the screen (`shown`; through a live resize every one says `dropped`, presentedTime 0, though captures show
-// the film going on), on the native clock, to set against the window's steps (child.rs `fp_follow_step`). Render
-// thread, before the drawable is presented.
+// FPUI_FOLLOW_LOG=1 (KNOWN-ISSUES 97): each video drawable's present and size, and when it reached the screen, on
+// the native clock, to set against the window's steps (child.rs `fp_follow_step`). Through a live resize every one
+// says `dropped` (presentedTime 0) though the film goes on. Render thread, before the drawable is presented.
 extern double fp_now_ms(void);
 void fp_follow_watch(void *dp) {
     id<CAMetalDrawable> d = (__bridge id<CAMetalDrawable>)dp;

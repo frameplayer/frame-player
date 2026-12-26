@@ -1,11 +1,10 @@
 // The overlay pass's output is premultiplied (libplacebo's overlay blend onto transparent black);
-// Skathi composites a surface as straight alpha (sk-tree surface.rs: "straight alpha"; gpui's
-// sprite pipeline blends SourceAlpha / OneMinusSourceAlpha). This pass divides rgb by alpha in
-// place, on the GPU, between mpv's release and Skathi's copy, on the slot's own timeline:
+// Skathi composites a surface as straight alpha. This pass divides rgb by alpha in place, on the
+// GPU, on the slot's own timeline:
 //
 //   mpv signals ready (v + 1) -> this pass waits v + 1, writes, signals v + 2 -> Skathi waits v + 2
 //
-// Nothing waits on the CPU. Built with ARC.
+// Built with ARC.
 
 #import <Metal/Metal.h>
 #import <IOSurface/IOSurface.h>
@@ -18,8 +17,8 @@ id<MTLLibrary> fp_metal_library(id<MTLDevice> dev);
 @property(strong) id<MTLComputePipelineState> pipeline;
 @property(strong) id<MTLComputePipelineState> band;
 @property(strong) id<MTLComputePipelineState> scan;
-// Section 21: the rows the last completed scan found drawn, top in the high half, bottom in the
-// low half; UINT64_MAX when none was found or none has completed.
+// The rows the last completed scan found drawn, top in the high half, bottom in the low half;
+// UINT64_MAX when none was found or none has completed.
 @property(atomic) uint64_t lastBox;
 @property(atomic) uint64_t scans;
 @end
@@ -61,8 +60,8 @@ void fpui_unpremul_free(void *ctx) {
     if (ctx) (void)(__bridge_transfer FpuiUnpremul *)ctx;
 }
 
-// A read-write view of one ring slot's IOSurface (RGBA16F). Retained; free with fpui_release.
-// `eight`: a 'BGRA' surface (section 17), else 'RGhA'.
+// A read-write view of one ring slot's IOSurface, 'BGRA' when `eight`, else 'RGhA'. Retained; free
+// with fpui_release.
 void *fpui_unpremul_texture(void *ctx, IOSurfaceRef surface, int w, int h, int eight) {
     FpuiUnpremul *u = (__bridge FpuiUnpremul *)ctx;
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:(eight ? MTLPixelFormatBGRA8Unorm : MTLPixelFormatRGBA16Float)
@@ -77,11 +76,10 @@ void fpui_release(void *obj) {
     if (obj) CFRelease(obj);
 }
 
-// GPU: wait `event` >= wait, un-premultiply (mode bit 0: also sRGB-encode, for an 8-bit target
-// that holds linear values) `texture` in place, or, with `dest`, rows offset_y.. of `texture`
-// into `dest` (the band); signal `event` = signal. Returns 0 on commit.
-// Section 21: with `scan`, the same command buffer also finds the first and last row of `texture`
-// with any alpha (read back with fpui_unpremul_box once it completes).
+// GPU: wait `event` >= wait, un-premultiply `texture` in place, or, with `dest`, rows offset_y.. of
+// it into `dest` (the band); signal `event` = signal. Mode bit 0: also sRGB-encode, for an 8-bit
+// target that holds linear values. With `scan`, also find the first and last row of `texture` with
+// any alpha (read back with fpui_unpremul_box once it completes). 0 on commit.
 int fpui_unpremul_run(void *ctx, void *texture, void *dest, void *event, uint64_t wait, uint64_t signal,
                       uint32_t offset_y, uint32_t mode, int scan) {
     @autoreleasepool {
@@ -133,7 +131,7 @@ int fpui_unpremul_run(void *ctx, void *texture, void *dest, void *event, uint64_
     }
 }
 
-// Section 21: the last completed scan (see fpui_unpremul_run) and how many have completed.
+// The last completed scan (see fpui_unpremul_run) and how many have completed.
 uint64_t fpui_unpremul_box(void *ctx, uint64_t *scans) {
     FpuiUnpremul *u = (__bridge FpuiUnpremul *)ctx;
     if (scans) *scans = u.scans;

@@ -1,23 +1,11 @@
-//! The pace of a live resize (KNOWN-ISSUES 88): at most one size per slot of whole display frames, every slot
-//! the same length.
+//! The pace of a live resize (KNOWN-ISSUES 88): at most one size per slot of whole display frames, every slot the
+//! same length. A step costs 12-15 ms; sent at whichever refresh comes first after its work, the steps are even at 60
+//! Hz and 12.5 to 20.8 ms apart, mixed, at 240 Hz: a resize that goes by jerks.
 //!
-//! A step of a sizing loop is the window's new rect, applied in `SetWindowPos`, and the page's frame at that size.
-//! It costs 12-15 ms here (the engine's growth frame and the move ~4, the paint ~8, measured at 3840x2160 with a
-//! film), and the only thing that put it on the display's clock was one compositor wait in
-//! `WM_WINDOWPOSCHANGING` (sys.rs): the step went out on whichever refresh came first after its work was done. At
-//! 60 Hz that refresh is the next one and every step is a frame. At 240 Hz it is any of them: the screen showed
-//! the steps 12.5, 16.7 and 20.8 ms apart, mixed, as fast as the pointer gave sizes (a 240 Hz mouse gives one
-//! every 4 ms), which reads as a resize going by jerks.
-//!
-//! Here the wait goes on to the refresh that opens the step's slot: `n` refreshes after the one the last step went
-//! out on, `n` the fewest whose time holds what a step has cost lately (of the last 24 steps: the 75th to grow,
-//! the 90th to shrink). At 240 Hz that is 4 (60 steps a second, each 16.7 ms); at 60 Hz it is 1, which is what the single wait gave. A
-//! step that overruns its slot goes out on the next refresh and the slots count on from there, so it costs one
-//! refresh once rather than a beat. The sizes the pointer gave meanwhile are not queued: the system's loop reads
-//! the pointer's latest place when it next asks (its mouse move is one message that carries where the pointer is
-//! now), so the slot takes the newest size and the ones between are never applied.
-//!
-//! `FPUI_RZ_PACE=0`: the single wait, as before.
+//! The wait goes on to the refresh that opens the step's slot, the fewest refreshes that hold what a step has cost
+//! lately (`slot`). A step that overruns goes out on the next refresh and the slots count on from there. The sizes
+//! the pointer gave meanwhile are not queued: the system's loop reads its latest place. `FPUI_RZ_PACE=0`: a single
+//! compositor wait.
 
 use std::cell::Cell;
 use std::sync::OnceLock;
@@ -57,9 +45,8 @@ thread_local! {
     /// The slot in refreshes, kept across loops so a new drag starts where the last one ended.
     static SLOT: Cell<u32> = const { Cell::new(0) };
     /// The slot has grown in this loop: from then on it only grows until the loop ends. A step near a slot's edge
-    /// costs more in the smaller slot (measured at 240 Hz on Skathi 06671c4e: 10-11 ms in slots of 4, 3 and 15 ms
-    /// by turns in slots of 3), so without this the slot went 3, 4, 3, … within a drag and the steps came 12.5 and
-    /// 16.7 ms apart, mixed: the jerk the pacing is there to end.
+    /// costs more in the smaller slot, so the slot would go 3, 4, 3, … within a drag: the jerk the pacing is there
+    /// to end.
     static HELD: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -77,12 +64,11 @@ fn period_ms() -> f64 {
     1000.0 / 60.0
 }
 
-/// The slot (in refreshes of `period` ms) for steps that cost `costs` (ms), starting from `now`: the fewest
-/// refreshes that hold the typical cost (the 75th; the 90th for the first slot) and the margin; 0 (no slot: the
-/// next refresh) until `FIRST` costs are known. A step dearer than its slot goes out a refresh late, once; a slot grown for a few such steps
-/// would slow every step by a refresh (measured: 3 steps of 16.3-20 ms in 24 at 240 Hz put 23 steps of a drag on
-/// 20.8 ms). It shrinks only when the 90th cost fits the smaller slot with `ROOM_MS` to spare, so a cost near a
-/// slot's edge does not switch the cadence back and forth.
+/// The slot (in refreshes of `period` ms) for steps that cost `costs` (ms), starting from `now`: the fewest refreshes
+/// that hold the typical cost (the 75th; the 90th for the first slot) and the margin; 0 (no slot: the next refresh)
+/// until `FIRST` costs are known. A step dearer than its slot goes out a refresh late, once, where a slot grown for a
+/// few such steps would slow every one. It shrinks only when the 90th cost fits the smaller slot with `ROOM_MS` to
+/// spare.
 pub fn slot(costs: &[f64], period: f64, now: u32) -> u32 {
     if costs.len() < FIRST || period <= 0.0 {
         return now;
@@ -92,8 +78,7 @@ pub fn slot(costs: &[f64], period: f64, now: u32) -> u32 {
     let at = |p: f64| s[((s.len() - 1) as f64 * p).round() as usize];
     let refreshes = |ms: f64| (ms / period).ceil().max(1.0) as u32;
     if now == 0 {
-        // The first slot holds the 90th: one started at the 75th's edge took its steps 3 and 15 ms by turns there
-        // (Skathi 06671c4e, 240 Hz) and grew within the drag.
+        // The first slot holds the 90th: one started at the 75th's edge grows within the drag.
         return refreshes(at(0.9) + MARGIN_MS);
     }
     let grow = refreshes(at(0.75) + MARGIN_MS);
@@ -188,9 +173,9 @@ pub fn stepped() -> bool {
     STEPPED.with(|c| c.replace(false))
 }
 
-/// The step's page at its size, drawn now. The stand-in loop's pump took the paint right after the move; the
-/// system's loop takes its messages in its own order (the pointer's next move before a paint), so the paint is
-/// made part of the step rather than left to that order. An engine that has nothing new to draw returns at once.
+/// The step's page at its size, drawn now: the system's loop takes its messages in its own order (the pointer's
+/// next move before a paint), so the paint is made part of the step. An engine with nothing new to draw returns
+/// at once.
 pub fn paint(hwnd: HWND) {
     use windows::Win32::Graphics::Gdi::{RedrawWindow, RDW_INVALIDATE, RDW_NOCHILDREN, RDW_NOERASE, RDW_UPDATENOW};
     // SAFETY: our own window, on its own thread.
@@ -246,7 +231,7 @@ mod tests {
 
     #[test]
     fn the_first_slot_holds_the_90th() {
-        // A drag's first costs on Skathi 06671c4e: the 75th fits 3 refreshes at 240 Hz, the 90th does not.
+        // A drag's first costs: the 75th fits 3 refreshes at 240 Hz, the 90th does not.
         let c = [16.6, 10.7, 10.3, 10.7, 10.0, 11.5, 14.2, 11.2];
         assert_eq!(slot(&c, P240, 0), 4);
         assert_eq!(slot(&[10.0; 8], P240, 0), 3);

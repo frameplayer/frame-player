@@ -1,34 +1,24 @@
 //! Live-resize diagnostics. Everything here is off unless one of these is set:
 //!
-//! - `FPUI_RZ_LOG=<file>`: one line per `WM_SIZING` (the rect the sizing loop asked for and the rect after
-//!   Skathi's aspect hold), per `WM_WINDOWPOSCHANGED`, per `<sk-layer>` placement and per video present while a
-//!   sizing loop runs (the chain's present count, its sync time and how DWM composed it: composed or a hardware
-//!   overlay plane), with every window message of a millisecond or more (`msg`, sys.rs) and, for
-//!   `WM_WINDOWPOSCHANGING`, the engine's own part of it apart from the compositor wait (`engine-changing`: growing,
-//!   Skathi draws the page inside that message). Times are QPC milliseconds. Lines are kept in memory and written when the loop ends, so the
-//!   handlers being measured do no I/O (a write to a pipe inside `WM_WINDOWPOSCHANGED` measurably changed which
-//!   composition a commit landed in).
+//! - `FPUI_RZ_LOG=<file>`: while a sizing loop runs, a line per `WM_SIZING` (the rect asked for, the rect after
+//!   Skathi's aspect hold), `WM_WINDOWPOSCHANGED`, `<sk-layer>` placement and video present (its count, its sync time,
+//!   composed or on an overlay plane), per window message of a millisecond or more (`msg`, sys.rs) and per
+//!   `engine-changing` (the engine's part of `WM_WINDOWPOSCHANGING` without the compositor wait). Times are QPC
+//!   milliseconds. Kept in memory and written when the loop ends: I/O inside the handlers changes which composition a
+//!   commit lands in.
 //! - `FPUI_RZ_NOASPECT=1`: `WM_SIZING` is not handed to Skathi, so its aspect hold (`handle_sizing`) never runs.
-//! - `FPUI_RZ_DRIVE=edge=br,steps=45,ms=16,dx=8,dy=5,jitter=0,at=3,reps=2`: a stand-in for the system's sizing
-//!   loop, on the window's own thread, `at` seconds after the window is up: `WM_ENTERSIZEMOVE`, then per step a
-//!   pointer position moved by (dx, dy) plus a deterministic jitter of up to `jitter` px, the rect it asks for sent
-//!   as `WM_SIZING` and applied with `SetWindowPos`, messages pumped until the next step, `steps` out and as many
-//!   back, `reps` times; `WM_EXITSIZEMOVE`. What `DefWindowProc`'s loop does with a real pointer, without moving
-//!   the pointer or sending any system input. Edges: `l`, `r`, `t`, `b`, `tl`, `tr`, `bl`, `br`, or `all` (each in
-//!   turn from the same rect). `first=in` runs the inward half first. A step that comes when the pointer would
-//!   already be further takes the pointer's place now and skips the ones between, as the system's loop does (its
-//!   mouse move is one message carrying where the pointer is when it is read, not a queue of every place it
-//!   passed); `coalesce=0` applies every place in turn, however far behind (the stand-in before KNOWN-ISSUES 88).
-//! - `FPUI_RZ_SYNC=0|1|2` and `FPUI_RZ_FILL=0` (mpv.rs): how the picture follows a sizing loop. 2, the default: the
-//!   host places it from the window's own messages, after waiting for the compositor's frame; 1: without the
-//!   wait; 0: with the page's frame, as before. `FPUI_RZ_FILL=0`: mpv's own rounding of the picture is kept.
-//!   The log then has a `sync` line per box of ours, `flushed` per wait, and `(kept …)` on a placement of
-//!   Skathi's that was not taken.
-//! - `FPUI_NC_DRIVE="at=8;rect;hit;dbl:t;sleep:1500;rect"` (with `FPUI_RZ_LOG`): the window's border read and
-//!   pressed in process (`start_nc_drive`): hit tests across each edge, a double-click on one, the window put at a
-//!   rect, the stand-in loop started, the window's rect and state read.
-//! - `FPUI_SHAPE_GUARD=0` (sys.rs): with a shape held, a double-click on the top or bottom border maximizes the
-//!   window vertically again and a sizing loop's fit may leave the screen, as before KNOWN-ISSUES 38.
+//! - `FPUI_RZ_DRIVE=edge=br,steps=45,ms=16,dx=8,dy=5,jitter=0,at=3,reps=2`: a stand-in for the system's sizing loop on
+//!   the window's own thread, `at` seconds after the window is up, with no system input: `WM_ENTERSIZEMOVE`; per step
+//!   a pointer moved by (dx, dy) plus a deterministic jitter of up to `jitter` px, its rect sent as `WM_SIZING` and
+//!   applied with `SetWindowPos`, messages pumped until the next step; `steps` out and as many back, `reps` times;
+//!   `WM_EXITSIZEMOVE`. Edges: `l`, `r`, `t`, `b`, `tl`, `tr`, `bl`, `br`, or `all` (each in turn from the same rect).
+//!   `first=in`: the inward half first. A late step takes the pointer's place now and skips those between, as the
+//!   system's loop does; `coalesce=0` applies every place in turn, however far behind.
+//! - `FPUI_RZ_SYNC=0|1|2` (mpv.rs): how the picture follows a sizing loop. 2, the default: the host places it from the
+//!   window's own messages, after waiting for the compositor's frame; 1: without the wait; 0: with the page's frame.
+//!   `FPUI_RZ_FILL=0`: mpv's own rounding of the picture is kept. The log then has a `sync` line per box of ours,
+//!   `flushed` per wait, and `(kept …)` on a placement of Skathi's that was not taken.
+//! - `FPUI_NC_DRIVE="at=8;rect;hit;dbl:t;sleep:1500;rect"` (with `FPUI_RZ_LOG`): see `start_nc_drive`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -44,12 +34,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 /// Posted to the window to start the stand-in loop on its thread.
 pub const WM_RZ_DRIVE: u32 = WM_APP + 0x52;
 
-/// `FPUI_GLASS_START_LOG=1`: the start-up trace. A `[start]` line on stderr at each step of the way from the
-/// process's start to the first picture, on the clock the page's own lines use (`glass_ms`): the host's main, the
-/// window's handle, mpv made and initialized, each of mpv's events that a start has (start-file, file-loaded,
-/// video- and audio-reconfig, playback-restart), each swap chain made, and the layer's first presents (the first
-/// three of each chain and the first after a playback-restart). The page adds its own
-/// (`host/window.ts`, `shell/start.ts`).
+/// `FPUI_GLASS_START_LOG=1`: the start-up trace, a `[start]` line on stderr at each step from the process's start
+/// to the first picture, on the clock of the page's own lines (`glass_ms`): the window, mpv and its events, each
+/// swap chain, and the layer's first presents (three of each chain, and the first after a playback-restart). The
+/// page adds its own (`host/window.ts`, `shell/start.ts`).
 pub fn start_log() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("FPUI_GLASS_START_LOG").is_ok_and(|v| v == "1"))
@@ -90,8 +78,8 @@ pub fn start_present(w: u32, h: u32) {
 /// Sets this thread's own key state for the left button (sys.rs): wparam 1 down, 0 up.
 pub const WM_RZ_BUTTON: u32 = WM_APP + 0x55;
 
-/// `FPUI_TOP_PRESS=0` (sys.rs): a press on the top border goes to the page first again and the border's corners
-/// are the system's, as before KNOWN-ISSUES 47.
+/// `FPUI_TOP_PRESS=0` (sys.rs): a press on the top border goes to the page first and the border's corners are
+/// the system's (KNOWN-ISSUES 47).
 pub fn top_press() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| !std::env::var("FPUI_TOP_PRESS").is_ok_and(|v| v == "0"))
@@ -103,20 +91,17 @@ pub const WM_RZ_HELD: u32 = WM_APP + 0x53;
 /// Asks the subclass which cursor the window takes now (sys.rs); the answer is the cursor's handle.
 pub const WM_RZ_CURSOR: u32 = WM_APP + 0x54;
 
-/// `FPUI_PTR_TEST=1`: the pointer fed in process and the window's own cursor read back; what `ptrtest.m` is on
-/// macOS. `kind`: 0 move, 1 press, 2 release, 3 drag (a move with the button down), 4 leave, 5 nothing sent (the
-/// cursor of a pointer that has not moved, after the page changed under it), 6 the release that ends a drag (`dragup`:
-/// on Windows the same release as 2, which already carries the press's click count); `x`, `y` in CSS px of
-/// the window. The event is posted to the window as the system posts a mouse message (no system input: the real
-/// pointer and the other windows hear nothing), so Skathi's hit test, hover and cursor all see it. The cursor
-/// the window takes is read 40, 150 and 400 ms later (`WM_RZ_CURSOR`) and logged as `[ptr]` lines on stderr, by
-/// the system cursor's name. A cursor is not the topmost element's computed style: this is the one the window
-/// would show.
+/// `FPUI_PTR_TEST=1`: the pointer fed in process and the window's own cursor read back; what `ptrtest.m` is on macOS.
+/// `kind`: 0 move, 1 press, 2 release, 3 drag (a move with the button down), 4 leave, 5 nothing sent (the page
+/// changed under a pointer at rest), 6 the release that ends a drag (here the same as 2), 7 `sweep`; `x`, `y` in CSS
+/// px of the window. Events are posted as the system posts a mouse message, with no system input, so Skathi's hit
+/// test, hover and cursor all see them. The cursor is read 40, 150 and 400 ms later (`WM_RZ_CURSOR`) and logged as
+/// `[ptr]` lines on stderr by the system cursor's name.
 pub fn test_pointer(hwnd: isize, kind: i32, x: f64, y: f64, tag: String) {
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::WindowsAndMessaging::{WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
     // "1": each event posted and the cursor read back after it; "2": posted only, for a drive of thousands of
-    // moves (`vdrag` of the page's dev sequence), where three read-backs a move would load the page's thread.
+    // moves (`vdrag` of the page's dev sequence), where the read-backs would load the page's thread.
     static MODE: OnceLock<u8> = OnceLock::new();
     let mode = *MODE.get_or_init(|| match std::env::var("FPUI_PTR_TEST").as_deref() {
         Ok("1") => 1,
@@ -134,8 +119,8 @@ pub fn test_pointer(hwnd: isize, kind: i32, x: f64, y: f64, tag: String) {
     }
     let names = ["move", "down", "up", "drag", "exit", "read", "dragup"];
     let Some(name) = names.get(kind as usize).copied() else { return };
-    // Posted here, on the caller's thread, so a burst of moves reaches the window in the order it was sent; posting
-    // from the read-back threads below let them race (measured: moves 9.8 8.5 7.2 5.9 4.6 read as 9 5 7 8 3 2).
+    // Posted on the caller's thread, so a burst of moves reaches the window in the order it was sent; the read-back
+    // threads below would race.
     // SAFETY: a message to our own window; reading its DPI.
     unsafe {
         let window = HWND(hwnd as *mut _);
@@ -178,12 +163,11 @@ pub fn test_pointer(hwnd: isize, kind: i32, x: f64, y: f64, tag: String) {
     });
 }
 
-/// Kind 7 of `test_pointer`: a held button swept back and forth at a mouse's own rate, which the page's timers (a few
-/// ms apart at best) cannot give. `tag` is `x0:x1:y:sweep_ms:dur_ms:every_us` (CSS px of the window): from x0 to x1
-/// and back, `sweep_ms` each way, a move every `every_us` for `dur_ms`, on a thread of its own and its own clock
-/// (Skathi's, so the page can say where the pointer was at any moment from the `[ptr] sweep start` line's time),
-/// then released where it is. Each move is posted, none coalesced: a busier queue than a real mouse's, whose moves
-/// the system folds together until the window reads them.
+/// Kind 7 of `test_pointer`: a held button swept back and forth at a mouse's own rate, which the page's timers cannot
+/// give. `tag` is `x0:x1:y:sweep_ms:dur_ms:every_us` (CSS px of the window): from x0 to x1 and back, `sweep_ms` each
+/// way, a move every `every_us` for `dur_ms`, then released where it is. On Skathi's clock, so the page can say where
+/// the pointer was from the `[ptr] sweep start` line's time. No move is coalesced: a busier queue than a real
+/// mouse's.
 fn sweep(hwnd: isize, tag: &str) {
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::WindowsAndMessaging::{WM_LBUTTONUP, WM_MOUSEMOVE};
@@ -265,8 +249,8 @@ unsafe fn cursor_name(handle: isize) -> String {
     format!("{handle:#x}")
 }
 
-/// `FPUI_SHAPE_GUARD=0`: with a shape held, a double-click on the top or bottom border maximizes the window
-/// vertically and a sizing loop's fit may leave the screen, as before (sys.rs).
+/// `FPUI_SHAPE_GUARD=0` (sys.rs): with a shape held, a double-click on the top or bottom border maximizes
+/// the window vertically and a sizing loop's fit may leave the screen (KNOWN-ISSUES 38).
 pub fn shape_guard() -> bool {
     static N: OnceLock<bool> = OnceLock::new();
     *N.get_or_init(|| !std::env::var("FPUI_SHAPE_GUARD").is_ok_and(|v| v == "0"))
@@ -335,10 +319,10 @@ pub fn flush() {
     }
 }
 
-/// `FPUI_FS_LOG=<file>`: the fullscreen transition's trace. One line per window message that moves, sizes or
-/// restyles the window (sys.rs), per `fs_enter`/`fs_exit`/`fs_landed`, per layer placement and per commit of
-/// ours (mpv.rs). Times are QPC milliseconds. Lines are kept in memory; a thread of its own writes them every
-/// two seconds, so nothing being traced does I/O.
+/// `FPUI_FS_LOG=<file>`: the fullscreen transition's trace, a line per window message that moves, sizes or
+/// restyles the window (sys.rs), per `fs_enter`/`fs_exit`/`fs_landed`, per layer placement and commit of ours
+/// (mpv.rs). Times are QPC milliseconds. A thread of its own writes the lines every two seconds, so nothing
+/// being traced does I/O.
 fn fs_file() -> Option<&'static str> {
     static F: OnceLock<Option<String>> = OnceLock::new();
     F.get_or_init(|| {
@@ -563,9 +547,9 @@ pub unsafe fn run_drive(hwnd: HWND) {
 ///   vertically), and its monitor's work area;
 /// - `hit`: `WM_NCHITTEST` across each edge, from 14 px inside to 14 px outside;
 /// - `grid` (`grid:t`, `grid:tlrb`): what a pointer gets along the edges and corners, point by point (`nc_grid`);
-/// - `press:t,3,40` (edge, px inside it, px dragged outwards): a press that is let run, a drag and a release (`nc_press`);
-/// - `dbl:t` (`b`, `l`, `r`): the hit-test code 2 px inside that edge, then `WM_NCLBUTTONDBLCLK` with that code
-///   posted to the window, and the button's release;
+/// - `press:t,3,40` (edge, px inside it, px dragged outwards): a press let run, a drag and a release (`nc_press`);
+/// - `dbl:t` (`b`, `l`, `r`): `WM_NCLBUTTONDBLCLK` posted with the hit-test code 2 px inside that edge, then the
+///   release;
 /// - `pos:x,y,w,h`: `SetWindowPos` to that rect, as a snap layout leaves a window (not the system's arranged state);
 /// - `drive`: the stand-in sizing loop of `FPUI_RZ_DRIVE`;
 /// - `sleep:ms`.
@@ -675,13 +659,12 @@ pub fn probe_runs() -> bool {
 }
 
 /// `press:t,3,40`: a press `inset` px inside the client area's edge at its middle (`tl`, `tr`: 3 px from that
-/// end of the top edge instead), let run: the thread's own key state says the button is down (so the engine's
-/// "is the button still held" answers yes, as under a real press), the press is posted as the system posts it
-/// for the hit-test answer there, then three moves that take the pointer `drag` px outwards, then the release.
-/// The line has what the window heard meanwhile (the subclass's notes: which loops were asked for, entered and
-/// left, `WM_SIZING` and `WM_MOVING`) and the window's rect before, after the drag and after the release. No
-/// system input: the real pointer and button are not touched, and a loop that outlives the release is ended with
-/// `WM_CANCELMODE`. Whether the system's loop follows posted moves is itself part of what is read here.
+/// end of the top edge), let run: the thread's own key state says the button is down (the engine asks whether it
+/// is still held), the press is posted for the hit-test answer there, then three moves `drag` px outwards, then
+/// the release. The line has what the window heard meanwhile (which loops were asked for, entered and left,
+/// `WM_SIZING`, `WM_MOVING`) and its rect before, after the drag and after the release. No system input; a loop
+/// that outlives the release is ended with `WM_CANCELMODE`. Whether the system's loop follows posted moves is
+/// itself part of what is read here.
 unsafe fn nc_press(hwnd: HWND, arg: &str) {
     use windows::Win32::Graphics::Gdi::ScreenToClient;
     use windows::Win32::UI::WindowsAndMessaging::{WM_CANCELMODE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST, WM_NCLBUTTONDOWN};
@@ -772,19 +755,18 @@ fn hit_name(code: isize) -> String {
     }
 }
 
-/// `grid`: what a pointer gets along the window's edges and at its corners, point by point, with no system input.
-/// For every point: the answer to `WM_NCHITTEST`; the cursor the window takes there (a move posted as the system
-/// would post it, then `WM_SETCURSOR` with that hit code, read and put back); and what a press starts. The press
-/// is posted as the system posts it for that hit code (`WM_NCLBUTTONDOWN`, or `WM_LBUTTONDOWN` in the client
-/// area) and goes through the whole window procedure; the subclass notes what follows and stops it there:
-/// - `system 0xf00N`: the window procedure left the press to the system, whose `WM_SYSCOMMAND` (a size loop on
-///   edge N, `0xf012` a move by the caption) is noted and swallowed, so no loop begins;
-/// - `page-resize N` / `page-move`: the page took the press and asked the engine for a loop (its posted request;
-///   the engine starts it only while the real button is down, which it is not here);
+/// `grid`: what a pointer gets along the window's edges and at its corners, point by point, with no system input: the
+/// answer to `WM_NCHITTEST`, the cursor the window takes there, and what a press starts. The press is posted as the
+/// system posts it for that hit code and goes through the whole window procedure; the subclass notes what follows and
+/// stops it there:
+/// - `system 0xf00N`: the window procedure left the press to the system, whose `WM_SYSCOMMAND` (a size loop on edge N,
+///   `0xf012` a move by the caption) is noted and swallowed, so no loop begins;
+/// - `page-resize N` / `page-move`: the page took the press and asked the engine for a loop (which it starts only
+///   while the real button is down, as it is not here);
 /// - nothing: the press ended in the page and started nothing.
 ///
-/// Not pressed: over the caption buttons (a press and release there is a click on one), and points more than
-/// 14 px inside the edge (a click on whatever the page has). Presses are a double-click's time apart. Points are px inside the client area's edge (negative: outside it).
+/// Not pressed: the caption buttons, and points more than 14 px inside the edge (a click on whatever the page has).
+/// Presses are a double-click's time apart. Points are px inside the client area's edge (negative: outside it).
 unsafe fn nc_grid(hwnd: HWND, arg: &str) {
     use windows::Win32::Graphics::Gdi::ClientToScreen;
     use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP};
@@ -801,8 +783,7 @@ unsafe fn nc_grid(hwnd: HWND, arg: &str) {
     let mut points: Vec<(String, i32, i32, i32)> = Vec::new();
     let insets = [-9, -3, 0, 1, 3, 5, 7, 9, 11, 13, 16, 22];
     if sides.contains('t') {
-        // Along the top: past the left corner, a quarter, the middle (the title), left of the caption buttons, and
-        // over each of the three (48 CSS px each from the right).
+        // Along the top; the last three are over the caption buttons (48 CSS px each from the right).
         for (name, x) in [("left", px(30.0)), ("quarter", w / 4), ("middle", w / 2), ("before-buttons", w - px(144.0) - px(20.0)), ("min", w - px(120.0)), ("max", w - px(72.0)), ("close", w - px(24.0))] {
             for i in insets {
                 points.push((format!("top {name} {i}"), x, i, i));
@@ -881,7 +862,7 @@ unsafe fn nc_dbl(hwnd: HWND, arg: &str) {
     line(format!("{:.3} nc dbl {edge} inset {inset} at {x},{y} hit {code}", ms(qpc())));
     let _ = PostMessageW(Some(hwnd), WM_NCLBUTTONDBLCLK, WPARAM(code as usize), at(x, y));
     // The release, as each reader takes it: the system's own wait after a press on the border reads the client
-    // message from the queue (it holds the capture), the window procedure the non-client one.
+    // message (it holds the capture), the window procedure the non-client one.
     std::thread::sleep(Duration::from_millis(80));
     let _ = PostMessageW(Some(hwnd), WM_LBUTTONUP, WPARAM(0), at(0, 0));
     let _ = PostMessageW(Some(hwnd), WM_NCLBUTTONUP, WPARAM(code as usize), at(x, y));

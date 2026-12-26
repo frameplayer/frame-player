@@ -1,18 +1,11 @@
-//! Windows: an update's deltas downloaded and patched into the full package, as Velopack's own
+//! An update's deltas downloaded and patched into the full package, as Velopack's own
 //! `download_and_apply_delta_updates` does it (1.2.161, manager.rs), with one difference: the patcher,
-//! `Update.exe patch`, is started with `STARTF_FORCEOFFFEEDBACK`.
+//! `Update.exe patch`, is started with `STARTF_FORCEOFFFEEDBACK`. Without it Windows shows the busy
+//! cursor for the whole patch (4.4–4.9 s), in the middle of a film; a console program that starts
+//! `Update.exe` sees none either way, so a test of this has to be a GUI program.
 //!
-//! Windows shows the busy cursor (the arrow with a ring) for a few seconds after one GUI program starts
-//! another, until the new one first waits for input. `Update.exe` opens no window here, and Velopack
-//! starts it with no flag and no way to ask for one: the viewer's cursor turned busy in the middle of a
-//! film for a download they may not have known about. Measured on a real update: busy for the whole
-//! patch, 4.4–4.9 s, and not at all with the flag. A console program that starts `Update.exe` sees no
-//! busy cursor either way, so a test of this has to be a GUI program. The flag has no other effect.
-//!
-//! Everything else is Velopack's: the lock on the packages folder, the source, the checks, the patcher
-//! and its arguments, the new `Update.exe` taken out of the package, and what is deleted at the end.
-//! When any of it fails the caller (`update.rs`, `run_download`) asks Velopack for the full package,
-//! which is what Velopack does itself. A new version of the crate is compared with this file.
+//! When any of it fails the caller (`update.rs`, `run_download`) asks Velopack for the full package, as
+//! Velopack does itself. A new version of the crate is compared with this file.
 
 use std::ffi::OsString;
 use std::fs;
@@ -67,9 +60,9 @@ pub fn download(log: &dyn Fn(&str), source: &dyn UpdateSource, info: &UpdateInfo
     }
     fs::rename(&partial, &target).map_err(|e| format!("{}: {e}", target.display()))?;
 
-    // The updater that applies a release is that release's own. Written beside the old one and renamed
-    // over it: Velopack writes in place, where a full disk would leave a piece of a program that
-    // neither applies this release nor patches the next. Without the new one the old one applies it.
+    // The updater that applies a release is that release's own. Renamed over the old one, not written
+    // in place as Velopack does: a full disk would leave a piece of a program that neither applies
+    // this release nor patches the next. Without the new one the old one applies it.
     let fresh = updater.with_extension("new");
     let taken = velopack::bundle::load_bundle_from_file(&target)
         .and_then(|b| b.extract_zip_predicate_to_path(|f| f.ends_with("Squirrel.exe"), &fresh))

@@ -35,7 +35,7 @@ const RGHA: u32 = 0x5247_6841;
 /// `'BGRA'`: 32-bit BGRA, 8 bits per channel (the 8-bit picture and overlay, FPUI_SDR8).
 const BGRA: u32 = 0x4247_5241;
 /// `'l10r'`: 32-bit, 10 bits per channel and 2 of alpha (kCVPixelFormatType_ARGB2101010LEPacked): what a
-/// BGR10A2Unorm drawable is, and the preview's PQ picture (mpv/preview.rs).
+/// BGR10A2Unorm drawable is, and the preview's PQ picture (preview.rs).
 const L10R: u32 = 0x6C31_3072;
 
 unsafe fn number(value: i64) -> Id {
@@ -227,10 +227,9 @@ pub fn primary_button_down() -> bool {
     buttons & 1 != 0
 }
 
-/// Whether the screen the player's window is on has EDR headroom at all, and whether it has some now:
-/// `(supported, enabled)`, `None` when there is no screen to ask. Version 1's `edr_headroom`: the window's
-/// screen, or the main one while the window is not on screen yet (the same display nearly always), and 1 %
-/// above 1.0 counts as headroom (a strict `> 1.0` would catch float noise). Main thread.
+/// Whether the screen the player's window is on (the main one while it is on none) has EDR headroom at
+/// all, and whether it has some now: `(supported, enabled)`. 1 % above 1.0 counts as headroom: a strict `>
+/// 1.0` would catch float noise. Main thread.
 pub fn edr_headroom() -> Option<(bool, bool)> {
     unsafe {
         let win = crate::child::window();

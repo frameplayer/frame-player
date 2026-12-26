@@ -1,8 +1,7 @@
 //! macOS: the `native:mpv` module and the start of the app.
 //!
-//! The module carries libmpv in the shape `tauri-plugin-libmpv` gives the interface (`mpv.rs`), and
-//! the player's small commands under their Tauri names in camelCase. The page's typed layer
-//! (`app/src/host/`) calls them.
+//! The module carries libmpv in the shape the page was written for (`mpv.rs`) and the player's
+//! small commands. Only the page's typed layer (`app/src/host/`) calls them.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -11,8 +10,8 @@ use serde_json::Value;
 
 use crate::{accent, audio_meta, audio_output, child, commands, credits, frame_step, fullscreen, intro, live_resize, mpv, now_playing, pinch, quit, subtitle_fonts, sys, thumbs, velo, vk};
 
-/// The memory levers measured as the final combination (`FPUI_LEAN=1`, the default with the
-/// `lean` feature). Each one stays overridable by its own variable.
+/// The memory levers of `FPUI_LEAN=1` (the default with the `lean` feature); each one stays
+/// overridable by its own variable.
 const LEAN: &[(&str, &str)] = &[
     ("FPUI_SDR8", "auto"),
     ("FPUI_OVL_RING", "1"),
@@ -32,10 +31,9 @@ struct MpvModule {
     fullscreen: std::sync::atomic::AtomicBool,
 }
 
-/// The events are the same on both platforms, so the page can listen to all of them: `overlay` is
-/// Windows' (never sent here), `band`, `resizing`, `fullscreen`, `topbar`, `open` and `link` are macOS'.
-/// `render-busy` is both systems' (render_watch.rs), and the page subscribes to it at start: an
-/// event the page subscribes to and the module lacks stops the app there.
+/// The same events on both platforms, sent here or not: an event the page subscribes to and the module
+/// lacks stops the app at start. `overlay` is Windows' alone; `band`, `resizing`, `fullscreen`,
+/// `topbar`, `open` and `link` are macOS'.
 #[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, "audio-output" = Value, menu = Value, quit = Value, "scroll-phase" = Value, open = Value, link = Value, window = Value, "render-busy" = Value, preview = Value, scrub = Value))]
 impl MpvModule {
     /// The plugin's `init`: options in order, then `[name, format]` pairs to observe.
@@ -69,9 +67,9 @@ impl MpvModule {
         std::mem::take(&mut *self.pending.lock().unwrap())
     }
 
-    /// The links to the player the system opened it with since the last ask, once. A link that
-    /// arrives while the page runs is announced with the `link` event; one that started the player
-    /// waits here for the page's first ask.
+    /// The links to the player the system opened it with since the last ask, once. One that arrives
+    /// while the page runs is announced with the `link` event; one that started the player waits
+    /// here.
     pub fn take_pending_links(&self) -> Vec<String> {
         std::mem::take(&mut *self.links.lock().unwrap())
     }
@@ -104,17 +102,15 @@ impl MpvModule {
         crate::default_app::restore()
     }
 
-    /// Other video players on this machine for onboarding's first-player step (players.rs): the
-    /// known ones installed or opening video now, each with its own icon. A task: LaunchServices
-    /// or the registry, and an icon drawn per player.
+    /// Other video players on this machine for onboarding's first-player step (players.rs), each
+    /// with its own icon. A task: LaunchServices or the registry, and an icon drawn per player.
     #[task]
     pub fn detect_players(&self) -> Value {
         crate::players::detect()
     }
 
-    // ---- The update (update.rs). The page checks (a task: the network), starts the download (a
-    // thread of the update's own) and asks for the restart; `update_state` is what it polls while a
-    // download runs.
+    // ---- The update (update.rs). The page checks, starts the download (a thread of the update's
+    // own), polls `update_state` while it runs, and asks for the restart.
 
     /// One check of the feed: `{ phase, version, notes, percent, error, blocked }`. `blocked` says
     /// why this copy cannot replace itself (run from the disk image, translocated), else null.
@@ -125,8 +121,7 @@ impl MpvModule {
         v
     }
 
-    /// Starts downloading what the check found, on a thread of its own, and answers at once with the
-    /// state (`downloading`); the page polls `update_state` until `ready` or `failed`.
+    /// Starts downloading what the check found and answers at once with the state (`downloading`).
     pub fn update_download(&self) -> Value {
         let mut v = crate::update::start_download(std::sync::Arc::new(|e: &str| velo::log(e)));
         v["blocked"] = velo::not_updatable().into();
@@ -146,8 +141,7 @@ impl MpvModule {
         v
     }
 
-    /// The downloaded release is applied: Velopack's updater waits for this process, the windows
-    /// close, the new version starts.
+    /// The downloaded release is applied: Velopack's updater waits for this process to end.
     pub fn update_apply(&self) -> Result<(), String> {
         if let Some(why) = velo::not_updatable() {
             return Err(why);
@@ -157,8 +151,8 @@ impl MpvModule {
         Ok(())
     }
 
-    /// The player quits and starts again (`relaunch.rs`): the end of an import from version 1. With
-    /// an update downloaded, the quit applies it and Velopack's updater is what starts the player.
+    /// The player quits and starts again (relaunch.rs). With an update downloaded, the quit applies
+    /// it and Velopack's updater is what starts the player.
     pub fn restart(&self) -> Result<(), String> {
         // The test scripts' download-only run keeps its package, as at a quit (`update.rs`).
         let download_only = std::env::var("FPUI_UPDATE_APPLY").is_ok_and(|v| v == "0");
@@ -228,7 +222,7 @@ impl MpvModule {
         crate::guest_ask::take_saves()
     }
 
-    // ---- The player's small commands (commands.rs), under their Tauri names in camelCase.
+    // ---- The player's small commands (commands.rs).
 
     #[task]
     pub fn folder_entries(&self, path: String) -> Result<Vec<String>, String> {
@@ -283,10 +277,9 @@ impl MpvModule {
 
     #[task]
     pub fn trash_file(&self, path: String) -> Result<(), String> {
-        // In order, on a worker: the storyboard lets go of the file (trash.rs), or it writes a
+        // In this order, on a worker: the storyboard lets go of the file (trash.rs), or it writes a
         // cache for a file that is gone; the caches are forgotten while the file is still there
-        // (the storyboard's name needs its size and mtime, and a save handed off when playback
-        // moved on is revoked); then the file goes.
+        // (their name needs its size and mtime); then the file goes.
         thumbs::release_file(thumbs::state(), &path);
         thumbs::forget_thumbs(path.clone());
         commands::trash_file(&path)
@@ -296,8 +289,8 @@ impl MpvModule {
         sys::primary_button_down()
     }
 
-    /// What the scroll event being handled came from (scroll_phase.rs `last`): a trackpad's gesture and
-    /// where it is, or a wheel. For the page's `wheel` handler; null before the first scroll event.
+    /// What the scroll event being handled came from (scroll_phase.rs `last`), for the page's `wheel`
+    /// handler; null before the first scroll event.
     pub fn scroll_source(&self) -> Option<String> {
         crate::scroll_phase::last().map(str::to_owned)
     }
@@ -333,10 +326,9 @@ impl MpvModule {
         sys::edr_headroom().map_or(Value::Null, |(supported, enabled)| serde_json::json!({ "supported": supported, "enabled": enabled }))
     }
 
-    /// The system's own video upscalers (ROADMAP-v2 V2-28). On macOS: VideoToolbox's low-latency super
-    /// resolution, through the `vtsuperres` filter of our libmpv, with the largest source it takes
-    /// (`appleMax`, 960x960 on macOS 26). Asked of the loaded library once mpv is up and kept: neither the
-    /// library nor the system changes under a running player.
+    /// The system's own video upscalers. On macOS: VideoToolbox's low-latency super resolution, through
+    /// the `vtsuperres` filter of our libmpv, with the largest source it takes (`appleMax`, 960x960 on
+    /// macOS 26). Asked once mpv is up, and kept.
     pub fn system_upscalers(&self) -> Value {
         static APPLE: std::sync::OnceLock<Option<(i32, i32)>> = std::sync::OnceLock::new();
         let apple = match APPLE.get() {
@@ -356,29 +348,27 @@ impl MpvModule {
         sys::test_pointer(kind, x, y, &tag);
     }
 
-    /// FPUI_FS_ANIM=1 (a prototype): non-zero, so the page hides the
-    /// interface and the veil for the transition and asks Skathi for AppKit's own (`system`) one;
-    /// mpv's drawable keeps its size until the transition is over (live_resize.rs, child.rs
-    /// `freeze`). The length is AppKit's (~550 ms, measured); this is how long the interface stays
-    /// away after the request.
+    /// How long (ms) the interface stays away after a fullscreen request; AppKit's own transition
+    /// takes about 550. 0 with the fade, which has no custom transition. mpv's drawable keeps its
+    /// size until the transition is over (live_resize.rs, child.rs `freeze`).
     pub fn fs_anim_ms(&self) -> u32 {
         if crate::fullscreen::mode() == crate::fullscreen::Mode::Fade { 0 } else { 600 }
     }
 
-    /// macOS: the page's fullscreen request as the state it wants; the host queues it while a transition
-    /// runs (fullscreen.m `fpui_fs_want`).
+    /// The page's fullscreen request as the state it wants; the host queues it while a transition runs
+    /// (fullscreen.m `fpui_fs_want`).
     pub fn fs_want(&self, on: bool) {
         crate::fullscreen::want(on);
     }
 
-    /// The page asks for the state it wants and the host queues it (180eafd's contract; fullscreen.m
-    /// `fpui_fs_want`), with the custom transition; the fade has none.
+    /// Whether the host queues the page's requests (`fs_want`): with the custom transition; the fade
+    /// has none.
     pub fn fs_queued(&self) -> bool {
         self.fs_anim_ms() > 0
     }
 
     /// The state the window is heading to while a transition runs or a request waits, `null` when idle
-    /// (`is_fullscreen`, fullscreen.m `fpui_fs_target`).
+    /// (fullscreen.m `fpui_fs_target`).
     pub fn fs_target(&self) -> Value {
         crate::fullscreen::target().map_or(Value::Null, Value::Bool)
     }
@@ -396,8 +386,8 @@ impl MpvModule {
     }
 
     /// The picture is laid out in the window from its middle, in a unit of `min(h, unit * w)` (the
-    /// demo's backdrop), or is a film again (0): what a fullscreen transition does with the frame it
-    /// holds (live_resize.rs `similar_hold`).
+    /// demo's backdrop), or is a film (0): what a transition does with the held frame
+    /// (live_resize.rs `similar_hold`).
     pub fn fs_laid_out(&self, unit: f64) {
         crate::live_resize::set_laid_out(unit);
     }
@@ -408,16 +398,14 @@ impl MpvModule {
         crate::child::set_may_follow(on);
     }
 
-    /// No frame of mpv's shown while a television plays: the casting screen's ground over the picture, under
-    /// the page (child.rs `set_covered`), which a fullscreen transition does not hide; `glow` the accent
-    /// (`#rrggbb`) and `strength` its alpha at the middle; `ground` (`#rrggbb`, or empty) a plain cover of
-    /// that color instead, the start screen's or a song's. Main thread (the page's).
+    /// While a television plays: the casting screen's ground over the picture, under the page (child.rs
+    /// `set_covered`, which has the parameters). Main thread (the page's).
     pub fn picture_covered(&self, on: bool, glow: String, strength: f64, ground: String) {
         crate::child::set_covered(on, &glow, strength, &ground);
     }
 
-    /// What the next `picture_covered` with a `ground` draws over its color (child.rs `set_wash`): the audio
-    /// screen's blurred cover, `width` pixels across, `rrggbb` after `rrggbb`; empty for none. Main thread.
+    /// What the next `picture_covered` with a `ground` draws over its color (child.rs `set_wash`). Main
+    /// thread.
     pub fn picture_wash(&self, width: u32, pixels: String) {
         crate::child::set_wash(width as usize, &pixels);
     }
@@ -436,8 +424,8 @@ impl MpvModule {
     }
 
     /// The easing of the next `mini_morph` alone (morph.rs `set_ease`): `"out"` for a fit to a picture's shape,
-    /// anything else the ease in and out. A call of its own because `mini_morph` already takes the most
-    /// parameters a module's method may (Skathi's eight); the page says it in the same turn as the way.
+    /// anything else the ease in and out. A call of its own because `mini_morph` already takes the eight
+    /// parameters Skathi allows; the page says it in the same turn.
     pub fn morph_ease(&self, ease: String) {
         crate::morph::set_ease(&ease);
     }
@@ -482,14 +470,14 @@ impl MpvModule {
         self.fs_queued() && crate::fullscreen::kind_env().is_none()
     }
 
-    /// The menu bar built in the page's language (`ru`, `en`, `zh`; app_menu.rs), "Settings…" with
-    /// Cmd+comma among its items. The page's thread. False while the menu bar is not built yet.
+    /// The menu bar built in the page's language (`ru`, `en`, `zh`; app_menu.rs). The page's
+    /// thread. False while the menu bar is not built yet.
     pub fn app_menu(&self, lang: String) -> bool {
         crate::app_menu::set_language(&lang)
     }
 
-    /// The window settings' check marks in the View menu, which the page owns (app_menu.rs). The page's
-    /// thread, which is the main one AppKit wants.
+    /// The window settings' check marks in the View menu, which the page owns (app_menu.rs). Main
+    /// thread.
     pub fn app_menu_checks(&self, remember: bool, fit_to_video: bool, video_size: bool, always_on_top: bool, snap_mini: bool) {
         crate::app_menu::set_checks(remember, fit_to_video, video_size, always_on_top, snap_mini);
     }
@@ -511,8 +499,8 @@ impl MpvModule {
         crate::fullscreen::player_keys(&what)
     }
 
-    /// A menu in windows of its own goes see-through while a picture slider is dragged: the system
-    /// material behind each of the engine's popups, shown or hidden (quit.m). Main thread.
+    /// The system material behind each of the engine's popups, shown or hidden (quit.m): a menu
+    /// goes see-through while a picture slider is dragged. Main thread.
     pub fn popup_material(&self, shown: bool) {
         extern "C" {
             fn fpui_popup_material(shown: std::ffi::c_int);
@@ -521,22 +509,22 @@ impl MpvModule {
         unsafe { fpui_popup_material(shown as std::ffi::c_int) }
     }
 
-    /// The verbose log's view of AppKit while a context menu is open (menu_watch.rs): `true` as its first level
-    /// opens, `false` as its last closes. Diagnostics only; nothing while the verbose log is off. Main thread.
+    /// The verbose log's view of AppKit while a context menu is open (menu_watch.rs). Diagnostics only; nothing
+    /// while the verbose log is off. Main thread.
     pub fn menu_watch(&self, open: bool) {
         crate::menu_watch::watch(open);
     }
 
-    /// A run's press through the application's own event queue (`npress` of FPUI_GLASS_MENU_SEQ, menu_watch.m):
-    /// `up` a release, `window` -1 the player or the N-th visible menu level, the point in points from its top left.
+    /// A test run's press through the application's own event queue (menu_watch.m): `up` a release, `window` -1 the
+    /// player or the N-th visible menu level, the point in points from its top left.
     pub fn menu_post(&self, up: bool, window: i32, x: f64, y: f64) -> bool {
         crate::menu_watch::post(up, window, x, y)
     }
 
-    /// The page's `window_pinch_mode`: whether a pinch is the window's size now, and the most of the
-    /// screen it may take each way (`max_share`, 0 for none: the mini player's half), and whether the
-    /// edges a gesture begins at are kept (`hold`: the mini player's corner). `true`: the host takes
-    /// the gesture (pinch.rs); `false` (`FPUI_PINCH=page`): the page sees to it.
+    /// Whether a pinch is the window's size now, the most of the screen it may take each way
+    /// (`max_share`, 0 for none), and whether the edges a gesture begins at are kept (`hold`: the
+    /// mini player's corner). `true`: the host takes the gesture (pinch.rs); `false`
+    /// (`FPUI_PINCH=page`): the page sees to it.
     pub fn pinch_mode(&self, resize: bool, max_share: f64, hold: bool) -> bool {
         pinch::set_mode(resize, max_share, hold)
     }
@@ -551,8 +539,8 @@ impl MpvModule {
         false
     }
 
-    /// backdrop.rs: how much of the picture's bottom the glass is given, CSS px, for a floating control bar
-    /// dragged up the window (the strip's own height still the least of it).
+    /// How much of the picture's bottom the glass is given (backdrop.rs), CSS px, for a floating control
+    /// bar dragged up the window; the strip's own height is the least of it.
     pub fn glass_strip(&self, css: u32) {
         crate::backdrop::set_strip_want(css);
     }
@@ -626,8 +614,8 @@ impl MpvModule {
         subtitle_fonts::subtitle_font_remove(&name)
     }
 
-    /// now_playing.rs `now_playing_start`: the Now Playing command handlers, once. Their commands
-    /// arrive on the `remote` event.
+    /// now_playing.rs: the Now Playing command handlers, once. Their commands arrive on the
+    /// `remote` event.
     pub fn now_playing_start(&self) {
         let core = self.core.clone();
         now_playing::start(std::sync::Arc::new(move |command: Value| {
@@ -648,31 +636,30 @@ impl MpvModule {
         commands::mpv_shader_cache_dir()
     }
 
-    /// lib.rs `zoom_pan`: the three properties back to back on one thread.
+    /// The three properties back to back on one thread.
     pub fn zoom_pan(&self, z: f64, x: f64, y: f64) -> Result<(), String> {
         self.core.set_property("video-zoom", &Value::from(z))?;
         self.core.set_property("video-pan-x", &Value::from(x))?;
         self.core.set_property("video-pan-y", &Value::from(y))
     }
 
-    /// FPUI_HIDDEN=1: the window is never shown (memory runs without a window on screen); the page
-    /// skips the interface's show/focus calls.
+    /// FPUI_HIDDEN=1: the window is never shown (memory runs), and the page skips its show/focus
+    /// calls.
     pub fn hidden(&self) -> bool {
         std::env::var("FPUI_HIDDEN").is_ok_and(|v| v == "1")
     }
 
-    /// What Tauri calls the resource directory: `lua/`, `shaders/` and the notices.
+    /// Where `lua/`, `shaders/` and the notices are.
     pub fn resource_dir(&self) -> String {
         commands::resource_dir().to_string_lossy().into_owned()
     }
 
-    /// Version 2's data directory, for the paths the interface asks Tauri for.
+    /// Version 2's data directory.
     pub fn data_dir(&self) -> String {
         commands::data_dir().to_string_lossy().into_owned()
     }
 
-    /// Whether mpv draws into a native layer under the page (`FPUI_ROUTE=child`). The backdrop is
-    /// already pinned by the host there, so the page need not ask for it.
+    /// Always false here: the backdrop is already pinned by the host, so the page need not ask for it.
     pub fn layer_route(&self) -> bool {
         false
     }
@@ -690,9 +677,9 @@ impl MpvModule {
         std::env::var("FPUI_GLASS_CYCLE").unwrap_or_default()
     }
 
-    /// Any `FPUI_GLASS_*` switch the page's drivers read (glass2 measurements), and onboarding's:
-    /// `FPUI_ONBOARDING` (`always`: onboarding at every start without a file, for testing it) and
-    /// `FPUI_ONBOARDING_AUDIO` (a candidate's name: the demo's ambient sound, off unless set).
+    /// Any `FPUI_GLASS_*` switch the page's test drivers read, and onboarding's: `FPUI_ONBOARDING`
+    /// (`always`: at every start without a file) and `FPUI_ONBOARDING_AUDIO` (a candidate's name:
+    /// the demo's ambient sound, off unless set).
     pub fn glass_env(&self, name: String) -> String {
         if !name.starts_with("FPUI_GLASS_") && !name.starts_with("FPUI_ONBOARDING") {
             return String::new();
@@ -705,9 +692,9 @@ impl MpvModule {
         crate::child::ms()
     }
 
-    // ---- thumb_service.rs (src/thumbs.rs): the storyboard, the hover frame, posters, crop, titles.
-    // Bytes go to JS as a `Uint8Array` ([f64 key LE][JPEG], as the player's raw Response). What
-    // touches the disk or decodes is a #[task], off the JS thread (thumb_start reads the cache file).
+    // ---- thumbs.rs: the storyboard, the hover frame, posters, crop, titles. Bytes go to JS as a
+    // `Uint8Array` ([f64 key LE][JPEG]). What touches the disk or decodes is a #[task], off the JS
+    // thread (thumb_start reads the cache file).
 
     #[task]
     pub fn thumb_start(&self, path: String, duration: f64) {
@@ -723,9 +710,9 @@ impl MpvModule {
         thumbs::thumb_stop()
     }
 
-    /// The storyboard of a link, from what playback has loaded of it: `[step, more, cell, cell, ...]`, the cells
-    /// there are now, with more being made behind the call while `more` is 1 (stream_cells.rs). `opening`: which
-    /// opening of the link this is, above 0. Answers at once.
+    /// The storyboard of a link, from what playback has loaded of it: `[step, more, cell, cell, ...]`, with more
+    /// being made behind the call while `more` is 1 (stream_cells.rs). `opening`: which opening of the link this
+    /// is, above 0. Answers at once.
     pub fn stream_cells(&self, path: String, duration: f64, opening: f64) -> Vec<f64> {
         crate::stream_cells::fill(&self.core, &path, duration, opening.max(0.0) as u64)
     }
@@ -740,14 +727,13 @@ impl MpvModule {
         thumbs::thumb_get(path, pos, exact)
     }
 
-    /// V2-12: the exact frame at `pos`, from the preview core, onto `<sk-layer name="preview">`; the
-    /// frame's time when it is there. A rejection sends the page to `thumb_get`, except Auto's "off"
-    /// for the file's kind (preview_verdict.rs `AUTO_OFF`), which `always` ignores. `source`: what
-    /// playback opened (a torrent's loopback address where `path` is its file on disk), whose kind Auto
-    /// reads from playback.
+    /// The exact frame at `pos`, from the preview core, onto `<sk-layer name="preview">`; the frame's
+    /// time when it is there. A rejection sends the page to `thumb_get`, except Auto's "off" for the
+    /// file's kind (preview_verdict.rs `AUTO_OFF`), which `always` ignores. `source`: what playback
+    /// opened (a torrent's loopback address where `path` is its file on disk), whose kind Auto reads.
     ///
-    /// Started here and answered with the `preview` event, `{id, ok, value | error}`: opening a core can
-    /// take seconds, and a link's waits on the network, so neither holds one of Skathi's task workers.
+    /// Answered with the `preview` event, `{id, ok, value | error}`, from a thread of its own: opening a
+    /// core can take seconds, and must not hold one of Skathi's task workers.
     #[allow(clippy::too_many_arguments)]
     pub fn preview_frame(&self, id: f64, path: String, source: String, pos: f64, width: u32, always: bool, limit_ms: f64) {
         let core = self.core.clone();
@@ -767,8 +753,8 @@ impl MpvModule {
         }
     }
 
-    /// V2-42: whether a gesture over `path` can show the scrub engine's pictures; answered with the `scrub` event,
-    /// `{id, ok}`, as the first open of a film takes tens of milliseconds.
+    /// Whether a gesture over `path` can show the scrub engine's pictures; answered with the `scrub` event, `{id,
+    /// ok}`, as the first open of a film takes tens of milliseconds.
     pub fn scrub_open(&self, id: f64, path: String) {
         let core = self.core.clone();
         let answer = move |core: &mpv::Core, ok: bool| {
@@ -787,31 +773,29 @@ impl MpvModule {
         mpv::scrub::go(pos, (from >= 0.0).then_some(from), only);
     }
 
-    /// The gesture is over, and mpv's own frame takes the picture's place: once the seek the page sends now has landed
-    /// (`sent`), or as soon as mpv's last one has.
+    /// The gesture is over, and mpv's own frame takes the picture's place: once the seek the page sends now has
+    /// landed (`sent`), or as soon as mpv's last one has.
     pub fn scrub_end(&self, sent: bool) {
         mpv::scrub::end(sent);
     }
 
-    /// V2-12 step 5: whether a hover over `path` shows its storyboard cell as a PQ picture on
-    /// `<sk-layer name="preview">` (`thumb_show`) rather than as the page's JPEG: an HDR file playing as
-    /// HDR. Two flags, no decoding: asked at every hover.
+    /// Whether a hover over `path` shows its storyboard cell as a PQ picture (`thumb_show`) rather than
+    /// as the page's JPEG: an HDR file playing as HDR. Two flags, no decoding: asked at every hover.
     pub fn thumb_layered(&self, path: String) -> bool {
         mpv::storyboard_hdr() && thumbs::has_pq_cells(&path)
     }
 
-    /// V2-12: the page asks for a picture on `<sk-layer name="preview">`, its request `seq` (a cell, or
-    /// `exact` the frame under a resting cursor), before the request itself, so the layer keeps the
-    /// page's order: a late cell does not cover an exact frame asked after it, and the core's exact frame
-    /// stays off once the cursor has moved on to a cell.
+    /// The page asks for a picture on `<sk-layer name="preview">`, its request `seq` (a cell, or `exact`
+    /// the frame under a resting cursor), before the request itself, so the layer keeps the page's order:
+    /// a late cell does not cover a newer exact frame, nor the reverse.
     pub fn preview_asked(&self, seq: f64, exact: bool) {
         crate::preview_layer::asked(seq.max(0.0) as u64, exact)
     }
 
-    /// V2-12 step 5: `thumb_get`'s frame as its PQ picture, onto `<sk-layer name="preview">`: the cell
-    /// at `pos`, or (`exact`) the frame there. `seq` orders the page's requests (an older answer that
-    /// comes later is not shown); `crop` is the part of the frame the popup's box shows, `[x, y, w, h]`
-    /// as fractions. The key `thumb_get` would answer, once the picture is on its way to the layer.
+    /// `thumb_get`'s frame as its PQ picture, onto `<sk-layer name="preview">`: the cell at `pos`, or
+    /// (`exact`) the frame there. `seq` orders the page's requests; `crop` is the part of the frame the
+    /// popup's box shows, `[x, y, w, h]` as fractions. The key `thumb_get` would answer, once the
+    /// picture is on its way to the layer.
     #[task]
     pub fn thumb_show(&self, path: String, pos: f64, exact: bool, seq: f64, crop: Vec<f64>) -> Result<f64, String> {
         if !mpv::storyboard_hdr() {
@@ -877,9 +861,9 @@ impl MpvModule {
         thumbs::poster_saved(id, width)
     }
 
-    /// The disk caches' purge count, read synchronously as a poster is asked for (`host/thumbs.ts`): the
-    /// request's filing is held to it, not to when its task gets a worker (thumbs.rs `cache_epoch`).
-    /// Lock-free, so a purge deleting files meanwhile does not hold the page up.
+    /// The disk caches' purge count, read synchronously as a poster is asked for: the request's filing
+    /// is held to it, not to when its task gets a worker (thumbs.rs `cache_epoch`). Lock-free, so a
+    /// purge deleting files does not hold the page up.
     pub fn cache_epoch(&self) -> f64 {
         thumbs::cache_epoch() as f64
     }
@@ -940,16 +924,16 @@ impl MpvModule {
     }
 
     /// The opening of `path`, by its sound shared with `neighbor` (another episode); `null` when
-    /// none was found. Both must be whole files on disk.
+    /// none was found. Whole files on disk only.
     #[task]
     pub fn intro_find(&self, path: String, neighbor: String) -> Result<Value, String> {
         intro::intro_find(path, neighbor).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
     }
 
-    /// The closing credits of `path`: by their song shared with one of `neighbors` (other
-    /// episodes, tried in order), and by the picture (a run of black at the end) with the timing of
-    /// its subtitles, the external files among them in `subtitles`; `null` when none was found.
-    /// They end before the file does when a scene follows the song. Whole files on disk only.
+    /// The closing credits of `path`: by their song shared with one of `neighbors` (other episodes,
+    /// tried in order), and by the picture (a run of black at the end) with its subtitles' timing,
+    /// external files in `subtitles`; `null` when none was found. They end before the file does
+    /// when a scene follows the song. Whole files on disk only.
     #[task]
     pub fn credits_find(&self, path: String, subtitles: Vec<String>, neighbors: Vec<String>) -> Result<Value, String> {
         credits::credits_find(path, subtitles, neighbors).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
@@ -967,8 +951,8 @@ impl MpvModule {
         crate::picture_shape::picture_shape(&path)
     }
 
-    /// audio_meta.rs: the cover of an audio file, the picture inside it or one beside it, as the
-    /// JPEG or PNG it was stored as; empty when it has none.
+    /// The cover of an audio file (audio_meta.rs), inside it or beside it, as the JPEG or PNG it
+    /// was stored as; empty when it has none.
     #[task]
     pub fn cover_art(&self, path: String) -> Result<Vec<u8>, String> {
         Ok(audio_meta::cover_bytes(&path).unwrap_or_default())
@@ -1005,9 +989,8 @@ pub fn main() {
     crate::guest::sweep_at_start();
     // The app's own Vulkan loader and MoltenVK, never a system one (vk.rs).
     vk::default_env();
-    // Before any thread starts. FPUI_LEAN=1: every memory lever that is on in the final build, each
-    // still overridable by its own variable. The `lean` feature makes it the default; FPUI_LEAN=0
-    // turns it off.
+    // Before any thread starts. FPUI_LEAN=1: every lever of `LEAN`; the `lean` feature makes it the
+    // default, FPUI_LEAN=0 turns it off.
     let lean = match std::env::var("FPUI_LEAN") {
         Ok(v) => v == "1",
         Err(_) => cfg!(feature = "lean"),
@@ -1072,14 +1055,13 @@ pub fn main() {
     let links = Arc::new(Mutex::new(Vec::new()));
     let module = MpvModule { core: core.clone(), pending: pending.clone(), links: links.clone(), fullscreen: commands::wants_fullscreen(&args).into() };
     // The first player opens its guests' windows for them (guest_ask.rs). Without the socket (a
-    // data folder with too long a name for one) a guest opens its own, from the settings on disk.
+    // data folder with too long a name) a guest opens its own, from the settings on disk.
     if !crate::guest::is_guest() {
-        // This process has the storage file in memory from here on, and says so for as long as
-        // it lives: a guest writes into the file only when nobody does (guest_save.rs).
+        // This process has the storage file in memory from here on, and says so for life: a guest
+        // writes into the file only when nobody does (guest_save.rs).
         crate::guest_save::own_for_life(&commands::data_dir());
         let core = core.clone();
-        // The folder may not be there yet (a first start): the engine makes it later, and a
-        // socket that could not be bound now is not bound then.
+        // The folder may not be there on a first start, and a socket cannot be bound without it.
         let _ = std::fs::create_dir_all(commands::data_dir());
         let listening = crate::guest_ask::listen(crate::guest_ask::socket(&commands::data_dir()), move || {
             if let Some(ui) = core.ui.get() {
@@ -1110,7 +1092,7 @@ pub fn main() {
     #[cfg(feature = "devtools")]
     let builder = builder.inspector_exe(std::env::current_exe().expect("the executable's own path"));
     // The child route: the main window's backdrop pinned by the embedder (FPUI_PIN=0: the
-    // payload's), the display heard from Skathi, mpv's layer under <sk-layer name="video">.
+    // payload's), mpv's layer under <sk-layer name="video">.
     let child_route = route == mpv::Route::Child;
     let builder = if child_route && std::env::var("FPUI_PIN").map_or(true, |v| v != "0") {
         builder.backdrop(std::env::var("FPUI_BACKDROP").unwrap_or_else(|_| "transparent".into()))
@@ -1118,11 +1100,10 @@ pub fn main() {
         builder
     };
     let builder = if child_route { builder.on_display_change(child::display_changed) } else { builder };
-    // Files from Finder, Open With and the Dock arrive as Apple Events, not on the command line: at
-    // launch and while running alike they join the command line's files, and the page is told to
-    // take them (`open`). One that arrives before the page has read the list is in it at start.
-    // A link to the player itself (`frameplayer2://`, the scheme the bundle declares) comes the same
-    // way and is not a file to play: it waits in a list of its own, and the page is told with `link`.
+    // Files from Finder, Open With and the Dock arrive as Apple Events, not on the command line: they
+    // join the command line's files, and the page is told to take them (`open`). A link to the player
+    // itself (`frameplayer2://`) comes the same way and is not a file to play: it waits in its own
+    // list (`link`).
     let builder = builder.on_open_urls({
         let core = core.clone();
         move |urls| {
@@ -1142,12 +1123,9 @@ pub fn main() {
             }
         }
     });
-    // The window's frame source (skathi#49). FPUI_FRAME_SOURCE=auto|link|next; unset = `next`
-    // since 2.0.0-beta.36 (before: Skathi's default, Auto). NextDrawable is what lets the glass
-    // hold the video for the page while playing (backdrop.rs `sync_mode`, skathi#140); its stall on
-    // entering fullscreen is fixed in Skathi's gpui since 0.10 (argon-chat/skathi-gpui#4, a patch of
-    // this crate's until then). `auto` is beta.35's behavior
-    // (the glass then holds only while paused, unless FPUI_GLASS_SYNC says otherwise).
+    // The window's frame source, FPUI_FRAME_SOURCE=auto|link|next. NextDrawable, the default, is
+    // what lets the glass hold the video for the page while playing (backdrop.rs `sync_mode`); with
+    // `auto` it holds only while paused, unless FPUI_GLASS_SYNC says otherwise.
     let builder = match std::env::var("FPUI_FRAME_SOURCE").ok().as_deref() {
         Some("auto") => builder.metal_frame_source(skathi::MetalFrameSource::Auto),
         Some("link") => builder.metal_frame_source(skathi::MetalFrameSource::DisplayLink),
@@ -1178,8 +1156,7 @@ pub fn main() {
                     let _ = ui.emit_to("mpv", "fullscreen", &serde_json::json!({}));
                 }
             }));
-            // The menu bar's items (app_menu.rs): each sends its id to the page's `runMenuAction`, "Settings…"
-            // and its Cmd+comma among them, to the page's one way in.
+            // The menu bar's items (app_menu.rs): each sends its id to the page's `runMenuAction`.
             let ui = core.clone();
             crate::app_menu::on_action(Box::new(move |id| {
                 if let Some(ui) = ui.ui.get() {
@@ -1193,7 +1170,7 @@ pub fn main() {
                     let _ = ui.emit_to("mpv", "topbar", &serde_json::json!({ "on": on }));
                 }
             }));
-            // A live resize by the pointer, as version 1's `frameplayer://window-resizing`.
+            // A live resize by the pointer (live_resize.rs).
             let ui = core.clone();
             live_resize::watch(Arc::new(move |on| {
                 crate::child::live_follow(on);
@@ -1210,7 +1187,7 @@ pub fn main() {
             });
             // The mini player's panel is ordered in where the window is, not moved onto the screen (morph.m).
             crate::morph::install();
-            // And one by a trackpad pinch, which the host takes itself (pinch.rs).
+            // And one by a trackpad pinch (pinch.rs).
             let ui = core.clone();
             pinch::watch(Arc::new(move |on| {
                 crate::child::live_follow(on);

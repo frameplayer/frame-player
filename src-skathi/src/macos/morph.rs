@@ -1,14 +1,9 @@
-//! The mini player's way in and out as one animated change of the window's frame (task 15; morph.m).
+//! The mini player's way in and out as one animated change of the window's frame (morph.m, KNOWN-ISSUES
+//! 83).
 //!
-//! Until beta.72 the way in and out was the frame in one call, the page laid out at the other mode in the
-//! same turn, and Skathi's panel swapped in or out around it. On a real Mac the owner saw the stages that
-//! leaves room for: the picture squeezed in the mini player, then a window of the wrong shape with the old
-//! picture in its middle, then the picture stretched, then the right frame; and a mini player that landed
-//! past the screen's edge. Here the window goes from one frame to the other in steps of one display frame,
-//! while the picture is mpv's last drawable held and scaled with the window (child.rs `freeze`, as for the
-//! fullscreen transition) and the page's views are hidden: there is no page frame to lay out mid-way, so
-//! nothing but the picture shows, at its own shape, every frame. At the end the page is shown again
-//! (`thaw`), laid out at the frame it has, and mpv draws at the window's size.
+//! The window is stepped once a display frame, while the picture is mpv's last drawable held and scaled
+//! with it (child.rs `freeze`) and the page's views are hidden, so no page frame is laid out mid-way. At
+//! the end the page is shown again (`thaw`) and mpv draws at the window's size.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -49,7 +44,7 @@ extern "C" {
 pub fn install() {
     let _ = main(|| unsafe {
         fpui_morph_install();
-        // And the mini player's resize cursor while another application is active (edges.m).
+        // The mini player's resize cursor while another application is active.
         fpui_edges_install();
     });
 }
@@ -71,11 +66,9 @@ static TO_TAB: AtomicBool = AtomicBool::new(false);
 static PAST: AtomicBool = AtomicBool::new(false);
 
 /// The easing of the next way alone: `"out"` moves from its first frame and settles at the end (the fit to a
-/// picture's shape: under the ease in and out the window stood still for its first frames with the new film's
-/// bars beside it, KNOWN-ISSUES 112); `"past"` the same, and the
-/// frame is not kept inside the screen (the mini player put away past its edge); `"back"`
-/// its way back from there; anything else, the ease in and out of the mini player's ways. Told by the page in the same turn as `start`, which takes it back to the
-/// default whatever it was.
+/// picture's shape, KNOWN-ISSUES 112); `"past"` the same, and the frame is not kept inside the screen (the mini
+/// player put away past its edge); `"back"` its way back from there; anything else eases in and out. Told by the page
+/// in the same turn as `start`, which takes it back to the default.
 pub fn set_ease(ease: &str) {
     EASE_OUT.store(ease == "out" || ease == "past", Ordering::Relaxed);
     PAST.store(ease == "past", Ordering::Relaxed);

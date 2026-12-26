@@ -1,16 +1,12 @@
-//! The layer under `<sk-layer name="preview">`: the preview core's frame (mpv/preview.rs) in the
-//! seekbar's hover tip. A CAMetalLayer of its own under the page's view and over the video's, made
-//! and tagged as the video's is (child.rs `configure`), so an SDR frame is 8-bit sRGB and an HDR one
-//! 10-bit PQ on the display's headroom: the colors of the picture it is a frame of. The core draws
-//! into IOSurfaces of its own; each finished one is copied into a drawable here, on the main thread.
+//! The layer under `<sk-layer name="preview">`: the preview core's frame (preview.rs) in the seekbar's
+//! hover tip. A CAMetalLayer of its own under the page's view and over the video's, tagged as the
+//! video's is (child.rs `configure`): 8-bit sRGB for an SDR frame, 10-bit PQ on the display's headroom
+//! for an HDR one. Each finished frame is copied into a drawable here, on the main thread.
 //!
-//! **The storyboard in HDR** (ROADMAP-v2 V2-12, step 5): while an HDR file plays as HDR, the page shows
-//! the storyboard's cells here too, as their PQ pictures (thumbs.rs `thumb_get_pq`), on a second layer
-//! made the same way and lying right under the exact frame's. A cell hides the exact frame at once, as
-//! the page's own frames did when the cursor moved; an exact frame over a cell fades in, as it did over
-//! the page's frames (0.14 s). Both are PQ on the same headroom, so the hand-over changes the picture,
-//! never its brightness or its color. With no cell shown (an SDR file) the exact frame's layer
-//! behaves as it did without them.
+//! While an HDR file plays as HDR, the storyboard's cells are shown here too, as PQ pictures (thumbs.rs
+//! `thumb_get_pq`), on a second layer right under the exact frame's. A cell hides the exact frame at
+//! once; an exact frame over a cell fades in. Both are PQ on the same headroom, so the hand-over never
+//! changes brightness or color.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
@@ -42,13 +38,13 @@ unsafe impl Sync for Tip {}
 static TIP: OnceLock<Tip> = OnceLock::new();
 /// What the layer is tagged for now.
 static HDR: AtomicBool = AtomicBool::new(false);
-/// The page's requests for this layer, by their number (`asked`): the newest asked, and the newest
-/// exact frame asked. A cell asked before that exact frame, or the core's exact frame once anything
-/// was asked after it (the cursor moved on), stays off the layer.
+/// The page's requests for this layer, by number (`asked`): the newest, and the newest for an exact
+/// frame. A cell asked before that exact frame, or the core's exact frame once anything was asked
+/// after it, stays off the layer.
 static ASKED: AtomicU64 = AtomicU64::new(0);
 static EXACT_SEQ: AtomicU64 = AtomicU64::new(0);
-/// The newest page request whose picture went on a layer here (`show_cell`): an older answer that
-/// comes later is dropped.
+/// The newest page request whose picture went up (`show_cell`): an older answer that comes later is
+/// dropped.
 static NEWEST: AtomicU64 = AtomicU64::new(0);
 /// The cells' layer holds a cell of the popup shown now (cleared when the element goes).
 static CELL_ON: AtomicBool = AtomicBool::new(false);
@@ -57,10 +53,9 @@ static EXACT_ON: AtomicBool = AtomicBool::new(true);
 /// The element's opacity at its last placement (f32 bits), and whether it is placed.
 static OPACITY: AtomicU32 = AtomicU32::new(0x3f80_0000);
 static PLACED: AtomicBool = AtomicBool::new(false);
-/// How long a request waits for the main thread to say whether its picture went up: it answers the page
-/// only then, so that a picture that could not be shown (no drawable) sends the page to its own frame. A
-/// main thread busier than this is a failure too, and the picture is then never put up
-/// ([`on_main_in_time`]): it would cover what the page showed in its place.
+/// How long a request waits for the main thread to say whether its picture went up: without one the page
+/// shows its own frame. A picture later than this is never put up ([`on_main_in_time`]): it would cover
+/// what the page showed in its place.
 const SHOWN_WITHIN: Duration = Duration::from_millis(100);
 /// Why the core's last frame is not on the layer, if it is not ([`shown`]).
 static FAILED: Mutex<Option<String>> = Mutex::new(None);
@@ -74,7 +69,7 @@ extern "C" {
 }
 
 /// `work` on the main thread, waited for at most `within`: `None` when it had not started by then, and it
-/// then never runs. Once it has started it is waited for to its end, so its answer is never lost.
+/// then never runs. Once started it is waited for to its end.
 fn on_main_in_time<T: Send + 'static>(within: Duration, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     const WAITING: u8 = 0;
     const STARTED: u8 = 1;
@@ -99,9 +94,9 @@ pub fn ready() -> bool {
     crate::child::get().is_some()
 }
 
-/// A finished frame of the preview core, from its control thread: shown by the main thread's next
-/// turn, which is waited for (at most [`SHOWN_WITHIN`]); [`shown`] then says whether it went up.
-/// `surface` is an IOSurfaceRef the core may draw into again two frames later; it is copied before that.
+/// A finished frame of the preview core, from its control thread, put up by the main thread's next turn
+/// (waited for at most [`SHOWN_WITHIN`]); [`shown`] then says whether it went up. `surface` is an
+/// IOSurfaceRef the core may draw into again two frames later; it is copied before that.
 pub fn show(surface: *mut c_void, size: (u32, u32), hdr: bool) {
     if surface.is_null() || size.0 == 0 || size.1 == 0 {
         *FAILED.lock().unwrap() = Some("the preview core's frame has no picture".into());
@@ -122,11 +117,9 @@ pub fn shown() -> Result<(), String> {
     FAILED.lock().unwrap().clone().map_or(Ok(()), Err)
 }
 
-/// The page asks for a picture on this layer, request `seq` (its thumbs.svelte.ts `reqSeq`), told on
-/// the page's own thread before the request goes, so the order is the page's: a cell (`thumb_show`),
-/// or (`exact`) the frame under a resting cursor, from the core or from thumbs.rs. Asked only where
-/// cells are drawn here, or for an exact frame: a page showing its own JPEGs leaves `ASKED` and
-/// `EXACT_SEQ` equal, and the core's frames go on the layer as they always did.
+/// The page asks for a picture on this layer, request `seq`, told on the page's own thread before
+/// the request goes, so the order is the page's. A page showing its own JPEGs asks only for exact
+/// frames, which leaves `ASKED` and `EXACT_SEQ` equal.
 pub fn asked(seq: u64, exact: bool) {
     ASKED.fetch_max(seq, Ordering::AcqRel);
     if exact {
@@ -134,11 +127,9 @@ pub fn asked(seq: u64, exact: bool) {
     }
 }
 
-/// A PQ picture of thumbs.rs (`pq_cell_words`, `bgr`), from a worker: a storyboard cell onto the cells'
-/// layer, or (`exact`) the frame under a resting cursor onto the exact frame's, by the main thread's next
-/// turn, which is waited for (at most [`SHOWN_WITHIN`]). `seq` is the page's request: an older one than
-/// the last shown is dropped, which is not an error (the page drops its answer too). An error when the
-/// picture could not go up, so the page shows its own.
+/// A PQ picture of thumbs.rs (`pq_cell_words`, `bgr`), from a worker: a storyboard cell, or (`exact`) the
+/// frame under a resting cursor. `seq` is the page's request: one older than the last shown is dropped,
+/// which is not an error. An error when the picture could not go up, so the page shows its own.
 pub fn show_cell(words: Vec<u32>, size: (u32, u32), seq: u64, exact: bool) -> Result<(), String> {
     if size.0 == 0 || size.1 == 0 || words.len() < (size.0 * size.1) as usize {
         return Err("the cell's picture is incomplete".into());
@@ -180,8 +171,8 @@ pub fn show_cell(words: Vec<u32>, size: (u32, u32), seq: u64, exact: bool) -> Re
     }
 }
 
-/// Main thread: the layers, made by the first frame. The page paints its element only once a frame is
-/// here to show, so they wait hidden, over the video's view, until the element's first placement.
+/// Main thread: the layers, made by the first frame. Hidden until the element's first placement: the
+/// page paints its element only once a frame is here to show.
 unsafe fn tip() -> Option<&'static Tip> {
     if TIP.get().is_none() {
         let video = crate::child::view();
@@ -237,8 +228,8 @@ unsafe fn blit_words(t: &Tip, layer: &CAMetalLayer, words: &[u32], (w, h): (u32,
     true
 }
 
-/// Main thread: the exact frame's layer is shown; over a cell it fades in (a frame late, which is when
-/// its drawable reaches the screen), otherwise at once, as before cells existed.
+/// Main thread: the exact frame's layer is shown; over a cell it fades in a frame late, when its
+/// drawable reaches the screen, otherwise at once.
 unsafe fn reveal_exact(t: &Tip) {
     EXACT_ON.store(true, Ordering::Release);
     let to = f32::from_bits(OPACITY.load(Ordering::Acquire));
@@ -336,8 +327,8 @@ impl skathi::Layer for PreviewLayer {
                     let _: () = msg_send![view, removeFromSuperview];
                 }
             }
-            // Right under the page's view: over the video and the glass, which were put there before it;
-            // the cells right under the exact frame.
+            // Right under the page's view, over the video and the glass; the cells right under the exact
+            // frame.
             let _: () = msg_send![superview, addSubview: v, positioned: -1isize, relativeTo: skview];
             let _: () = msg_send![superview, addSubview: c, positioned: -1isize, relativeTo: v];
             let _: () = msg_send![v, setHidden: true];
