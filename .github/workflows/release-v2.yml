@@ -490,6 +490,7 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
       CHANNEL: win-x64-stable
+      PUBLISH: ${{ needs.check.outputs.publish }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -544,7 +545,13 @@ jobs:
       - name: Pack
         run: |
           set -euo pipefail
-          mv handover/feed handover/prev .
+          # A rehearsal packs alone: its version is usually released already, and vpk refuses a version
+          # its output folder has (the trial pack's folder is empty for the same reason).
+          if [ "$PUBLISH" = true ]; then
+            mv handover/feed handover/prev .
+          else
+            mkdir -p feed prev
+          fi
           VPK_SIGN_LOG="$RUNNER_TEMP/applied.txt" NOTES=handover/notes.md \
             src-skathi/scripts/pack-windows.sh handover/layout feed "$VERSION" apply unsigned signed
           # The trial pack and this one asked for the same files.
