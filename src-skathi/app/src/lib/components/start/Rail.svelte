@@ -14,8 +14,8 @@
 
   /// A mouse's notches up and down over a rail, paid to the page as the engine glides them elsewhere on it.
   const steps = new StepGlide();
-  /// A notch that lands beside the rails while such a step is under way joins it (the page has brought something
-  /// else under the pointer): the engine would begin its own from where the page is, and the rest of ours be lost.
+  /// A notch that lands beside the rails while such a step is under way joins it: the engine would begin its own from
+  /// where the page is, and the rest of ours would be lost.
   function join(e: WheelEvent) {
     const over = e.target as HTMLElement | null;
     const box = steps.box;
@@ -25,9 +25,8 @@
     steps.by(box, e.deltaY);
   }
 
-  /// What the wheel does outside the rails, so that a gesture under way on the page is known for the page's when
-  /// it brings a rail under the pointer. One listener for all of them, there while any rail is; it comes before
-  /// a rail's own handler, and what is over a rail is left to that.
+  /// The wheel outside the rails, so that a gesture under way on the page stays the page's when it brings a rail under
+  /// the pointer. One listener for all rails, and it comes before a rail's own handler.
   let mounted = 0;
   function outside(e: WheelEvent) {
     if (e.ctrlKey || (e.target as Element | null)?.closest?.('.rail')) return;
@@ -48,11 +47,8 @@
 </script>
 
 <script lang="ts">
-  /// One row of cards (or two, filled a column at a time) that scrolls across: the wheel, a trackpad,
-  /// the arrow keys, two arrows over its ends, and a fade at an end there is more beyond.
-  ///
-  /// How long it is and how wide it is seen are its caller's arithmetic (`home-layout.ts`) and not a
-  /// measurement, so the fades and the arrows are right in the first frame.
+  /// One row of cards (or two, filled a column at a time) that scrolls across. How long it is and how wide it is seen
+  /// are its caller's arithmetic (`home-layout.ts`), so the fades and the arrows are right in the first frame.
   import type { Snippet } from 'svelte';
   import { t } from '$lib/i18n.svelte';
   import { railStep } from '$lib/home-layout';
@@ -74,9 +70,9 @@
     arrow: number;
     /// The middle of the rail when everything fits.
     centered?: boolean;
-    /// The one opaque color the rail stands on, as `r, g, b`: its ends then fade under paint of it. Without
-    /// it (a see-through sheet, where paint would show as a band) they fade by a mask, which costs a layer
-    /// in every frame of the window, whatever moves in it and even with the rail covered (KNOWN-ISSUES 124).
+    /// The one opaque color the rail stands on, as `r, g, b`: its ends then fade under paint of it. Without it (a
+    /// see-through sheet) they fade by a mask, which costs a layer in every frame of the window, even with the rail
+    /// covered (KNOWN-ISSUES 124).
     ground?: string;
     x?: number;
     children: Snippet;
@@ -86,11 +82,9 @@
 
   let el = $state<HTMLDivElement | undefined>();
 
-  /// Room for an end card's focus ring (2px at 1px out) and its hover ring, where the rail does not
-  /// reach the window's edge: the box that scrolls stands this much out on that side and its row is
-  /// padded by as much, so the cards line up where they did and nothing of theirs is clipped
-  /// (beta.67: the first and the last card's ring cut by the rail). Where a side has a margin of its
-  /// own (`pad`), that margin is the room.
+  /// Room for an end card's focus ring (2px at 1px out) and its hover ring, which the box that scrolls would clip: it
+  /// stands this much out and its row is padded by as much. Where a side has a margin of its own (`pad`), that
+  /// margin is the room.
   const RING = 6;
   const outL = $derived(pad.left > 0 ? 0 : RING);
   const outR = $derived(pad.right > 0 ? 0 : RING);
@@ -105,45 +99,32 @@
     el?.scrollBy({ left: dir * view * 0.8, behavior: 'smooth' });
   }
 
-  /// Up and down is the page's where the page scrolls, and the rail's where nothing else would move: a
-  /// mouse has one wheel. Across is the rail's. All of it is done here, by the direction the gesture
-  /// took as it began, here or on the page (`RailWheel`), and none of it is left to the engine, for three things it did:
-  /// - it gives a box that scrolls only sideways the vertical wheel as well, so a rail in a page that
-  ///   scrolls held the page under the pointer;
-  /// - in a swipe across, the momentum's up-and-down part moved the rail too, backwards: a fast swipe
-  ///   ended swinging back by as much as 22px (measured, `hptr:swipetail` and `rlog` of FPUI_GLASS_SEQ);
-  /// - an arrow that appears under the pointer (the first scroll shows it) took the rest of the swipe:
-  ///   the rail stopped 4px in. So the handler is on the rail, the arrows included.
-  /// What a canceled event moves is moved in the frames after it (`pay`): written during the event, it was undone, since
-  /// Skathi puts every box under the pointer back where it found them after a canceled wheel
-  /// (measured: the rail stayed at 0 through a whole swipe).
+  /// Up and down is the page's where the page scrolls, and the rail's where nothing else would move; across is the
+  /// rail's, by the direction the gesture took as it began (`RailWheel`). None of it is left to the engine, which:
+  /// - gives a box that scrolls only sideways the vertical wheel too, so a rail held the page under the pointer;
+  /// - moves the rail by the up-and-down part of a swipe's momentum too, up to 22px backwards;
+  /// - hands the rest of a swipe to an arrow that appears under the pointer (so the handler is on the whole rail).
+  /// What a canceled event moves is moved in the frames after it (`pay`): Skathi puts every box under the pointer back
+  /// where it found them after a canceled wheel.
   $effect(listen);
-  /// The box the page scrolls in: the start screen, or for a rail in another sheet (a plugin's shelf,
-  /// `fp-shelf`) the nearest box that scrolls up and down. Asking for the start screen alone left a shelf's
-  /// wheel to the engine, which held the plugin's page under the pointer as soon as a shelf came under it.
+  /// The box the page scrolls in: the start screen, or for a rail in another sheet (a plugin's shelf) the nearest box
+  /// that scrolls up and down.
   const pageOf = (rail: HTMLElement): HTMLElement => rail.closest<HTMLElement>('.start') ?? scrollerOf(rail);
-  /// Up and down, a mouse's notch goes the engine's way (`StepGlide`); a trackpad's is paid whole in the next frame: the page is the engine's to scroll as soon
-  /// as the pointer leaves the rail, and a rail easing it towards where its own gesture began held it back there
-  /// (the page stuck short of its end once eased). Across is the rail's alone, and eased: where the gesture asked
-  /// the rail to be is reached over the next frames rather than written whole in the frame the events came in,
-  /// since a trackpad's events and the screen's frames come at about the same rate but not in step, so a frame
-  /// took two events' worth and the next none and the rail stood and jumped (measured on a plugin's shelf, a
-  /// steady swipe: steps of 0, 6, 12 and 18 px from frame to frame; eased, 3 to 11 and none still). Each frame
-  /// goes `EASE` of the way left, as the engine's own scrolling does. A rail moved by anything else meanwhile
-  /// (its arrows, the keyboard) is let go of where it is.
+  /// Up and down, a trackpad's wheel is paid whole in the next frame: the page is the engine's to scroll as soon as the
+  /// pointer leaves the rail, and easing would hold it back there. A mouse's notch goes the engine's way (`StepGlide`).
+  /// Across is eased, each frame going `EASE` of the way left: a trackpad's events and the screen's frames are not in
+  /// step, and written whole the rail stands and jumps (steps of 0 to 18px in a steady swipe). A rail moved by anything
+  /// else meanwhile (its arrows, the keyboard) is let go of where it is.
   const EASE = 0.5;
   let owedPage = 0;
-  /// The sideways wheel not yet added to the aim: it is added in the frame, because inside a wheel event the
-  /// engine reports the rail already moved by that event's own delta (measured: 6 px swiped from 0 read 6 there
-  /// and 0 in the frame after), which looked like another mover and let the aim go, so a swipe towards the end
-  /// never moved the rail.
+  /// The sideways wheel not yet added to the aim. Added in the frame: inside a wheel event the engine reports the rail
+  /// already moved by that event's own delta, which looks like another mover and lets the aim go.
   let owedRail = 0;
   let aimRail: number | null = null;
   /// Where this rail last put itself, to tell its own movement from another's.
   let wrote: number | null = null;
-  /// The page's box, found by the first wheel event of a frame and kept until that frame pays: outside the
-  /// start screen `pageOf` reads the style of every box up the tree, and a fast swipe sends several events
-  /// a frame.
+  /// The page's box, kept from the first wheel event of a frame until that frame pays: `pageOf` may read the style of
+  /// every box up the tree, and a fast swipe sends several events a frame.
   let owedTo: HTMLElement | null = null;
   let paying = 0;
   function pay() {
@@ -154,8 +135,7 @@
     if (!el) return;
     const from = el.scrollLeft;
     if (owedRail) {
-      // A gesture goes on from where the rail stands when there is no aim yet, or when something else moved
-      // it since it last wrote (a focused card brought into view between two frames).
+      // A gesture goes on from where the rail stands when there is no aim yet, or when something else moved it since.
       if (aimRail === null || wrote === null || Math.abs(from - wrote) > 1) aimRail = wrote = from;
       const end = Math.max(0, el.scrollWidth - el.clientWidth);
       aimRail = Math.min(end, Math.max(0, aimRail + owedRail));
@@ -173,8 +153,7 @@
       return;
     }
     el.scrollLeft = from + left * EASE;
-    // A step the engine rounds to nothing (at its end, or the last fraction of a pixel): the aim, which is
-    // inside the rail's range, is written whole and the rail has arrived.
+    // A step the engine rounds to nothing: the rail has arrived.
     if (Math.abs(el.scrollLeft - from) < 0.25) {
       el.scrollLeft = aimRail;
       aimRail = wrote = null;
@@ -284,10 +263,8 @@
 </div>
 
 <style>
-  /* A flex box, so the view's margins below stay inside the rail. In a block the top one collapsed
-     through the rail (it has no border or padding) and took the rail up 5px instead of the view:
-     the cards then stood 5px under the rail's top, and the arrows, placed from that top, 5px above
-     the frames' middle. */
+  /* A flex box, so the view's margins below stay inside the rail: in a block the top one collapses through it and takes
+     the rail up 5px, away from the arrows. */
   .rail {
     position: relative;
     display: flex;
@@ -295,8 +272,7 @@
     flex: none;
   }
 
-  /* The margin is the focus ring's: a ring lies outside its box, and what scrolls clips (the sides'
-     are written by the script, `RING`). */
+  /* The margin is the focus ring's: what scrolls clips (the sides' are written by the script, `RING`). */
   .rail-view {
     flex: none;
     margin-top: -5px;
@@ -313,8 +289,7 @@
     mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-a), #000 calc(100% - var(--fade-b)), transparent 100%);
   }
 
-  /* 18px is what the mask's 36 come to on a 2x display: Skathi reads a mask's px stops in device
-     pixels (KNOWN-ISSUES 68). */
+  /* 18px is what the mask's 36 come to on a 2x display (KNOWN-ISSUES 68). */
   .rail-fade {
     position: absolute;
     top: -5px;

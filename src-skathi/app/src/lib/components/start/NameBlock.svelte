@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// The name, what to do first and the ways in: the same block in every layout of the home screen,
-  /// centered or at the left. Over the name is the announcement's place, kept whether there is one or
-  /// not, so that the name never moves for it.
+  /// The name, what to do first and the ways in, in every layout of the home screen. Over the name is the announcement's
+  /// place, kept whether there is one or not, so that the name never moves for it.
   import { APP_NAME } from '$lib/app-name';
   import { openUrl } from '$host/app';
   import { locale, t } from '$lib/i18n.svelte';
@@ -24,7 +23,7 @@
     news?: { tag?: string; text: string; quiet?: boolean; onclick: () => void };
     onOpenFile: () => void;
     onOpenLink: () => void;
-    /// Null while the catalog is switched off — see StartScreen's props.
+    /// Null while the catalog is switched off.
     onOpenCatalog: (() => void) | null;
     /// The sections of the plugins that are on: each is a way in, like the catalog.
     sections?: readonly { key: string; label: string; glyph: string | null; icon: string | null; open: () => void }[];
@@ -38,8 +37,7 @@
 
   const support = $derived(supportUrl(locale()));
 
-  /// A link, because it goes somewhere — but a click on an anchor would navigate the page itself, so it is
-  /// handed to the system browser.
+  /// A click on an anchor would navigate the page itself, so it is handed to the system browser.
   function openSupport(e: MouseEvent) {
     e.preventDefault();
     void openUrl(support).catch(() => {});
@@ -97,11 +95,8 @@
 </div>
 
 <style>
-  /* Nothing in here grows: a grown item keeps the width it had when its words
-     change (KNOWN-ISSUES 56). */
-  /* As wide as the window lets its row of ways be: every way stands in one line, however many
-     plugins add theirs, and wraps only where the window itself is too narrow for them. The
-     sentences keep the measure the block had. */
+  /* Nothing in here grows: a grown item keeps the width it had when its words change (KNOWN-ISSUES 56). */
+  /* As wide as the window lets its row of ways be, however many plugins add theirs. The sentences keep a measure. */
   .name-block {
     display: flex;
     flex-direction: column;
