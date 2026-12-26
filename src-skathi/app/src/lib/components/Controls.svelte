@@ -1,11 +1,6 @@
 <script lang="ts">
-  /// The control row: play, previous/next, volume, speed, loop, the menu
-  /// toggles, fullscreen.
-  ///
-  /// In the mini window everything that belongs to a full-sized session stands
-  /// down and the row becomes one column — written on this element rather than
-  /// as `.player.mini .controls`, since the player root is the page's and a
-  /// scoped selector cannot reach across that boundary.
+  /// The control row: play, previous/next, volume, speed, loop, the menu toggles, fullscreen. In the
+  /// mini window it is one column.
   import { tick } from 'svelte';
   import { barMoving, onBarLaidOut } from '$lib/bar-motion';
   import { rightFolds, sliderFolds } from '$lib/bar-fit';
@@ -57,32 +52,26 @@
     $props();
 
   const hasFile = $derived(player.hasFile);
-  /// Play/pause. On onboarding's Habits step the button is live (Onboarding.svelte, `LIVE`) and is
-  /// the demo's own pause, as a click on the picture there: `cycle pause` behind the demo's back would
-  /// be a pause its way out of the step does not undo.
+  /// On onboarding's Habits step the button is the demo's own pause (Onboarding.svelte, `LIVE`):
+  /// `cycle pause` behind its back would be a pause its way out of the step does not undo.
   function playPause() {
     if (tryingHabits()) tryPause();
     else togglePause();
   }
-  /// Rounded once: the readout, the tooltip and the label are the same number
-  /// and must not disagree by a unit at a rounding boundary. Zero while muted,
-  /// as the icon beside it says: the level is kept, and comes back with the
-  /// sound (raising the bar is what takes the mute off — `setVolume`).
+  /// Rounded once: the readout, the tooltip and the label must not disagree at a rounding boundary. Zero
+  /// while muted: the level is kept, and comes back with the sound.
   const volume = $derived(playback.muted ? 0 : Math.round(playback.volume));
 
   // ---- Which right-hand tools this file offers ---------------------------
   //
-  // Written once and read three times — by the buttons below, by the count
-  // that decides whether they fit, and by the panel they fold into. The cast
-  // condition in particular was a line of markup nobody would have thought to
-  // keep in step with anything.
+  // Once: the buttons below, the count that decides whether they fit, and the panel they fold into.
   const showQueue = $derived(playlist.hasQueue || (player.hasFile && !demo.on && savedPlaylists().length > 0));
   const showChapters = $derived(player.hasChapters);
   /// Also for a film its plugin has in several variants, whose one track is all there is in each.
   const showAudio = $derived(player.audioTracks.length > 1 || offeredVariants().length > 0);
   const showSubs = $derived(hasFile);
-  /// Local files and torrents (whose data may be a complete file on this disk),
-  /// plus whatever is already casting.
+  /// Local files and torrents (whose data may be a complete file on this disk), plus whatever is already
+  /// casting.
   const showCast = $derived(
     (hasFile && (!isNetworkSource(player.filePath) || !!parseTorrentUrl(player.filePath ?? ''))) ||
       cast.active,
@@ -90,10 +79,7 @@
 
   // ---- What the track buttons say before they are opened ----------------
   //
-  // A tag in the corner of each (see track-badge.ts for which states it has
-  // and why the two buttons differ), and a tooltip that spells out what the
-  // tag abbreviates. Both are passed on to the folded panel rather than
-  // recomputed there.
+  // A tag in the corner of each (track-badge.ts), and a tooltip that spells it out.
   const heard = $derived(audioMix.multi ? audioMix.ticked : null);
   const audioTag = $derived(audioBadge(player.audioTracks, heard));
   /// With a plugin's film the menu may list other streams beside the tracks, and one of those may be what is on.
@@ -115,21 +101,14 @@
   /// What each tag measured itself at; zero until it has been laid out.
   let audioTagWidth = $state(0);
   let subTagWidth = $state(0);
-  /// The glyph each tag stands on, as laid out: 20px on the minimal bar, 22 on a panel
-  /// (`Overrides.svelte`). Zero until laid out, and the hole waits for it.
+  /// The glyph each tag stands on, as laid out. Zero until then, and the hole waits for it.
   let audioGlyph = $state(0);
   let subGlyph = $state(0);
 
-  /// The hole a corner tag leaves in its glyph, in the glyph's 24-unit box: the
-  /// tag's rectangle grown by `CUT_GAP` on every side, so the picture shows
-  /// between the two instead of a drawn rim. Counted from the glyph's own box,
-  /// which the tag is pinned to (`.glyphbox` here, `.tag.corner` in
-  /// TrackTag.svelte: its right edge `TAG_OUT_X` past the glyph's, its bottom
-  /// `TAG_OUT_Y` under it, 12px tall, 3px corners), so it holds for a glyph of
-  /// any size. It was once counted from the 36x34 button of the minimal bar,
-  /// and on a panel bar's 42x36 button with its 22px glyph the tag stood 2px
-  /// further right and the hole 3px beside it. Change one of those numbers and
-  /// the hole slides off the tag, which is at least impossible to miss.
+  /// The hole a corner tag leaves in its glyph, in the glyph's 24-unit box: the tag's rectangle grown by
+  /// `CUT_GAP` on every side. Counted from the glyph's own box, which the tag is pinned to (`.glyphbox`
+  /// here, `.tag.corner` in TrackTag.svelte: its right edge `TAG_OUT_X` past the glyph's, its bottom
+  /// `TAG_OUT_Y` under it, 12px tall, 3px corners). Change one of those numbers and the hole slides off.
   const CUT_GAP = 1.5;
   const TAG_OUT_X = 8;
   const TAG_OUT_Y = 5;
@@ -156,35 +135,16 @@
 
   // ---- Does the right cluster still fit? ---------------------------------
   //
-  // The row is `1fr auto 1fr`, and a `1fr` column's automatic minimum is its
-  // content: when the right cluster outgrows its share, the column takes what
-  // it needs and the center column slides left with it — play, prev and next
-  // visibly off center, which is how this was reported. A file with chapters,
-  // several dubs, subtitles and a queue carries seven buttons where a plain
-  // stream carries three, so the width where that happens is a property of the
-  // FILE, not a breakpoint: measured, seven of them break a ~770px window and
-  // three would not break a 500px one. A media query would therefore have to be
-  // written for the worst case and would fold the bar away on files that fit.
-  //
-  // So the predicate is the grid's own arithmetic. The center stays centered
-  // while each side column can hold its content, i.e. while
+  // The row is `1fr auto 1fr`, and a `1fr` column's automatic minimum is its content: a right cluster that
+  // outgrows its share slides the transport off center. Where that happens depends on how many buttons the
+  // FILE brings, so it is no breakpoint but the grid's arithmetic (bar-fit.ts):
   //     available - center >= 2 x (what the right cluster needs).
-  // Every term is measured except the count, and the count is what the markup
-  // below already branches on. Nothing in it is read from the *current* layout,
-  // which is what keeps it from oscillating: folding the cluster away changes
-  // none of these numbers, so the answer cannot flip back the moment it acts.
+  // No term may be one that the answer changes, or it would oscillate.
   //
-  // **The left cluster has the same arithmetic and its own way out.** Once the
-  // right cluster is one button, what pushes the transport is the volume
-  // slider: 104px of a 194px cluster, against 94 on the other side, so in a
-  // window under ~580px play stood 6 to 51px right of the center. Then the
-  // slider leaves the row and comes back as a popup over the mute button
-  // (`volPopped`, below). The term is again one the answer does not change:
-  // the cluster's width *with the slider in it*, which while the slider is
-  // away is the cluster as measured plus what the slider took when it was last
-  // there. With the transport first nothing is off center; there the slider
-  // goes when the left cluster would run into the right one. The rule itself
-  // is `bar-fit.ts`, where it is tested.
+  // The left cluster has its own way out: the volume slider leaves the row and comes back as a popup over
+  // the mute button (`volPopped`). Its term is the cluster's width *with the slider in it*, which while the
+  // slider is away is what it took when it was last there. With the transport first nothing is off center;
+  // there the slider goes when the left cluster would run into the right one.
   let rowEl = $state<HTMLElement | undefined>();
   let leftEl = $state<HTMLElement | undefined>();
   let centerEl = $state<HTMLElement | undefined>();
@@ -194,18 +154,15 @@
   let barEl = $state<HTMLInputElement | undefined>();
   let avail = $state(0);
   let centerW = $state(0);
-  /// One button and the gap after it. Every button in the cluster is the same
-  /// 36px box (`.fs` differs only in its glyph), so the cluster's width is this
-  /// times the count, less the trailing gap.
+  /// One button and the gap after it: every button in the cluster is the same 36px box.
   let btnStep = $state(0);
   let gapW = $state(0);
-  /// The left cluster with the slider in the row, and what the slider takes
-  /// of it: its own width, what stands between it and the mute button, and
-  /// the margin after it (`VOLUME_BAR_AFTER`, which the stylesheet reads too).
+  /// The left cluster with the slider in the row, and what the slider takes of it, the gap before it and
+  /// the margin after it included (`VOLUME_BAR_AFTER`, which the stylesheet reads too).
   let leftW = $state(0);
   let sliderStep = 0;
-  /// The transport stands first in the row (the look's choice, read from the
-  /// row as laid out), and what it keeps between itself and the left cluster.
+  /// The transport stands first in the row (the look's choice, read from the row as laid out), and what it
+  /// keeps between itself and the left cluster.
   let transportFirst = $state(false);
   let leadW = $state(0);
   const VOLUME_BAR_AFTER = 6;
@@ -215,8 +172,8 @@
     const center = centerEl;
     if (!row || !center) return;
     const measure = () => {
-      // The bar is away while the window is resized by hand, and every read
-      // below lays the page out again: once, at the release.
+      // Every read below lays the page out again, and the bar is away while the window is resized by hand:
+      // once, at the release.
       if (deferWhileResizing(measure)) return;
       // On its way to another layout every box below is drawn elsewhere than it stands.
       if (barMoving()) return;
@@ -244,8 +201,7 @@
     observer.observe(row);
     observer.observe(center);
     if (leftEl) observer.observe(leftEl);
-    // The transport's place is an attribute on the root, and moves the
-    // clusters without resizing any of them.
+    // The transport's place is an attribute on the root, and moves the clusters without resizing them.
     const restyled = new MutationObserver(measure);
     restyled.observe(document.documentElement, { attributes: true });
     const forgetLayout = onBarLaidOut(measure);
@@ -278,33 +234,25 @@
       }),
   );
 
-  // Widening the window while the overflow panel is up takes its button away,
-  // and a panel whose control is gone would hang there holding the chrome open
-  // (`overlays.any`) with nothing left to close it but Escape.
+  // Widening the window takes the overflow panel's button away, and the panel would hang there holding the
+  // chrome open (`overlays.any`) with nothing to close it but Escape.
   $effect(() => {
     if (!collapsed && openMenu === 'more') onToggleMenu('more');
   });
 
-  // The panels opened from that button need to know they were: it is what puts
-  // a "back" row at the top of them, and what takes it away again the moment
-  // the window is wide enough for the buttons themselves.
+  // The panels opened from that button have a "back" row at the top, for as long as the bar is folded.
   $effect(() => {
     overlays.folded = collapsed;
   });
 
   // ---- The volume as a popup ----------------------------------------------
   //
-  // A vertical slider over the mute button, for a row that has no room for
-  // the horizontal one. It is the same volume through the same two functions
-  // (`volume` above, `setVolume`), drawn by hand: the engine's own range
-  // control lies along the x axis and cannot be stood up (version 2's reads
-  // the pointer's x against the box as painted, rotated or not).
+  // A vertical slider over the mute button, for a row that has no room for the horizontal one. Drawn by
+  // hand: the engine's own range control reads the pointer's x and cannot be stood up.
   //
-  // Up while the pointer is on the button or on the popup, while the slider
-  // is being dragged wherever the pointer goes, and while the keyboard's focus
-  // is on either. Down a moment after the last of those ends, so the pointer
-  // can cross from the button to the slider. The keys and the wheel elsewhere
-  // do not raise it: they have the OSD.
+  // Up while the pointer or the keyboard's focus is on the button or the popup, and while the slider is
+  // dragged wherever the pointer goes. Down a moment after the last of those ends, so the pointer can cross
+  // from the button to the slider. The keys and the wheel elsewhere do not raise it: they have the OSD.
   const VOL_CLOSE_MS = 280;
   const VOL_FADE_MS = 170;
   /// The slider's track, and the room its knob keeps at either end.
@@ -319,12 +267,11 @@
   let trackEl = $state<HTMLElement | undefined>();
   let overButton = false;
   let overPopup = false;
-  /// The focus is on the button or the slider, and a key put it there.
+  /// The keyboard put the focus on the button or the slider.
   let keyOnButton = false;
   let keyOnSlider = false;
-  /// When a press last landed on either: a focus that follows one is the
-  /// press's, not the keyboard's, and must not hold the popup up after the
-  /// pointer has gone.
+  /// When a press last landed on either: a focus that follows one is the press's, and must not hold the
+  /// popup up after the pointer has gone.
   let pressedAt = -1e9;
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
   let goneTimer: ReturnType<typeof setTimeout> | undefined;
@@ -348,8 +295,8 @@
   }
 
   function dropVolume() {
-    // A popup drag cut short (the row found room, the mini player opened by
-    // key) must not leave its listeners or its hold behind.
+    // A popup drag cut short (the row found room, the mini player opened by key) must not leave its
+    // listeners or its hold behind.
     releaseVolumeHold?.();
     releaseVolumeHold = null;
     window.removeEventListener('pointermove', dragVolume, true);
@@ -381,18 +328,16 @@
     settleVolume();
   }
 
-  // An enter or a leave is an edge, and edges get lost: the pointer leaving
-  // the window from the popup, the bar fading out from under it. While the
-  // popup is up every move of the mouse says where the pointer really is (the
-  // same reconciliation the bars do for their own hover, chrome.svelte.ts).
+  // An enter or a leave gets lost (the pointer leaving the window from the popup, the bar fading out from
+  // under it), so while the popup is up every move of the mouse says where the pointer is.
   $effect(() => {
     if (!volShown) return;
     const reconcile = (e: MouseEvent) => pointerIsOver(e.target);
     const away = (e: Event) => {
       // The keyboard went to the settings' own window, not away from the player.
       if (settingsHaveKey()) return;
-      // A held drag goes on outside the window: its release ends it, wherever
-      // that is (V2-17). A blur still ends it, since that release may never come.
+      // A held drag goes on outside the window: its release ends it. A blur ends it too, since that
+      // release may never come.
       if (e.type === 'mouseleave' && volDragging) return;
       endVolumeDrag();
       overButton = overPopup = false;
@@ -438,14 +383,12 @@
     volDragging = false;
     releaseVolumeHold?.();
     releaseVolumeHold = null;
-    // A drag that ended somewhere else left the popup without a leave (the
-    // slider held the pointer): where the release happened is where it is.
+    // The slider held the pointer, so a drag that ended somewhere else had no leave.
     if (e instanceof PointerEvent) pointerIsOver(document.elementFromPoint(e.clientX, e.clientY));
     window.removeEventListener('pointermove', dragVolume, true);
     window.removeEventListener('pointerup', endVolumeDrag, true);
     window.removeEventListener('pointercancel', endVolumeDrag, true);
-    // As the horizontal bar does after a change: the keys are the player's
-    // again, not the slider's.
+    // The keys are the player's again, not the slider's.
     sliderEl?.blur();
     settleVolume();
   }
@@ -458,8 +401,7 @@
     volDragging = true;
     releaseVolumeHold?.();
     releaseVolumeHold = holdBars();
-    // The drag is the slider's wherever the pointer goes: by capture where the
-    // engine holds one, and by the window's own events either way.
+    // By capture where the engine holds one, and by the window's own events either way.
     try {
       sliderEl?.setPointerCapture(e.pointerId);
     } catch {
@@ -472,10 +414,8 @@
     settleVolume();
   }
 
-  /// The row's bar: the engine moves its thumb on every pointer move, and the
-  /// page takes the value once a frame — the volume, its fill, its readout and
-  /// its tooltip are attributes the engine restyles the bar for, and a mouse
-  /// reports up to a thousand times a second (KNOWN-ISSUES 99).
+  /// The page takes the value once a frame: each one restyles the bar, and a mouse reports up to a
+  /// thousand times a second (KNOWN-ISSUES 99).
   let barPending: number | null = null;
   let barTold = false;
   function barInput(v: number) {
@@ -488,21 +428,18 @@
         if (!barTold) osdVolume(next);
       });
     barPending = v;
-    // Moved by the keyboard, with no tip up. Asked now: a drag's tip may be gone by the frame, at its release.
+    // Asked now: a drag's tip may be gone by the frame, at its release.
     barTold = volumeTipUp();
   }
 
-  /// The row's bar is held from its press to its release, wherever the pointer
-  /// goes meanwhile: the bars stay up under it (V2-17). The engine's range
-  /// control keeps the drag itself; the page only needs to know it is held.
+  /// The bars stay up under a held volume bar, wherever the pointer goes.
   function pressBar(e: PointerEvent) {
     if (e.button !== 0 || !playback.can.volume) return;
     releaseVolumeHold?.();
     releaseVolumeHold = holdBars();
   }
 
-  /// The keys a range control answers to, one unit a press as the horizontal
-  /// bar's `step`. Stopped here: the arrows are the player's volume and seek.
+  /// The keys a range control answers to. Stopped here: the arrows are the player's volume and seek.
   function keyVolume(e: KeyboardEvent) {
     const page = VOLUME_SCALE / 10;
     const to: Record<string, number> = {
@@ -527,8 +464,7 @@
   $effect(() => () => dropVolume());
 
   // ---- The speed's menu ------------------------------------------------------
-  // Up while the pointer is over the speed or its menu, or the keyboard is on either; down a moment
-  // after neither, with the volume popup's timings.
+  // As the volume's popup, with its timings.
   let speedEl = $state<HTMLButtonElement | undefined>();
   let speedMenu = $state<ReturnType<typeof SpeedMenu> | undefined>();
   let speedOpen = $state(false);
@@ -585,22 +521,18 @@
     clearTimeout(speedGoneTimer);
   });
 
-  /// The speed's box, in em of its own text: as wide as the widest rung reads, so that the number
-  /// changing (1× to 1.25×) moves nothing beside it. Onest's digits are proportional and none is
-  /// wider than 0.62 em, the point 0.3 and the × 0.6 (as `timeEm` counts a time).
+  /// The speed's box, in em of its own text: as wide as the widest rung reads, so that the number changing
+  /// moves nothing beside it. No digit of Onest is wider than 0.62 em, the point 0.3 and the × 0.6.
   const SPEED_EM = Math.max(
     ...SPEED_LADDER.map((v) => [...`${v}×`].reduce((em, c) => em + (c === '.' ? 0.3 : c === '×' ? 0.6 : 0.62), 0)),
   );
-  /// Previous and next mean nothing with one file, and are not drawn: with the transport in the
-  /// middle play stays in the middle either way (the column is centered), with it first the row closes
-  /// up behind play, whose triangle then moves onto the pause bars' edge (`.controls.lone svg.tri`,
-  /// Overrides.svelte).
+  /// Previous and next mean nothing with one file. With the transport first the row closes up behind play,
+  /// whose triangle then moves onto the pause bars' edge (`.controls.lone svg.tri`, Overrides.svelte).
   const lone = $derived(!playlist.hasQueue);
-  /// The glyphs in the style the viewer picked, outline or solid (bar-icons.ts).
   const glyphs = $derived(GLYPHS[barIcons.style]);
 </script>
 
-<!-- A glyph of the style in force: a filled path, a stroked one, or both (bar-icons.ts). -->
+<!-- A filled path, a stroked one, or both (bar-icons.ts). -->
 {#snippet paths(name: GlyphName, mask?: string)}
   {#if glyphs[name].fill}<path fill="currentColor" {mask} d={glyphs[name].fill} />{/if}
   {#if glyphs[name].line}<path fill="none" stroke="currentColor" stroke-width={barIcons.line} stroke-linecap="round" stroke-linejoin="round" {mask} d={glyphs[name].line} />{/if}
@@ -610,8 +542,7 @@
   <svg class={cls} viewBox="0 0 24 24" aria-hidden="true">{@render paths(name)}</svg>
 {/snippet}
 
-<!-- A track button's glyph, with the hole its tag sits in once the tag has a
-     width. The mask ids are fixed because this row exists once. -->
+<!-- A track button's glyph, with the hole its tag sits in. The mask ids are fixed: this row exists once. -->
 {#snippet tagged(id: string, tagWidth: number, glyphPx: number, name: GlyphName)}
   <svg viewBox="0 0 24 24" aria-hidden="true">
     {#if tagWidth > 0 && glyphPx > 0}
@@ -622,20 +553,14 @@
         </mask>
       </defs>
     {/if}
-    <!-- On each path rather than on a group round them: a path's mask is what this bar has always used under Skathi. -->
     {@render paths(name, tagWidth > 0 && glyphPx > 0 ? `url(#${id})` : undefined)}
   </svg>
 {/snippet}
 
 <div class="controls" class:mini class:lone bind:this={rowEl}>
   <div class="cluster cl-left" class:vol-popped={volPopped} bind:this={leftEl}>
-  <!-- Disabled with the slider beside it, and for the same reason: a
-       receiver that will not take a volume will not take a mute either, and
-       a button that flips back on its own reads as broken. The keyboard
-       path still explains where the volume lives. -->
-  <!-- While the slider is a popup the button has no tooltip: it would come
-       up exactly where the popup does. The popup's slider carries one, as the
-       horizontal bar does. -->
+  <!-- Disabled with the slider: a receiver that will not take a volume will not take a mute either. No
+       tooltip while the slider is a popup: it would come up where the popup does. -->
   <button
     class="vol"
     bind:this={volEl}
@@ -656,10 +581,8 @@
       {@render glyph('volume')}
     {/if}
   </button>
-  <!-- One bar for both transports: `playback` speaks a single 0..VOLUME_SCALE
-       scale, so nothing here has to know whose volume it is showing. While
-       casting that is the receiver's own 0..1 with no amplification range —
-       100 is the device's ceiling, not a point on the way to 200. -->
+  <!-- While casting this is the receiver's own 0..1 on the same scale: 100 is the device's ceiling, not a
+       point on the way to 200. -->
   {#if !volPopped}
     <input
       class="volumebar"
@@ -678,11 +601,8 @@
       aria-label={t('osd.volume', { value: volume })}
     />
   {:else if volShown}
-    <!-- The row had no room for the bar above (`volPopped`): the same volume,
-         standing over the mute button. The outer box reaches down to the
-         button, so there is no gap for the pointer to fall through on its way
-         up; the plate inside it is what is drawn. The tooltip is the popup's
-         rather than the slider's, so that it stands clear of the plate. -->
+    <!-- The outer box reaches down to the button, so there is no gap for the pointer to fall through; the
+         plate inside it is what is drawn. The tooltip is the popup's, so that it stands clear of the plate. -->
     <div
       class="volpop"
       class:closing={!volOpen}
@@ -718,13 +638,9 @@
       </div>
     </div>
   {/if}
-  <!-- Always there now, and a control rather than a readout: the wheel over it
-       steps the speed (`speedWheel` in input.svelte.ts), a click puts it back
-       to 1×. Drawn as the time readouts are, the same at 1× and at any other
-       speed: only the number changes, in a box of one width. -->
+  <!-- A control: the wheel over it steps the speed (`speedWheel` in input.svelte.ts), a click puts it back
+       to 1×. -->
   {#if playback.can.speed && player.hasFile}
-    <!-- The main speeds over it while the pointer is on it or on them (SpeedMenu), the button's own
-         click and wheel as before. -->
     <span
       class="speedwrap"
       role="presentation"
@@ -764,11 +680,8 @@
       {/if}
     </span>
   {/if}
-  <!-- Shown only while leveling is on and heard: a
-       state that changes how everything sounds should not be invisible once
-       the evening is over. A click turns it off; turning it on is the key and
-       the context menu's row. Narrower than the row's 36px buttons because it
-       is a readout first, and the left cluster has no fold of its own. -->
+  <!-- Only while leveling is on and heard: a state that changes how everything sounds should be seen. A
+       click turns it off; turning it on is the key and the context menu's row. -->
   {#if levelingHeard()}
     <button
       class="leveling active"
@@ -801,14 +714,9 @@
   </div>
   <div class="cluster cl-right" bind:this={rightEl}>
   {#if collapsed}
-    <!-- Everything above, folded into one control. It keeps `.menu-toggle`
-         because that is what tells the outside-click dismissal that this
-         button owns the panel: without it, pressing it while the panel is up
-         would close the panel *and* toggle it back open.
-         It is lit for whatever OSC menu is open rather than for its own panel
-         alone: while the bar is folded, every one of them was opened from a row
-         in here, and a panel hanging off a button that looks untouched reads as
-         a stray window. -->
+    <!-- `.menu-toggle` tells the outside-click dismissal that this button owns the panel: without it a press
+         would close the panel and toggle it back open. Lit for any open menu: while the bar is folded every
+         one of them was opened from here. -->
     <button
       class="menu-toggle"
       data-cast-anchor
@@ -817,21 +725,9 @@
       class:active={openMenu !== null}
       onclick={() => onToggleMenu('more')}
     >
-      <!-- A gear rather than the three dots this started as. The dots are the
-           truthful signifier for "what did not fit", but nobody reads a control
-           bar that way: what people expect behind a gear in a player is exactly
-           what is behind this one — repeat, tracks, subtitles, where it is
-           playing. The panel is named for that rather than for the overflow it
-           technically is, so the icon and its heading agree.
-           The one gear already in the player means something else (`.tv-gear`,
-           the per-device profile in the cast panel) and is drawn as sliders, so
-           the two do not collide. -->
       {@render glyph('more')}
     </button>
     {#if openMenu === 'more'}
-      <!-- Inside the cluster, which costs nothing: the panel is absolutely
-           positioned and `.osc` is the nearest positioned ancestor, so it
-           lands exactly where every other OSC panel does. -->
       <MoreMenu
         {showQueue}
         {showChapters}
@@ -893,12 +789,7 @@
       </button>
     {/if}
     {#if showCast}
-      <!-- The accent while connected: the accent means on/selected, and a live
-           cast session is a boolean "on". Local files and torrents (whose
-           data may be a complete file on this disk — resolveCastSource
-           answers, and an incomplete one refuses with the reason); a plain
-           network stream cannot be served to the TV from a disk it is
-           not on. -->
+      <!-- An incomplete torrent refuses with the reason (resolveCastSource). -->
       <button
         class="menu-toggle"
         class:cast-on={cast.engaged}
@@ -928,19 +819,11 @@
   </div>
 </div>
 
-<style>  /* One edge per side of the window, 20px in, and everything that sits against
-     a side ends on it: the seekbar and the timestamps (`.osc`'s padding), the
-     *glyphs* at the ends of this row, the logo in the title bar, the track
-     menus, the skip button, the torrent and room readouts, the OSD — and the
-     system's own traffic lights and window buttons, which is why the line is
-     20 rather than anything rounder: they are the two things here nobody gets
-     to move. A button's glyph sits 11px inside its 36px box (8 of
-     box, 2.5 to 3 of path), so the row reaches 11px past the bar's
-     padding for the glyphs to land on the line. It used to stop at the padding,
-     which put the fullscreen glyph 35px in against a logo at 20 and a menu at
-     24 — three edges on one side of the window.
-     A margin on the row, not on the clusters: `avail` below is the row's own
-     width, so the fold arithmetic sees the extra 22px by itself. */
+<style>  /* One edge line per side of the window, 20px in, where the system's own window buttons stand, and
+     everything against a side ends on it: the seekbar, the logo, the menus, the skip button, the readouts, the
+     OSD, and the *glyphs* at the ends of this row. A glyph sits 11px inside its 36px box, so the row reaches
+     11px past the bar's padding. A margin on the row, not on the clusters: `avail` is the row's own width, so
+     the fold arithmetic sees the extra 22px by itself. */
   .controls {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -990,11 +873,6 @@
     height: 42px;
   }
 
-  /* 32 rather than 30: every other box in the row is a multiple of 4 (20 for
-     the ordinary controls, 24 for fullscreen), and rounding up also widens the
-     gap to prev/next, which is the point of them being small. Those stay at 20
-     — their glyph fills 12 of its 24 units, so a 24px box would render it 12px
-     wide against play's 14.7 and the two would read as the same size. */
   .controls button.play svg {
     width: 32px;
     height: 32px;
@@ -1004,8 +882,7 @@
     background: rgba(255, 255, 255, 0.12);
   }
 
-  /* The enabled glyph at half its opacity, same shape and size (prev at the first file, next at the
-     last): on every bar style and in the mini player. */
+  /* Prev at the first file, next at the last. */
   .controls button:disabled {
     opacity: 0.5;
     cursor: default;
@@ -1021,15 +898,15 @@
     background: rgba(255, 255, 255, 0.2);
   }
 
-  /* The box the track tag's corner is measured from: the glyph's own, whatever size a bar gives it,
-     not the button's, which is wider on a panel bar than on the minimal one. */
+  /* The box the track tag's corner is measured from: the glyph's own, not the button's, whose size differs
+     between the bars. */
   .controls button.tagged .glyphbox {
     position: relative;
     display: grid;
   }
 
-  /* The time readouts' look (SeekBar.svelte `.time`; on a panel bar Overrides.svelte's), at 1× as at
-     any speed, in a box of the widest rung's width (`--speed-em`) plus the padding. */
+  /* The time readouts' look (SeekBar.svelte `.time`; on a panel bar Overrides.svelte's), in a box of the widest
+     rung's width (`--speed-em`) plus the padding. */
   .controls button.speed {
     width: calc(var(--speed-em, 3) * 1em + 8px);
     padding: 0 4px;
@@ -1039,7 +916,6 @@
     text-shadow: var(--ui-shadow);
   }
 
-  /* The speed's menu hangs from this. */
   .speedwrap {
     position: relative;
     display: flex;
@@ -1049,8 +925,8 @@
     width: 28px;
   }
 
-  /* The box is the whole control under the pointer, thumb included (app.css, the range skin): the
-     row's height here, so the cursor and the hover are one from the button's top to its bottom. */
+  /* The box is the whole control under the pointer (app.css, the range skin): the row's height, so the cursor
+     and the hover are one from the button's top to its bottom. */
   .volumebar {
     width: 90px;
     height: 34px;
@@ -1076,18 +952,14 @@
     outline: none;
   }
 
-  /* The TV declared its volume fixed (or never reported one): the slider is
-     disabled rather than silently inert, and keys/wheel raise the OSD saying
-     volume lives on the TV's own remote. */
+  /* The TV declared its volume fixed, or never reported one. */
   .volumebar:disabled {
     opacity: 0.35;
     cursor: default;
   }
 
-  /* The volume as a popup (the script's `volPopped`). Hung on the cluster,
-     whose first child is the mute button: the popup is the button's width and
-     stands on its top edge. Over the seekbar's row where it reaches it, and
-     taking what is pressed there. */
+  /* The volume as a popup. Hung on the cluster, whose first child is the mute button, and over the seekbar's
+     row where it reaches it. */
   .cl-left.vol-popped {
     position: relative;
   }
@@ -1100,8 +972,7 @@
     width: 36px;
     /* The way from the button to the plate. */
     padding-bottom: 6px;
-    /* Its own: a box without one does not hide the cursors of what it covers
-       in version 2's engine, and the seekbar's pointing hand is under it. */
+    /* Skathi shows the cursor of what a box without one covers, here the seekbar's hand. */
     cursor: default;
     animation: volpop-in 0.17s ease;
   }
@@ -1178,8 +1049,6 @@
     transform: scale(1.25);
   }
 
-  /* The accent means on: a live cast session is a boolean "on", same rule as
-     the focus rings. */
   .controls button.cast-on {
     color: var(--accent-bar);
   }
@@ -1189,10 +1058,7 @@
     display: none;
   }
 
-  /* `.controls` is a `1fr auto 1fr` grid, so hiding the side clusters does not
-     center what is left — the remaining cluster auto-places into the first
-     column and the row sits against the left edge. The mini row is one item,
-     so it gets a one-column grid. */
+  /* One item, so one column: in the `1fr auto 1fr` grid it would stand in the first one. */
   .controls.mini {
     grid-template-columns: 1fr;
     justify-items: center;
