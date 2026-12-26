@@ -420,7 +420,7 @@ async function comeBack(from: Home, path: string, name: string, loads: number, o
   sayPassed(path, t('osd.open_failed_file', { name }), isLocalFile(path) ? t('osd.open_failed_file_why') : undefined);
   const run = beginOpen();
   comesBack(run, sourceId(path));
-  const letGo = setPendingResume(from.pos, from.paused, { id: sourceId(from.film), dur: from.dur, run });
+  const letGo = setPendingResume(from.film, from.pos, from.paused, { dur: from.dur, run });
   if (!(await playFilms(films, at, 1, playlist.list, null, run))) return letGo();
   // The loader starts playback, and the film may have been up, and paused, before that.
   const now = player.filePath;

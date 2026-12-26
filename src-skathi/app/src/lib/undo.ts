@@ -91,7 +91,7 @@ async function bringBack(dir: UndoDir, entry: FilmEntry<Film>) {
   restoresFilm(run, dir, entry);
   if (film.announcement) markAnnouncementSource(film.path, run);
   let pos = film.pos;
-  const letGo = pos === null ? null : setPendingResume(pos, film.paused, { id: film.id, dur: film.dur, run });
+  const letGo = pos === null ? null : setPendingResume(film.id, pos, film.paused, { dur: film.dur, run });
   const mine = { id: film.id, drop: () => (letGo?.(), (pos = null)) };
   place = mine;
   const isIt = (path: string) => sourceId(path) === film.id;

@@ -2,6 +2,7 @@
 import { os } from 'skathi:os';
 
 import { call } from './calls';
+import { graphicsCards, type GraphicsCards } from './graphics';
 import { cast, mpv } from './native';
 
 export interface LogState {
@@ -46,6 +47,8 @@ export interface HostReport {
   /** The FFmpeg the previews decode with, which is not mpv's. */
   ffmpeg: string | null;
   copy: { installed: boolean; portable: boolean } | null;
+  /** Windows: the graphics cards, the one chosen and the one in use. */
+  graphics: GraphicsCards | null;
   /** The file "Open log folder" shows selected in its folder; null when there is none yet. */
   logFile: string | null;
 }
@@ -62,7 +65,7 @@ export function diagCollect(): Promise<HostReport> {
       ...(cast?.castSecrets() ?? []),
     ];
     const system = os.platform === 'darwin' ? 'macOS' : os.platform === 'win32' ? 'Windows' : 'Linux';
-    const [native, mpvLog, logFile] = await Promise.all([mpv.diagNativeTail(), mpv.diagMpvTail(), mpv.diagLogFile()]);
+    const [native, mpvLog, logFile, graphics] = await Promise.all([mpv.diagNativeTail(), mpv.diagMpvTail(), mpv.diagLogFile(), graphicsCards().catch(() => null)]);
     const build = mpv.diagBuild();
     return {
       os: `${system} ${os.release}`,
@@ -75,6 +78,7 @@ export function diagCollect(): Promise<HostReport> {
       ffmpeg: build.ffmpeg || null,
       copy: { installed: build.installed, portable: build.portable === true },
       logFile,
+      graphics,
     };
   });
 }
