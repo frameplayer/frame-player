@@ -17,48 +17,9 @@
     whitelistOn,
   } from '$lib/history.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
-  import Glyph from '$lib/components/start/Glyph.svelte';
+  import FolderList from '$lib/components/settings/FolderList.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
 </script>
-
-<!-- One list of folders: the allowed ones and the excluded ones look and behave alike. -->
-{#snippet folderList(dirs: string[], empty: string, removeLabel: string, add: () => unknown, addLabel: string, remove: (dir: string) => unknown)}
-  <div class="folders">
-    {#each dirs as dir (dir)}
-      <div class="folder-row">
-        <span class="folder-ico"><Glyph name="folder" size={15} /></span>
-        <!-- bdi isolates the text direction: the container is rtl (so
-             the ellipsis lands on the left, since the meaningful part
-             of a path is its tail), and without isolation the slashes,
-             being neutral characters, move about and "/Users/…" is
-             drawn as "Users/…/". -->
-        <span class="folder-path" title={dir}><bdi>{dir}</bdi></span>
-        <button
-          class="folder-remove"
-          data-tip={removeLabel}
-          aria-label={removeLabel}
-          disabled={!history.prefs.enabled}
-          onclick={() => void remove(dir)}
-        >
-          <!-- Same coordinates as the card's cross: round-capped ends
-               must stay inside the viewBox, or they get clipped at
-               the edge. -->
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M1.2 1.2l7.6 7.6M8.8 1.2l-7.6 7.6" />
-          </svg>
-        </button>
-      </div>
-    {:else}
-      <div class="folders-empty">{empty}</div>
-    {/each}
-    <button class="folder-add" disabled={!history.prefs.enabled} onclick={() => void add()}>
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M8 3.5v9M3.5 8h9" />
-      </svg>
-      {addLabel}
-    </button>
-  </div>
-{/snippet}
 
 <div class="set-group">{t('sec.history')}</div>
 <div class="set-panel">
@@ -74,14 +35,15 @@
        exclusions are: when nothing is written, neither list affects anything. -->
   <SettingRow id="set.allowed" hint={t('set.allowed_hint')} muted={!history.prefs.enabled}>
     {#snippet below()}
-      {@render folderList(
-        allowedFolders(),
-        t('set.allowed_empty'),
-        t('set.allowed_remove'),
-        addAllowedFolder,
-        t('set.allowed_add'),
-        removeAllowedFolder,
-      )}
+      <FolderList
+        dirs={allowedFolders()}
+        empty={t('set.allowed_empty')}
+        removeLabel={t('set.allowed_remove')}
+        addLabel={t('set.allowed_add')}
+        disabled={!history.prefs.enabled}
+        add={addAllowedFolder}
+        remove={removeAllowedFolder}
+      />
     {/snippet}
   </SettingRow>
 
@@ -99,14 +61,15 @@
 
   <SettingRow id="set.excluded" hint={t('set.excluded_hint')} muted={!history.prefs.enabled}>
     {#snippet below()}
-      {@render folderList(
-        history.prefs.excluded,
-        t('set.excluded_empty'),
-        t('set.excluded_remove'),
-        addExcludedFolder,
-        t('set.excluded_add'),
-        removeExcludedFolder,
-      )}
+      <FolderList
+        dirs={history.prefs.excluded}
+        empty={t('set.excluded_empty')}
+        removeLabel={t('set.excluded_remove')}
+        addLabel={t('set.excluded_add')}
+        disabled={!history.prefs.enabled}
+        add={addExcludedFolder}
+        remove={removeExcludedFolder}
+      />
     {/snippet}
   </SettingRow>
 
@@ -131,108 +94,3 @@
     <button class="btn-danger" onclick={() => void clearHistory()}>{t('set.clear_btn')}</button>
   </SettingRow>
 </div>
-
-<style>
-  /* ---- Excluded folder list ---- */
-  .folders {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .folder-row {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 7px 8px 7px 10px;
-    border-radius: var(--r1);
-    background: var(--card);
-  }
-
-  .folder-ico {
-    flex: none;
-    color: var(--fg3);
-  }
-
-  .folder-path {
-    flex: 1;
-    min-width: 0;
-    /* The tail is cut: Skathi has no `direction`, which version 1 used to cut
-       the start and keep a path's last components. */
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg);
-    font-size: 13px;
-  }
-
-  .folder-remove {
-    flex: none;
-    width: 22px;
-    height: 22px;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--fg3);
-    cursor: pointer;
-    transition: background 0.12s ease, color 0.12s ease;
-  }
-
-  .folder-remove svg {
-    width: 9px;
-    height: 9px;
-    fill: none;
-    display: block;
-  }
-
-  .folder-row:hover .folder-remove {
-    color: var(--fg);
-  }
-
-  .folder-remove:hover {
-    background: var(--hover);
-    color: var(--fg);
-  }
-
-
-  .folder-add {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    padding: 8px 10px;
-    border: 1px dashed var(--line-hi);
-    border-radius: var(--r1);
-    background: transparent;
-    color: var(--fg2);
-    font-size: 13px;
-    cursor: pointer;
-    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
-  }
-
-  .folder-add svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-  }
-
-  .folder-add:hover:not(:disabled) {
-    border-color: var(--accent-hi);
-    background: rgba(var(--accent-hi-rgb), 0.08);
-    color: var(--fg);
-  }
-
-  .folder-add:disabled,
-  .folder-remove:disabled {
-    cursor: default;
-  }
-
-  .folder-remove:disabled:hover {
-    background: transparent;
-    color: var(--fg3);
-  }
-</style>

@@ -75,6 +75,7 @@ import {
   screenGuestValue,
   addAllowedFolder,
   addExcludedFolder,
+  addHomeFolder,
   clearHistory,
   clearRecent,
   downloadedSubIdentity,
@@ -90,6 +91,7 @@ import {
   recentLinks,
   rememberLink,
   removeAllowedFolder,
+  removeHomeFolder,
   posterRenewed,
   positionsLoad,
   rememberDownloadedSub,
@@ -109,6 +111,7 @@ import {
   undoForget,
   wantPosters,
 } from './history.svelte';
+import { home, setHomeFolders, shownOnHome } from './home.svelte';
 import { seenCards } from './recents';
 import { knownTorrentRoot, setKnownTorrentRoot } from './privacy';
 
@@ -1150,6 +1153,77 @@ describe('the start screen', () => {
     expect(seenNames()[0]).toBe('/f/11.mkv');
     expect(Object.keys(JSON.parse(localStorage.getItem('frameplayer.seen')!))).toHaveLength(10);
     setSeenLimit(30);
+  });
+
+  describe('with folders chosen for it', () => {
+    const picks = (dir: string) => (open as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(dir);
+    const shownNames = () => shownOnHome(history.recent).map((r) => r.path);
+    const storage = () => Object.fromEntries(Object.keys(localStorage).filter((k) => k !== 'frameplayer.homeFolders').map((k) => [k, localStorage.getItem(k)]));
+    afterEach(() => {
+      setHomeFolders([]);
+      history.prefs = { enabled: true, excluded: [] };
+    });
+
+    it('hides the rest and deletes nothing, and shows it all again without them', async () => {
+      persistPosition('/Movies/a.mkv', 600, 3600);
+      persistPosition('/Desktop/clip.mkv', 600, 3600);
+      await loadRecent();
+      const before = storage();
+      picks('/Movies');
+      await addHomeFolder();
+      await loadRecent();
+      expect(home.folders).toEqual(['/Movies']);
+      expect(shownNames()).toEqual(['/Movies/a.mkv']);
+      expect(storage()).toEqual(before);
+      // Still recorded, and no rule of what may be kept has moved.
+      expect(isPrivatePath('/Desktop/clip.mkv')).toBe(false);
+      persistPosition('/Desktop/clip.mkv', 900, 3600);
+      expect(positionsLoad()['/Desktop/clip.mkv'].pos).toBe(900);
+      removeHomeFolder('/Movies');
+      await loadRecent();
+      expect(shownNames().sort()).toEqual(['/Desktop/clip.mkv', '/Movies/a.mkv']);
+    });
+
+    it('does not show what the privacy rules hide', async () => {
+      persistPosition('/Movies/Private/a.mkv', 600, 3600);
+      setHomeFolders(['/Movies']);
+      history.prefs = { enabled: true, excluded: ['/Movies/Private'] };
+      await loadRecent();
+      expect(shownNames()).toEqual([]);
+    });
+
+    it('counts "Recently watched" by what is shown, and keeps as many of the rest', async () => {
+      const now = vi.spyOn(Date, 'now');
+      let at = 1000;
+      const watch = (path: string) => {
+        now.mockReturnValue(++at);
+        persistPosition(path, 3590, 3600);
+      };
+      history.prefs = { enabled: true, excluded: [], seenLimit: 10 };
+      setHomeFolders(['/Movies']);
+      for (let i = 0; i < 8; i++) watch(`/Movies/${i}.mkv`);
+      for (let i = 0; i < 25; i++) watch(`/Desktop/${i}.mkv`);
+      now.mockRestore();
+      await loadRecent();
+      expect(shownNames()).toHaveLength(8);
+      const kept = Object.keys(JSON.parse(localStorage.getItem('frameplayer.seen')!));
+      expect(kept.filter((p) => p.startsWith('/Desktop'))).toHaveLength(10);
+      // Without the folders: the newest ten of all, as if they had never been chosen.
+      setHomeFolders([]);
+      await loadRecent();
+      expect(seenNames()).toEqual(Array.from({ length: 10 }, (_, i) => `/Desktop/${24 - i}.mkv`));
+    });
+
+    it('keeps a pinned card, and lets it go with its pin', async () => {
+      persistPosition('/Desktop/a.mkv', 600, 3600);
+      setHomeFolders(['/Movies']);
+      await loadRecent();
+      setPinned([card('/Desktop/a.mkv')], true);
+      expect(shownNames()).toEqual(['/Desktop/a.mkv']);
+      setPinned([card('/Desktop/a.mkv')], false);
+      expect(shownNames()).toEqual([]);
+      expect(names()).toEqual(['/Desktop/a.mkv']);
+    });
   });
 
   it('is not cleared with "continue watching", and goes with the history', async () => {
