@@ -15,6 +15,16 @@
 // small": nothing linked from here.
 #![cfg_attr(target_os = "macos", allow(linker_messages))]
 
+// std's `eprintln!` panics when stderr cannot be written (a full disk under the log file, a closed
+// pipe), and took the thread printing with it; textual scope puts this one in front of it in every
+// module below.
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 mod activity;
 mod airplay;
 mod airplay_hls;

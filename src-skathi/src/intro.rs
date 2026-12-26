@@ -424,9 +424,19 @@ fn decode_input(ictx: &mut ffmpeg::format::context::Input, config: &Configuratio
     let offset = if file_start == ffmpeg::ffi::AV_NOPTS_VALUE { 0.0 } else { file_start as f64 / f64::from(ffmpeg::ffi::AV_TIME_BASE) };
     let context = ffmpeg::codec::context::Context::from_parameters(stream.parameters()).map_err(|e| format!("codec: {e}"))?;
     let mut decoder = context.decoder().audio().map_err(|e| format!("decoder: {e}"))?;
+    // ffmpeg-the-third unwraps the layout's mask, which a count alone or a custom map has none of:
+    // such a stream is taken as the default layout of its count, its frames too, or swr refuses
+    // each one as a changed input.
+    let layout = match decoder.ch_layout() {
+        l if l.mask().is_some() => ffmpeg::ChannelLayout::from(l.into_owned()),
+        l => ffmpeg::ChannelLayout::default_for_channels(l.channels()),
+    };
+    if layout.mask().is_none() {
+        return Ok(None);
+    }
     let mut resampler = ffmpeg::software::resampling::Context::get2(
         decoder.format(),
-        decoder.ch_layout(),
+        layout.clone(),
         decoder.rate(),
         Sample::I16(SampleType::Packed),
         ffmpeg::ChannelLayout::MONO,
@@ -464,6 +474,9 @@ fn decode_input(ictx: &mut ffmpeg::format::context::Input, config: &Configuratio
                 break 'packets;
             }
             first.get_or_insert(t.max(0.0));
+            if decoded.ch_layout().mask().is_none() {
+                decoded.set_ch_layout(layout.clone());
+            }
             // A broken block is a gap in the fingerprint, not the end of it.
             if resampler.run(&decoded, &mut mono).is_err() {
                 continue;
