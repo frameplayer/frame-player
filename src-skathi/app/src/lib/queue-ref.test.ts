@@ -23,6 +23,17 @@ describe('a queued torrent’s reference', () => {
     expect(torrentSourceOf(HASH)).toBe(magnet);
   });
 
+  it('takes the trackers of a later magnet when the first had none, and never joins those of two', () => {
+    const hash = 'd'.repeat(40);
+    const bare = `magnet:?xt=urn:btih:${hash}&dn=Film`;
+    const one = `${bare}&tr=https%3A%2F%2Fone.example%2Fannounce`;
+    keyOfTorrent(bare);
+    keyOfTorrent(one);
+    expect(torrentSourceOf(hash)).toBe(one);
+    keyOfTorrent(`${bare}&tr=https%3A%2F%2Ftwo.example%2Fannounce`);
+    expect(torrentSourceOf(hash)).toBe(one);
+  });
+
   it('gives a .torrent nobody has read a name of its own, the same one each time', () => {
     const key = keyOfTorrent('/downloads/a.torrent');
     expect(keyOfTorrent('/downloads/a.torrent')).toBe(key);

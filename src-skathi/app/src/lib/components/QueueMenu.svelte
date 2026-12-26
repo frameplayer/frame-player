@@ -38,6 +38,14 @@
 
   let el = $state<HTMLDivElement | undefined>();
 
+  /// The foot as tall as its actions while one line stands in for them: the panel stands on its lower edge, and a shorter
+  /// one would leave a drop at its top outside (`overQueue`), to be opened instead of added.
+  let foot = $state<HTMLDivElement | undefined>();
+  let footH = $state(0);
+  $effect.pre(() => {
+    if (overlays.queueDrop) untrack(() => (footH = foot?.getBoundingClientRect().height ?? 0));
+  });
+
   // ---- The list as a playlist ----
 
   /// The saved list this queue is no longer the same as.
@@ -352,7 +360,7 @@ function queueRowShift(index: number): number {
     {/if}
   </MenuBody>
   <!-- Under the list and not in it: a season's rows would put these out of sight. -->
-  <div class="queue-foot" use:menuEnds>
+  <div class="queue-foot" use:menuEnds bind:this={foot} style:min-height={overlays.queueDrop ? `${footH}px` : null}>
     <div class="menu-sep"></div>
     {#if overlays.queueDrop}
       <div class="queue-drop">{t('queue.drop')}</div>

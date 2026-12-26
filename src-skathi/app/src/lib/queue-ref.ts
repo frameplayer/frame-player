@@ -70,9 +70,16 @@ export function keyOfTorrent(source: string): string {
   return key;
 }
 
-/** Where the torrent `key` is opened from. The first one said stays: a bare magnet must not replace one with trackers. */
+/** A magnet that names no tracker: a swarm behind trackers alone is not found by it. */
+const isBare = (source: string) => /^magnet:/i.test(source) && !/[?&]tr(\.\d+)?=[^&]/i.test(source);
+
+/**
+ * Where the torrent `key` is opened from. The first one said stays, unless it names no tracker and this one does.
+ * One or the other as it was given, never the trackers of both: a tracker's address may carry a viewer's own key.
+ */
 export function noteTorrentSource(key: string, source: string): void {
-  if (!sources.has(key.toLowerCase())) sources.set(key.toLowerCase(), source);
+  const had = sources.get(key.toLowerCase());
+  if (had === undefined || (isBare(had) && !isBare(source))) sources.set(key.toLowerCase(), source);
 }
 
 export function torrentSourceOf(key: string): string | null {
@@ -109,11 +116,20 @@ export interface QueuePlace {
 type Opener = (entry: QueuePlace, step: QueueStep) => Promise<boolean>;
 let opener: Opener | null = null;
 let taken: () => void = () => {};
+let picks: (path: string) => void = () => {};
 
-/** `overtaken`: called when mpv is told to go to an entry it holds, which is newer than any open still preparing. */
-export function setQueueOpener(open: Opener, overtaken: () => void): void {
+/**
+ * `overtaken`: called when mpv is told to go to an entry it holds, which is newer than any open still preparing.
+ * `picked`: when it is about to be told, of an entry the viewer picked.
+ */
+export function setQueueOpener(open: Opener, overtaken: () => void, picked: (path: string) => void): void {
   opener = open;
   taken = overtaken;
+  picks = picked;
+}
+
+export function entryPicked(path: string): void {
+  picks(path);
 }
 
 export function preparationOvertaken(): void {

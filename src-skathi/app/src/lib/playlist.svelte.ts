@@ -28,7 +28,7 @@ import { heldAround, movedTo, placeFrom } from './queue-window';
 import { queueInserts } from './queue-growth';
 import { SKIP_DEFAULTS, skipWaitsFrom, type SkipWait } from './skip-rules';
 import { isPluginRef, openPluginRef, queuedTitleOf } from './plugins/sources';
-import { isQueuedRef, noteQueuedName, openQueued, preparationOvertaken, queuedRef, queuedNameOf, type QueueStep } from './queue-ref';
+import { entryPicked, isQueuedRef, noteQueuedName, openQueued, preparationOvertaken, queuedRef, queuedNameOf, type QueueStep } from './queue-ref';
 import { type TrackNumber, albumOrder, naturalOrder } from './music';
 import {
   AUDIO_EXTENSIONS,
@@ -373,10 +373,26 @@ function claimQueue(): Attempt {
 /// The last step to a neighbor. Steps are relative, so a second press quick on the first adds to it and does not
 /// replace it: what stands is that nothing but steps has been asked for since.
 let steps: Attempt | null = null;
+/// The entry the steps so far lead to, and where mpv stood when it was worked out: until mpv is heard to have moved,
+/// the next step is counted from there.
+let stepAim: { index: number; from: number; at: number } | null = null;
+/// A step mpv never answered is not counted from for longer.
+const STEP_AIM_MS = 1500;
 
-/** Claims a step to the next or previous entry. The answer says whether it is still wanted. */
-export function claimStep(): () => boolean {
+/** The entry a step leads to, those still on their way to mpv counted in. */
+export function stepTarget(dir: 1 | -1): PlaylistEntry | null {
+  const { all } = playlist;
+  const pending = stepAim && steps && !steps.stale && stepAim.from === player.playlistPos && performance.now() - stepAim.at < STEP_AIM_MS;
+  const from = pending ? all.findIndex((e) => e.index === stepAim?.index) : -1;
+  if (from < 0) return neighbor(dir);
+  const target = placeFrom(all.length, from, dir, player.loopMode === 'all');
+  return target === null ? null : (all[target] ?? null);
+}
+
+/** Claims a step to the entry `index` (`stepTarget`). The answer says whether it is still wanted. */
+export function claimStep(index: number): () => boolean {
   steps = claimQueue();
+  stepAim = { index, from: player.playlistPos, at: performance.now() };
   return () => !!steps && !steps.stale;
 }
 
@@ -429,6 +445,7 @@ export async function playEntry(entry: PlaylistEntry, step: QueueStep = null): P
   // The poster of the file being left is taken meanwhile (before-close.ts).
   await Promise.all([raiseCurtain(), pointAtExternalTracks(entry.path), beforeClose()]);
   if (run.stale) return false;
+  if (step === null) entryPicked(there.path);
   const opened = await command('playlist-play-index', [String(there.index)]).then(
     () => true,
     () => false,
@@ -900,10 +917,16 @@ async function append(films: QueuedFilm[]) {
   // queue gets there.
   const apart = films.findIndex((f) => isQueuedRef(f.path));
   const room = playlist.after.length ? 0 : Math.min(apart < 0 ? films.length : apart, Math.max(0, QUEUE_LIMIT - player.playlistCount));
-  for (const { path } of films.slice(0, room)) {
-    await command('loadfile', [path, 'append']).catch((e: unknown) => console.warn('an entry was not queued:', e));
+  let given = 0;
+  // One mpv refused is kept with those after it: past it they would stand before it.
+  for (; given < room; given++) {
+    const taken = await command('loadfile', [films[given].path, 'append']).then(
+      () => true,
+      (e: unknown) => (console.warn('an entry was not queued:', e), false),
+    );
+    if (!taken) break;
   }
-  const rest = films.slice(room);
+  const rest = films.slice(given);
   if (rest.length) {
     const lowest = Math.min(-1, ...[...playlist.before, ...playlist.after].map((e) => e.index));
     playlist.after = [
@@ -975,6 +998,8 @@ async function leaveCurrent(): Promise<void> {
 export async function removePlaying(): Promise<void> {
   const path = player.filePath;
   await queueWritten();
+  // Another film came up meanwhile: it is not the one to leave.
+  if (player.filePath !== path) return;
   if (nextApart()) await leaveCurrent();
   if (player.filePath !== path) return;
   // Of the two the path is the later to hear of: a film handed to mpv has the list to itself.

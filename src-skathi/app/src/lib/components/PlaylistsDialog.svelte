@@ -51,6 +51,8 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    // Tab goes round the dialog, which sees to that itself.
+    if (e.key === 'Tab') return;
     e.stopPropagation();
     // The Enter and the Escape of an input method are its own.
     if (e.isComposing) return;

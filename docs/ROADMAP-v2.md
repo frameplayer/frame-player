@@ -2862,7 +2862,10 @@ no such claim: it does not go on while something the viewer opened is on its way
 screen and passed over in the direction the viewer was going. Each entry is
 tried once in such a run, round the ends of a repeating queue too, so it ends
 (`nextTry`). When the viewer picked that entry over a film still playing, the
-film stays. mpv itself moves on, forward only, from what it cannot open; that is
+film stays: a torrent nobody answers for never took it off the screen, and where
+mpv had already let go of it (a torrent that is found and does not play, a dead
+link, a damaged file) it is opened again where it was, paused if it was, and undo
+knows nothing of the attempt (`comeBack`). mpv itself moves on, forward only, from what it cannot open; that is
 said too, and where it holds nothing more the player goes on from there
 (`queueLoadFailed`). Going back onto a link is therefore opened by the player,
 with nothing after it in mpv's list until it is up (`opensBack`, `fillQueue`): a

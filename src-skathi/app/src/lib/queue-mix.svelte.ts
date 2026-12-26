@@ -9,10 +9,11 @@
  */
 import { pathsExist } from '$host/files';
 import { open as pickPath } from '$host/dialogs';
-import { getProperty } from '$host/mpv';
+import { getProperty, setProperty } from '$host/mpv';
 
 import { isAnnouncementSource } from './announce/played';
 import { withFileDialog } from './chrome.svelte';
+import { cast } from './cast/state.svelte';
 import { isDemoSource } from './demo.svelte';
 import { sayOnceShown } from './endscreen.svelte';
 import { baseName, displayName, extensionOf } from './format';
@@ -21,9 +22,10 @@ import type { Attempt } from './latest';
 import { recentLinks, rememberLink } from './history.svelte';
 import { cancelLoadFailure, closeLinkBox, opening, overtaken } from './open.svelte';
 import { showOsd } from './osd.svelte';
-import { beginOpen, isNetworkSource, loadFiles, player, SUBTITLE_EXTENSIONS, watchOpens } from './player.svelte';
+import { beginOpen, isNetworkSource, loadFiles, player, positionNow, SUBTITLE_EXTENSIONS, watchOpens } from './player.svelte';
 import { type PlaylistEntry, type QueuedFilm, appendToQueue, fillQueue, opensBack, placeAmong, playlist, queueAim, queueBusy, queueFilms, queueFrom, queueSettled, waitingPath } from './playlist.svelte';
 import { isPluginRef, isPluginSource } from './plugins/sources';
+import { setPendingResume } from './resume.svelte';
 import { type QueueItem, expandAt, itemKey, nextTry, placeInList } from './queue-items';
 import {
   type QueuePlace,
@@ -42,10 +44,11 @@ import {
   wholeOf,
 } from './queue-ref';
 import { createPlaylist, notePlace, savedPlaylist, updatePlaylist } from './saved-playlists.svelte';
-import { isLocalFile, isMagnet, isTorrentLink, magnetFor, parseTorrentUrl } from './source';
+import { isLocalFile, isMagnet, isTorrentLink, magnetFor, parseTorrentUrl, sourceId } from './source';
 import { isShareSource } from './sync/share-source';
 import { wire } from './sync/wire.svelte';
 import { addTorrent, rememberedTorrent, rememberTorrent, torrent, torrentFailureText, torrentVideos } from './torrent.svelte';
+import { comesBack, whereNow } from './undo-log';
 
 // ---- What an entry is, now and in a saved list ----
 
@@ -220,32 +223,34 @@ function withReady(films: readonly QueuedFilm[], at: number, ready: Ready): { fi
 
 /// How long a skipped entry's popup may be taken for seen before the next film covers it.
 const SAID_MS = 1200;
-/// The last entry passed over on the way to the film being opened, and when it was said (0: not yet).
-let passed: { name: string; at: number } | null = null;
+/// The last entry that did not open on the way to the film being opened, what to say of it, and when it was said (0: not yet).
+let passed: { path: string; text: string; at: number } | null = null;
 
-function sayPassed(name: string, why?: string) {
-  passed = { name, at: Date.now() };
-  showOsd(t('queue.skipped', { title: name }), why ? { sub: why } : {});
+function sayPassed(path: string, text: string, why?: string) {
+  passed = { path, text, at: Date.now() };
+  showOsd(text, why ? { sub: why } : {});
 }
+
+const skipped = (name: string) => t('queue.skipped', { title: name });
 
 /// The films tried and dead since one last came up, by what they are (`waitingPath`): a queue that repeats ends all the
 /// same. Not by their addresses: a torrent's file that failed waits by its reference again once another one is opened.
 const failedFilms = new Set<string>();
 /// The way the queue was going when it was last asked for an entry.
 let going: 1 | -1 = 1;
-/// The film being opened has nothing after it in mpv's list until it is up (`opensBack`).
+/// The film being opened has nothing after it in mpv's list until it is up (`opensBack`, or one picked over a film).
 let alone = false;
 
 /**
  * Opens the film at `at` with the queue around it. One that cannot be opened is said, and the next one `step`'s way is
- * tried; a picked one (`step` null) is only said while a film is on screen, which plays on.
+ * tried; a picked one (`step` null) is only said while a film is on screen, which plays on: one mpv finds dead after
+ * the film has gone brings it back (`comeBack`).
  *
  * `queue`: the films of a queue that is not on screen yet, or a look at the one that is. **It is read again when the
  * film is ready**: a torrent takes up to a minute and a half to be found, and what was added, taken out and moved
  * meanwhile is the queue the film goes into. The film itself is found in it by what it is.
  */
-async function playFilms(queue: QueuedFilm[] | (() => QueuedFilm[]), at: number, step: QueueStep, list: string | null, want: number | null = null): Promise<boolean> {
-  const run = beginOpen();
+async function playFilms(queue: QueuedFilm[] | (() => QueuedFilm[]), at: number, step: QueueStep, list: string | null, want: number | null = null, run = beginOpen()): Promise<boolean> {
   const mine = typeof queue === 'function' ? null : { films: queue, run };
   coming = mine;
   try {
@@ -281,9 +286,13 @@ async function playFrom(queue: () => QueuedFilm[], at: number, step: QueueStep, 
         film = now.films[at];
         coming = null;
         queueAim.path = ready.url;
-        const back = opensBack(ready.url, step);
+        const back = goOn === null || opensBack(ready.url, step);
         const loads = player.fileLoads;
-        if (!(await queueFilms(now.films, at, list, run, () => loadFiles([ready.url], run, true), back))) return false;
+        const load = () => {
+          if (goOn === null) picking = ready.url;
+          return loadFiles([ready.url], run, true).finally(() => (picking = null));
+        };
+        if (!(await queueFilms(now.films, at, list, run, load, back))) return false;
         // Up already, or `queueFileLoaded` sees to it.
         if (back && player.fileLoads === loads) alone = true;
         else if (back) await fillQueue();
@@ -305,7 +314,7 @@ async function playFrom(queue: () => QueuedFilm[], at: number, step: QueueStep, 
         showOsd(t('osd.open_failed_file', { name: nameOf(film) }), { sub: why });
         return false;
       }
-      sayPassed(nameOf(film), why);
+      sayPassed(film.path, skipped(nameOf(film)), why);
     }
     // Picked, and taken out before it was found: nothing is wanted any more.
     if (goOn === null) return false;
@@ -335,7 +344,7 @@ function nextAlive(films: readonly { path: string }[], at: number, step: 1 | -1,
 /// The way ran out of entries: the last one's failure is what is left to say.
 function sayEnd(name: string, why?: string) {
   passed = null;
-  showOsd(t('queue.none_left', { title: name }), why ? { sub: why } : {});
+  showOsd(t('queue.none_left'), { sub: why ? `${name}: ${why}` : name });
 }
 
 /** An entry the queue could not hand to mpv (`playEntry`). */
@@ -346,15 +355,76 @@ async function open(entry: QueuePlace, step: QueueStep): Promise<boolean> {
   let at = all.findIndex((e) => e.index === entry.index && e.path === entry.path);
   if (at < 0) at = all.findIndex((e) => e.path === entry.path);
   if (at < 0) return false;
-  // One being taken out while it plays is not in the queue the next brings (`removePlaying`).
+  const films = filmsNow();
+  const place = placeAmong(films(), all[at].path, at);
+  return place < 0 ? false : playFilms(films, place, step, playlist.list);
+}
+
+/** The queue as it stands whenever it is asked, without the one being taken out while it plays (`removePlaying`). */
+function filmsNow(): () => QueuedFilm[] {
   const { dropped } = playlist;
-  const films = () => {
+  return () => {
     const now = playlist.all;
     const out = dropped === null ? -1 : now.findIndex((e) => e.index === player.playlistPos && e.path === dropped);
     return now.filter((_, i) => i !== out).map(({ path, title, named }) => ({ path, title: named ? title : undefined }));
   };
-  const place = placeAmong(films(), all[at].path, at);
-  return place < 0 ? false : playFilms(films, place, step, playlist.list);
+}
+
+// ---- The film an entry was picked over ----
+
+/** The film on screen when another was picked, as it was left, and the picked one, by what it is. */
+interface Home {
+  picked: string;
+  film: string;
+  at: number;
+  pos: number;
+  dur: number;
+  paused: boolean;
+  /** The picked one failed, and this film is on its way back. */
+  failed: boolean;
+}
+let home: Home | null = null;
+/// The picked film being handed to the loader: what plays is noted once it is about to go (`queueOpening`).
+let picking: string | null = null;
+
+function homeOf(picked: string): Home | null {
+  const path = player.filePath;
+  if (!path || !player.hasFile || player.eofReached || cast.active || wire.on || queueFrom() !== 'chosen' || pluginsQueue()) return null;
+  const film = waitingPath(path);
+  const at = placeAmong(playlist.all, path, playlist.before.length + player.playlistPos);
+  if (at < 0 || film === waitingPath(picked)) return null;
+  return { picked: waitingPath(picked), film, at, pos: whereNow()?.pos ?? positionNow(), dur: player.duration, paused: player.paused, failed: false };
+}
+
+/// How often mpv is asked whether it is still at a picked entry it said an error of, and for how long: its yt-dlp hook
+/// may be getting the same link another way.
+const LEFT_POLL_MS = 100;
+const LEFT_WAIT_MS = 60_000;
+
+/** The picked entry did not open: the film it was picked over again, where it was. mpv may have gone on to another. */
+async function comeBack(from: Home, path: string, name: string, loads: number, opens: { readonly stale: boolean }) {
+  await queueSettled();
+  for (const until = Date.now() + LEFT_WAIT_MS; ; await new Promise((r) => setTimeout(r, LEFT_POLL_MS))) {
+    const held = await getProperty('path', 'string').catch(() => null);
+    const idle = !held && (await getProperty('idle-active', 'flag').catch(() => false));
+    if (opens.stale || wire.on) return;
+    if (held ? waitingPath(held) !== from.picked : idle) break;
+    // It came up after all.
+    if ((held && player.fileLoads !== loads) || Date.now() > until) return;
+  }
+  const films = filmsNow();
+  const at = placeAmong(films(), from.film, from.at);
+  // Taken out meanwhile: there is nothing to come back to.
+  if (at < 0) return goOnIfIdle(opens, loads, path);
+  cancelLoadFailure();
+  sayPassed(path, t('osd.open_failed_file', { name }), isLocalFile(path) ? t('osd.open_failed_file_why') : undefined);
+  const run = beginOpen();
+  comesBack(run, sourceId(path));
+  const letGo = setPendingResume(from.pos, from.paused, { id: sourceId(from.film), dur: from.dur, run });
+  if (!(await playFilms(films, at, 1, playlist.list, null, run))) return letGo();
+  // The loader starts playback, and the film may have been up, and paused, before that.
+  const now = player.filePath;
+  if (from.paused && !run.stale && now && waitingPath(now) === from.film) void setProperty('pause', true).catch(() => {});
 }
 
 // ---- What mpv says of the entries it holds ----
@@ -371,10 +441,17 @@ export function queueLoadFailed() {
   // Named now: by the time mpv has stood still, the path is nobody's.
   const path = playlist.all.some((e) => e.path === player.filePath) ? player.filePath : queueAim.path;
   if (!path) return;
-  failedFilms.add(waitingPath(path));
-  passed = { name: playlist.all.find((e) => e.path === path)?.title ?? displayName(path, isLocalFile(path)), at: 0 };
+  const film = waitingPath(path);
+  failedFilms.add(film);
+  const name = playlist.all.find((e) => e.path === path)?.title ?? displayName(path, isLocalFile(path));
   const opens = watchOpens();
   const loads = player.fileLoads;
+  if (home?.picked === film) {
+    if (!home.failed) void comeBack(home, path, name, loads, opens);
+    home.failed = true;
+    return;
+  }
+  passed = { path, text: skipped(name), at: 0 };
   setTimeout(() => void goOnIfIdle(opens, loads, path), IDLE_LOOK_MS);
 }
 
@@ -391,14 +468,19 @@ async function goOnIfIdle(opens: { readonly stale: boolean }, loads: number, pat
   let next = nextAlive(all, at, way, new Set());
   // Nothing opens the way back: the queue goes on to where the viewer came from.
   if (next === null && way === -1) next = nextAlive(all, at, (way = 1), new Set());
-  // The failure of a list that has run out is said as any other is (`reportLoadFailure`).
   if (next === null) {
+    // What the viewer opened has its own word for it (`reportLoadFailure`): the link box, for a link. One mpv went on to
+    // by itself has none.
+    if (!opening.attempting) {
+      cancelLoadFailure();
+      sayEnd(all[at].title);
+    }
     // Nothing is on its way any more, whatever the grace that verdict waits for.
     opening.busy = false;
     return;
   }
   cancelLoadFailure();
-  sayPassed(all[at].title);
+  sayPassed(path, skipped(all[at].title));
   await open(all[next], way);
 }
 
@@ -427,12 +509,14 @@ export function queuePathMoved() {
 export function queueOpening() {
   if (passed?.at === 0) passed = null;
   alone = false;
+  home = picking ? homeOf(picking) : null;
 }
 
 /** A film is up. What was passed over on the way to it is said, if a popup had no time to. From the bridge. */
 export function queueFileLoaded() {
   failedFilms.clear();
   going = 1;
+  home = null;
   if (alone) {
     alone = false;
     void queueSettled().then(fillQueue);
@@ -440,8 +524,11 @@ export function queueFileLoaded() {
   const said = passed;
   passed = null;
   if (said && (said.at === 0 || Date.now() - said.at < SAID_MS)) {
-    const path = player.filePath;
-    void sayOnceShown(null, (now) => now === path, () => showOsd(t('queue.skipped', { title: said.name })));
+    // Not when it is that very film that came up: mpv says an error on the way to a link yt-dlp opens. Its path may
+    // not have been heard of yet.
+    const loads = player.fileLoads;
+    const failed = waitingPath(said.path);
+    void sayOnceShown(said.path, (now) => waitingPath(now) !== failed, () => player.fileLoads === loads && showOsd(said.text));
   }
   placeNoted();
 }
@@ -511,5 +598,5 @@ export function initQueueMix() {
     // The plate of what was being looked for: mpv's own way to its next entry has none.
     opening.busy = false;
     cancelLoadFailure();
-  });
+  }, (path) => (home = homeOf(path)));
 }

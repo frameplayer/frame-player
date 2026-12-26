@@ -950,7 +950,7 @@ async function pollOnce(mine: number) {
         showOsd(t('cast.casting_on', { name: cast.deviceName ?? '' }));
       }
       break;
-    case 'ended':
+    case 'ended': {
       // A DLNA renderer that stops before it ever played did not finish the
       // film — it failed to start it, and "ended" is simply the only state it
       // has for both.
@@ -962,8 +962,11 @@ async function pollOnce(mine: number) {
       // conversion cannot carry): that is what stays, not a second end saying playback finished.
       // Or something newer (a seek beginning a conversion again) has the session: not this poll's.
       if (!cast.active || !live(mine)) return;
-      await endCast({ osd: t('cast.ended'), resumeLocal: true, resumePaused: true });
+      // What comes next waits for its torrent, which a television is not kept waiting for: said, not that the film is over.
+      const next = playlist.autoAdvance ? neighbor(1) : null;
+      await endCast({ osd: t(next && opensApart(next.path) ? 'queue.not_on_tv' : 'cast.ended'), resumeLocal: true, resumePaused: true });
       return;
+    }
     case 'stopped':
       if (cast.transport === 'dlna' && !sawPlayback && (await fallbackToCast('refused'))) return;
       // Stopped from the TV side (or another sender took the device over).

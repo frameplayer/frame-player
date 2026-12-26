@@ -138,6 +138,20 @@ describe('a saved playlist played in another window', () => {
     expect(savedPlaylists()).toEqual([]);
   });
 
+  it('saves neither the order nor the place when the storage takes only one', () => {
+    notePlace(id, 2, C);
+    const before = snapshot();
+    const set = localStorage.setItem.bind(localStorage);
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
+      if (k === PLACES_KEY) throw new Error('full');
+      set(k, v);
+    });
+    expect(updatePlaylist(id, [items[2], items[0]], 1, A)).toBe(false);
+    full.mockRestore();
+    expect(snapshot()).toEqual(before);
+    expect(updatePlaylist(id, [items[2], items[0]], 1, A)).toBe(true);
+  });
+
   it('keeps no place this player’s rules refuse, and keeps the list', async () => {
     const left = () => [savedPlaylists()[0].items.length, savedPlaylists()[0].at, localStorage.getItem(PLACES_KEY)?.includes('Private') ?? false];
     await apart(() => notePlace(id, 1, B), () => void (history.prefs = { enabled: true, excluded: ['/Private'] }));

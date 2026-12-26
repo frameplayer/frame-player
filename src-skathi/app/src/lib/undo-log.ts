@@ -152,6 +152,14 @@ function roomsOwn(run: Attempt): boolean {
   return false;
 }
 
+/// Opens that bring back the film another one was picked over in the queue, by the id of the one that did not open.
+const comingBack = new WeakMap<Attempt, string>();
+
+/** The open `run` puts things back as they were before `dead` was tried: nothing the viewer did is taken for it. */
+export function comesBack(run: Attempt, dead: string) {
+  comingBack.set(run, dead);
+}
+
 export function restoresFilm(run: Attempt, dir: UndoDir, entry: FilmEntry<Film>) {
   restoring.set(run, { dir, entry });
 }
@@ -212,6 +220,11 @@ export function noteFilmOpened(videos: string[], run: Attempt) {
   leaving = null;
   const missed = waiting;
   waiting = was !== null && opened === was.opened;
+  const dead = comingBack.get(run);
+  if (dead !== undefined) {
+    if (missed) undoStack.unopened((film) => film.id === dead);
+    return;
+  }
   // Undo's own run, or one narrower made of it (a plugin's film, gated on its plugin).
   const restored = restoring.get(run) ?? (run.of && restoring.get(run.of));
   if (restored) {

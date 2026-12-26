@@ -1008,7 +1008,8 @@ export function installSeq(): void {
           else if (act === 'home:posters') console.log(`[glass] home posters ${[...document.querySelectorAll('.overlay.start .still')].map((e) => { const i = e.querySelector('img'); return i ? `${i.naturalWidth}x${i.naturalHeight}` : '-'; }).join(' ')}`);
           // queue:add=<path or link>|<…>: added to the queue as the file dialog and the link box add (no comma or
           // `@`); queue:save=<name>, queue:play=<n>: the queue kept as a playlist, the n-th kept one played;
-          // queue:next, queue:prev, queue:entry=<n>: the bar's buttons and a row; queue:log: one `[queue]` line
+          // queue:next, queue:prev, queue:entry=<n>: the bar's buttons and a row; queue:drop: files held over the open
+          // queue and the panel's height before and then; queue:log: one `[queue]` line
           // of what the queue holds, before, in and after mpv's playlist, and of what plays.
           else if (act.startsWith('queue:')) void import('./queue-seq').then((m) => m.queueStep(act.slice(6), String(at)));
           // link:<url>: a link submitted as the link box submits a pasted one (`submitLink`), magnets and

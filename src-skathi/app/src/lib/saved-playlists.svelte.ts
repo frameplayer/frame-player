@@ -84,10 +84,10 @@ export function refreshPlaylists() {
   store.changes++;
 }
 
-/** The list `id` is left at its item `at`, playing `playing`; a film nothing may be written down about leaves no place. */
-function leave(id: string, at: number, playing: string | null) {
+/** The list `id` is left at its item `at`, playing `playing`; a film nothing may be written down about leaves no place. False: it was not written. */
+function leave(id: string, at: number, playing: string | null): boolean {
   const may = !!playing && history.prefs.enabled && !isPrivatePath(playing);
-  write(PLACES_KEY, withPlace(localStorage.getItem(PLACES_KEY), id, may ? { film: sourceId(playing), at, ts: Date.now() } : null, raw()));
+  return write(PLACES_KEY, withPlace(localStorage.getItem(PLACES_KEY), id, may ? { film: sourceId(playing), at, ts: Date.now() } : null, raw()));
 }
 
 /** A new list. Its id, or null when it was not written. `playing`: the film at `at`, by its path. */
@@ -100,13 +100,15 @@ export function createPlaylist(name: string, items: QueueItem[], at: number, pla
   return id;
 }
 
-/** The list `id` holds the queue as it is now. */
+/** The list `id` holds the queue as it is now. Both or neither: the place it had may be another film's in the new order. */
 export function updatePlaylist(id: string, items: QueueItem[], at: number, playing: string | null): boolean {
   const list = savedPlaylist(id);
-  if (!list || !items.length) return false;
+  const was = raw();
+  if (!list || !items.length || was === null) return false;
   if (!write(PLAYLISTS_KEY, withPlaylist(raw(), { ...list, items, ts: Date.now() }))) return false;
-  leave(id, at, playing);
-  return true;
+  if (leave(id, at, playing)) return true;
+  write(PLAYLISTS_KEY, was);
+  return false;
 }
 
 /** False: it was not written. A name left as it was, or empty, is nothing to write. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  MAX_NAME,
   cleanName,
   expandAt,
   freeName,
@@ -110,4 +111,9 @@ it('a name is one line, and a second of the same name is told apart', () => {
   expect(cleanName('  A\n\tB  ')).toBe('A B');
   expect(freeName('A', ['A', 'A (2)'])).toBe('A (3)');
   expect(freeName('B', ['A'])).toBe('B');
+  // At the longest a name may be, it still fits, and is another one once read back.
+  const long = 'n'.repeat(MAX_NAME);
+  const taken = [long];
+  for (let i = 0; i < 12; i++) taken.push(freeName(long, taken));
+  expect(new Set(taken.map(cleanName)).size).toBe(13);
 });

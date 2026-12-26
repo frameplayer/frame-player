@@ -153,10 +153,11 @@ export function cleanName(name: string): string {
   return name.replace(/\p{Cc}+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 }
 
-/** `name`, or `name (2)`: a second list of the same name is told apart. */
+/** `name`, or `name (2)`: a second list of the same name is told apart. A long name gives up its end to the number. */
 export function freeName(name: string, taken: readonly string[]): string {
-  if (!taken.includes(name)) return name;
-  for (let n = 2; ; n++) if (!taken.includes(`${name} (${n})`)) return `${name} (${n})`;
+  let free = name;
+  for (let n = 2; taken.includes(free); n++) free = `${name.slice(0, MAX_NAME - ` (${n})`.length).trimEnd()} (${n})`;
+  return free;
 }
 
 /**

@@ -39,7 +39,8 @@ import { jumpToChapter, openEntry, playback, seekToTime } from './playback.svelt
 import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './player.svelte';
 import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbor, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
 import { onSwitchOver, switchPending } from './plugins/variants.svelte';
-import { sourceId } from './source';
+import { parseQueuedRef, wholeOf } from './queue-ref';
+import { parseTorrentUrl, sourceId } from './source';
 import { step } from './step-engine.svelte';
 import { torrent } from './torrent/state.svelte';
 import { wire } from './sync/wire.svelte';
@@ -718,7 +719,13 @@ const ANNOUNCE_POLL_MS = 100;
  * longer playing.
  */
 const announceNext = (from: string | null, path: string, title: string) =>
-  sayOnceShown(from, (now) => samePath(now, path) || sourceId(now) === sourceId(path), () => showOsd(t('osd.next_file', { title })));
+  sayOnceShown(from, (now) => samePath(now, path) || sourceId(now) === sourceId(path) || isOfTorrent(now, path), () => showOsd(t('osd.next_file', { title })));
+
+/** Whether `now` plays a file of the torrent that was queued whole as `path`. */
+export function isOfTorrent(now: string, path: string): boolean {
+  const ref = parseQueuedRef(path);
+  return ref?.file === null && parseTorrentUrl(now)?.infoHash === (wholeOf(ref.key)?.hash ?? ref.key);
+}
 
 /** The same for undo's film (`undo.ts`): `say` once the file `arrived` knows has replaced `from`. */
 export async function sayOnceShown(from: string | null, arrived: (path: string) => boolean, say: () => void) {

@@ -1005,6 +1005,22 @@ describe('the end of a converted episode', () => {
   });
 });
 
+describe('the end of an episode before a torrent of the queue', () => {
+  it('ends the session with why the queue did not go on', async () => {
+    playlist.entries = [{ index: 0, path: '/f/film.avi', title: 'Film', named: false }];
+    playlist.after = [{ index: -2, path: `queued://torrent/${'a'.repeat(40)}/all`, title: 'Show', named: true }];
+    player.playlistPos = 0;
+    playlist.autoAdvance = true;
+    expect(await castCurrentFile(renderer)).toBe(true);
+    vi.mocked(hostCast.transportStatus).mockResolvedValueOnce({ state: 'playing', time: 5, duration: 600, volume: 1, muted: false, volume_known: true, volume_fixed: false, error: null, fetches: 3 });
+    vi.mocked(hostCast.transportStatus).mockResolvedValue({ state: 'ended', time: 600, duration: 600, volume: 1, muted: false, volume_known: true, volume_fixed: false, error: null, fetches: 3 });
+    await vi.waitFor(() => expect(cast.active).toBe(false), 4000);
+    vi.mocked(hostCast.transportStatus).mockReset();
+    Object.assign(playlist, { entries: [], after: [] });
+    expect(lastCastSession()?.ending).toBe(t('queue.not_on_tv'));
+  });
+});
+
 describe('the end of a session and the file open meanwhile', () => {
   it('a file opened while the session ends is not sought to its place nor unpaused', async () => {
     player.paused = false;
