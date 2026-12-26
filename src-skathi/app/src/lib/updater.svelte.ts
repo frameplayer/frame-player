@@ -23,8 +23,9 @@ import { costlyConnection, onConnectionBetter } from '$host/network';
 import { type UpdateState, downloading, updateApply, updateCheck, updateDownload, updateState } from '$host/updater';
 
 import { t } from './i18n.svelte';
-import { dropResumeSnapshot, saveResumeSnapshot } from './history.svelte';
+import { dropResumeSnapshot } from './history.svelte';
 import { showOsd } from './osd.svelte';
+import { keepPlaceForRestart } from './restart-place';
 
 /** What the button announces: the version, and the notes for its tooltip. */
 export interface Waiting {
@@ -283,7 +284,7 @@ export async function installUpdate() {
 async function restartIntoUpdate() {
   try {
     // The new version opens this file at this place.
-    saveResumeSnapshot();
+    keepPlaceForRestart();
     await updateApply();
   } catch (e) {
     // Do not leave the snapshot behind, or a later ordinary start would suddenly open a video.

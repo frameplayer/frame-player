@@ -556,31 +556,34 @@ covered by Skathi's D3D12 live-resize test; branches are on the owner's forks of
 argon-chat/skathi-gpui#11 (in Skathi master through #251, 2026-12-03). The pin is there since 2026-12-04
 (`44b05b55`). Left: run the onboarding resize check of entry 92 again on the Windows PC.
 
-### The graphics card, chosen by the viewer (planned, 2026-12-06)
+### The graphics card, chosen by the viewer (built, 2026-12-26)
 
 On a machine with two graphics cards (a laptop's integrated and discrete GPU, a desktop with the processor's graphics
 turned on beside a card) Windows decides which one an application gets, and most people do not know where Windows
-lets them change that. Skathi's maintainer prefers giving the viewer the choice over driver hints: the
-`NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance` exports are fixed at link time, can only ask for
-"high performance", and would take the choice away from the people who made it in Windows' settings (argon-chat/skathi#263
-proposes the same and does not add them).
+lets them change that. Skathi gives an embedder the choice since 0.15 (argon-chat/skathi#263) rather than the
+`NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance` exports, which are fixed at link time and can only ask
+for "high performance".
 
-- **Where:** Settings → Video on Windows, a row "Graphics card", shown only when there is more than one hardware
-  adapter: *Automatic* (default; Windows' choice, today's behavior), *Power saving*, *High performance*, then each
-  adapter by name.
-- **When:** at the next start; a "Restart" button beside it reopens the same file at the same place (the updater's
-  restart). Moving a running window to another adapter is not in Skathi's first step either.
-- **How, until #263 lands:** the host enumerates the adapters itself before Skathi starts, turns *Power saving* /
-  *High performance* into an adapter with `IDXGIFactory6::EnumAdapterByGpuPreference`, and sets `SK_ADAPTER` (Skathi's
-  existing, undocumented name match). The choice is a file in the data folder, not the page's storage, because it is
-  needed before the page exists. mpv already follows Skathi's adapter (`EnumAdapterByLuid` in `windows/mpv.rs`), so
-  the video and the page never land on different cards.
-- **After #263:** the `--sk-adapter` index or the `gpu` key, or an embedder API if Skathi gives one (to ask in #263:
-  a `Builder` method rather than an environment variable, and the adapter list with the indices its log prints).
-- **Checked on:** a desktop with a Ryzen 7 9800X3D (Radeon graphics, two compute units) turned on in the firmware beside
-  its discrete card: both adapters listed, each choice lands on its card (Skathi's adapter log, mpv's D3D11 device),
-  playback and the glass on the integrated one, and the row hidden again with one adapter. Also WARP through
-  `SK_ADAPTER` for the row's logic on a one-card machine.
+- **Where:** Settings → Video on Windows, a row "Graphics card", shown when there is more than one hardware adapter, or
+  when the chosen one is away: *Automatic* (the default; Windows' choice), then each card by name. No *Power saving*
+  and *High performance*: with two cards they are the same two cards under vaguer names. Under it, the card in use.
+- **When:** at the next start; "Restart now" beside it, only where a restart would change the card, reopens the same
+  file at the same place (the updater's snapshot, `relaunch.rs`).
+- **How:** `src/windows/gpu_choice.rs`, whose head has the file, the mark of a failed start and what each does.
+- **What follows the card:** the interface with its effects and WebGPU, mpv's rendering and its D3D11 decoding, the exact
+  preview, the drivers' upscalers and the check for them, AnimeJaNai and smooth motion, the cover painted for a
+  fullscreen change, and, for a chosen card only, the order the converter for television tries its encoders in. The
+  storyboard decodes on the processor.
+- **What does not:** a copying decoder named in `mpv.conf` (`d3d11va-copy`, `nvdec-copy`) makes a device of its own on
+  the system's first card, inside mpv; its frames come through memory, so the picture is right. With two cards of one
+  vendor the encoder is the vendor's own choice of the two.
+- **Known limits:** the mark of a failed start ends at the first present, so a driver that ends the player later (as a
+  file opens) is not caught. A card taken out while a film plays (an external one) leaves mpv's device on the lost
+  card, as it did before there was a choice. Of two identical cards, with the first taken out the second takes its
+  number, and a choice of the first is then a choice of the second. A restart keeps the open file and its place, not
+  a queue made by hand.
+- **A display on the other card** is Windows' business: the finished frames are copied across for scan-out, which costs
+  a copy a frame, and the player's choice holds.
 - macOS: Apple silicon has one GPU; nothing to show there.
 
 ### One compact FFmpeg on Windows (done, 2026-12-07)

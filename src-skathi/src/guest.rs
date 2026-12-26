@@ -149,6 +149,11 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     // also leaves Skathi's desktop launch out in a guest).
     #[cfg(windows)]
     command.env("SK_SINGLE_INSTANCE", "0");
+    // On this player's card, whatever is chosen for its next start (windows/gpu_choice.rs).
+    #[cfg(windows)]
+    if let Some(card) = crate::gpu_choice::guest_card() {
+        command.env(crate::gpu_choice::GUEST_CARD, card);
+    }
     // A group of its own: closing the player that opened it is not its end.
     #[cfg(target_os = "macos")]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
