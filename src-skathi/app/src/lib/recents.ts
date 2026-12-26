@@ -247,14 +247,6 @@ export function torrentFrame(items: readonly RecentItem[], infoHash: string | nu
   return own.find((i) => i.poster) ?? own.find((i) => !i.next) ?? own[0] ?? null;
 }
 
-/** The newest entry of a torrent that is in the list: where it stopped, and the picture of that. */
-export function ofTorrent(items: readonly RecentItem[], infoHash: string | null): RecentItem | null {
-  if (!infoHash) return null;
-  const prefix = `torrent:${infoHash.toLowerCase()}/`;
-  const own = items.filter((i) => i.id.toLowerCase().startsWith(prefix));
-  return own.reduce<RecentItem | null>((best, i) => (best && best.ts >= i.ts ? best : i), null);
-}
-
 export function groupTitle(group: RecentGroup): string {
   return group.film ?? group.cover ?? group.series ?? group.head.name;
 }

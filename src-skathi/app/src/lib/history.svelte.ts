@@ -33,10 +33,10 @@ import {
 import { torrentDir, torrentOfflineFile } from '$host/torrents';
 import { open } from '$host/dialogs';
 
-import { baseName, displayName, pathUnder } from './format';
+import { displayName, pathUnder } from './format';
 import { t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
-import { type Attempt, latest } from './latest';
+import { latest } from './latest';
 import { isAudioPath, isNetworkSource, isSong, player, skipKind, type TrackWish } from './player.svelte';
 import { FORGOTTEN_KEY, noteCleared, noteForgotten, parseForgotten, unnoteForgotten } from './import-v1/forgotten';
 import { forgetInPending } from './import-v1/pending';
@@ -158,25 +158,6 @@ function tracksLoad(): Record<string, TrackChoice> {
     return JSON.parse(localStorage.getItem(TRACKS_KEY) ?? '{}');
   } catch {
     return {};
-  }
-}
-
-export function rememberTrackChoice(path: string, kind: 'audio' | 'sub', value: string) {
-  if (isPrivatePath(path)) return;
-  try {
-    const map = tracksLoad();
-    const entry: TrackChoice = { ...map[path], ts: Date.now() };
-    if (kind === 'audio') entry.aid = value;
-    else entry.sid = value;
-    map[path] = entry;
-    const keys = Object.keys(map);
-    if (keys.length > 300) {
-      keys.sort((a, b) => map[a].ts - map[b].ts);
-      for (const k of keys.slice(0, keys.length - 300)) delete map[k];
-    }
-    localStorage.setItem(TRACKS_KEY, JSON.stringify(map));
-  } catch {
-    // not critical
   }
 }
 

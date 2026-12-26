@@ -5,7 +5,6 @@ import {
   NET,
   UNSETTLED,
   UPGRADE_HOLD_MS,
-  causeOf,
   combine,
   levelOf,
   netFigures,
@@ -105,13 +104,10 @@ describe('the word on the wire', () => {
     expect(parseLink(undefined)).toBeNull();
   });
 
-  it('splits into a level and a cause', () => {
+  it('carries its level', () => {
     expect(levelOf('good')).toBe('good');
-    expect(causeOf('good')).toBeNull();
     expect(levelOf('fair-play')).toBe('fair');
-    expect(causeOf('fair-play')).toBe('play');
     expect(levelOf('poor-net')).toBe('poor');
-    expect(causeOf('poor-net')).toBe('net');
   });
 });
 

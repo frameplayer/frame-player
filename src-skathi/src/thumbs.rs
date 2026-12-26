@@ -2678,7 +2678,6 @@ mod tests {
     /// `shared/path-under.txt` is the contract between `path_under` and `pathUnder` in the page's
     /// format.ts: a disagreement is a leak nothing shows.
     #[test]
-    #[cfg(any())] // shared/path-under.txt is in the player's tree, not here
     fn path_under_agrees_with_the_shared_vectors() {
         let vectors = include_str!("../../shared/path-under.txt");
         let mut checked = 0;

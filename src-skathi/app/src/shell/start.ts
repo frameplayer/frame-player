@@ -4,7 +4,7 @@
 import { connectHostEvents, connectOverlayEvents, overlayBand, overlayFull, titleBarAtTop } from '$host/connect';
 import { beginTransition, fsAnimMs, fsQueued, setFullscreenSpace, transitionSettled } from '$host/fullscreen';
 import { alsoObserve } from '$host/mpv';
-import { appWindow, mpv } from '$host/native';
+import { appWindow, hostCall, mpv, optional } from '$host/native';
 import { IS_WINDOWS } from '$host/platform';
 import { connectWindowEvents, connectWindowInput } from '$host/window';
 import { installHatDate } from '../dev/hat-date';
@@ -39,11 +39,7 @@ titleBarAtTop.on((on) => {
 });
 // On a layer route the picture is a native layer under the page, so the window is see-through wherever the
 // page paints nothing.
-try {
-  if (mpv.layerRoute()) (appWindow as unknown as { backdrop: string }).backdrop = 'transparent';
-} catch {
-  /* a host without the call */
-}
+if (hostCall(() => optional.layerRoute?.() ?? false, false)) (appWindow as unknown as { backdrop: string }).backdrop = 'transparent';
 // Before the first paint.
 placeAtStoredFrame();
 // Before the first paint, and outside the block below.

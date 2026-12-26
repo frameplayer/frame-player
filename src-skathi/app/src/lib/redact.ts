@@ -118,7 +118,7 @@ export function redact(text: string, literals: Literal[] = []): RedactResult {
   );
   out = replaceNames(out, count);
   // mpv names the sound output, and a Bluetooth one is named by its owner.
-  out = out.replace(/(audio output device:\s*)([^\n\r]+?)(\s*\(\d+\))?$/gim, (m, head, _name, id = '') =>
+  out = out.replace(/(audio output device:\s*)([^\n\r]+?)(\s*\(\d+\))?$/gim, (_m, head, _name, id = '') =>
     (count('device'), `${head}<device>${id}`),
   );
   out = out.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, () => (count('email'), '<email>'));

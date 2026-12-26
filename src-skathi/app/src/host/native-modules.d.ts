@@ -66,8 +66,6 @@ declare module 'native:mpv' {
   export function resourceDir(): string;
   /** Settings files, caches, screenshots. */
   export function dataDir(): string;
-  /** mpv draws into a native layer under the page, which then asks for a transparent backdrop. */
-  export function layerRoute(): boolean;
   /** FPUI_GLASS: `slang` when unset, `css`; `off` for none. */
   export function glass(): string;
   export function glassEnv(name: string): string;
@@ -555,8 +553,6 @@ declare module 'native:plugins' {
   export function blankLog(values: string[], url: string): Promise<void>;
   /** Pictures and films refused since the last time this was asked. */
   export function refusals(id: string): Promise<string[]>;
-  /** By FFmpeg's codec names. */
-  export function capabilities(): Promise<{ video: string[]; audio: string[]; subtitle: string[] }>;
   interface RemoteFilm {
     plugin: string;
     reference: string;

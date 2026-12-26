@@ -95,20 +95,6 @@ async fn ssdp_search(
     }
 }
 
-/// [`ssdp_search`] for a caller that wants the round's whole list at once.
-#[allow(dead_code)] // version 1's headless probe asks it; kept for the tests
-pub(super) async fn ssdp_locations(timeout: Duration, hints: &[std::net::Ipv4Addr]) -> Vec<String> {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    ssdp_search(timeout, hints, tx).await;
-    let mut locations: Vec<String> = Vec::new();
-    while let Ok(loc) = rx.try_recv() {
-        if !locations.contains(&loc) {
-            locations.push(loc);
-        }
-    }
-    locations
-}
-
 /// Unicast `M-SEARCH` to every sweep target: a UPnP 1.1 device answers it as it answers the
 /// multicast one, a 1.0 device may stay silent.
 async fn ssdp_sweep(

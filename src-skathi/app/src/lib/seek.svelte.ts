@@ -645,7 +645,6 @@ let scrubInFlight = false;
 /// end of the film under a hand still on the wheel. `scrubResume`: it was playing.
 let scrubHeld = false;
 let scrubResume = false;
-let scrubPendingSeek = false;
 /// How long a song plays between two seeks of the gesture, at least: its seeks land in a few milliseconds, and
 /// cut that often the sound is a buzz.
 const SOUND_BIT_MS = 100;
@@ -767,10 +766,7 @@ function pumpScrubSeek() {
     scrubSeekedTo = null;
     return;
   }
-  if (scrubInFlight) {
-    scrubPendingSeek = true;
-    return;
-  }
+  if (scrubInFlight) return;
   if (scrubFile !== player.filePath) scrubTarget = scrubSeekedTo = null;
   if (scrubTarget === null || scrubTarget === scrubSeekedTo) {
     // If the gesture is over, the next one starts from the actual position.
@@ -794,7 +790,6 @@ function pumpScrubSeek() {
     .then(() => (soundOnly(player) && seek.scrubbing ? soundBit() : undefined))
     .finally(() => {
       scrubInFlight = false;
-      scrubPendingSeek = false;
       // The target may have moved meanwhile; this also finishes the last position of a gesture ended mid-seek.
       pumpScrubSeek();
     });

@@ -50,6 +50,8 @@ export interface OptionalCalls {
   /** Windows: whether the main window draws in half float now. DWM composes such a window over the picture in
    *  linear light, so the page's translucent shades let more through (shell/hdr-text.svelte.ts). */
   windowHdr(): boolean;
+  /** Windows: mpv draws into a native layer under the page, which then asks for a transparent backdrop. */
+  layerRoute(): boolean;
   /** Windows: the pointer's last move, sent to the window again. */
   pointerRefresh(): void;
   /** macOS: the demo's backdrop is laid out in the window, in units of `unit` CSS px (0: not). */

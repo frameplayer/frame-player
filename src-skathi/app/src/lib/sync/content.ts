@@ -177,13 +177,6 @@ export function contentIdOf(ref: ContentRef): string {
   }
 }
 
-/** What to show for a reference. Empty for a hidden one nothing is said of, which the UI names itself. */
-export function contentTitle(ref: ContentRef | null): string {
-  if (!ref) return '';
-  if (ref.kind === 'hidden') return roomFilmOf(ref)?.title ?? '';
-  return ref.title;
-}
-
 /**
  * Whether a room's link is one this player opens for it: an address on the network. mpv also takes
  * addresses that run a filter graph or read this machine's files (`av://`, `file://`, a bare path),

@@ -74,8 +74,9 @@ from a broken URL.
 created at full size and the filesystem makes them sparse, so a season with one
 episode part-fetched reports 7.45 GB by length and 142 MB by blocks. Reporting
 the length would tell the viewer to delete something to reclaim space that was
-never taken. (Windows is the exception: the client does not mark files sparse
-there, so length is all there is.)
+never taken. (On Windows a file is sparse only when asked: the storage layer
+marks it with `FSCTL_SET_SPARSE` before the first write. Version 2 counts the
+allocated ranges there, version 1 still reports the length.)
 
 **The buffered map needs no fork.** The piece bitmap is not public API, but the
 client's own debugging dump exposes the same bits as a formatted string; parsing

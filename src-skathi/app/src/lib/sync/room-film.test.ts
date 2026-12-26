@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { purgePluginHistory } from '../history.svelte';
 import { roomAnswer, setRoomAnswer } from '../plugins/room-share.svelte';
 import { addPluginSource, addressOfOpening, type PluginSource } from '../plugins/sources';
-import { compareLocal, contentOf, contentTitle, isStreamAddress, localOpen, sameContent } from './content';
+import { compareLocal, contentOf, isStreamAddress, localOpen, sameContent } from './content';
 import { contentKey, lengths } from './panel';
 import type { ContentRef, RoomFilm } from './protocol';
 import { roomFilmOf } from './room-film';
@@ -94,7 +94,6 @@ describe('a film as another member’s player described it', () => {
     expect(compareLocal(film(), { src: '/Videos/one.mkv', duration: 1401 })).toBe('rip');
     expect(compareLocal(bare, { src: '/Videos/one.mkv', duration: 1400 })).toBe('unknown');
     expect(lengths(film(), 900)).toEqual({ room: 1400, mine: 900 });
-    expect(contentTitle(film())).toBe('Episode 1');
   });
 
   it('is changed, not copied, by a file of another length once a copy was open', () => {

@@ -862,9 +862,6 @@ static void fp_win_observe(NSWindow *window) {
 }
 
 void fpui_app_menu_test(int what);
-// FPUI_FS_TEST=<what>@<ms>,...: in process, what a test cannot do by hand. `deact`/`act`: the app deactivated
-// and active again; `hide`/`unhide`; `mini`/`demini`; `menu`: AppKit's menu item (`toggleFullScreen:` with a
-// sender); `space`: what a change of the active Space runs; `native`/`window`: the setting.
 // The first window of the page's own that is not the player's (test steps `key2`, `close2`).
 static NSWindow *fp_other_window(void) {
     for (NSWindow *w in NSApp.windows)
@@ -1009,6 +1006,9 @@ static void fp_wins_note(void) {
     }
 }
 
+// FPUI_FS_TEST=<what>@<ms>,...: in process, what a test cannot do by hand. `deact`/`act`: the app deactivated
+// and active again; `hide`/`unhide`; `mini`/`demini`; `menu`: AppKit's menu item (`toggleFullScreen:` with a
+// sender); `space`: what a change of the active Space runs; `native`/`window`: the setting.
 static NSRunningApplication *g_test_front;
 static void fp_test(void) {
     const char *e = getenv("FPUI_FS_TEST");

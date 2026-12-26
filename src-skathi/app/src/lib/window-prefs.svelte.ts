@@ -111,8 +111,8 @@ class WindowPrefs {
   /// macOS only.
   pinch = $state<PinchAction>('resize');
   clicks = $state<VideoClicks>({ ...DEFAULT_CLICKS });
-  /// Windows: whether going in and out of fullscreen goes through black (the veil and the shutter in
-  /// chrome.svelte.ts), which hides a stretched frame and the controls jumping for a moment.
+  /// Windows: whether going in and out of fullscreen goes through black (the veil in chrome.svelte.ts),
+  /// which hides a stretched frame and the controls jumping for a moment.
   fsMask = $state(true);
   /// macOS, a host that offers the choice (`windowTransition.fsSpace`): whether fullscreen is a Space of the
   /// window's own. Off by default: entering one freezes the picture for a moment, and nothing in the app can

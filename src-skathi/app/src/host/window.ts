@@ -593,10 +593,6 @@ export function windowEnterFullscreen(): Promise<boolean> {
   });
 }
 
-export function windowFullscreenMask<R = void>(): Promise<R> {
-  return notYet('fullscreenMask', 'window.fullscreenMask');
-}
-
 /**
  * Whether a plain pinch is the window's size; `maxShare`: the most of the screen's visible area it may grow
  * to each way; `holdEdges`: the edges a gesture begins at are kept on the way down too (both the mini
@@ -608,24 +604,6 @@ export function windowPinchMode(arg: { resize: boolean; maxShare?: number; holdE
     const native = hostCall(() => optional.pinchMode?.(!!arg.resize, arg.maxShare ?? 0, !!arg.holdEdges) ?? false, false);
     pinch.resize = !native && !!arg.resize;
   });
-}
-
-/** Version 1's. */
-export interface Veil {
-  setPosition(position: PhysicalPosition): Promise<void>;
-  setSize(size: PhysicalSize): Promise<void>;
-  setAlwaysOnTop(on: boolean): Promise<void>;
-  show(): Promise<void>;
-  hide(): Promise<void>;
-}
-
-/** None to find. */
-export function veilWindow<R = Veil | null>(): Promise<R> {
-  return notYet('veilWindow', 'window.veil');
-}
-
-export function setVeilColor(_color: string): Promise<void> {
-  return notYet('veilWindow', 'window.veilColor');
 }
 
 /** macOS: the View menu's check marks, which the page owns (app_menu.rs). */

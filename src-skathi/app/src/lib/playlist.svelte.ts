@@ -22,7 +22,7 @@ import { queueInserts } from './queue-growth';
 import { SKIP_DEFAULTS, skipWaitsFrom, type SkipWait } from './skip-rules';
 import { isPluginRef, openPluginRef, queuedTitleOf } from './plugins/sources';
 import { entryPicked, isQueuedRef, noteQueuedName, openQueued, preparationOvertaken, queuedRef, queuedNameOf, type QueueStep } from './queue-ref';
-import { type TrackNumber, albumOrder, naturalOrder } from './music';
+import { albumOrder, naturalOrder } from './music';
 import {
   AUDIO_EXTENSIONS,
   VIDEO_EXTENSIONS,

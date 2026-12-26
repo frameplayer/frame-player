@@ -14,7 +14,7 @@ import { mainWindow } from '$host/window';
 
 import { ActivationGate } from './activation';
 import { audioScreen } from './audio-screen.svelte';
-import { chrome, closeWindow, exitFullscreen, pointerHeld, pokeUi, toggleFullscreen } from './chrome.svelte';
+import { chrome, closeWindow, pointerHeld, pokeUi, toggleFullscreen } from './chrome.svelte';
 import { backToStart } from './start-screen.svelte';
 import { copiesSelection, dropStraySelection, inTextField } from './dom';
 import { endOfFile, openFromEnd, refuseAutoSkip, takeSkip } from './endscreen.svelte';

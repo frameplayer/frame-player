@@ -418,13 +418,6 @@ impl PluginsModule {
         }
         Ok(())
     }
-
-    /// What this build decodes: `{video, audio, subtitle}`, FFmpeg's codec names.
-    #[task]
-    pub fn capabilities(&self, caller: skathi::Caller) -> Result<Value, String> {
-        page_only(&caller)?;
-        Ok(value(plugins::capabilities()))
-    }
 }
 
 #[derive(Default)]

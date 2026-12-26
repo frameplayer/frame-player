@@ -1,4 +1,4 @@
-import { baseName, displayName } from '../format';
+import { baseName } from '../format';
 import { TORRENTS_KEY, hiddenByRules, history, isPrivatePath } from '../history.svelte';
 import { player } from '../player.svelte';
 import { parseTorrentUrl, torrentFolderKey } from '../source';

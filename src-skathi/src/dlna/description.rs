@@ -6,13 +6,10 @@ use std::time::Duration;
 use super::xml::{chunks, elements, tag, unescape, until_close};
 
 #[derive(Debug, Default)]
-// `location` is written and not read.
-#[allow(dead_code)]
 pub struct Renderer {
     /// The device's own UUID, a different one from the Cast id of the same television: the page joins
     /// the transports of one physical device by address.
     pub udn: String,
-    pub location: String,
     pub friendly_name: String,
     pub manufacturer: String,
     pub model: String,
@@ -113,7 +110,6 @@ fn parse_description(location: &str, xml: &str) -> Renderer {
     let udn = tag(scope, "UDN").unwrap_or("").trim_start_matches("uuid:").to_string();
     let mut r = Renderer {
         udn,
-        location: location.to_string(),
         friendly_name: tag(scope, "friendlyName").map(unescape).unwrap_or_else(|| "?".into()),
         manufacturer: tag(scope, "manufacturer").map(unescape).unwrap_or_else(|| "?".into()),
         model: tag(scope, "modelName").map(unescape).unwrap_or_else(|| "?".into()),
@@ -163,12 +159,10 @@ pub(super) async fn describe(client: &reqwest::Client, location: &str) -> Result
     if !status.is_success() {
         return Err(format!("HTTP {status}"));
     }
-    // Relative URLs resolve against the document read, which a redirect may have moved; the row
-    // keeps the LOCATION it was asked at.
+    // Relative URLs resolve against the document read, which a redirect may have moved.
     let read_from = response.url().to_string();
     let xml = response.text().await.map_err(|e| without_url(&e))?;
     let mut renderer = parse_description(&read_from, &xml);
-    renderer.location = location.to_string();
     keep_reachable(&mut renderer);
     // The name its owner gave it: an issue report replaces it.
     crate::logs::remember("device", &renderer.friendly_name);

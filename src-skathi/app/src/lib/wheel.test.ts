@@ -5,7 +5,6 @@ import {
   SpeedWheel,
   WHEEL_SENS_STEPS,
   WheelGesture,
-  RAIL_GESTURE_GAP_MS,
   cleanSens,
   speedModHeld,
   systemInverted,

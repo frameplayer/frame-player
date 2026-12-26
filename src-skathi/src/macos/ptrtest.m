@@ -232,7 +232,6 @@ static void fp_wheel_feed(NSView *view, double x, double y, int pattern, NSStrin
     double v = sign * -34;
     // 5: the momentum's sideways part dies faster than its up-and-down one, so its last events are mostly
     // vertical.
-    if (pattern == 5) v = sign * -34;
     for (int i = 0; i < 30; i++, v *= pattern == 5 ? 0.8 : 0.88)
         [steps addObject:@[ @(round(v)), @(pattern == 5 ? (i < 12 ? 1 : 2) : round(drift * fabs(v) / 34)), @0, @(i == 0 ? 1 : 2) ]];
     [steps addObject:@[ @0, @0, @0, @3 ]];

@@ -10,8 +10,6 @@
 
 /** Green, yellow, red. */
 export type QualityLevel = 'good' | 'fair' | 'poor';
-/** Which of the two things is the trouble, when there is any. */
-export type QualityCause = 'net' | 'play';
 
 /** What travels in `Member.link`. The relay does not read it. */
 export type LinkWord = 'good' | 'fair-net' | 'fair-play' | 'poor-net' | 'poor-play';
@@ -31,10 +29,6 @@ export function parseLink(word: string | undefined): LinkWord | null {
 
 export function levelOf(word: LinkWord): QualityLevel {
   return word === 'good' ? 'good' : word.startsWith('poor') ? 'poor' : 'fair';
-}
-
-export function causeOf(word: LinkWord): QualityCause | null {
-  return word === 'good' ? null : word.endsWith('net') ? 'net' : 'play';
 }
 
 // ---- the network ------------------------------------------------------------

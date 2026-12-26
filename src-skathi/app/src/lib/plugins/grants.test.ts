@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import VECTORS from '../../../../src/plugins/access-vectors.txt?raw';
 
-import { accessOf, choiceLists, grantsOf, hostPattern, originPattern, pinsOf, PURE_MODULES, sheetChoice } from './grants';
+import { accessOf, choiceLists, grantsOf, originPattern, pinsOf, PURE_MODULES, sheetChoice } from './grants';
 import { consentLines, sameFile, switchLines } from './permissions';
 import { readHost, readManifest, ManifestError } from './manifest';
 import { playerLoads, scriptFetches } from './origin';

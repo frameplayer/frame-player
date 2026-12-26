@@ -2,7 +2,6 @@
 import { call, count } from './calls';
 import { signal } from './events';
 import { mpv, optional, ytdlp as ytdlpModule } from './native';
-import { notYet } from './unavailable';
 
 /** `#rrggbb` (macOS: NSColor.controlAccentColor; Windows: UISettings), or null. Answered at once: the first paint needs it. */
 export function systemAccent(): string | null {
