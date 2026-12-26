@@ -119,9 +119,12 @@ export function skipKind(chapter: Chapter): SkipKind | null {
 
 /** What a seek waits for first (`frameStepBeforeSeek`), handed over by `initSeek`: frame-step imports the player. */
 let beforeSeek: () => Promise<void> | null = () => null;
+/** Told of every jump to a chapter. */
+let onJump: () => void = () => {};
 
-export function gateChapterSeeks(gate: () => Promise<void> | null): void {
+export function gateChapterSeeks(gate: () => Promise<void> | null, jumped: () => void): void {
   beforeSeek = gate;
+  onJump = jumped;
 }
 
 /** A service's chapter seek sent and not yet seen in the position; it counts for so long at most. */
@@ -141,6 +144,7 @@ export function forgetPendingChapter() {
 export function seekChapter(index: number) {
   const chapter = player.chapters[index];
   if (!chapter) return;
+  onJump();
   // A service's chapters are not mpv's: their time is where to go.
   if (player.chaptersFromService) {
     // A seek as any other: a frame step under way hands mpv back first, or it would land a frame off the chapter.

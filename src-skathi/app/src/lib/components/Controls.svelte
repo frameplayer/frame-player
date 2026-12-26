@@ -490,6 +490,7 @@
   }
 
   function closeSpeed() {
+    clearTimeout(speedRestTimer);
     clearTimeout(speedCloseTimer);
     speedOpen = false;
     speedGoneTimer = setTimeout(() => (speedShown = false), VOL_FADE_MS);

@@ -28,10 +28,11 @@ vi.mock('$host/settings-window', () => ({
 }));
 
 import { playback, seekBy, seekFraction, togglePause } from './playback.svelte';
+import { seekChapter } from './player/chapters';
 import { player } from './player.svelte';
 import { sourceId } from './source';
 import { noteSeekLanded, undoStack } from './undo-log';
-import { endKeyScrub, endScrub, noteSeekReport, onSeekCancel, onSeekDown, onSeekMove, onSeekUp, resetSeekProbe, scrubBy, seek } from './seek.svelte';
+import { endKeyScrub, endScrub, initSeek, noteSeekReport, onSeekCancel, onSeekDown, onSeekMove, onSeekUp, resetSeekProbe, scrubBy, seek } from './seek.svelte';
 
 const bar = {
   matches: () => false,
@@ -171,6 +172,18 @@ describe('the end of a gesture', () => {
     expect(seek.settling).toBe(true);
     seekBy(5);
     expect(seek.settling).toBe(false);
+  });
+
+  it('and so does a chapter', async () => {
+    initSeek({ stepMode: () => false, cancelStep: () => {}, flushStepThenCancel: () => {}, schedulePrewarm: () => {}, useStepEngine: false });
+    player.chapters = [{ index: 0, title: 'One', time: 300 }];
+    await answered();
+    scrubBy(50);
+    endScrub();
+    expect(seek.settling).toBe(true);
+    seekChapter(0);
+    expect(seek.settling).toBe(false);
+    player.chapters = [];
   });
 
   it('the wheel\'s own mute is gone from the volume bar at once', async () => {

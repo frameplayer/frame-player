@@ -51,7 +51,8 @@ let hooks: SeekHooks = {
 
 export function initSeek(config: SeekHooks) {
   // A service's chapter is sought to by time, past the same gate.
-  gateChapterSeeks(frameStepBeforeSeek);
+  // Any chapter is the newer word on where the knob belongs.
+  gateChapterSeeks(frameStepBeforeSeek, () => (seek.landing = null));
   hooks = config;
 }
 
