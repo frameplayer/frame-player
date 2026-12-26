@@ -10,6 +10,7 @@
   import Glyph from '$lib/components/start/Glyph.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
   import { isFeedLink } from '$lib/feed';
+  import { clearField, pasteAnd } from '$lib/field-edit';
   import { displayName, readableLink } from '$lib/format';
   import { spin } from '$lib/loop';
   import { linkHost } from '$lib/recents';
@@ -64,6 +65,7 @@
     placeholder={t('link.placeholder')}
     bind:this={link.inputEl}
     bind:value={link.value}
+    {@attach pasteAnd(() => ({ label: t('link.paste_open'), off: torrent.resolving || feedBusy, run: onSubmit }))}
     onkeydown={(e) => {
       // Enter submits and Escape closes from inside the field, where the
       // window-level handler never sees them.
@@ -72,6 +74,11 @@
       e.stopPropagation();
     }}
   />
+  {#if link.value}
+    <button class="iconbtn sm link-clear" data-tip={t('field.clear')} aria-label={t('field.clear')} onclick={() => clearField(link.inputEl)}>
+      <Glyph name="cross" size={14} />
+    </button>
+  {/if}
   </div>
   <!-- Resolving a magnet is a DHT lookup, routinely ten seconds and
        occasionally a minute, so the dialog stays up and says what it is
@@ -228,6 +235,11 @@
 
   .link-bare:focus-visible {
     outline: none;
+  }
+
+  /* As far from the field's right edge as from its top and bottom: 42 inside the border, 28 high. */
+  .link-clear {
+    margin-right: -5px;
   }
 
   .link-recent-title {

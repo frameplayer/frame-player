@@ -21,6 +21,7 @@ import { coverDetails, coverNfo, coverSearch, type CoverDetails, type CoverItem 
 import { torrentFolder } from '$host/torrents';
 import { askMetadata, coversOn, ensureCatalogConfig } from '../catalog.svelte';
 import { forgetUndo, history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped, torrentRootExcluded, whitelistOn } from '../history.svelte';
+import { shownOnHome } from '../home.svelte';
 import { locale } from '../i18n.svelte';
 import { onExactSubtitle } from '../subs.svelte';
 import { isAudioPath, isNetworkSource } from '../player/files';
@@ -741,13 +742,14 @@ const BACKFILL_TORRENTS = 20;
 
 /**
  * Look up what the start screen already holds: when the viewer has just said yes, here or in the
- * settings. The newest files first, each series and each torrent once.
+ * settings. The newest files first, each series and each torrent once. Not what the folders chosen for
+ * the screen hide: a name is sent for a card, and those have none.
  */
 export function backfillCovers() {
   if (!coversOn() || !history.prefs.enabled) return;
   const seen = new Set<string>();
   let files = 0;
-  for (const item of [...history.recent].sort((a, b) => (b.seen ?? b.ts) - (a.seen ?? a.ts))) {
+  for (const item of shownOnHome(history.recent).sort((a, b) => (b.seen ?? b.ts) - (a.seen ?? a.ts))) {
     const s = subjectOfItem(item);
     if (seen.has(s.scope)) continue;
     seen.add(s.scope);
