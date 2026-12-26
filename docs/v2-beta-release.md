@@ -208,9 +208,6 @@ host would serve them from the edge; the feeds and signatures must stay uncached
 
 ### CI: the workflows on main
 
-(`release-v2.yml` quotes this section by its older name, "CI: a workflow on the v2 branch". Version 2 has been on
-`main` since 2026-12-17, and nothing is developed on the `v2` branch.)
-
 - Both versions live on `main`, each with its own release workflow, gated on its own version: a push releases
   neither unless its version moved.
 - **The gate is the tag.** Version 1's are `v1.x.y`, version 2's `v2.0.0-beta.N` and then `v2.0.0`.
