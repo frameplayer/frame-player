@@ -10,7 +10,7 @@ The UI is **localized (ru/en/zh)** — every user-facing string goes through `t(
 |---|---|---|
 | Where | `src/` (the page), `src-tauri/` (Rust, Tauri) | `src-skathi/`: the host in `src-skathi/src`, the page in `src-skathi/app/src/{lib,routes}`, and between them `app/src/host/` — the typed layer the page reaches the host through |
 | Drawn by | the system web view, mpv in a native window behind it | [Skathi](https://github.com/argon-chat/skathi), mpv through its render API into the page |
-| Released | from `main`, by `release.yml` | betas, by its own scripts (`src-skathi/README.md`); no workflow yet |
+| Released | from `main`, by `release.yml` | betas, from `main`, by `release-v2.yml` (`src-skathi/README.md`) |
 | Gates | `bun run gates` at the root | `bun run gates` in `src-skathi/app`, and the host's clippy and tests |
 | Short form | every chapter of `.claude/rules/` | `.claude/rules/v2-host.md`, and a chapter's page rules where it says "Two generations" |
 
@@ -100,13 +100,15 @@ bun install
 bun run fetch-libs        # one-time: downloads libmpv, FFmpeg SDK, libclang into src-tauri/{lib,ffmpeg,tools}
 bun run tauri dev         # dev run (vite on :1420 + cargo)
 bun run check             # svelte-check — run after ANY frontend change (expect 0 errors; a few known a11y warnings are OK)
-bun run gates             # check + check-runes + check-imports + css-orphans + notices + changelog + readme + test, in one go
+bun run gates             # check + check-runes + check-imports + css-orphans + notices + changelog + readme + check-docs + test, in one go
 (cd src-skathi/app && bun run gates)   # version 2's page: check + check-runes + check-imports + check-host + check-separation + css-orphans + test; needs its own `bun install` there
 bun run test              # vitest, the pure end of the codebase (what is worth a test: `.claude/rules/frontend.md`)
 bun run check-runes       # a `$effect` at a .svelte.ts top level (throws on import), a `$state` its own file never writes, a declaration whose code left
 bun run check-imports     # import cycles: no error, no warning, a module-evaluation order nobody chose
 bun run css-orphans       # a CSS rule whose markup moved into another component
 bun run readme:check      # the three READMEs: same headings, every #anchor and file link resolves
+bun run check-docs        # links, cited KNOWN-ISSUES/ROADMAP/V2 numbers, quoted headings, `paths:` globs, the size of the rule files
+node scripts/check-comments-only.mjs <base> [paths]   # by hand: between a commit and the working tree only comments changed
 bun run tauri build       # NSIS installer (no updater signature locally unless TAURI_SIGNING_PRIVATE_KEY is set)
 bun run set-version       # report the version in all four files; exits 1 if they disagree
 bun run set-version 0.21.0   # …or `patch` / `minor` / `major`. See "Releases" below
@@ -212,6 +214,12 @@ the two longest (945 K and 955 K) each ran several unrelated tasks. -->
 Each line is the rule; the chapter it links to is the whole of it.
 
 - **Localization**: user-facing strings live only in the dictionaries under `src/lib/i18n/` (`ru.ts`, `en.ts`, `zh.ts` — TypeScript, not JSON: `ru` defines the key set and the other two are held to it by `satisfies`, so a missing translation is a type error) and reach the UI through `t('key')` / `t('key', { param })` from `src/lib/i18n.svelte.ts`; a new key needs all three languages, the Chinese written against [docs/zh-glossary.md](docs/zh-glossary.md); the macOS menu is built in Rust and carries its own EN/RU/ZH tables, platform wording gets separate keys rather than a branch inside one string, and nothing a viewer reads is glued together in code — a list goes through `joinList`, a label and a value through one key with a placeholder. The landing page's mocks are held to these strings in all three languages (`site/src/i18n/app.ts`), so renaming a label the site draws fails the site's build until its mock follows. → [frontend](docs/rules/frontend.md)
+- **Comments.** They say what the code cannot: a constraint, a unit, an order that matters, a platform's behavior. If the name or the type says it, there is no comment.
+  - One to three lines; a file header at most eight. Longer reasoning goes to the area's chapter, with a one-line pointer.
+  - The rule as it is now: no "used to", no dates, PR, issue or beta numbers, who decided, or rejected options — git has them. A measurement keeps its number and conditions in one clause, not its story.
+  - Said once, at the declaration, not again at each use or in the markup; only files and identifiers that exist in this repository.
+  - `SAFETY:` comments, directives and license headers are exempt from the limits.
+- **Documents state the rule as it is now, without its history.**
 - **CI runs the gates on every push** (`.github/workflows/checks.yml`), which nothing did before: `release.yml` is gated on a version bump, so an ordinary commit was checked by nobody. The Rust half is its own workflow (`.github/workflows/rust.yml`), started only by a change under `src-tauri/` (or to the scripts that fetch its SDKs): `cargo clippy --all-targets -- -D warnings` and `cargo test` on Windows **and** macOS, with libmpv and FFmpeg fetched the way the release fetches them. A lint is fixed or turned off on purpose in `[lints.clippy]` of `Cargo.toml`, never left as a warning — a workflow that is always yellow is one nobody reads. The Windows half of the crate cannot be compiled from a Mac, so that job is the only place it is checked before a release. There is deliberately no build-output style diff in CI: it existed as a one-off while the page was being split into components and answered a question — "did this refactor change a rendered style" — that stops being asked once the split is done.
 - **The README is three files, and they are one document.** `README.md`, `README.ru.md` and `README.zh-CN.md`, linked to one another from the centered header; a change to one is a change to all three, in the same commit. GitHub builds an anchor from the heading text, so an in-page link copied across from the English leads nowhere in the translation — `bun run readme:check` (a gate) holds the three to the same heading levels in the same order and checks every `#anchor` and relative link. The Chinese follows [docs/zh-glossary.md](docs/zh-glossary.md); the Russian follows the `ru` dictionary's own words for the interface.
 - **Validation before finishing any task**: `bun run gates` (0 errors) and, if Rust/config changed, `cargo +<RUST_TOOLCHAIN> clippy --all-targets -- -D warnings`, with the version `rust.yml` pins (isolated target dir if dev is running) — CI fails on any warning, and an older clippy does not know the lints CI runs, so a clean `cargo check` is not enough. If anything under `services/` or `shared/sync-protocol.txt` changed, `go vet frameplayer/... && go test -race frameplayer/...` from the repository root — the Node gates do not reach the Go services, and the protocol contract is checked from both sides. Run sidecar smoke tests when touching step_engine/thumb_service. A change under `src-skathi/` is validated there instead: `bun run gates` in `src-skathi/app` for the page, the host's clippy and tests for Rust (`.claude/rules/v2-host.md`) — and both sets when one of the files the two generations share was touched.

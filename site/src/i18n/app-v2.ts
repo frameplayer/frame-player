@@ -3,10 +3,9 @@
 
   The same rule as app.ts holds for version 1: a label in a mock of the
   application is the application's label in that language. Version 2's
-  dictionaries, src-skathi/app/src/lib/i18n/{en,ru,zh}.ts, are on the `v2`
-  branch only, and this page is also built where they are not. So `APP` below is a copy of exactly the strings
-  the mocks use, keyed by the application's own key, as they read on that
-  branch (2.0.0-beta.94). A label renamed in the application has to be renamed
+  dictionaries, src-skathi/app/src/lib/i18n/{en,ru,zh}.ts, are not read here:
+  `APP` below is a copy of exactly the strings the mocks use, keyed by the
+  application's own key, as they read in 2.0.0-beta.94. A label renamed in the application has to be renamed
   here too; a later check can compare this table with those files key by key
   without touching anything else.
 

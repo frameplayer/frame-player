@@ -201,7 +201,7 @@ function setFullscreenQueued(on: boolean): Promise<void> | null {
 /**
  * macOS: the page's latest request until the host has it. The page asks in the same tick as the key or click,
  * but the request reaches the host two frames later (below); in between a resize makes the page re-read
- * `isFullscreen`, and the host's target alone would take the request back (REPORT s46).
+ * `isFullscreen`, and the host's target alone would take the request back.
  */
 let macPending: boolean | null = null;
 export function macTarget(): boolean | null {
@@ -224,13 +224,13 @@ export function setFullscreen(on: boolean): Promise<void> | null {
   const done = () => setTimeout(() => root.toggleAttribute('data-fs-anim', false), 150);
   // macOS: AppKit animates snapshots of the window, taken when the transition starts, so the hidden
   // interface has to be on screen first (two frames, as version 1's veil waits); otherwise the bars
-  // ride along in the snapshot and cross-fade against the picture (measured, REPORT s33). Both ways;
+  // ride along in the snapshot and cross-fade against the picture (measured). Both ways;
   // the interface comes back `fsAnimMs` later, after AppKit's ~550 ms.
   if (!IS_WINDOWS) {
     macPending = on;
     // The state, not a toggle: the host queues a request that comes while a transition runs and applies
     // the latest one after it (fullscreen.m `fpui_fs_want`); Skathi's `setFullscreen` compares with the
-    // window's style mask, already the target's mid-transition, and quick requests were lost (REPORT s46).
+    // window's style mask, already the target's mid-transition, and quick requests were lost.
     // FPUI_GLASS_FS_LATE=<ms>: the request that much later, as when the page's frames are slow (a simulation).
     const late = Number(hostCall(() => mpv.glassEnv('FPUI_GLASS_FS_LATE'), '')) || 0;
     requestAnimationFrame(() =>

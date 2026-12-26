@@ -2,7 +2,7 @@
   The floating bar section's bar, which the visitor moves
   (components/v2/FloatSection.astro).
 
-  The rules are the app's (bar-place.ts on the v2 branch), worked in its own
+  The rules are the app's (bar-place.ts), worked in its own
   px: the window is read as the app would see it, a 1280 px wide one (600 on
   a phone), so the margins, the snap and the home gap are the app's at the
   mock's scale.

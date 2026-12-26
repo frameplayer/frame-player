@@ -1,17 +1,16 @@
-//! Fullscreen on macOS: one path for every way in, and the transition it takes (ui-port REPORT
-//! sections 33 and 35).
+//! Fullscreen on macOS: one path for every way in, and the transition it takes.
 //!
 //! Every way in reaches the page's `toggleFullscreen`/`exitFullscreen` (chrome.svelte.ts): the
 //! double-click, F, Esc, the player's menu item, and now also the green button and AppKit's own menu
 //! item and shortcut, whose `toggleFullScreen:` (fullscreen.m) is handed to the page as the `fullscreen`
-//! event. The page hides the interface and asks the stub, which asks Skathi; that call has no sender and
+//! event. The page hides the interface and asks its host layer (`host/window.ts`), which asks Skathi; that call has no sender and
 //! goes through.
 //!
 //! `FPUI_FS_ANIM`: `0` Skathi's fade through black (beta.5's default); `1` AppKit's animation both
 //! ways with mpv's drawable held (child.rs `freeze`); `custom`, the default, the live window's frame
 //! animated by us both ways through AppKit's custom-window hooks, with no snapshot, as bare mpv does
 //! (`FPUI_FS_EXIT=system`: AppKit's way out). The ~1 s holds once blamed on our way out came from the
-//! measurement's own screen grabs (REPORT s36).
+//! measurement's own screen grabs.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -664,8 +664,8 @@
 
 /*
   The floating bar (`data-width="floating"`): a panel of its own width in the
-  middle of the window, lighter than the one across it (Overrides.svelte on
-  the v2 branch). Its measures are the app's in px of a 1280 px window: the
+  middle of the window, lighter than the one across it (Overrides.svelte).
+  Its measures are the app's in px of a 1280 px window: the
   bar's own type is 13 of them, so `N em / 13` is N px of the app at the
   mock's scale whatever the mock's width. 560 wide with the times over the
   seekbar; compact, 520 and about 72 high: 12 over
@@ -764,7 +764,7 @@
 
 /*
   The setup's window is the app's own, measure for measure (TopBar.svelte,
-  Overrides.svelte and Onboarding.svelte on the v2 branch), `--win` of the
+  Overrides.svelte and Onboarding.svelte), `--win` of the
   app's px wide: each of its parts takes 13 of them for its type, so
   `N em / 13` is N px of the app at the mock's scale, as on the floating bar.
   Its height is what the panel and the bar under it need and no more: 52 of
@@ -837,7 +837,7 @@
 
 /*
   The setup panel: the app's onboarding step (Onboarding.svelte, LookChoices.svelte
-  in its `tight` form and AccentPicker.svelte on the v2 branch), its pixels turned
+  in its `tight` form and AccentPicker.svelte), its pixels turned
   into ems at the window's own scale: 1em is 13 of the app's pixels. The accent
   is the app's, violet until a swatch is picked (stage.ts writes the five
   `--acc*` values a swatch carries).
@@ -1408,7 +1408,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 
 /* The control bar's glyphs (BarGlyph.astro) are one drawing on every bar; only
    the line's thickness is the bar's, in units of the glyph's 24: 2.1 across
-   the window, 1.8 on the floating bar (bar-icons.ts on the v2 branch). A
+   the window, 1.8 on the floating bar (bar-icons.ts). A
    custom property, because it inherits through `<use>` into the symbol. */
 .bar-line { stroke-width: var(--bar-line, 2.1); }
 .gp[data-width="floating"] { --bar-line: 1.8; }

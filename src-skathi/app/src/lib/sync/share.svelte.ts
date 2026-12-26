@@ -3,7 +3,7 @@
  *
  * The host does the sending (`$host/share`); the relay carries what the members say to each other about
  * it (`share-words.ts`) and no part of the film. This module is between the two. It sits beside the
- * wire, below `apply`: what opens the film that arrives is there (`openShared`).
+ * wire, below `apply`: what opens the film that arrives is there (`takeShared`).
  *
  * What holds whatever else changes here:
  *
@@ -256,7 +256,7 @@ async function joined(who: string, offer: ShareOffer) {
 
 // ---- a guest -----------------------------------------------------------------
 
-/** A guest's yes. True when the share began: the caller then opens the film (`openShared`). */
+/** A guest's yes. True when the share began: the caller then opens the film (`takeShared`). */
 export async function confirmTake(): Promise<boolean> {
   share.dialog = null;
   const o = share.offered;

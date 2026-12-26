@@ -79,7 +79,7 @@ static HDR_NOW: AtomicBool = AtomicBool::new(false);
 /// is tagged BT.2100 PQ, so macOS maps it to the headroom, as QuickTime and bare mpv's
 /// `target-colorspace-hint` do. `FPUI_HDR=linear`: beta.8's, mpv tone-maps to linear light 1.0 =
 /// 203 nits itself; it lifted the black (libplacebo's 1000:1 target contrast against a 3248-nit
-/// peak) and was brighter than QuickTime elsewhere (measured, ui-port REPORT s39).
+/// peak) and was brighter than QuickTime elsewhere (measured).
 pub fn hdr_pq() -> bool {
     std::env::var("FPUI_HDR").map_or(true, |v| v != "linear")
 }
@@ -760,7 +760,7 @@ mod exp {
     /// 203. HDR (PQ/HLG): mpv writes PQ into a 10-bit BT.2100 PQ layer and macOS maps it (`hdr_pq`;
     /// `FPUI_HDR=linear`: half float, linear, EDR, `target-peak` on the headroom, as section 16).
     /// An HDR file with SDR output chosen (hdr_choice.rs) is drawn as an SDR one, mpv tone-mapping it.
-    /// The default since REPORT s39: it was only on with `FPUI_SDR8=auto` (the `lean` set, never
+    /// The default: it was only on with `FPUI_SDR8=auto` (the `lean` set, never
     /// packaged), and without it every file, HDR too, went linear into 8-bit sRGB drawables —
     /// mid-gray at 0.29 where QuickTime shows 0.55, shadows crushed, HDR without EDR at all.
     /// FPUI_SDR8=0 for the old way.

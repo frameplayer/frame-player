@@ -1,8 +1,8 @@
 //! macOS: the `native:mpv` module and the start of the app.
 //!
 //! The module carries libmpv in the shape `tauri-plugin-libmpv` gives the interface (`mpv.rs`), and
-//! the player's small commands under their Tauri names in camelCase. `tauri-stub.ts` routes the
-//! interface's `invoke` calls here.
+//! the player's small commands under their Tauri names in camelCase. The page's typed layer
+//! (`app/src/host/`) calls them.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -356,7 +356,7 @@ impl MpvModule {
         sys::test_pointer(kind, x, y, &tag);
     }
 
-    /// FPUI_FS_ANIM=1 (a prototype, ui-port REPORT section 33): non-zero, so the stub hides the
+    /// FPUI_FS_ANIM=1 (a prototype): non-zero, so the page hides the
     /// interface and the veil for the transition and asks Skathi for AppKit's own (`system`) one;
     /// mpv's drawable keeps its size until the transition is over (live_resize.rs, child.rs
     /// `freeze`). The length is AppKit's (~550 ms, measured); this is how long the interface stays
@@ -366,7 +366,7 @@ impl MpvModule {
     }
 
     /// macOS: the page's fullscreen request as the state it wants; the host queues it while a transition
-    /// runs (fullscreen.m `fpui_fs_want`, REPORT s46).
+    /// runs (fullscreen.m `fpui_fs_want`).
     pub fn fs_want(&self, on: bool) {
         crate::fullscreen::want(on);
     }
@@ -384,13 +384,13 @@ impl MpvModule {
     }
 
     /// A fullscreen transition runs or a request for one waits (fullscreen.m `fpui_fs_busy`): what the
-    /// stub's `settled` waits out. `fs_target` is not null at rest in fullscreen without a Space.
+    /// page's `settled` waits out. `fs_target` is not null at rest in fullscreen without a Space.
     pub fn fs_busy(&self) -> bool {
         crate::fullscreen::busy()
     }
 
     /// Fullscreen has the window's size: asked for, on its way in or out, or there (fullscreen.m
-    /// `fpui_fs_owns_size`). The page's size limits wait meanwhile (the stub's `setLimit`).
+    /// `fpui_fs_owns_size`). The page's size limits wait meanwhile (`setLimit` of `host/window.ts`).
     pub fn fs_owns_size(&self) -> bool {
         crate::fullscreen::owns_size()
     }
@@ -655,7 +655,7 @@ impl MpvModule {
         self.core.set_property("video-pan-y", &Value::from(y))
     }
 
-    /// FPUI_HIDDEN=1: the window is never shown (memory runs without a window on screen); the stub
+    /// FPUI_HIDDEN=1: the window is never shown (memory runs without a window on screen); the page
     /// skips the interface's show/focus calls.
     pub fn hidden(&self) -> bool {
         std::env::var("FPUI_HIDDEN").is_ok_and(|v| v == "1")
