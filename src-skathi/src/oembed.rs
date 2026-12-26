@@ -1,12 +1,9 @@
 //! The title of a video behind a link, from the site's own oEmbed endpoint (`native:catalog`'s
-//! `oembedTitle`): what the watch history shows for a link the player has not played yet, or played
-//! without mpv learning a title. Version 1's `oembed_title` command (its `lib.rs`) without Tauri.
+//! `oembedTitle`), for the watch history.
 //!
-//! **The site's own, deliberately not a third-party aggregator.** YouTube already knows you are
-//! watching this video (you are streaming it from them), so asking them its name reveals nothing
-//! new. A middleman service learns it for the first time, which is the same objection that keeps
-//! subtitle search talking straight to OpenSubtitles. The cost is coverage: only the providers
-//! listed here get a name this way. Everything actually played gets one from mpv anyway.
+//! **The site's own, deliberately not a third-party aggregator**: the site already knows you are
+//! watching the video, a middleman would learn it. So only the providers listed here give a name
+//! this way.
 
 use std::time::Duration;
 

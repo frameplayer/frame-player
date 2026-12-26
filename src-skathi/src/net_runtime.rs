@@ -1,9 +1,5 @@
-//! The runtime everything of casting runs on (discovery, the CASTV2 session, the LAN server, SOAP, the
-//! ffmpeg jobs): one tokio runtime, made on first use.
-//!
-//! Version 1's discovery code spawns through `tauri::async_runtime`; version 2 has no Tauri, and its
-//! copies of that code spawn here instead. `JoinHandle` is tokio's, with the `abort` and the `Future`
-//! the discovery code relies on.
+//! The host's own tokio runtime, made on first use: everything that waits on a network or on
+//! another process (casting, torrents, the catalog, ffmpeg jobs) runs on it.
 use std::future::Future;
 use std::sync::OnceLock;
 

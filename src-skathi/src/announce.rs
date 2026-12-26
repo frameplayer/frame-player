@@ -1,28 +1,11 @@
-//! The announcement feed: one signed file on the update host that tells the
-//! player what to announce (shared/announce/README.md is the contract).
+//! The announcement feed: one signed file on the update host (shared/announce/README.md is the
+//! contract), read as `player: "v2"`. Fetched here, its Ed25519 signature verified over the exact
+//! bytes **before** parsing, a lower serial refused, the verified copy kept, and only the entries
+//! for this player handed to the page. Version 1 has its own copy.
 //!
-//! This side does what must not be left to a web page: it fetches the file,
-//! verifies the Ed25519 signature over its exact bytes **before** parsing it,
-//! refuses a serial lower than the highest it has verified, keeps the verified
-//! copy on disk, and decides which entries are for this player — the player,
-//! the platform, the version, the dates, the rollout share drawn on this
-//! device, and whether Frame Player 2 is already here. The frontend gets only
-//! the entries that apply and decides *when* to draw them.
-//!
-//! Version 2's copy of version 1's `announce.rs`, this crate's own
-//! since: the same contract, read as `player: "v2"`. The calls are
-//! `native:catalog`'s (`catalog_module.rs`), started and answered by its `done`
-//! event like every other request to a server there.
-//!
-//! **Privacy.** One GET, with the same `FramePlayer/<version>` user agent the
-//! catalog's request carries and nothing else: no cookie, no identifier, no
-//! query. The rollout number is drawn here and never leaves. With the setting
-//! "News and invitations" off the page never calls `announce_fetch`, so no
-//! request is made at all (docs/rules/sources-and-privacy.md).
-//!
-//! **With no feed on the host** (every release before the first publish) the
-//! answer is a 404: nothing is drawn, nothing is cached, and one line goes to
-//! stderr in a debug build or with the verbose log on.
+//! **Privacy.** One GET with the `FramePlayer/<version>` user agent and nothing else; the rollout
+//! number is drawn here and never leaves. With "News and invitations" off the page never asks
+//! (docs/rules/sources-and-privacy.md).
 
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -37,8 +20,7 @@ const FEED_URL: &str = "https://updates.frameplayer.app/announce/feed.json";
 const KEYS_JSON: &str = include_str!("../../shared/announce/keys.json");
 /// A feed is a few kilobytes; anything near this is not one.
 const MAX_FEED: usize = 256 * 1024;
-/// An image, a poster or a subtitle file. Video is not fetched here: the page
-/// plays it by range requests straight from the host.
+/// An image, a poster or a subtitle file. Video the page plays straight from the host.
 const MAX_MEDIA: usize = 16 * 1024 * 1024;
 /// A signature file is 88 characters of base64 and a line end.
 const MAX_SIG: usize = 1024;
@@ -47,8 +29,7 @@ const TOO_LARGE: &str = "too large";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const STATE_DIR: &str = "announce";
 
-/// What the frontend receives: the entries for this player, and what it needs
-/// to resolve their relative media paths.
+/// The entries for this player, and what resolves their relative media paths.
 #[derive(Serialize, Default, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Announcements {
@@ -56,13 +37,10 @@ pub struct Announcements {
     /// The address the feed was read from; relative media resolve against it.
     pub base: String,
     pub entries: Vec<Value>,
-    /// Debug builds pointed at a local server: that origin is allowed for media
-    /// too. Always `None` in a release build.
+    /// Debug builds pointed at a local server: that origin is allowed for media too.
     pub dev_origin: Option<String>,
-    /// The pair was read and refused. Publishing writes the signature and the
-    /// feed one after the other, so a read between the two is refused for a
-    /// few seconds; the frontend asks once more a few minutes later rather
-    /// than drawing nothing for six hours.
+    /// The pair was read and refused: publishing writes the signature and the feed one after the
+    /// other, so the page asks once more a few minutes later.
     pub refused: bool,
 }
 
@@ -83,8 +61,7 @@ fn decode_key(b64: &str) -> Option<[u8; 32]> {
         .ok()
 }
 
-/// The keys this build accepts: the live ones always, the test key only in a
-/// debug build — a release can never be talked into trusting it.
+/// The live keys always, the test key only in a debug build.
 fn trusted_keys() -> Vec<[u8; 32]> {
     let Ok(file) = serde_json::from_str::<KeyFile>(KEYS_JSON) else {
         return Vec::new();
@@ -96,8 +73,7 @@ fn trusted_keys() -> Vec<[u8; 32]> {
     keys
 }
 
-/// Ed25519 over the exact bytes served. `sig` is the `.sig` file: base64, one
-/// line, surrounding whitespace ignored.
+/// Ed25519 over the exact bytes served. `sig` is the `.sig` file: base64, one line.
 pub fn verify(body: &[u8], sig: &str, keys: &[[u8; 32]]) -> bool {
     let Ok(sig) = base64::engine::general_purpose::STANDARD.decode(sig.trim()) else {
         return false;
@@ -163,8 +139,7 @@ pub struct Target {
     pub v2_installed: bool,
 }
 
-/// Whether an entry is for this player. Anything malformed in `for` means no:
-/// an entry a player cannot read is an entry it does not show.
+/// Whether an entry is for this player. Anything malformed in `for` means no.
 pub fn applies(entry: &Value, t: &Target) -> bool {
     let Some(id) = entry.get("id").and_then(Value::as_str) else {
         return false;
@@ -254,8 +229,7 @@ pub fn parse_version(s: &str) -> Option<Version> {
     Some(Version { core: out, pre })
 }
 
-/// Semver precedence: a pre-release is lower than its release, numeric
-/// identifiers compare as numbers and below alphanumeric ones.
+/// Semver precedence.
 pub fn cmp_version(a: &Version, b: &Version) -> std::cmp::Ordering {
     use std::cmp::Ordering::*;
     match a.core.cmp(&b.core) {
@@ -282,9 +256,8 @@ pub fn cmp_version(a: &Version, b: &Version) -> std::cmp::Ordering {
     a.pre.len().cmp(&b.pre.len())
 }
 
-/// RFC 3339 / ISO 8601 with a zone (`Z` or `±hh:mm`), to Unix seconds.
-/// Fractions are accepted and dropped. A time without a zone is refused: an
-/// announcement that starts "at nine" starts at nine *somewhere*.
+/// RFC 3339 / ISO 8601 with a zone, to Unix seconds. Fractions are dropped; a time without a zone
+/// is refused.
 pub fn parse_time(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || !matches!(b[10], b'T' | b't' | b' ') || b[13] != b':' || b[16] != b':' {
@@ -344,11 +317,8 @@ pub fn parse_time(s: &str) -> Option<i64> {
 
 // ---- Hosts ------------------------------------------------------------------
 
-/// Media (images, posters, subtitles) come only from the product's own domain,
-/// over https. Compiled in; a feed cannot widen it.
-///
-/// Decided on the address as the HTTP client parses it, not on its text: what is checked is what
-/// is requested (a backslash, an encoded character or a userinfo trick cannot make the two differ).
+/// Media come only from the product's own domain, over https; a feed cannot widen it. Decided on
+/// the address as the HTTP client parses it, so what is checked is what is requested.
 pub fn media_allowed(url: &str, dev_origin: Option<&str>) -> bool {
     let Ok(parsed) = reqwest::Url::parse(url) else {
         return false;
@@ -388,9 +358,8 @@ struct State {
     cached_from: Option<String>,
 }
 
-/// `announce/` in the data folder: the verified pair and `state.json`. Not the
-/// cache folder — the highest serial seen must outlive a cleaned cache, or an
-/// old signed feed could be served again after one.
+/// `announce/` in the data folder. Not the cache: the highest serial seen must outlive a cleaned
+/// cache, or an old signed feed could be served again.
 fn state_dir() -> Option<PathBuf> {
     let dir = crate::commands::data_dir().join(STATE_DIR);
     std::fs::create_dir_all(&dir).ok()?;
@@ -404,8 +373,7 @@ fn load_state(dir: &std::path::Path) -> State {
         .unwrap_or_default()
 }
 
-/// Whether the state reached the disk. A serial floor that was not kept is not a floor: the caller
-/// that advances it draws nothing rather than accept a feed whose successor it could forget.
+/// Whether the state reached the disk: a serial floor that was not kept is not a floor.
 fn save_state(dir: &std::path::Path, state: &State) -> bool {
     let Ok(bytes) = serde_json::to_vec(state) else {
         return false;
@@ -424,11 +392,8 @@ fn save_state(dir: &std::path::Path, state: &State) -> bool {
 static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Held around every read-compare-write of `state.json`. In the process, a mutex over the number of
-/// the newest read that changed the disk: an older read that answers later (a 404 still in flight
-/// when a newer read stored a feed, or the other way round) changes nothing. Between processes (a
-/// second copy started with `SK_SINGLE_INSTANCE=0`, a development build beside the installed one,
-/// both on one data folder), a lock on `announce/lock`, so neither compares against a floor the
-/// other has already raised.
+/// the newest read that changed the disk, so an older one that answers later changes nothing.
+/// Between processes on one data folder, a lock on `announce/lock`.
 static DISK: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
 
 struct Held {
@@ -436,8 +401,7 @@ struct Held {
     _file: std::fs::File,
 }
 
-/// `None` when the lock between processes cannot be had (a read-only `lock` in a writable folder):
-/// then nothing reads or writes the state, rather than comparing against a floor unguarded.
+/// `None` when the lock between processes cannot be had: then nothing reads or writes the state.
 fn disk(dir: &std::path::Path) -> Option<Held> {
     let newest = DISK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let file = std::fs::OpenOptions::new()
@@ -473,9 +437,7 @@ fn drop_cache(dir: &std::path::Path, state: &mut State) {
 
 // ---- The address ------------------------------------------------------------
 
-/// The feed's address. `FP_ANNOUNCE_URL` points a debug build at a test feed
-/// (or a local server); a release build has no override, exactly like the
-/// update endpoint.
+/// The feed's address; `FP_ANNOUNCE_URL` overrides it in a debug build only.
 fn feed_url() -> String {
     #[cfg(debug_assertions)]
     if let Ok(url) = std::env::var("FP_ANNOUNCE_URL") {
@@ -486,8 +448,7 @@ fn feed_url() -> String {
     FEED_URL.to_owned()
 }
 
-/// The loopback origin a debug build was pointed at, which media may also come
-/// from. `None` for the real host and always in a release build.
+/// The loopback origin a debug build was pointed at, which media may also come from.
 fn dev_origin(url: &str) -> Option<String> {
     if !cfg!(debug_assertions) || !url.starts_with("http://") {
         return None;
@@ -520,8 +481,7 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
-/// The entries of a verified feed that are for this player, highest priority
-/// first (a stable sort: equal priorities keep the feed's order).
+/// The entries for this player, highest priority first; equal ones keep the feed's order.
 pub fn select(feed: &Value, target: &Target) -> Vec<Value> {
     let mut entries: Vec<Value> = feed
         .get("entries")
@@ -532,8 +492,7 @@ pub fn select(feed: &Value, target: &Target) -> Vec<Value> {
     entries
 }
 
-/// `version` is the payload's, which the page reads (`getVersion`): the
-/// crate's own is `2.0.0-dev` in every build.
+/// `version` is the payload's (`getVersion`): the crate's own is `2.0.0-dev` in every build.
 fn answer(feed: &Value, serial: u64, url: &str, draw: f64, version: &str) -> Announcements {
     let target = Target {
         player: "v2",
@@ -553,8 +512,7 @@ fn answer(feed: &Value, serial: u64, url: &str, draw: f64, version: &str) -> Ann
     }
 }
 
-/// The verified copy on disk, re-verified (a file on disk is not trusted more
-/// than the host). Empty when there is none or it came from another address.
+/// The copy on disk, verified again. Empty when there is none or it came from another address.
 fn from_cache(dir: &std::path::Path, state: &mut State, url: &str, version: &str) -> Announcements {
     if state.cached_from.as_deref() != Some(url) {
         return Announcements::default();
@@ -574,8 +532,7 @@ fn from_cache(dir: &std::path::Path, state: &mut State, url: &str, version: &str
     }
 }
 
-/// What the cache holds, without a request: what the start screen draws before
-/// the launch's first read. Disk only, so it runs on the blocking pool.
+/// What the cache holds, without a request: what the start screen draws first.
 pub async fn cached(version: String) -> Result<Announcements, String> {
     let url = feed_url();
     crate::net_runtime::spawn_blocking(move || {
@@ -598,8 +555,7 @@ enum Fetched {
     Offline(String),
 }
 
-/// No redirect is followed: the allow-list is checked on the address asked, and a hop elsewhere
-/// would reach a host the contract excludes. A 3xx is an answer that is not a success.
+/// No redirect is followed: the allow-list is checked on the address asked.
 fn client(timeout: Duration) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(format!("FramePlayer/{}", env!("CARGO_PKG_VERSION")))
@@ -650,15 +606,13 @@ async fn fetch(url: &str) -> Fetched {
         // A feed with no signature is as good as a bad one; no feed is no feed.
         (Ok(None), _) => Fetched::Missing,
         (Ok(Some(_)), Ok(None)) => Fetched::Pair(Vec::new(), String::new()),
-        // The host answered, with more than a feed or a signature can be: refused, as a bad
-        // signature is (the cache goes and the read is tried once more), not "offline".
+        // More than a feed or a signature can be: refused as a bad signature is, not "offline".
         (Err(e), _) | (_, Err(e)) if e == TOO_LARGE => Fetched::Pair(Vec::new(), String::new()),
         (Err(e), _) | (_, Err(e)) => Fetched::Offline(e),
     }
 }
 
-/// Read the feed from the host, verify it, keep it, and answer with what is
-/// for this player. Only ever called while "News and invitations" is on.
+/// Read the feed from the host, verify it, keep it, answer with what is for this player.
 pub async fn fetch_now(version: String) -> Result<Announcements, String> {
     let url = feed_url();
     let seq = STARTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
@@ -720,19 +674,16 @@ pub async fn fetch_now(version: String) -> Result<Announcements, String> {
     .map_err(|e| e.to_string())
 }
 
-/// An image, a poster or a subtitle file named by a verified entry, fetched by
-/// the host so the page needs no network of its own. Only from the allowed
-/// hosts, only an address and digest that a media block of the verified cached feed names, and the
-/// bytes must match the digest. Answered as base64, because
-/// the module's `done` event is JSON; the page makes a blob URL of it.
+/// An image, a poster or a subtitle file, fetched by the host so the page needs no network of its
+/// own: only an address and digest the verified cached feed names, on an allowed host. Base64,
+/// because the `done` event is JSON.
 pub async fn media(url: String, sha256: String) -> Result<String, String> {
     let dev = dev_origin(&feed_url());
     if !media_allowed(&url, dev.as_deref()) {
         return Err("host not allowed".into());
     }
-    // Only what the feed this build verified names, with the digest it names it with: the cache is
-    // judged as a launch judges it (this build's keys, the address it reads, the serial floor), so
-    // the bridge fetches the feed's pictures, not any path on an allowed host.
+    // The cache is judged as a launch judges it (keys, address, serial floor), so the bridge
+    // fetches the feed's pictures, not any path on an allowed host.
     let (u, s) = (url.clone(), sha256.clone());
     let named = crate::net_runtime::spawn_blocking(move || {
         let Some(dir) = state_dir() else { return false };
@@ -766,9 +717,8 @@ pub async fn media(url: String, sha256: String) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
 
-/// Whether a media block of the feed names this address with this digest: an image's `src` and
-/// `sha256`, a video's `poster` and `posterSha256`, a relative address resolved against the feed's
-/// as the page resolves it.
+/// Whether a media block of the feed names this address with this digest: `src` and `sha256`, or a
+/// video's `poster` and `posterSha256`; a relative address resolved against the feed's.
 fn names_media(v: &Value, feed_at: &str, url: &str, sha256: &str) -> bool {
     let Ok(base) = reqwest::Url::parse(feed_at) else { return false };
     let want = reqwest::Url::parse(url).ok();
@@ -953,8 +903,7 @@ mod tests {
 
     #[test]
     fn unknown_block_passes_verification() {
-        // Skipping the block is the frontend's (feed.test.ts); here the entry
-        // must survive intact.
+        // Skipping the block is the frontend's (feed.test.ts); the entry must survive intact.
         let (body, sig) = vector("unknown-block");
         let Verdict::Accept { feed, .. } = judge(&body, &sig, &test_key(), None) else { panic!() };
         assert_eq!(select(&feed, &target()).len(), 1);

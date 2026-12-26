@@ -1,47 +1,13 @@
-//! Torrent RSS feeds: a link that names a *release* rather than one torrent.
+//! Torrent RSS feeds: a link that names a *release* rather than one torrent, so the next episode's
+//! torrent can be noticed (`torrent_relocate` carries the season across).
 //!
-//! ## Why a feed is worth accepting at all
+//! RSS 2.0, sometimes Atom. The torrent is in `<enclosure>`, in `<link>` (a magnet, a `.torrent`
+//! URL, `rel="enclosure"`), in a namespaced element (nyaa, EZTV, showRSS) or in `<torznab:attr>`; a
+//! 40-hex `<guid>` is an info hash. Elements are matched by **local name**. An item with nothing to
+//! open stays in the list with no source.
 //!
-//! BitTorrent cannot add a file to a torrent, so an uploader who adds an episode
-//! publishes a different torrent with a different magnet — see
-//! `torrent_relocate` for how the player carries a season across that. What it
-//! could not do was *notice*: the new magnet lives on a tracker page, and the
-//! viewer had to go and fetch it. Many trackers publish a feed per release whose
-//! whole job is to answer that question, so a feed pasted instead of a magnet is
-//! both a way in and a way to learn about the next episode.
-//!
-//! ## One skeleton, many dialects
-//!
-//! The container is RSS 2.0 almost everywhere, occasionally Atom, and that is
-//! the only thing feeds agree on. Where the torrent is differs by site, and the
-//! parser reads every place seen in the wild rather than one per site:
-//!
-//! - `<enclosure url type="application/x-bittorrent">` — the RSS way;
-//! - `<link>` holding a magnet or a `.torrent` URL, or Atom's
-//!   `<link rel="enclosure" href>`;
-//! - a namespaced element: `nyaa:infoHash`, `torrent:magnetURI` /
-//!   `torrent:infoHash` (EZTV), `showrss:info_hash`;
-//! - Torznab's `<torznab:attr name="magneturl"|"infohash"|"size" value>`.
-//!
-//! The info hash is optional in every one of them. A 40-hex `<guid>` is read as
-//! one (it is exactly what some sites put there, and no other guid is 40 hex by
-//! accident), and an item that carries neither a hash nor anything to fetch is
-//! left in the list with no source, which the frontend does not offer.
-//!
-//! Elements are matched by **local name**, so a namespace prefix a site chose
-//! differently from the next one costs nothing. This is also why it is a real
-//! parser (quick-xml, already in the tree) rather than the string scanning
-//! `dlna/` gets away with: the number of shapes here is the reason that
-//! module's own note says to take a dependency instead.
-//!
-//! ## What travels, and through what
-//!
-//! A feed URL names what somebody is watching exactly as a magnet does, so the
-//! request goes **through the torrent proxy when there is one** — the rule
-//! `announce_peers` set for the one tracker request the player makes itself.
-//! The frontend never polls: a feed is read when it is pasted, when the start
-//! screen lists the torrent it belongs to, and when the update button is
-//! pressed. Anything more would be the resident client this player is not.
+//! A feed URL names what somebody is watching, so the request goes **through the torrent proxy when
+//! there is one**, and nothing polls.
 
 use std::time::Duration;
 
@@ -51,12 +17,10 @@ use serde::Serialize;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-/// A feed is a few kilobytes; a page this large is not one, and reading it
-/// whole into memory to find that out is the one thing worth refusing.
+/// A feed is a few kilobytes; a page this large is not one.
 const MAX_FEED_BYTES: usize = 8 * 1024 * 1024;
 
-/// A season's `.torrent` is a few hundred kilobytes (one piece hash per 20
-/// bytes). Anything past this is a page served under a torrent's name.
+/// A season's `.torrent` is a few hundred kilobytes; past this it is a page under its name.
 const MAX_TORRENT_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -69,11 +33,8 @@ pub struct FeedItem {
     pub size: Option<u64>,
     /// Seconds since the epoch.
     pub published: Option<i64>,
-    /// What a Torznab *search* answer carries and a release feed does not:
-    /// the swarm, the tracker's page about the release, which indexer found it
-    /// and the year it reports. Read here because this is where the item is
-    /// parsed; only the catalog uses them, so they stay out of what the
-    /// frontend's feed dialog is sent.
+    /// What a Torznab *search* answer adds: the swarm, the release's page, the indexer, the year.
+    /// Only the catalog uses them, so the frontend's feed dialog is not sent them.
     #[serde(skip)]
     pub seeders: Option<i64>,
     #[serde(skip)]
@@ -99,9 +60,7 @@ pub struct FeedTorrent {
 }
 
 fn client(proxy: &str) -> reqwest::Client {
-    // A User-Agent, always: reqwest sends none by default, and the WAF in front
-    // of a tracker refuses such a request outright — the trap the announce has
-    // already paid for.
+    // reqwest sends no User-Agent by default, and the WAF in front of a tracker refuses that.
     let mut builder = reqwest::Client::builder()
         .user_agent(format!("FramePlayer/{}", env!("CARGO_PKG_VERSION")))
         .timeout(TIMEOUT);
@@ -142,12 +101,8 @@ async fn fetch(url: &str, proxy: &str, limit: usize) -> Result<Vec<u8>, String> 
     Ok(bytes.to_vec())
 }
 
-/// Bytes to text by the XML declaration's own word.
-///
-/// Almost every feed is UTF-8, and the exception is not hypothetical: trackers
-/// that grew up on windows-1251 still publish in it. The HTTP charset is not
-/// consulted because a feed served as `application/xml` often carries none,
-/// while the declaration is what an XML reader is required to honor anyway.
+/// Bytes to text by the XML declaration's own word: some trackers still publish in windows-1251.
+/// Not by the HTTP charset, which `application/xml` often lacks.
 pub(crate) fn decode_body(bytes: &[u8]) -> String {
     if let Ok(s) = std::str::from_utf8(bytes) {
         return s.trim_start_matches('\u{feff}').to_string();
@@ -165,11 +120,8 @@ pub(crate) fn decode_body(bytes: &[u8]) -> String {
     enc.decode_with_bom_removal(bytes).0.into_owned()
 }
 
-/// The info hash out of anything that might carry one, as lower-case hex.
-///
-/// A magnet's `xt` may be base32 (32 characters) rather than hex, and both name
-/// the same torrent — so both come back as hex, or an update check would see
-/// two spellings of one hash as two torrents.
+/// The info hash out of anything that might carry one, as lower-case hex. A magnet's `xt` may be
+/// base32: left as it is, an update check would see two torrents.
 fn hash_from(text: &str) -> Option<String> {
     let s = text.trim();
     let candidate = match s.to_ascii_lowercase().find("urn:btih:") {
@@ -208,12 +160,8 @@ fn base32_to_hex(s: &str) -> Option<String> {
     (out.len() == 40).then_some(out)
 }
 
-/// Whether a URL is plausibly a `.torrent` download.
-///
-/// Looser for an enclosure, which is by definition a file attached to the item
-/// (`/api/torrents/<hash>/file` names no extension), than for a `<link>`, which
-/// is far more often the tracker's HTML page about the release — and a page
-/// fetched as a torrent is an error the viewer would read as a broken feed.
+/// Whether a URL is plausibly a `.torrent` download. Looser for an enclosure, a file by definition,
+/// than for a `<link>`, which is more often the tracker's HTML page.
 fn looks_like_torrent_url(url: &str, enclosure: bool) -> bool {
     let lower = url.to_ascii_lowercase();
     let path = lower.split(['?', '#']).next().unwrap_or("");
@@ -364,8 +312,7 @@ impl Draft {
     }
 }
 
-/// Read a feed. `Err("not_feed")` means the document was not RSS or Atom,
-/// which the frontend takes as "this was an ordinary link after all".
+/// `Err("not_feed")`: neither RSS nor Atom, so the frontend takes it for an ordinary link.
 pub fn parse_feed(text: &str) -> Result<Feed, String> {
     let mut reader = Reader::from_str(text);
     let mut feed = Feed::default();
@@ -530,8 +477,7 @@ fn take_text(d: &mut Draft, name: &str, text: String) {
         "comments" if text.starts_with("http://") || text.starts_with("https://") => {
             d.comments = Some(text)
         }
-        // Which indexer behind the aggregator found the release: Jackett and
-        // Prowlarr each name the element after themselves.
+        // Jackett and Prowlarr each name the indexer's element after themselves.
         "jackettindexer" | "prowlarrindexer" | "indexer" => d.source = Some(text),
         "link" => d.links.push(text),
         "infohash" | "info_hash" => d.hash = Some(text),
@@ -556,11 +502,8 @@ fn take_text(d: &mut Draft, name: &str, text: String) {
     }
 }
 
-/// RFC 2822 (`Tue, 15 Sep 2026 12:50:59 +0000`, RSS) or RFC 3339
-/// (`2026-09-15T12:50:59Z`, Atom), to seconds since the epoch.
-///
-/// Only ordering depends on it — which of two re-uploads is newer — so a date
-/// that cannot be read is simply absent rather than an error.
+/// RFC 2822 (RSS) or RFC 3339 (Atom), to seconds since the epoch. Only the order of re-uploads
+/// depends on it, so an unreadable date is absent, not an error.
 fn parse_date(s: &str) -> Option<i64> {
     let s = s.trim();
     if s.len() >= 19 && s.as_bytes().get(4) == Some(&b'-') {
@@ -642,14 +585,9 @@ pub async fn feed_read(url: String, proxy: String) -> Result<Feed, String> {
     parse_feed(&decode_body(&bytes))
 }
 
-/// Fetch an item's `.torrent` and put it where `torrent_add` looks first.
-///
-/// **The point is the cache, not the file.** A `.torrent` URL handed straight to
-/// `torrent_add` is the one source with no hash to name a folder by, and a bare
-/// magnet built from a feed's hash is a DHT lookup that can take ninety seconds.
-/// With the metadata written to `.meta/<hash>.torrent`, a magnet built from the
-/// hash opens in milliseconds, lands in a hash-named folder and is remembered
-/// like any other — so everything downstream is the ordinary magnet path.
+/// Fetch an item's `.torrent` and put it where `torrent_add` looks first. **The point is the cache,
+/// not the file**: with `.meta/<hash>.torrent` written, a magnet built from the hash opens at once
+/// instead of after a DHT lookup of up to ninety seconds, in a hash-named folder.
 pub async fn feed_torrent(url: String, proxy: String) -> Result<FeedTorrent, String> {
     let bytes = fetch(&url, &proxy, MAX_TORRENT_BYTES).await?;
     let (info_hash, name) = crate::net_runtime::spawn_blocking(move || crate::torrent::cache_metadata(&bytes))
@@ -662,8 +600,7 @@ pub async fn feed_torrent(url: String, proxy: String) -> Result<FeedTorrent, Str
 mod tests {
     use super::*;
 
-    /// The shape AniLiberty serves: RSS 2.0, the info hash as the guid, a
-    /// `.torrent` enclosure, a comment before the root and CDATA titles.
+    /// The shape AniLiberty serves: the info hash as the guid, CDATA titles.
     #[test]
     fn a_release_feed_with_the_hash_in_the_guid() {
         let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -708,8 +645,7 @@ mod tests {
         assert_eq!(item.size, None);
     }
 
-    /// EZTV's `torrent:` namespace and Torznab's attributes, with an escaped
-    /// ampersand in a magnet that must come back unescaped.
+    /// With an escaped ampersand in a magnet that must come back unescaped.
     #[test]
     fn magnets_from_eztv_and_torznab() {
         let xml = r#"<rss xmlns:torrent="http://xmlns.ezrss.it/0.1/" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>
@@ -747,9 +683,7 @@ mod tests {
         assert_eq!(item.published, Some(1_789_484_644 - 3 * 3600));
     }
 
-    /// A topic feed that only says a page changed carries nothing to open. It
-    /// stays in the list with no source rather than being guessed at: the
-    /// page link is an HTML page, not a torrent.
+    /// A topic feed that only says a page changed: its link is an HTML page, not a torrent.
     #[test]
     fn an_item_with_nothing_to_open() {
         let xml = r#"<rss><channel><item><title>Topic</title>
@@ -773,11 +707,9 @@ mod tests {
         assert_eq!(feed.items[0].title, "Серия");
     }
 
-    /// Against a real feed, off by default because it needs the network:
-    /// `FP_TEST_FEED=<url> cargo test --lib feed::tests::live_feed -- --nocapture`.
-    /// Reads the feed, fetches each item's `.torrent` and checks that the hash
-    /// the feed claims is the hash the file actually has — the one fact the
-    /// update check rests on and no fixture can vouch for.
+    /// Against a real feed, which needs the network: `FP_TEST_FEED=<url> cargo test --lib
+    /// feed::tests::live_feed -- --nocapture`. Checks that the hash the feed claims is the hash the
+    /// file has.
     #[test]
     fn live_feed() {
         let Ok(url) = std::env::var("FP_TEST_FEED") else {

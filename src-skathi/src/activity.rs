@@ -1,30 +1,12 @@
 //! The daily activity report (ROADMAP-v2 V2-25): at most one request in a UTC day the player was
-//! used, to `frameplayer.app/api/activity` (the site's worker, `site/activity/` in the repository),
-//! so that how many people use the player in a day, a week and a month is known.
+//! used, to `frameplayer.app/api/activity` (`site/activity/`). **There is no identifier**: this
+//! side says itself whether the report is the first of the week and of the month ([`Report`]).
 //!
-//! **There is no identifier.** This side remembers the day it last reported and says itself whether
-//! this report is the first of the week and of the month; the intake adds those answers up, and two
-//! reports cannot be told to be one installation's. The report is the day, the system, the version,
-//! those answers and how long ago the player was installed, as a bucket ([`Report`]): nothing about
-//! a file, a title or what was watched, no country, no model, no language.
+//! The page decides when; here a development build, a run on its own data folder and a guest are
+//! refused, and [`allow`] stops one that waits.
 //!
-//! **The page decides when, this side whether.** The page asks when the window is in front of the
-//! viewer, and only while the switch in Settings → About is on (`app/src/lib/activity.svelte.ts`).
-//! Refused here whatever the page says: a development build, a run on a data folder of its own
-//! (`FPUI_DATA_DIR`, a test), and a window opened by another player, which is the same
-//! installation.
-//!
-//! The switch is the host's to enforce as well ([`allow`]): turned off while a report waits its turn or
-//! its first name does not answer, no further request is begun.
-//!
-//! The state is `activity.json` in the data folder: the day of the installation, written at the first
-//! start whether or not reports are on (absent for an installation made before this existed, whose age
-//! is then `unknown` and which is never a first), the last day a report was tried, the last one that was
-//! counted, and the last report, which the settings show. The day is taken before the request and given
-//! back only when neither name of the site was connected to, so a player that ends in between does not
-//! report it twice: after a connection it may have been counted with only its answer lost, and a day is
-//! rather missed than counted twice. A report the intake refused was not counted, so the next day's still
-//! says that it is the first of its week and month.
+//! The state is `activity.json` in the data folder. The day is taken before the request and given
+//! back only when neither name was connected to: a day is rather missed than counted twice.
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -105,10 +87,8 @@ fn due(state: &State, today: i64, version: &str) -> Option<Report> {
     if state.last == Some(today) {
         return None;
     }
-    // A clock set back: a day that was counted by a fast one may stand up to two days ahead of today
-    // (the intake takes a day either side of its own, and this clock may now be a day behind it), so any
-    // day up to two ahead may already be in the sums. A counted day further ahead cannot be, and holds
-    // nothing up.
+    // A clock set back: a counted day up to two ahead of today may be in the sums (the intake takes
+    // a day either side of its own). One further ahead cannot be, and holds nothing up.
     if state.counted.is_some_and(|counted| (0..=2).contains(&(counted - today))) {
         return None;
     }
@@ -125,9 +105,8 @@ fn due(state: &State, today: i64, version: &str) -> Option<Report> {
     })
 }
 
-/// The state on disk. None when there is none yet, or when the file is not one: that is an
-/// installation of unknown age taken as having reported today (`report_to`), so that damage never
-/// adds a count.
+/// The state on disk; None when there is none, or when the file is not one: then an installation of
+/// unknown age that has reported today (`report_to`), so damage never adds a count.
 fn load(path: &Path) -> std::io::Result<Option<State>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
@@ -254,8 +233,7 @@ async fn report_to(path: &Path, roads: &[String], today: i64, version: &str, all
         None => State::default(),
     };
     let Some(report) = due(&state, today, version) else { return Ok(state.report) };
-    // The day is taken before anything is sent: a player that ends before the answer has reported it, and
-    // one that cannot write it down sends nothing.
+    // The day is taken before anything is sent; where it cannot be written down nothing is.
     let taken = State { last: Some(today), counted: Some(today), ..state.clone() };
     save(path, &taken).map_err(|e| e.to_string())?;
     let after = match send(roads, &report, allowed).await {
@@ -267,8 +245,7 @@ async fn report_to(path: &Path, roads: &[String], today: i64, version: &str, all
     Ok(after.report)
 }
 
-/// The player is in use today: reported, if today was not yet. Answers the last report as it was sent,
-/// or nothing.
+/// The player is in use today. Answers the last report as it was sent, or nothing.
 pub async fn seen(version: String) -> Result<Option<Report>, String> {
     let roads = roads();
     if roads.is_empty() {

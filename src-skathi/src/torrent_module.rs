@@ -1,21 +1,13 @@
-//! `native:torrents`: the torrent session and the release feeds, on both platforms, as version 1 has
-//! them (`torrent/`, `torrent_storage.rs`, `feed.rs`, `upnp.rs`, `net_route.rs`).
+//! `native:torrents`: the torrent session and the release feeds, on both platforms.
 //!
-//! **Every call is started and answered by an event**, the way `native:cast` answers what waits on a
-//! television: the function takes a number and returns at once, the work runs on the network runtime
-//! (`net_runtime.rs`), and the answer comes back as the `done` event, `{id, ok, value | error}`.
-//! `host/torrents.ts` turns the pair into a promise. The one plain call is `torrent_keep`, which
-//! answers nothing and only replaces a set; for the rest there is nothing to answer without waiting:
-//! - the session's state sits behind an *async* lock that an add holds while it awaits librqbit, so
-//!   even the status of a playing torrent can wait for a moment that is not the page's to spend;
-//! - adding waits on the swarm (a magnet's metadata: up to the resolve timeout), the feeds and the
-//!   port check on the network;
-//! - the storage list, deleting and the folder setting touch the disk, and a chosen folder can be on a
-//!   drive that has gone to sleep or a share that no longer answers.
+//! **Every call is started and answered by an event**: the function takes a number and returns at
+//! once, the work runs on the network runtime (`net_runtime.rs`), and the answer is the `done`
+//! event, `{id, ok, value | error}`, a promise in `host/torrents.ts`. Even a status can wait: the
+//! session's state is behind an async lock an add holds while it awaits librqbit. `torrent_keep`
+//! alone is a plain call.
 //!
-//! What only walks the disk runs on tokio's blocking pool (`spawn_blocking`), so neither the page's
-//! thread nor one of Skathi's four workers (which the storyboard's decoding uses) is ever held.
-//! An answer is dropped while no page listens (a reload): the page that asked is gone with its promise.
+//! What only walks the disk (which may be asleep, or a share that no longer answers) runs on
+//! tokio's blocking pool.
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -80,17 +72,11 @@ fn index(value: f64) -> Result<usize, String> {
         .ok_or_else(|| format!("bad file index {value}"))
 }
 
-/// Raise the open-file limit before anything in this process can spend it (version 1's
-/// `raise_fd_limit`, CLAUDE.md gotcha 16).
-///
-/// **launchd hands a GUI application a soft `RLIMIT_NOFILE` of 256**, and librqbit holds one open
-/// descriptor per file of every torrent in its session (a Blu-ray release is 79 by itself) beside the
-/// peer sockets and mpv's connections to the loopback stream server. Running out is not a visible
-/// failure: a cold `AudioComponentInstanceNew` answers -1 and `VTIsHardwareDecodeSupported` answers 0
-/// while the table is full, and **both verdicts are cached for the life of the process**, so one
-/// moment at the ceiling costs the session its audio clock and its hardware decoding. librqbit ships
-/// the helper and its own CLI calls it; embedding the library means inheriting the obligation.
-/// `torrent_storage.rs` is the other half: it opens a torrent's files lazily under a budget.
+/// Raise the open-file limit before anything in this process can spend it. launchd hands a GUI
+/// application a soft `RLIMIT_NOFILE` of 256, librqbit holds a descriptor per file of every
+/// torrent, and running out fails silently for the life of the process: no audio clock, no hardware
+/// decoding (docs/rules/torrents-core.md). `torrent_storage.rs` is the other half: it opens files
+/// lazily under a budget.
 #[cfg(unix)]
 pub fn raise_fd_limit() {
     match librqbit::try_increase_nofile_limit() {
@@ -100,11 +86,9 @@ pub fn raise_fd_limit() {
     }
 }
 
-/// Nothing to raise on Windows. A file or a socket is a kernel handle, of which a process may hold
-/// millions; `std::fs` and librqbit never go through the C runtime's stdio table (the 512 that
-/// `_setmaxstdio` moves); and `rlimit`, under librqbit's helper, answers there with the number it was
-/// asked for without making a call, which logged as "open-file limit: 1048576" reads like a
-/// measurement of something that does not exist.
+/// Nothing to raise on Windows: a process may hold millions of kernel handles, and `std::fs` and
+/// librqbit never go through the C runtime's stdio table. librqbit's helper would answer the number
+/// it was asked for without making a call.
 #[cfg(not(unix))]
 pub fn raise_fd_limit() {}
 
@@ -216,9 +200,8 @@ impl TorrentModule {
         job(id, async move { torrent::torrent_release(info_hash).await });
     }
 
-    /// The info hashes the page has open, said whole; what keeps the session up. The one plain call
-    /// here, and that is the point of it: it only replaces a set behind a lock, so it is answered at
-    /// once and in the order the page makes it, which two jobs would not be.
+    /// The info hashes the page has open, said whole; what keeps the session up. Plain on purpose:
+    /// answered at once and in the order the page makes the calls, which two jobs would not be.
     /// `playing` and `file` are mpv's current file: its info hash (empty for none) and its index.
     pub fn torrent_keep(&self, info_hashes: Vec<String>, playing: String, file: f64) {
         let playing = match (playing.is_empty(), index(file)) {

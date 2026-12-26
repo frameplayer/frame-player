@@ -1,28 +1,13 @@
-//! Crash reports (ROADMAP-v2 V2-24), first step: a panic of the player's own code. It is written to
-//! `crashes/` in the data folder as it happens and sent to `frameplayer.app/api/crash` (the site's
-//! worker, `site/activity/`) when the player is next started; the worker hands it to Sentry.
+//! Crash reports (ROADMAP-v2 V2-24): a panic of the player's own code, caught ones included,
+//! written to `crashes/` in the data folder and sent to `frameplayer.app/api/crash`
+//! (`site/activity/`) at the next start. A crash in native code does not panic and is not here.
 //!
-//! **What is sent is [`Report`], whole:** the version, the system and its version, where in the code it
-//! was, the addresses on the panicking thread's stack, and for each library one of them is in its file
-//! name, the id its symbols are found by and where it was loaded. No memory, no path, no log line, no
-//! time and no identifier: `id` is random and belongs to this one report, so that one sent twice is
-//! counted once.
+//! **What is sent is [`Report`], whole**: no memory, path, log line, time or identifier (`id` is
+//! random, one report's own). **The panic's words go only when they are a literal of the code**
+//! ([`literal`]): a formatted message may name a file.
 //!
-//! **The panic's words are sent only when they are a literal of the code.** A formatted message carries
-//! whatever was put in it, a file's name among them, and by the next start nothing here knows that name
-//! to take it out. A literal is a `&'static str` that lies in the player's own file or a library's
-//! ([`literal`]); anything formatted arrives as a `String`, and a string leaked to look static is on the
-//! heap.
-//!
-//! A panic here is not always the end of the player (Skathi and tokio catch them), and is a fault of the
-//! code either way. A crash in native code (mpv, FFmpeg, a GPU driver) does not panic and is not here.
-//!
-//! The switch is Settings → About and lives here ([`enabled`]): `crashes/off` is there when it is off,
-//! and then nothing is written, nothing is sent and what waited is deleted. Kept on this side, unlike
-//! the page's other settings, because a player that panics while starting never gets to ask its page.
-//!
-//! Never from a development build or a run on a data folder of its own. A window opened by another
-//! player writes into that player's folder and leaves the sending to it (guest.rs).
+//! The switch is `crashes/off`: a player that panics while starting never asks its page. Never from
+//! a development build or a run on its own data folder; a guest leaves the sending to the first player.
 use std::cell::Cell;
 use std::panic::PanicHookInfo;
 use std::path::{Path, PathBuf};
@@ -220,10 +205,8 @@ fn report(file: String, line: u32, message: Option<String>, frames: &[usize]) ->
     }
 }
 
-/// The file name of the library loaded at `base`. The player itself is one word, whatever its file was
-/// renamed to: known by its place in memory, since a path can be a link's.
-///
-/// None when it has no name any more: unloaded since its headers were read.
+/// The file name of the library loaded at `base`; the player itself is one word, known by its place
+/// in memory. None when it was unloaded since its headers were read.
 fn image_name(base: usize, path: &Path) -> Option<String> {
     if base_of(image_name as *const () as usize) == Some(base) {
         return Some("FramePlayer2".into());
@@ -285,8 +268,7 @@ fn image_of(base: usize) -> Option<Image> {
     for _ in 0..u32_at(base + 16)?.min(1000) {
         match u32_at(command)? {
             LC_UUID => uuid = Some(memory::<16>(command + 8)?),
-            // The code's segment starts with the header. The others are elsewhere for a library of the
-            // system's shared cache, so the image is said to be this one. Its name, then its size.
+            // The other segments of a library of the system's shared cache are elsewhere.
             LC_SEGMENT_64 if memory::<16>(command + 8)?.starts_with(b"__TEXT\0") => {
                 size = u64::from_le_bytes(memory(command + 32)?);
             }
@@ -458,9 +440,8 @@ fn sweep(folder: &Path) -> std::io::Result<()> {
 
 // ---- Sending
 
-/// What waits from earlier runs, sent on a thread of its own, once a start and without the page: a
-/// player that panics as it starts has to be able to say so. After the start's last change of the
-/// environment, which a request reads.
+/// What waits from earlier runs, sent on a thread of its own, without the page. After the start's
+/// last change of the environment, which a request reads.
 pub fn send_waiting() {
     if !reports() || crate::guest::is_guest() {
         return;
@@ -492,8 +473,7 @@ pub fn send_waiting() {
 enum Sent {
     /// Taken, or refused for good: the file goes.
     Done,
-    /// Too many today, or a fault of the intake's: the next start tries again. A report that did arrive is
-    /// the same one the second time, by its id.
+    /// Too many today, or a fault of the intake's: the next start tries again, with the same id.
     Later,
     /// Nobody answered: nor will they for the others.
     NoAnswer,
