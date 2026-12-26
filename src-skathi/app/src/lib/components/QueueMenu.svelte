@@ -55,6 +55,8 @@
   function onNameKey(e: KeyboardEvent) {
     // The letters are the name's, not the player's keys.
     e.stopPropagation();
+    // The Enter and the Escape of an input method are its own.
+    if (e.isComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       naming = null;

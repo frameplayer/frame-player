@@ -6,6 +6,7 @@
   import Parts from '$lib/components/Parts.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { t } from '$lib/i18n.svelte';
+  import { player } from '$lib/player.svelte';
   import { playlist } from '$lib/playlist.svelte';
   import { refusedByRoom } from '$lib/playback.svelte';
   import { MAX_NAME, type SavedPlaylist } from '$lib/queue-items';
@@ -43,6 +44,8 @@
 
   function onKey(e: KeyboardEvent) {
     e.stopPropagation();
+    // The Enter and the Escape of an input method are its own.
+    if (e.isComposing) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       commit();
@@ -52,10 +55,13 @@
     }
   }
 
+  /// Of a film that is open: the queue's list outlives it on the way back to the start screen.
+  const plays = (list: SavedPlaylist) => player.hasFile && playlist.list === list.id;
+
   const about = (list: SavedPlaylist) =>
     [
       t('playlists.count', { n: list.items.length }),
-      playlist.list === list.id ? t('playlists.playing') : list.at > 0 ? t('playlists.place', { n: list.at + 1, total: list.items.length }) : null,
+      plays(list) ? t('playlists.playing') : list.at > 0 ? t('playlists.place', { n: list.at + 1, total: list.items.length }) : null,
     ];
 </script>
 
@@ -63,7 +69,7 @@
   {#if lists.length}
     <div class="pl-list">
       {#each lists as list (list.id)}
-        <div class="pl-row" class:on={playlist.list === list.id}>
+        <div class="pl-row" class:on={plays(list)}>
           {#if renaming?.id === list.id}
             <span class="pl-tile"><Glyph name="queue" size={17} /></span>
             <input

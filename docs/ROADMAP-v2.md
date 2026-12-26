@@ -2823,23 +2823,23 @@ Asked for in issue 79: files, links and torrents in one queue, and queues that
 can be saved. Today every open replaces the queue, and a queue is of one kind:
 a folder, a selection, a torrent's files, a plugin's season.
 
-**What stands in mpv's playlist.** mpv's playlist stays the truth. A local file
-and a web link stand in it as themselves: mpv opens the one, and its yt-dlp hook
-resolves the other when it is reached. A torrent's file cannot: its address is
-on a server of this session, and the torrent may not be in the session yet. It
-stands there as a **reference**, `queued://torrent/<hash>/<file>`
-(`queue-ref.ts`), which mpv cannot open and the player intercepts, as it does a
-plugin's episode. Compared with the two alternatives, in the code as it is:
+**What stands in mpv's playlist.** mpv's playlist stays the truth for the stretch
+around the film that plays. A local file and a web link stand in it as
+themselves: mpv opens the one, and its yt-dlp hook resolves the other when it is
+reached. A torrent's file cannot: its address is on a server of this session,
+and the torrent may not be in the session yet. The queue holds it as a
+**reference**, `queued://torrent/<hash>/<file>` (`queue-ref.ts`), and **mpv is
+never given one**: it holds the films up to the nearest reference on either side
+(`heldAround`, `queue-window.ts`), and `playlist.before` and `playlist.after`
+hold the rest, as they do of a plugin's season longer than mpv is given.
+Compared with the alternatives, in the code as it is:
 
 | | |
 |---|---|
-| A reference, intercepted | Chosen. The order, the removal, the drag, the end screen and "next" work on it unchanged; the interception has a precedent (`plugin://`) and four places: `playEntry`, `advance`, `removeFromQueue`, a failed load |
+| A window around the film, up to the nearest reference | Chosen. The order, the removal, the drag, the end screen and "next" already work over `before` and `after`; at the window's edge mpv has nothing to go on to by itself, so it waits for the player |
+| The reference in mpv's playlist, its failed load intercepted | Written first and dropped: with an audio file mpv goes on by itself (`keep-open=yes`, `prefetch-playlist`), and with any failure too, so it ran through several references before the page heard of the first |
 | Only the playing film in mpv, the rest in the page | One owner for the order, but every other queue would have to move to it as well: an album's gapless advance and the folder's growth are mpv's |
 | mpv's `on_load` hook rewriting the address | mpv's core waits in the hook for as long as a swarm takes to answer, up to 90 s, with the film before it already gone |
-
-With an audio file mpv goes on by itself (`keep-open=yes`, `prefetch-playlist`).
-Before an entry it cannot open, that is off and the player takes the end of the
-file as it does for a film; the next entry is read ahead only when it is a file.
 
 **When an entry's turn comes** (`queue-mix.svelte.ts`) the torrent is added to
 the session while the film before it stays on screen, then the file is opened
@@ -2852,7 +2852,10 @@ never be watched.
 screen and passed over in the direction the viewer was going. Each entry is
 tried once in such a run, round the ends of a repeating queue too, so it ends
 (`nextTry`). When the viewer picked that entry over a film still playing, the
-film stays. mpv itself moves on from what it cannot decode; that is said too.
+film stays. mpv itself moves on, forward only, from what it cannot open; that is
+said too, and where it holds nothing more the player goes on from there
+(`queueLoadFailed`). A link mpv has moved onto shows the loading plate until it
+is open: yt-dlp may take ten seconds to say that a page is gone.
 
 **Adding** goes to the end and interrupts nothing: files from the queue's panel
 or dropped on it, "Add to queue" on a card, "Add" beside "Open" in the link box.
