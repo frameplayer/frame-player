@@ -183,8 +183,10 @@ function holdKnob(to: number, sent: Promise<unknown>) {
 function arrived({ to, was, at }: Landing): boolean {
   const pos = player.timePos;
   const played = ((performance.now() - at) / 1000) * Math.max(1, player.speed);
-  // Nearer to the place than to the start: a short jump begins within the same bounds.
-  return pos > to - 0.3 && pos < to + played + 0.5 && Math.abs(pos - to) <= Math.abs(pos - was);
+  // A short jump begins within these bounds: then it is there once nearer to the place than to the start. Not from a
+  // start that is the place itself, a frame off.
+  const near = pos > to - 0.3 && pos < to + played + 0.5;
+  return near && (Math.abs(was - to) < 0.1 || Math.abs(pos - to) <= Math.abs(pos - was));
 }
 
 /// mpv has reported a position. Called before the knob is given it.
@@ -460,7 +462,7 @@ export function onSeekUp(e: PointerEvent) {
   engine.end(!alreadyThere);
   const sent = alreadyThere ? Promise.resolve() : issueSeek(seek.value, true);
   // Or `time-pos` writes the old (preview) position into the knob.
-  holdKnob(seek.value, sent);
+  if (!alreadyThere) holdKnob(seek.value, sent);
   void sent.finally(() => {
     if (dragResume) {
       dragResume = false;

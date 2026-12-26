@@ -174,6 +174,30 @@ describe('the end of a gesture', () => {
     expect(seek.settling).toBe(false);
   });
 
+  it('a drag that rested on its place does not hold the knob', async () => {
+    await answered();
+    onSeekDown(at(10));
+    onSeekMove(at(60));
+    await vi.advanceTimersByTimeAsync(700);
+    // mpv lands on the first frame at or after the place.
+    report(600.02);
+    onSeekUp(at(60));
+    expect(seeks()).toEqual(['seek 600 absolute+exact']);
+    report(600.06);
+    expect(seek.settling).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(props.pause).toBe(false);
+  });
+
+  it('nor does a seek to where the film already is, a frame off', async () => {
+    await answered();
+    player.timePos = 150.02;
+    scrubBy(-0.02);
+    endScrub();
+    report(150.06);
+    expect(seek.settling).toBe(false);
+  });
+
   it('and so does a chapter', async () => {
     initSeek({ stepMode: () => false, cancelStep: () => {}, flushStepThenCancel: () => {}, schedulePrewarm: () => {}, useStepEngine: false });
     player.chapters = [{ index: 0, title: 'One', time: 300 }];
