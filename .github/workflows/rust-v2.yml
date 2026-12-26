@@ -48,8 +48,7 @@ on:
   pull_request:
     branches: [main]
     paths: *paths
-  # No weekly schedule as rust.yml has: GitHub runs a schedule only from the default branch, where
-  # this file is not. A run by hand checks a runner image that moved under a quiet week.
+  # No weekly schedule as rust.yml has. A run by hand checks a runner image that moved under a quiet week.
   workflow_dispatch:
 
 concurrency:

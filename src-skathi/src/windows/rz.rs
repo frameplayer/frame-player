@@ -1,4 +1,4 @@
-//! Live-resize diagnostics (ui-port REPORT 57). Everything here is off unless one of these is set:
+//! Live-resize diagnostics. Everything here is off unless one of these is set:
 //!
 //! - `FPUI_RZ_LOG=<file>`: one line per `WM_SIZING` (the rect the sizing loop asked for and the rect after
 //!   Skathi's aspect hold), per `WM_WINDOWPOSCHANGED`, per `<sk-layer>` placement and per video present while a
@@ -7,7 +7,7 @@
 //!   `WM_WINDOWPOSCHANGING`, the engine's own part of it apart from the compositor wait (`engine-changing`: growing,
 //!   Skathi draws the page inside that message). Times are QPC milliseconds. Lines are kept in memory and written when the loop ends, so the
 //!   handlers being measured do no I/O (a write to a pipe inside `WM_WINDOWPOSCHANGED` measurably changed which
-//!   composition a commit landed in, REPORT 56).
+//!   composition a commit landed in).
 //! - `FPUI_RZ_NOASPECT=1`: `WM_SIZING` is not handed to Skathi, so its aspect hold (`handle_sizing`) never runs.
 //! - `FPUI_RZ_DRIVE=edge=br,steps=45,ms=16,dx=8,dy=5,jitter=0,at=3,reps=2`: a stand-in for the system's sizing
 //!   loop, on the window's own thread, `at` seconds after the window is up: `WM_ENTERSIZEMOVE`, then per step a
@@ -48,7 +48,8 @@ pub const WM_RZ_DRIVE: u32 = WM_APP + 0x52;
 /// process's start to the first picture, on the clock the page's own lines use (`glass_ms`): the host's main, the
 /// window's handle, mpv made and initialized, each of mpv's events that a start has (start-file, file-loaded,
 /// video- and audio-reconfig, playback-restart), each swap chain made, and the layer's first presents (the first
-/// three of each chain and the first after a playback-restart). The page adds its own (tauri-stub.ts).
+/// three of each chain and the first after a playback-restart). The page adds its own
+/// (`host/window.ts`, `shell/start.ts`).
 pub fn start_log() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("FPUI_GLASS_START_LOG").is_ok_and(|v| v == "1"))

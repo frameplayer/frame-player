@@ -111,7 +111,7 @@ struct DlnaState {
     /// answers `Pause` with a proper response and then keeps saying `PLAYING`
     /// for a poll or two (after a load it says `TRANSITIONING` for six), so the
     /// next status overwrote the optimism and the button sprang back — the same
-    /// shape as the seekbar's `seekSettling`, and the same answer.
+    /// shape as the seekbar's `seek.settling`, and the same answer.
     settle_until: Option<std::time::Instant>,
     /// Where a seek was aimed while the renderer was paused, and until when to
     /// trust that over the renderer's own answer. **Measured: a paused renderer

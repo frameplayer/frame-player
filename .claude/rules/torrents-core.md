@@ -6,6 +6,7 @@ paths:
   - "src/lib/torrent/**"
   - "src-skathi/src/torrent/**"
   - "src-skathi/src/torrent*.rs"
+  - "src-skathi/app/src/lib/torrent.svelte.ts"
   - "src-skathi/app/src/lib/torrent/**"
   - "src-skathi/app/src/host/torrents.ts"
 ---

@@ -19,7 +19,7 @@ use super::discovery::CastDeviceInfo;
 
 /// The Default Media Receiver. No registration and no custom receiver: a custom
 /// Web Receiver runs on the same hardware decoders, so it buys UI, not codec
-/// support (casting.md, "Dead ends").
+/// support (docs/casting.md, "Deliberately not done").
 const DEFAULT_RECEIVER_APP: &str = "CC1AD845";
 
 pub(super) const NS_CONNECTION: &str = "urn:x-cast:com.google.cast.tp.connection";

@@ -1,39 +1,26 @@
 ---
 paths:
-  - "src/routes/+page.svelte"
-  - "src/lib/chrome.svelte.ts"
-  - "src/lib/window-*.ts"
-  - "src/lib/window-prefs.svelte.ts"
-  - "src/lib/curtain.svelte.ts"
-  - "src/lib/start-screen.svelte.ts"
-  - "src/lib/title.svelte.ts"
-  - "src/lib/boot.ts"
-  - "src/lib/app-menu.ts"
-  - "src/lib/activation.ts"
-  - "src/lib/components/TopBar.svelte"
-  - "src/lib/components/Curtain.svelte"
-  - "src/lib/components/ResizeEdges.svelte"
-  - "src/lib/components/MiniButton.svelte"
+  - "{src,src-skathi/app/src}/routes/+page.svelte"
+  - "{src,src-skathi/app/src}/lib/chrome.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/window-*.ts"
+  - "{src,src-skathi/app/src}/lib/window-prefs.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/curtain.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/start-screen.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/title.svelte.ts"
+  - "{src,src-skathi/app/src}/lib/boot.ts"
+  - "{src,src-skathi/app/src}/lib/app-menu.ts"
+  - "{src,src-skathi/app/src}/lib/activation.ts"
+  - "{src,src-skathi/app/src}/lib/components/TopBar.svelte"
+  - "{src,src-skathi/app/src}/lib/components/Curtain.svelte"
+  - "{src,src-skathi/app/src}/lib/components/ResizeEdges.svelte"
+  - "{src,src-skathi/app/src}/lib/components/MiniButton.svelte"
   - "src/routes/veil/**"
   - "src-tauri/src/lib.rs"
   - "src-tauri/src/window_*.rs"
   - "src-tauri/src/macos_*.rs"
   - "src-tauri/src/power.rs"
   - "src-skathi/src/power.rs"
-  - "src-skathi/app/src/routes/+page.svelte"
-  - "src-skathi/app/src/lib/chrome.svelte.ts"
-  - "src-skathi/app/src/lib/window-*.ts"
-  - "src-skathi/app/src/lib/window-prefs.svelte.ts"
-  - "src-skathi/app/src/lib/curtain.svelte.ts"
-  - "src-skathi/app/src/lib/start-screen.svelte.ts"
-  - "src-skathi/app/src/lib/title.svelte.ts"
-  - "src-skathi/app/src/lib/boot.ts"
-  - "src-skathi/app/src/lib/app-menu.ts"
-  - "src-skathi/app/src/lib/activation.ts"
-  - "src-skathi/app/src/lib/components/TopBar.svelte"
-  - "src-skathi/app/src/lib/components/Curtain.svelte"
-  - "src-skathi/app/src/lib/components/ResizeEdges.svelte"
-  - "src-skathi/app/src/lib/components/MiniButton.svelte"
+  - "src-skathi/app/src/lib/pointer-leave.ts"
 ---
 
 # window — the short form
@@ -45,7 +32,7 @@ Bash, which is why `CLAUDE.md` says to read it before changing the area.
 
 Each line is the rule; the chapter it links to is the whole of it.
 
-**Two generations.** The page side — the chrome, the idle and cursor rules, the mini player, the start screen and the title — holds for both. The transparent window, the veil window, the macOS title bar and everything in `src-tauri/src/` are version 1's; version 2's window is Skathi's and its host's (`v2-host.md`, `src-skathi/KNOWN-ISSUES.md`). The one Rust file of this chapter that both have is `power.rs` (on battery or not): version 2's is its own copy, `src-skathi/src/power.rs`, and a fix to it is made in both. The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
+**Two generations.** The page side — the chrome, the idle and cursor rules, the mini player, the start screen and the title — holds for both. The transparent window, the veil window, the macOS title bar and everything in `src-tauri/src/` are version 1's; version 2's window is Skathi's and its host's (`v2-window.md`, `src-skathi/KNOWN-ISSUES.md`). The one Rust file of this chapter that both have is `power.rs` (on battery or not): version 2's is its own copy, `src-skathi/src/power.rs`, and a fix to it is made in both. The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
 
 ## Modules
 
@@ -56,7 +43,7 @@ Each line is the rule; the chapter it links to is the whole of it.
 | `src/lib/window-prefs.svelte.ts`, `window-fit.ts` | Geometry persistence, the window's shape ("match video aspect ratio": the fit, the minimum and the resize constraint, in `adoptShape`), always-on-top, macOS menu check marks, and what a trackpad pinch does right now (`windowPrefs.pinch` and the effect that tells the native side). `window-fit.ts` is the arithmetic, pure and tested — `pinchResizes` included |
 | `src/lib/curtain.svelte.ts` | The dark between two files: when it comes down (before mpv is handed the next file), what lifts it (the window reporting the picture settled, and three ways back besides), and who draws it — the video view's own opacity on macOS, `Curtain.svelte` elsewhere. A leaf: it imports `player` and nothing above it |
 | `src/routes/veil/+page.svelte` | Black shutter window content (fullscreen transition masking). Windows only: the window is built in `create_veil` (lib.rs), not declared in tauri.conf.json, because a declared window is a web view on macOS too, which never shows it |
-| `src-tauri/src/lib.rs` | Plugin registration, window/app lifecycle, commands: `initial_files`/`open_file_ready` (see "Opening files" below), `zoom_pan`, `user_mpv_conf`, `mpv_conf_set`, `double_click_time` (Win: `GetDoubleClickTime`; mac: `NSEvent.doubleClickInterval`, default 0.5 s), `hdr_status` (Win: per-monitor HDR, 24H2 ACM-aware; mac: `macos_chrome::edr_headroom` — there is no HDR on/off switch on macOS, only a *dynamic* EDR headroom that collapses to ~1.0 when SDR brightness is maxed, so `enabled` legitimately fluctuates) |
+| `src-tauri/src/lib.rs` | Plugin registration, window/app lifecycle, commands: `take_pending_files`/`open_file_ready` (see "Opening files" below), `zoom_pan`, `user_mpv_conf`, `mpv_conf_set`, `double_click_time` (Win: `GetDoubleClickTime`; mac: `NSEvent.doubleClickInterval`, default 0.5 s), `hdr_status` (Win: per-monitor HDR, 24H2 ACM-aware; mac: `macos_chrome::edr_headroom` — there is no HDR on/off switch on macOS, only a *dynamic* EDR headroom that collapses to ~1.0 when SDR brightness is maxed, so `enabled` legitimately fluctuates) |
 | `src-tauri/src/window_guard.rs` | Clamp window into visible monitor area at startup |
 | `src-tauri/src/window_shape.rs` | The window's shape, natively. Holding it during a resize: the `window_shape_lock` command, the `WM_SIZING` subclass Windows needs for it, and the rectangle arithmetic (`hold_shape`, pure and unit-tested); the macOS half is one AppKit property, in `macos_chrome::set_shape_lock`. Which corner a live resize keeps (`keep_corner`, `held_axes`) and the report that one is under way (`say_resizing`). And getting to a new shape: `window_frame_glide`, position and size as one frame, stepped over time, with `window_video_fade` for the picture going dark around it; `pinch_frame` is where a trackpad pinch takes the window (pure, unit-tested), and `macos_chrome::watch_pinch` is the monitor that feeds it. And, on Windows, keeping mpv's child window over the whole client area while the window resizes (`cover_video`), which mpv itself does a frame late and asynchronously, and the rectangles of a window that goes through fullscreen maximized (`fills_screen_maximized`, `put_maximized_frame_back`) |
 

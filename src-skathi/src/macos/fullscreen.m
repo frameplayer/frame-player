@@ -4,7 +4,7 @@
 //   to the page, which then takes the same path as a double-click, F or Esc: the interface away, the
 //   request two frames later. A call with no sender is Skathi's own `setFullscreen` and goes through.
 // - `custom`: AppKit's custom-window hooks, so AppKit animates no snapshot: the live window's frame is
-//   animated to the screen and back, and the picture keeps playing in it (mpv's way, REPORT s35-36).
+//   animated to the screen and back, and the picture keeps playing in it (mpv's way).
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
@@ -34,7 +34,7 @@ static NSArray *fp_custom_windows(NSWindow *self, SEL cmd, NSWindow *window) {
 
 // The way out is ours too, as mpv's (video/out/mac/window.swift): AppKit's animates a snapshot of the
 // fullscreen window, letterbox bars and all, scaled into the window, and the live picture then snapped to
-// the window's size (+65 pt at 1080p60, measured, REPORT s36). FPUI_FS_EXIT=system keeps AppKit's.
+// the window's size (+65 pt at 1080p60, measured). FPUI_FS_EXIT=system keeps AppKit's.
 static NSArray *fp_custom_exit_windows(NSWindow *self, SEL cmd, NSWindow *window) {
     const char *e = getenv("FPUI_FS_EXIT");
     return g_custom && !(e && strcmp(e, "system") == 0) ? @[ window ] : nil;
@@ -44,7 +44,7 @@ static NSArray *fp_custom_exit_windows(NSWindow *self, SEL cmd, NSWindow *window
 // eased by the time the frame will be on screen (`targetTimestamp`). An NSTimer at 1/120 s did this until
 // s43: its steps came a median 10-14 ms apart and 35-56 % of them missed a display frame (the app in the
 // background has its timers coalesced), so the picture and its bars moved in uneven jerks, in beta.8 as much
-// as later (measured: held frames on the composed picture's edge, ui-port REPORT s43). A latency-critical
+// as later (measured: held frames on the composed picture's edge). A latency-critical
 // activity is held for the transition, and a 30 Hz timer steps only if the display link stops ticking.
 // `animator` on the window's frame did not animate here (measured: the window was at its end frame within
 // ~65 ms).
@@ -131,8 +131,8 @@ static void fp_animate(NSWindow *window, NSRect from, NSRect to, NSTimeInterval 
 // FPUI_FS_MOVE: `layer` (default) moves the picture, not the window: the window takes its end frame at once
 // (it is transparent, and the page is hidden for the transition, child.rs `freeze`) and the video layer, black
 // behind the held picture, is animated by Core Animation from the old box to the new one, in the render server
-// at the display's rate. `window`: the window's frame stepped once per display frame from the main thread, as
-// before s43, whose steps missed 35-56 % of the display frames (REPORT s43).
+// at the display's rate. `window`: the window's frame stepped once per display frame from the main thread;
+// its steps missed 35-56 % of the display frames.
 static BOOL fp_layer_mode(void) {
     const char *e = getenv("FPUI_FS_MOVE"), *h = getenv("FPUI_FS_HOLD");
     // It scales the held drawable (child.rs `freeze`); without the hold the window has to move.
@@ -212,7 +212,7 @@ static void fp_start_enter(NSWindow *self, SEL cmd, NSWindow *window, NSTimeInte
     g_free = YES;
     // Setting the mask puts the window at its fullscreen frame at once, which is the target: below the
     // notch (1728x1084 here), not the screen's frame, whose extra 33 pt made the picture drop ~17 pt when
-    // AppKit settled the window after Did (measured, REPORT s36). It starts again from where it was.
+    // AppKit settled the window after Did (measured). It starts again from where it was.
     [window setStyleMask:window.styleMask | NSWindowStyleMaskFullScreen];
     NSRect target = window.frame;
     if (NSEqualRects(target, g_windowed)) target = window.screen.frame;
@@ -307,7 +307,7 @@ static NSRect fp_constrain(NSWindow *self, SEL cmd, NSRect rect, NSScreen *scree
 // latest one is applied when the transition is over (Did or a failure). Before this the page went through
 // Skathi's `setFullscreen`, which compares with the window's style mask, already the target's from the start
 // of ours: requests mid-transition were lost and 4 of 24 quick sequences ended in the state not asked for
-// (in-out-in at 60 ms windowed, in-out-in-out at 0 ms fullscreen; measured, REPORT s46).
+// (in-out-in at 60 ms windowed, in-out-in-out at 0 ms fullscreen; measured).
 static NSWindow *g_window;
 static BOOL g_want, g_busy, g_ours;
 static void fp_apply(void);

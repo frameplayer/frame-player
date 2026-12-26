@@ -45,7 +45,6 @@ on:
       - 'src-skathi/src/**'
       - 'src-skathi/Cargo.*'
       - '.github/workflows/windows-libs-v2.yml'
-  # Listed by GitHub only once this file is on the default branch; until then a push runs it.
   workflow_dispatch:
     inputs:
       resolve:

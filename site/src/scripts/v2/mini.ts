@@ -52,7 +52,7 @@ const FRAME_W = 184
 /* The film: its length in seconds, and where the playhead stands before the drag. */
 const LENGTH = 2671
 const PLAYED = 727 / LENGTH
-/* The app's precise drag in the mini player (precise-seek.ts on the v2 branch), in its own px. */
+/* The app's precise drag in the mini player (precise-seek.ts), in its own px. */
 const PRECISE_START = 40
 const PRECISE_FULL = 80
 const PRECISE_MIN = 0.1

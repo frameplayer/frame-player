@@ -94,9 +94,7 @@ export async function initPlayer(config: PlayerHooks): Promise<Array<() => void>
     volumeCeiling(),
     Number(localStorage.getItem('frameplayer.volume') ?? '100'),
   );
-  // Where yt-dlp is, if anywhere. Asked for BEFORE init because the answer goes
-  // into the initial options — mpv reads `ytdl_hook-ytdl_path` when the hook
-  // loads, not when a URL is opened.
+  // Where yt-dlp is, if anywhere.
   // NOT awaited: nothing about starting mpv depends on it, and anything that
   // does hold up `init` holds up the whole window — a lesson learned the
   // expensive way when this call still ran `yt-dlp --version` (11 s a go).

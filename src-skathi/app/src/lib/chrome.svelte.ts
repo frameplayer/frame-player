@@ -6,7 +6,7 @@
  * These are one concern rather than two, and trying to split them shows why:
  * the chrome's visibility *is* the idle state, `pokeUi` drives the macOS
  * traffic lights, and hiding the cursor has to trail the native button hide
- * rather than race it (see `CURSOR_HIDE_MS`).
+ * rather than race it (see `CURSOR_SETTLE_MS`).
  *
  * What this module deliberately does not know is which dialog is open. It takes
  * one input for that — `chrome.overlayOpen` — set by whoever owns the dialogs,

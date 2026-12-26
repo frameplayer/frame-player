@@ -5,6 +5,12 @@ paths:
   - "shared/**"
   - "go.work"
   - "src/lib/components/RoomDialog.svelte"
+  - "src-skathi/app/src/lib/sync/**"
+  - "src-skathi/app/src/lib/components/Room*.svelte"
+  - "src-skathi/app/src/lib/components/ShareDialog.svelte"
+  - "src-skathi/app/src/host/share.ts"
+  - "src-skathi/src/share_module.rs"
+  - "src-skathi/share/**"
 ---
 
 # sync — the short form
