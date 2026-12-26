@@ -21,6 +21,14 @@ describe("the held speed's pill", () => {
     expect(top(line(56, 90, 0, 0.4))).toBe(64);
   });
 
+  it('stays where it came down to, and is met by a line there', () => {
+    const from = (at: number, ...lines: Parameters<typeof pillTop>[1]) => pillTop(pill, lines, 1000, 600, at);
+    expect(from(108)).toBe(108);
+    expect(from(108, line(110, 138))).toBe(146);
+    // The window was made lower since: its own place.
+    expect(pillTop(pill, [], 1000, 250, 108)).toBe(64);
+  });
+
   it('keeps its place where the lines leave none', () => {
     expect(top(line(30, 290))).toBe(64);
   });

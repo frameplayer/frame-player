@@ -5,17 +5,18 @@
   ///
   /// It is placed with the title bar's height whether the bar is shown or not, so it does not move as the
   /// bars go. Precise seeking's hint has the same place and comes first. Under a subtitle line drawn there
-  /// (pill-place.ts) it stands lower, and through one hold it only goes down: lines come and go, and the
+  /// (pill-place.ts), or a popup reaching the middle of a narrow window, it stands lower, and through one hold it only goes down: lines come and go, and the
   /// pill would hop with each.
   import { untrack } from 'svelte';
   import Glyph from './start/Glyph.svelte';
   import { bars } from '$lib/bars.svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { parseMainLine } from '$lib/main-line';
+  import { osdBox } from '$lib/osd.svelte';
   import { pillTop } from '$lib/pill-place';
   import { heldSpeed } from '$lib/playback.svelte';
   import { player } from '$lib/player.svelte';
-  import { parseBox } from '$lib/second-line';
+  import { parseBox, type Box } from '$lib/second-line';
   import { seek } from '$lib/seek.svelte';
   import { mini } from '$lib/window-prefs.svelte';
 
@@ -23,7 +24,9 @@
   const LEAVE_MS = 150;
 
   const speed = $derived(heldSpeed());
-  const on = $derived(speed !== null && !(seek.dragging && seek.preciseOn) && !mini.stashed);
+  /// Precise seeking's hint stands in the same place at once, so the pill gives it up without a fade.
+  const hinted = $derived(seek.dragging && seek.preciseOn);
+  const on = $derived(speed !== null && !hinted && !mini.stashed);
 
   /// What the pill says, kept while it fades out.
   let shown = $state<number | null>(null);
@@ -32,10 +35,23 @@
 
   const own = $derived(mini.on ? 10 : (chrome.topBarPx || 48) + 12);
   const height = $derived(mini.on ? 26 : 32);
+  const popup = $derived.by((): Box | null => {
+    const b = osdBox();
+    if (!b || !bars.windowW || !bars.windowPx) return null;
+    return {
+      x0: b.left / bars.windowW,
+      x1: (b.left + b.width) / bars.windowW,
+      y0: b.top / bars.windowPx,
+      y1: (b.top + b.height) / bars.windowPx,
+    };
+  });
   const top = $derived(
-    Math.max(
+    pillTop(
+      { top: own, height, half: 45 },
+      [parseBox(player.secondBox), parseMainLine(player.mainBox)?.box ?? null, popup],
+      bars.windowW,
+      bars.windowPx,
       lowest,
-      pillTop({ top: own, height, half: 45 }, [parseBox(player.secondBox), parseMainLine(player.mainBox)?.box ?? null], bars.windowW, bars.windowPx),
     ),
   );
 
@@ -61,7 +77,7 @@
   });
 </script>
 
-{#if shown !== null}
+{#if shown !== null && !hinted}
   <div class="speedpill afloat" class:mini={mini.on} class:leaving={!on} style:top="{top}px">
     <span class="speedpill-plate">{shown}×<Glyph name="ahead" size={mini.on ? 18 : 21} /></span>
   </div>

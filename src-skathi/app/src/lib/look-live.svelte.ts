@@ -45,7 +45,8 @@ export function restoreLook(l: LookNow) {
   restoreAccent(l.accent);
   setRounding(l.rounding);
   setWindowButtons(l.buttons);
-  setTitleAlign(l.titleAlign);
+  // Not written where it is the same: another window may have chosen since.
+  if (titleAlign.side !== l.titleAlign) setTitleAlign(l.titleAlign);
   setBarIcons(l.icons);
   setGlassRimTint(l.rim);
   setSeekbarThickness(l.thickness);
