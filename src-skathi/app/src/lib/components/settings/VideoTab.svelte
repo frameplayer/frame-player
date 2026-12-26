@@ -18,6 +18,7 @@
   } from '$lib/picture-adjust.svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { holdSlider } from '$lib/dom';
+  import { chooseGpu, gpu, gpuOffered, restartForGpu } from '$lib/gpu-choice.svelte';
   import { playPriority, playPriorityOffered, setPlayPriority } from '$lib/play-priority.svelte';
   import type { MpvSettings } from '$lib/settings/mpv-settings.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
@@ -132,6 +133,31 @@
       })}
     </div>
   {/if}
+  <!-- Windows only, with more than one card to choose from (gpu-choice.svelte.ts). -->
+  {#if gpuOffered() && gpu.cards}
+    {@const { cards, chosen, active, problem, restart } = gpu.cards}
+    {#snippet inUse()}
+      {#if active}<div class="gpu-line">{t('set.gpu_active', { name: active })}</div>{/if}
+      {#if problem}<div class="gpu-line gpu-problem">{t(`set.gpu_${problem}`)}</div>{/if}
+    {/snippet}
+    <SettingRow id="set.gpu" hint={t('set.gpu_hint')} top more={inUse}>
+      <div class="gpu-ctl">
+        <div class="segmented vertical set-field">
+          <button class="segopt" class:sel={!chosen} onclick={() => void chooseGpu(null)}>{t('set.gpu_auto')}</button>
+          {#each cards as card (card.key)}
+            <button class="segopt" class:sel={chosen?.key === card.key} onclick={() => void chooseGpu(card.key)}>{card.label}</button>
+          {/each}
+          <!-- A chosen card that is not in the machine now is kept, and shown as the choice. -->
+          {#if chosen && !cards.some((c) => c.key === chosen.key)}
+            <button class="segopt sel" disabled>{t('set.gpu_away', { name: chosen.label })}</button>
+          {/if}
+        </div>
+        {#if restart}
+          <button class="btn-outline btn-sm" disabled={gpu.restarting} onclick={() => void restartForGpu()}>{t('set.gpu_restart')}</button>
+        {/if}
+      </div>
+    </SettingRow>
+  {/if}
   <!-- Windows only: there the process has a priority to raise (play-priority.svelte.ts). -->
   {#if playPriorityOffered}
     <SwitchRow
@@ -149,6 +175,25 @@
 </div>
 
 <style>
+  .gpu-ctl {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .gpu-line {
+    margin-top: 4px;
+    color: var(--fg3);
+    font-size: 12.5px;
+    line-height: 17px;
+  }
+
+  .gpu-problem {
+    color: var(--warn);
+  }
+
   .adj-foot {
     display: flex;
     flex-wrap: wrap;

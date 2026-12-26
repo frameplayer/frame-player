@@ -45,8 +45,8 @@ const PID_FILE: &str = "guest.pid";
 /// the networks for animation. Copied and not linked, though the last three may be large: a guest
 /// can remove a font or the networks or update yt-dlp, and that must end with it too (on APFS a copy is a clone, which takes no room until it is written; on NTFS
 /// it is a copy, a few megabytes each). `default-handlers.json` is macOS' alone (`default_app.rs`).
-const COPIED: [&str; 7] =
-    ["localStorage.json", "config", "default-handlers.json", "preview-verdicts.json", "opensubtitles.key", "subtitle-fonts", "bin"];
+const COPIED: [&str; 8] =
+    ["localStorage.json", "config", "default-handlers.json", "preview-verdicts.json", "graphics.json", "opensubtitles.key", "subtitle-fonts", "bin"];
 
 /// The networks for animation, which a guest can do without: a copy that failed, as while the first
 /// player deletes them, is a guest that offers their download. What is compiled from them is made again.
@@ -149,6 +149,11 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     // also leaves Skathi's desktop launch out in a guest).
     #[cfg(windows)]
     command.env("SK_SINGLE_INSTANCE", "0");
+    // Off the chosen card as this player is, when the last start on it failed (windows/gpu_choice.rs).
+    #[cfg(windows)]
+    if crate::gpu_choice::guests_on_automatic() {
+        command.env(crate::gpu_choice::GUEST_AUTO, "1");
+    }
     // A group of its own: closing the player that opened it is not its end.
     #[cfg(target_os = "macos")]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);

@@ -59,11 +59,11 @@ impl Upscalers {
 /// The answer per adapter, kept for the process.
 static CACHE: Mutex<Option<(LUID, Upscalers)>> = Mutex::new(None);
 
-/// The adapter the picture is drawn on (Skathi's, once playback has its device there), else the
-/// system's first, which is the one Skathi takes unless told otherwise. All false when the system
+/// The adapter the picture is drawn on (`adapter_in_use`: the page asks before playback has a device too),
+/// else the system's first. All false when the system
 /// does not answer. Not for the render thread: a device is made the first time.
 pub fn system_upscalers() -> Upscalers {
-    let skathi = *super::SKATHI_ADAPTER.lock().unwrap();
+    let skathi = super::adapter_in_use();
     let Some((luid, adapter)) = (unsafe { adapter(skathi) }) else { return Upscalers::default() };
     let mut cache = CACHE.lock().unwrap();
     if let Some((k, v)) = *cache {
@@ -303,7 +303,7 @@ impl Now {
 /// move the slider, while the player runs).
 pub fn system_upscalers_active() -> Now {
     let _one = ACTIVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let skathi = *super::SKATHI_ADAPTER.lock().unwrap();
+    let skathi = super::adapter_in_use();
     let Some((_, adapter)) = (unsafe { adapter(skathi) }) else { return Now::default() };
     let sw = unsafe { adapter.GetDesc1() }.ok().and_then(|d| {
         let len = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());

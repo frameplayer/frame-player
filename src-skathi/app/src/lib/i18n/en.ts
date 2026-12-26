@@ -1274,6 +1274,18 @@ export const en = {
   'set.hdr_sdr_win': 'SDR is chosen — HDR video is tone-mapped to SDR, also while Windows HDR is on',
   'set.hdr_on_mac': 'EDR headroom is available — HDR video plays as HDR',
   'set.hdr_on_win': 'Windows HDR is on — HDR video plays as HDR',
+  'set.gpu': 'Graphics card',
+  'set.gpu_hint': 'Draws the interface and decodes the video. A change takes effect after the player restarts.',
+  'set.gpu_auto': 'Automatic',
+  'set.gpu_active': 'In use now: {name}',
+  'set.gpu_away': '{name} (not available)',
+  'set.gpu_missing': 'The chosen card was not available when the player started, so Windows’ choice is used.',
+  'set.gpu_failed': 'The player cannot use the chosen card, so another one is used.',
+  'set.gpu_crashed':
+    'The last start on the chosen card did not finish, so Windows’ choice is used this time. The next start will try the chosen card again.',
+  'set.gpu_restart': 'Restart now',
+  'set.gpu_not_kept': 'Could not save the choice of graphics card',
+  'set.gpu_not_restarted': 'Could not restart. Close the player and open it again',
   'set.play_priority': 'Raise priority during playback',
   'set.play_priority_hint':
     'During playback, Windows gives the player a higher processor priority. May help when video stutters during a build, a render or other heavy work, which may itself run a little slower.',

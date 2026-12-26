@@ -522,6 +522,19 @@ impl MpvModule {
         crate::priority::raise(on);
     }
 
+    /// The graphics cards, the one chosen and the one in use (gpu_choice.rs `state`). A task: the system is
+    /// asked for the list, and the choice is read from the disk.
+    #[task]
+    pub fn gpu_state(&self) -> Value {
+        crate::gpu_choice::state()
+    }
+
+    /// The card the next start draws on: a key of the list, or empty for Automatic; the state after it.
+    #[task]
+    pub fn gpu_choose(&self, key: String) -> Result<Value, String> {
+        crate::gpu_choice::choose(&key)
+    }
+
     /// The picture's presents since its file's playback began (mpv.rs `picture_presents`): 0 until the first
     /// frame of the file now loading is on its way to the screen.
     pub fn picture_presents(&self) -> u32 {
@@ -1119,6 +1132,8 @@ pub fn main() {
     let builder = builder
         .visible(!hidden)
         .activate(!hidden)
+        // The card the viewer chose, before anything makes a device (gpu_choice.rs).
+        .gpu_preference(crate::gpu_choice::at_start())
         .exact_frame_feedback(std::env::var("FPUI_EXACT_FEEDBACK").is_ok_and(|v| v == "1"))
         .payload_file(commands::payload_file())
         .data_dir(commands::data_dir())
@@ -1159,6 +1174,9 @@ pub fn main() {
         .setup({
             let core = core.clone();
             move |host| {
+                // Which card Skathi's device is on, and the end of the start's mark (gpu_choice.rs).
+                crate::gpu_choice::at_setup();
+                host.on_frame(crate::gpu_choice::on_frame);
                 // An installed copy whose file types were never registered, by an older scheme, or
                 // taken by another copy (shell.rs). Here, not at the top of `main`: setup runs only in
                 // the instance that stays, so a launch handed to a running copy (single instance)
@@ -1245,6 +1263,7 @@ pub fn main() {
         Ok(ui) => ui,
         // Handed to the running instance (0), or it did not answer (2): no window here.
         Err(skathi::Error::LaunchExit(code)) => {
+            crate::gpu_choice::start_is_over();
             velo::log(&format!("launch handed to the running instance, exit {code}"));
             std::process::exit(code);
         }
@@ -1255,6 +1274,10 @@ pub fn main() {
         }
     };
     let exit = ui.wait();
+    // Closed before its first frame: no failed start (gpu_choice.rs).
+    if exit.clean {
+        crate::gpu_choice::start_is_over();
+    }
     // A television that is playing is told to stop, and the LAN server goes (cast_module.rs).
     crate::cast_module::shutdown();
     crate::share_module::shutdown();
