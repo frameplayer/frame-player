@@ -155,6 +155,29 @@ pub(crate) fn candidates() -> &'static [Encoder] {
     }
 }
 
+/// The same with the encoder of one vendor's cards (its PCI id) before the others.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn with_first(all: &[Encoder], vendor: Option<u32>) -> Vec<Encoder> {
+    let own = match vendor {
+        Some(0x10de) => Some(Encoder::Nvenc),
+        Some(0x8086) => Some(Encoder::Qsv),
+        Some(0x1002) => Some(Encoder::Amf),
+        _ => None,
+    };
+    let (mut first, rest): (Vec<_>, Vec<_>) = all.iter().copied().partition(|e| Some(*e) == own);
+    first.extend(rest);
+    first
+}
+
+/// The encoders in the order they are tried here: on Windows a card the viewer chose goes before the others
+/// (gpu_choice.rs), so that a film is not converted on the one they turned away from.
+fn in_order() -> Vec<Encoder> {
+    #[cfg(windows)]
+    return with_first(candidates(), crate::gpu_choice::chosen_vendor());
+    #[cfg(not(windows))]
+    candidates().to_vec()
+}
+
 /// The names in `ffmpeg -encoders`' list: the second column of every line that has one.
 pub(crate) fn listed_encoders(output: &str) -> Vec<String> {
     output
@@ -232,7 +255,7 @@ pub(crate) fn find_encoder(ffmpeg: &Path, skip: &[Encoder]) -> Option<Encoder> {
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
-    let left: Vec<Encoder> = candidates().iter().copied().filter(|e| !skip.contains(e)).collect();
+    let left: Vec<Encoder> = in_order().into_iter().filter(|e| !skip.contains(e)).collect();
     let found = choose(&left, &listed_encoders(&listed), |e| trial(ffmpeg, e));
     if found.is_some() {
         *WORKING.lock().unwrap_or_else(|p| p.into_inner()) = found;
@@ -1612,6 +1635,17 @@ mod tests {
         // Nothing works: no encoder, and the rung says so.
         assert_eq!(choose(&windows, &listed, |_| false), None);
         assert_eq!(choose(&[Encoder::VideoToolbox], &listed, |_| true), None);
+    }
+
+    #[test]
+    fn the_chosen_cards_encoder_is_tried_first() {
+        use Encoder::{Amf, MediaFoundation, Nvenc, Qsv};
+        let windows = [Nvenc, Qsv, Amf, MediaFoundation];
+        assert_eq!(with_first(&windows, None), windows);
+        assert_eq!(with_first(&windows, Some(0x1234)), windows);
+        assert_eq!(with_first(&windows, Some(0x10de)), windows);
+        assert_eq!(with_first(&windows, Some(0x1002)), [Amf, Nvenc, Qsv, MediaFoundation]);
+        assert_eq!(with_first(&windows, Some(0x8086)), [Qsv, Nvenc, Amf, MediaFoundation]);
     }
 
     #[test]
