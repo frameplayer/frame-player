@@ -21,9 +21,8 @@ static BOOL fp_system_quit(void) {
 }
 
 // The reply ends AppKit's wait inside `terminate:`; gpui has stopped the app loop by then, but its wake-up event
-// can be taken by that wait. A Dock quit (an Apple Event) runs `terminate:` inside nextEventMatchingMask:,
-// which then slept on with the stop flag set: 4 of 10 Dock quits hit the deadline even with the reply
-// repeated (measured, s40). So after the reply, a wake-up event every 100 ms until the process ends.
+// can be taken by that wait: a Dock quit (an Apple Event) runs `terminate:` inside nextEventMatchingMask:, which
+// then sleeps on with the stop flag set. So a wake-up event every 100 ms until the process ends.
 static void fp_wake(int n) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
       if (getenv("FPUI_QUIT_LOG")) NSLog(@"[fpui quit] wake %d at uptime %.3f", n, NSProcessInfo.processInfo.systemUptime);
@@ -68,12 +67,10 @@ static NSApplicationTerminateReply fp_should_terminate(id self, SEL cmd, NSAppli
         return NSTerminateCancel;
     }
     NSApplicationTerminateReply reply = ((NSApplicationTerminateReply(*)(id, SEL, NSApplication *))g_should_terminate)(self, cmd, app);
-    // gpui answers TerminateLater and never replies: AppKit then waits inside `terminate:` and the app
-    // loop gpui stopped cannot return, so the process ended only at Skathi's 4 s deadline, mpv still
-    // playing (sampled). gpui's quit is queued on the main queue; this reply comes after it
-    // and ends AppKit's wait: NO, because the embedder ends the process (app.rs), not AppKit.
-    // A logout/restart/shutdown keeps gpui's answer: a NO there would read as refusing it.
-    // Since Skathi 0.13 gpui answers TerminateCancel to a user's quit itself, so this is for a gpui that does not.
+    // A gpui that answers TerminateLater never replies: AppKit then waits inside `terminate:` until Skathi's 4 s
+    // deadline. This reply comes after gpui's queued quit and ends the wait: NO, because the embedder ends the
+    // process (app.rs), not AppKit. A logout/restart/shutdown keeps gpui's answer: a NO there would read as
+    // refusing it. Since Skathi 0.13 gpui answers TerminateCancel to a user's quit itself.
     const char *off = getenv("FPUI_QUIT_HALT"); // "0": as before, for measuring against (app.rs)
     if (reply == NSTerminateLater && !system && !(off && strcmp(off, "0") == 0)) fp_reply();
     return reply;
@@ -107,9 +104,8 @@ int fpui_quit_install(void (*halt)(void), int (*may_go)(int system)) {
                 usingBlock:^(NSNotification *note) {
                   NSString *name = NSStringFromClass([note.object class]);
                   if (![name hasSuffix:@"GPUIWindow"] || !g_halt) return;
-                  // Only the player's own window. A window of the page's own (Skathi's SkWindow: the
-                  // settings, a menu) is a GPUIWindow too, and its close stopped the film and hid the
-                  // player.
+                  // Only the player's own window: one of the page's own (the settings, a menu) is a
+                  // GPUIWindow too.
                   NSWindow *player = fp_player_window();
                   if (player && note.object != player) return;
                   g_halt();
@@ -121,8 +117,8 @@ int fpui_quit_install(void (*halt)(void), int (*may_go)(int system)) {
 // 1 the app menu's Quit item as a click sends it, 2 the window's close button (see FPUI_QUIT_ASK), 3 the Dock's
 // Quit Apple Event sent to ourselves.
 static void fp_quit_way(int way);
-// From the run loop, as an event's handler would be: called inside a main-queue block, `terminate:`
-// waits in AppKit for gpui's reply, which is queued behind that very block (sampled: it never quit).
+// From the run loop, as an event's handler would be: inside a main-queue block `terminate:` waits
+// for gpui's reply, which is queued behind that very block.
 void fpui_quit_test(int way) {
     [[NSRunLoop mainRunLoop] performInModes:@[ NSDefaultRunLoopMode ] block:^{ fp_quit_way(way); }];
 }
@@ -146,8 +142,8 @@ static void fp_quit_way(int way) {
                 // close button makes performClose: beep instead.
                 b.hidden = NO;
                 b.enabled = YES;
-                // FPUI_QUIT_ASK: ask the window as the button's action does. From a background app
-                // performClose: never asked it (measured), whatever the button's state.
+                // FPUI_QUIT_ASK: ask the window as the button's action does; from a background app
+                // performClose: never asks it.
                 if (getenv("FPUI_QUIT_ASK")) {
                     BOOL yes = [(id<NSWindowDelegate>)w.delegate windowShouldClose:w];
                     NSLog(@"[fpui quit] windowShouldClose: answered %d", yes);
@@ -170,22 +166,20 @@ static void fp_quit_way(int way) {
     }
 }
 
-// The quit of an update's restart (velo.rs `close_for_update`): Cmd+Q's `terminate:`, so the picture and the
-// sound stop at once and Skathi's quit runs as for any quit. Called from the page's call, which on macOS is
-// on the main thread: the run loop takes the block after that call returns. A main-queue block would not do
-// (see `fpui_quit_test`), and waiting for the main thread from it stood the app still for the whole wait.
-// CFRunLoop rather than NSRunLoop's `performInModes:`, which is not for other threads: the test scripts'
-// headless update calls this from one. A block added to the run loop does not wake it, so the wake-up
-// follows, or an idle player would have sat until the 10 s fallback exit.
+// The quit of an update's restart (velo.rs `close_for_update`): Cmd+Q's `terminate:`. Called from the page's
+// call, on the main thread: the run loop takes the block after that call returns. A main-queue block would
+// not do (see `fpui_quit_test`). CFRunLoop rather than NSRunLoop's `performInModes:`, which is not for other
+// threads: headless updates call this from one. Adding a block does not wake the run loop, so the wake-up
+// follows.
 void fpui_quit_now(void) {
     CFRunLoopRef main = CFRunLoopGetMain();
     CFRunLoopPerformBlock(main, kCFRunLoopDefaultMode, ^{ [NSApp terminate:nil]; });
     CFRunLoopWakeUp(main);
 }
 
-// A quit that was held goes on (quit.rs). From any thread; not inside the page's call that gets here: the run
-// loop takes the block after it, in the modes gpui defers its own quit in, so an open dialog or menu does not
-// keep it waiting.
+// A quit that was held goes on (quit.rs). From any thread: the run loop takes the block after the page's call
+// that gets here, in the modes gpui defers its own quit in, so an open dialog or menu does not keep it
+// waiting.
 void fpui_quit_go(void) {
     CFRunLoopRef main = CFRunLoopGetMain();
     const void *modes[] = {kCFRunLoopCommonModes, (__bridge CFStringRef)NSModalPanelRunLoopMode};
@@ -195,11 +189,9 @@ void fpui_quit_go(void) {
     CFRunLoopWakeUp(main);
 }
 
-// Not a part of quitting; here because this file knows the engine's windows.
-// A menu in windows of its own (Skathi's context-menu popups, child windows of the player's): the system
-// material behind each, shown or hidden. Skathi gives a popup its backdrop when it makes the window and has no
-// call to change it; the page hides it while a picture slider is dragged and the levels go see-through
-// (PopupContextMenu.svelte). With the view hidden the window is clear where the page paints nothing.
+// Not a part of quitting; here because this file knows the engine's windows. The system material behind each
+// window of a menu (Skathi's context-menu popups), shown or hidden: Skathi has no call to change it after the
+// window is made, and the page hides it while a picture slider is dragged (PopupContextMenu.svelte).
 void fpui_popup_material(int shown) {
     for (NSWindow *w in NSApp.windows) {
         if (!w.parentWindow) continue;
@@ -209,8 +201,8 @@ void fpui_popup_material(int shown) {
             v.hidden = !shown;
             material = YES;
         }
-        // The system's shadow and the hairline it draws round the window go with the material: left
-        // alone they stood over the film as two empty frames (measured, an active app).
+        // The system's shadow and hairline go with the material, or they stand over the film as
+        // empty frames.
         if (material) {
             w.hasShadow = shown ? YES : NO;
             [w invalidateShadow];

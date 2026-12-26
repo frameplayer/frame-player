@@ -1,19 +1,12 @@
 //! Whether fingers are on the trackpad during a scroll, reported to the page as the `scroll-phase`
-//! event (`onScrollPhase` in `host/window.ts`). Version 1's `watch_scroll_phase` (its
-//! `macos_chrome.rs`), without Tauri.
+//! event (`onScrollPhase` in `host/window.ts`).
 //!
-//! The DOM has nothing like it: while the fingers rest motionless no `wheel` event arrives at all, so
-//! "a pause inside the gesture" cannot be told from its end. Without it, scrubbing by a horizontal
-//! scroll resumed playback each time the fingers stopped. So the host reads `NSEvent.phase` itself.
-//! Skathi passes the phase on to nothing either.
+//! Neither the DOM nor Skathi has it: fingers resting motionless send no `wheel` event, so a pause
+//! inside the gesture cannot be told from its end. The host reads `NSEvent.phase`.
 //!
-//! The event comes to the page a frame later than the `wheel` it is about (`emit_to`), which is soon
-//! enough for a pause and too late to say what a gesture's first event is. So the monitor also keeps
-//! what the last scroll event came from ([`last`]), and the page asks for it from inside its `wheel`
-//! handler, which Skathi runs within the same event.
-//!
-//! The monitor is local and returns every event as it came: the page still gets its `wheel`
-//! (a monitor that answers nil takes the event away from the window).
+//! The event comes a frame later than its `wheel`, too late to say what a gesture's first event is.
+//! So the monitor also keeps what the last scroll event came from ([`last`]), and the page asks for
+//! it from inside its `wheel` handler, which Skathi runs within the same event.
 
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -129,7 +122,7 @@ mod tests {
         assert_eq!(fingers(CANCELED), Some(false));
         // A mouse wheel, and the momentum after lifting.
         assert_eq!(fingers(0), None);
-        // NSEventPhaseMayBegin: fingers touched, no scroll yet; version 1 did not count it.
+        // NSEventPhaseMayBegin: fingers touched, no scroll yet.
         assert_eq!(fingers(MAY_BEGIN), None);
     }
 

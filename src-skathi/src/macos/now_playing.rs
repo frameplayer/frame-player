@@ -1,32 +1,17 @@
-//! Copied from the player's src-tauri/src/now_playing.rs (main d6ea334) with Tauri taken out: commands
-//! reach the page as `native:mpv`'s `remote` event, which the stub re-emits as `frameplayer://remote`.
-//! The cover is read on a thread of its own (`set`), since a module's call runs on the main thread.
+//! Began as version 1's module of the same name, Tauri taken out: commands reach the page as
+//! `native:mpv`'s `remote` event. The cover is read on a thread of its own (`set`), since a module's
+//! call runs on the main thread.
 #![allow(dead_code)]
 
-//! The player as the system's current media application on macOS: what Control
-//! Center shows under Now Playing, and where the keyboard's play/pause key, the
-//! Now Playing buttons and the pause that AirPods send when they leave the ears
-//! all go.
+//! The player as the system's current media application on macOS: Control Center's Now Playing, the
+//! play/pause key, and the pause AirPods send when they leave the ears.
 //!
-//! mpv has an integration of its own (`osdep/mac/remote_command_center.swift`)
-//! and it is built for mpv.app: its event helper refuses to start unless `NSApp`
-//! is mpv's own application class, which under libmpv it never is. What is left
-//! then is a listing that never learns a title, a position or a pause — Control
-//! Center showed "mpv" with mpv's icon, state "playing" from the first second —
-//! and buttons whose presses mpv turns into key events that nothing acts on.
-//! `input-media-keys=no` in the player's initial options is what keeps that
-//! half-listing off the screen; this file is what takes its place.
+//! mpv's own integration refuses to start unless `NSApp` is mpv's application class; under libmpv
+//! it leaves a listing that never learns a title or a position. `input-media-keys=no` in the
+//! player's initial options keeps that off the screen.
 //!
-//! The frontend owns the facts (`now-playing.svelte.ts`): it sends the title,
-//! the length, the position and the rate when any of them changes, and this
-//! side only hands them to `MPNowPlayingInfoCenter`. Commands travel the other
-//! way as a `frameplayer://remote` event, so that the verbs in `playback` answer
-//! them — the same verbs the keys and the buttons use, which is what makes a
-//! pause from the AirPods reach a television the player is casting to.
-//!
-//! The MediaPlayer framework is spoken to dynamically (`msg_send!`) rather than
-//! through a bindings crate: six selectors and three constants are not worth a
-//! dependency, and every one of them is checked here against the headers.
+//! The page (`now-playing.svelte.ts`) sends the facts; commands go back to it so that the verbs in
+//! `playback` answer them, which is what lets the AirPods pause a television.
 
 
 #[cfg(target_os = "macos")]
@@ -98,9 +83,8 @@ pub struct NowPlaying {
     pub artist: Option<String>,
     #[serde(default)]
     pub album: Option<String>,
-    /// The file whose cover to show — the same picture the audio screen shows
-    /// (`audio_meta::cover_bytes`). Read here rather than sent, so the cover
-    /// crosses no bridge on the frequent position reports.
+    /// The file whose cover to show (`audio_meta::cover_bytes`). Read here rather than sent, so the
+    /// cover crosses no bridge on the frequent position reports.
     #[serde(default)]
     pub artwork: Option<String>,
 }
@@ -233,9 +217,7 @@ fn apply(info: &NowPlaying, fresh: Option<(String, Option<Vec<u8>>)>) {
     );
 }
 
-/// Flip `isEnabled` on the named commands of the shared center. Main thread
-/// only. Selectors by name because this is the one place a list beats six
-/// lines of the same message.
+/// Flip `isEnabled` on the named commands of the shared center. Main thread only.
 #[cfg(target_os = "macos")]
 fn set_enabled(commands: &[&str], enabled: &[bool]) {
     let Some(center) = command_center() else {
@@ -272,8 +254,7 @@ fn install(emit: Emit) {
         return;
     };
 
-    // One handler per command, each a block the command copies and keeps, so
-    // nothing here has to outlive the call.
+    // The command copies the block and keeps it, so nothing here has to outlive the call.
     let handler = |command: &'static str, seek: bool| {
         let emit = emit.clone();
         block2::RcBlock::new(move |event: core::ptr::NonNull<AnyObject>| -> isize {
@@ -312,9 +293,8 @@ fn install(emit: Emit) {
     wire!(previousTrackCommand, "previous", false);
     wire!(changePlaybackPositionCommand, "seek", true);
 
-    // What is not answered is switched off, or Control Center offers it and
-    // nothing happens — the skip buttons in particular, which would otherwise
-    // replace next and previous.
+    // What is not answered is switched off, or Control Center offers it and nothing happens; the
+    // skip buttons would even replace next and previous.
     set_enabled(
         &[
             "skipForwardCommand",
@@ -349,10 +329,9 @@ pub fn start(emit: Emit) {
 #[cfg(target_os = "macos")]
 static LATEST: std::sync::Mutex<Option<(NowPlaying, std::time::Instant)>> = std::sync::Mutex::new(None);
 
-/// A report as it stands `after` it was made: the system counts on from the position it is given at
-/// the rate it is given, so a listing written again later (when the cover arrives) must say where
-/// playback is by then, or the readout steps back by the time the cover took. The page sends no
-/// report for a position that only advances. A paused report stays where it is.
+/// A report as it stands `after` it was made: the system counts on from the position it is given,
+/// so a listing written again when the cover arrives must say where playback is by then, or the
+/// readout steps back. A paused report stays where it is.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn moved_on(mut info: NowPlaying, after: std::time::Duration) -> NowPlaying {
     if !info.paused && info.rate > 0.0 {
@@ -362,10 +341,9 @@ fn moved_on(mut info: NowPlaying, after: std::time::Duration) -> NowPlaying {
     info
 }
 
-/// `now_playing_set`: what is playing, or that nothing is. On the main thread, as above, so the
-/// listing is written at once and a cover not read yet for `artwork` is read on a thread of its own
-/// (a file and maybe its folder: not for the thread that draws). It comes back to the main thread
-/// and joins the listing only if that file is still the one reported.
+/// `now_playing_set`: what is playing, or that nothing is. The listing is written at once; a cover
+/// not read yet is read on a thread of its own, comes back to the main thread and joins the listing
+/// only if that file is still the one reported.
 pub fn set(info: NowPlaying) {
     #[cfg(target_os = "macos")]
     {
@@ -385,9 +363,8 @@ pub fn set(info: NowPlaying) {
                     let latest = LATEST.lock().unwrap_or_else(|e| e.into_inner()).clone();
                     match latest.filter(|(i, _)| i.artwork.as_deref() == Some(path.as_str())) {
                         Some((info, at)) => apply(&moved_on(info, at.elapsed()), Some((path, bytes))),
-                        // Read for a file that is no longer the one reported: the cover is dropped,
-                        // and so is the note that it was read, or the file opened again would
-                        // never get one.
+                        // No longer the file reported: the cover is dropped, and so is the note
+                        // that it was read, or the file opened again would never get one.
                         None => {
                             let mut last = ARTWORK_FOR.lock().unwrap_or_else(|e| e.into_inner());
                             if last.as_deref() == Some(path.as_str()) {

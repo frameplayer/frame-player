@@ -1,16 +1,12 @@
 //! Fullscreen on macOS: one path for every way in, and the transition it takes.
 //!
-//! Every way in reaches the page's `toggleFullscreen`/`exitFullscreen` (chrome.svelte.ts): the
-//! double-click, F, Esc, the player's menu item, and now also the green button and AppKit's own menu
-//! item and shortcut, whose `toggleFullScreen:` (fullscreen.m) is handed to the page as the `fullscreen`
-//! event. The page hides the interface and asks its host layer (`host/window.ts`), which asks Skathi; that call has no sender and
-//! goes through.
+//! Every way in reaches the page's `toggleFullscreen`/`exitFullscreen` (chrome.svelte.ts), the green button and
+//! AppKit's own menu item and shortcut too: their `toggleFullScreen:` (fullscreen.m) is handed to the page as the
+//! `fullscreen` event. The page hides the interface and asks its host layer (`host/window.ts`).
 //!
-//! `FPUI_FS_ANIM`: `0` Skathi's fade through black (beta.5's default); `1` AppKit's animation both
-//! ways with mpv's drawable held (child.rs `freeze`); `custom`, the default, the live window's frame
-//! animated by us both ways through AppKit's custom-window hooks, with no snapshot, as bare mpv does
-//! (`FPUI_FS_EXIT=system`: AppKit's way out). The ~1 s holds once blamed on our way out came from the
-//! measurement's own screen grabs.
+//! `FPUI_FS_ANIM`: `0` Skathi's fade through black; `1` AppKit's animation both ways with mpv's drawable held
+//! (child.rs `freeze`); `custom`, the default, the live window's frame animated by us both ways through AppKit's
+//! custom-window hooks, with no snapshot (`FPUI_FS_EXIT=system`: AppKit's way out).
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,14 +35,12 @@ pub fn mode() -> Mode {
     })
 }
 
-/// What an installed beta does.
 const DEFAULT: Mode = Mode::Custom;
 
-/// Where fullscreen happens. `FPUI_FULLSCREEN=native`: a fullscreen Space of the window's own, macOS'
-/// way; `window`: the window fills the screen in the Space it is in (fullscreen.m, "without a Space"),
-/// which is what the picture does not freeze for. Unset: the viewer's setting (`set_space`), whose
-/// default is `window`. Needs a transition of ours (`mode` not the fade): the fade is Skathi's own
-/// `setFullscreen`, which knows the Space only.
+/// Where fullscreen happens. `FPUI_FULLSCREEN=native`: a fullscreen Space of the window's own;
+/// `window`: the window fills the screen in the Space it is in (fullscreen.m, "without a Space"),
+/// which does not freeze the picture. Unset: the viewer's setting (`set_space`), `window` by default.
+/// Needs a transition of ours: the fade is Skathi's own `setFullscreen`, which knows the Space only.
 pub fn kind_env() -> Option<bool> {
     match std::env::var("FPUI_FULLSCREEN").as_deref() {
         Ok("native") => Some(true),
@@ -172,8 +166,7 @@ pub fn want(on: bool) {
 
 /// The state the window is heading to while a transition runs or a request waits, `None` when idle
 /// (fullscreen.m `fpui_fs_target`). Read from the calling thread: the page's JavaScript runs on the main
-/// thread, where a hop to it would wait for itself (it timed out, measured); the state is written on the
-/// main thread only.
+/// thread, where a hop to it would wait for itself; the state is written on the main thread only.
 pub fn target() -> Option<bool> {
     match unsafe { fpui_fs_target() } {
         0 => Some(false),

@@ -1,18 +1,12 @@
-//! A trackpad pinch is the window's size, as in version 1 (window_shape.rs `pinch_frame`,
-//! macos_chrome.rs `watch_pinch`): the arithmetic here, the monitor that feeds it in pinch.m.
+//! A trackpad pinch is the window's size: the arithmetic here, the monitor that feeds it in pinch.m.
 //!
 //! Each step is the frame the gesture began with, scaled about its own center by the scale the
 //! gesture has accumulated, never the previous step scaled a little more: spread and brought back,
 //! the fingers put the window exactly where it was, and a step lost to a busy main thread costs
-//! nothing. The page's own handler did the opposite (the stub's `wheel` listener, still the path
-//! with `FPUI_PINCH=page`): every event scaled the bounds Skathi last published, which are a frame
-//! or more old, and the frame it asked for was set a turn of the main loop later. Two events inside
-//! one frame started from the same size, so the first was lost; the corner was moved by half of the
-//! growth asked for whether or not the size was granted, so at a limit the window slid sideways; and
-//! each step rounded on top of the last. Measured, pinch-resize notes.
+//! nothing. (`FPUI_PINCH=page`: the page's own handler.)
 //!
-//! Whole points, and never a frame the window already has: version 1's three crashes inside
-//! AppKit's `_setFrameCommon:` came from a fractional frame at the height the window already had.
+//! Whole points, and never a frame the window already has: AppKit's `_setFrameCommon:` crashes on a
+//! fractional frame at the height the window already has.
 
 use std::ffi::c_int;
 use std::sync::{Arc, OnceLock};
@@ -36,10 +30,9 @@ pub struct Frame {
 pub struct Pinched {
     pub frame: Frame,
     /// The scale the window took: `scale` as asked, or where the floor or the ceiling stopped it,
-    /// before rounding. The gesture carries this one on, not the one it asked for: at the limit the
-    /// fingers keep spreading while the window stands, and with that surplus banked, closing them
-    /// first paid it back before the window moved. Before rounding, or a slow pinch under half a
-    /// point a step would be dropped at every step and never add up.
+    /// before rounding. The gesture carries this one on, not the one it asked for, or fingers
+    /// spread past the limit would have to pay the surplus back before the window moves. Before
+    /// rounding, or a slow pinch under half a point a step would never add up.
     pub scale: f64,
 }
 
@@ -87,8 +80,8 @@ pub fn pinch_frame(start: Frame, scale: f64, min: (f64, f64), max: (f64, f64), h
     if ceiling < 1.0 && ceiling > 0.0 {
         scale *= ceiling;
     }
-    // The size first and the corner from the center it keeps, each rounded on its own: rounding four
-    // edges lets a size and a corner round apart, and a still edge tick.
+    // The size first and the corner from the center it keeps: rounding four edges lets a size and a
+    // corner round apart, and a still edge tick.
     let w = (start.w * scale).round();
     let h = (start.h * scale).round();
     let mut x = (start.x + start.w / 2.0 - w / 2.0).round();
@@ -146,15 +139,15 @@ extern "C" {
 }
 
 /// Whether the host takes the pinch (the default). `FPUI_PINCH=page` leaves it to the page's own
-/// handler, as before 2.0.0-beta.41, for measuring against.
+/// handler, for measuring against.
 pub fn native() -> bool {
     std::env::var("FPUI_PINCH").map_or(true, |v| v != "page")
 }
 
-/// The page's last word on what a pinch does (`window_pinch_mode`): the window's size, or whatever
-/// the page makes of it (the zoom), and the most of the screen's visible area the window may take
-/// each way (the mini player's half; 0 for none), and whether the edges a gesture begins at are kept
-/// (`hold`, the mini player's corner). `false` when the page has to see to it itself. Any thread.
+/// What a pinch does (`window_pinch_mode`): the window's size, or whatever the page makes of it (the
+/// zoom); the most of the screen's visible area the window may take each way (0 for none); and
+/// whether the edges a gesture begins at are kept (`hold`, the mini player's corner). `false` when
+/// the page has to see to it itself. Any thread.
 pub fn set_mode(resize: bool, max_share: f64, hold: bool) -> bool {
     if !native() {
         return false;
