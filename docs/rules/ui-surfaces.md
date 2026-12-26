@@ -2,8 +2,8 @@
 
 The settings sheet and the context menu, the start screen, tooltips, the OSD and the arithmetic that places anything floating.
 
-Part of the rule book: its short form, [`.claude/rules/ui-surfaces.md`](../../.claude/rules/ui-surfaces.md),
-carries each rule here in one paragraph (and [`CLAUDE.md`](../../CLAUDE.md) the
+Part of the rule book: its short form, [`.claude/rules/ui-surfaces.md`](../../.claude/rules/ui-surfaces.md)
+and the `ui-*.md` files beside it (one per surface), carries each rule here in one paragraph (and [`CLAUDE.md`](../../CLAUDE.md) the
 few that hold anywhere); this file carries the whole of it — the identifiers,
 the measurements and the failure the rule was written against.
 

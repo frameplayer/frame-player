@@ -22,18 +22,21 @@ const ROOT = resolve(process.argv[2] ?? join(import.meta.dirname, '..'));
 const DEFAULT_CEILING = 15_000;
 const CEILINGS = {
   'CLAUDE.md': 34_093,
-  '.claude/rules/build-and-release.md': 17_305,
+  '.claude/rules/build-and-release.md': 17_307,
   '.claude/rules/casting.md': 23_755,
-  '.claude/rules/mpv-playback.md': 27_796,
-  '.claude/rules/sources-and-privacy.md': 20_181,
-  '.claude/rules/ui-surfaces.md': 61_615,
-  '.claude/rules/v2-host.md': 62_059,
+  '.claude/rules/mpv-playback.md': 27_203,
+  '.claude/rules/sources-and-privacy.md': 20_033,
+  // Loaded with every file of version 2, or every component: kept well under the default.
+  '.claude/rules/ui-surfaces.md': 5_000,
+  '.claude/rules/v2-host.md': 5_000,
+  '.claude/rules/v2-style.md': 6_500,
   '.claude/rules/v2-plugins.md': 39_309,
-  '.claude/rules/window.md': 20_191,
+  '.claude/rules/window.md': 19_858,
 };
 
 /** Quotes known to lead nowhere, by the file they are in. Remove an entry with its correction. */
 const PENDING = {
+  'src-skathi/README.md': ['The corners are concentric'],
   'docs/ROADMAP-v2.md': ['The cutover', 'A second launch…'],
   'src-skathi/src/cast/convert.rs': ['Converting for the television'],
 };
@@ -241,17 +244,20 @@ for (const file of tracked) {
 // ---- the rule files: globs and sizes ---------------------------------------------------------------
 
 function globToRegExp(glob) {
-  const body = glob.replace(/\*\*\/|\*\*|\*|\?|\{|\}|,|[.+^$()|[\]\\]/g, (c) => {
+  const body = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (c) => {
     if (c === '**/') return '(?:.*/)?';
     if (c === '**') return '.*';
     if (c === '*') return '[^/]*';
     if (c === '?') return '[^/]';
-    if (c === '{') return '(?:';
-    if (c === '}') return ')';
-    if (c === ',') return glob.includes('{') ? '|' : ',';
     return `\\${c}`;
   });
   return new RegExp(`^${body}$`);
+}
+
+/** `{a,b}/c` as `a/c` and `b/c`, so that a dead name does not hide behind a live one. */
+function expand(glob) {
+  const m = /^(.*?)\{([^{}]*)\}(.*)$/.exec(glob);
+  return m ? m[2].split(',').flatMap((x) => expand(m[1] + x + m[3])) : [glob];
 }
 
 const rules = tracked.filter((f) => /^\.claude\/rules\/.*\.md$/.test(f));
@@ -260,9 +266,11 @@ for (const file of rules) {
   const text = read(file);
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
   for (const m of front.matchAll(/^\s*-\s*["']?(.*?)["']?\s*$/gm)) {
-    globs++;
-    const re = globToRegExp(m[1]);
-    if (!tracked.some((f) => re.test(f))) fail(file, null, null, `the path "${m[1]}" matches no file`);
+    for (const glob of expand(m[1])) {
+      globs++;
+      const re = globToRegExp(glob);
+      if (!tracked.some((f) => re.test(f))) fail(file, null, null, `the path "${glob}" matches no file`);
+    }
   }
 }
 for (const file of ['CLAUDE.md', ...rules]) {

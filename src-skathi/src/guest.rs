@@ -1,7 +1,7 @@
 //! Another window of the player: a second process ("Open in a new window", ROADMAP-v2 V2-13), a
 //! **guest**. Its data folder is its own, under the cache (`guests/<id>`): a copy of the settings,
 //! deleted when it ends. What it changes in the page's storage goes to the first player
-//! (`guest_save.rs`). The rules: .claude/rules/v2-host.md, "Another window of the player".
+//! (`guest_save.rs`). The rules: .claude/rules/v2-data.md, "Another window of the player".
 //!
 //! Told by its environment: `FP_GUEST_DIR` (its folder, which `commands::data_dir` and `cache_dir`
 //! answer with), `FP_GUEST_ROOT` (the folder all guests live in), `FP_GUEST_ORIGIN` (the first
