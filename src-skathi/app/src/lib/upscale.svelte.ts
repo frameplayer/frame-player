@@ -11,7 +11,7 @@
 import { demo } from './demo.svelte';
 import { join } from '$host/paths';
 import { command, getProperty, onRenderBusy } from '$host/mpv';
-import { hdrStatus, systemUpscalers, systemUpscalersActive } from '$host/system';
+import { hdrStatus, systemUpscalers, systemUpscalersActive, systemUpscalerTurnOn } from '$host/system';
 import { neuralSpeed, neuralWanted as tellWanted } from '$host/neural';
 import { currentMonitor } from '$host/window';
 
@@ -117,6 +117,12 @@ class Upscale {
 
   /// The peak RTX Video HDR converts to, as the NVIDIA app has it set; null until read, or where it cannot be.
   hdrPeak = $state<number | null>(null);
+
+  /// The host can turn them on in the driver itself (`nvidia_switch.rs`). Not once it tried and could not: the
+  /// panel then says where the switch is.
+  canTurnOn = $state(false);
+  turnOnFailed = $state(false);
+  turningOn = $state(false);
 
   get mode(): UpscaleMode {
     return modeInForce(this.chosen, this.caps);
@@ -318,14 +324,37 @@ export async function refreshUpscaleApplied() {
   const st = await systemUpscalersActive();
   if (seq !== appliedAsked) return;
   // A new object would wake everything that reads it for nothing.
+  if (st.canTurnOn !== upscale.canTurnOn) upscale.canTurnOn = st.canTurnOn;
   if (st.rtx !== upscale.applied.rtx || st.rtxHdr !== upscale.applied.rtxHdr) {
+    const was = upscale.applied;
     upscale.applied = { rtx: st.rtx, rtxHdr: st.rtxHdr };
+    // Switched on under a running film: the driver looks at the switch when a video processor is made.
+    if ((was.rtx === false && st.rtx) || (was.rtxHdr === false && st.rtxHdr)) remakeFilter();
     // The grain filter follows an upscaler that really runs.
     if (player.hasFile) void apply();
   }
   if (st.rtxHdrPeak !== upscale.hdrPeak) {
     upscale.hdrPeak = st.rtxHdrPeak;
     if (player.hasFile) void apply();
+  }
+}
+
+/// The panel offers to turn this one on in the driver.
+export function turnOnOffered(kind: 'rtx' | 'rtxHdr'): boolean {
+  return upscale.applied[kind] === false && upscale.canTurnOn && !upscale.turnOnFailed;
+}
+
+/// Turn RTX Video Super Resolution or RTX Video HDR on in the NVIDIA driver, for every program: only on a press.
+export async function turnOnInDriver(kind: 'rtx' | 'rtxHdr') {
+  if (upscale.turningOn || !turnOnOffered(kind)) return;
+  upscale.turningOn = true;
+  try {
+    const done = await systemUpscalerTurnOn(kind);
+    await refreshUpscaleApplied();
+    // The test frame has the last word: a driver that said yes and does nothing leaves the instructions.
+    upscale.turnOnFailed = !done || upscale.applied[kind] === false;
+  } finally {
+    upscale.turningOn = false;
   }
 }
 
@@ -491,6 +520,21 @@ async function applyFilter() {
     sentFilter = undefined;
     console.warn('upscaler: mpv refused the video-processor filter:', e);
   }
+}
+
+/// Take the video-processor filter out, for `apply` to put in anew: mpv keeps the running one when the same is
+/// added again.
+function remakeFilter() {
+  queue = queue.then(async () => {
+    if (!sentFilter) return;
+    try {
+      for (const args of vfCommands(sentFilter, null)) await command('vf', args);
+      sentFilter = null;
+    } catch (e) {
+      sentFilter = undefined;
+      console.warn('upscaler: mpv kept the video-processor filter:', e);
+    }
+  });
 }
 
 /**
@@ -675,7 +719,7 @@ export function upscaleStatus(fullscreen: boolean): string {
     if (isHdrTransfer(player.sourceTransfer)) return t('upscale.system_hdr_source');
     if (mode === 'rtx' && rtxTakes(player.decoded) === false) return t('upscale.rtx_size');
     if (!upscale.systemScale) return t('upscale.idle_screen');
-    if (mode === 'rtx' && upscale.applied.rtx === false) return t('upscale.rtx_not_applied');
+    if (mode === 'rtx' && upscale.applied.rtx === false) return t(turnOnOffered('rtx') ? 'upscale.nvidia_off' : 'upscale.rtx_not_applied');
     return t(`upscale.${mode}_note`);
   }
   if (upscale.neuralChosen && !upscale.neuralOut) return neuralStatus(fullscreen);
@@ -729,7 +773,7 @@ export function rtxHdrStatus(): string | null {
   if (!upscale.display.hdrOutput) return t(upscale.display.hdrCapable ? 'upscale.hdr_needs_output' : 'upscale.hdr_needs_display');
   const trc = player.sourceTransfer;
   if (isHdrTransfer(trc)) return t('upscale.hdr_source_hdr');
-  if (upscale.applied.rtxHdr === false) return t('upscale.hdr_not_applied');
+  if (upscale.applied.rtxHdr === false) return t(turnOnOffered('rtxHdr') ? 'upscale.nvidia_off' : 'upscale.hdr_not_applied');
   return null;
 }
 

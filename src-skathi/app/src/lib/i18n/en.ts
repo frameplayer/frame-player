@@ -865,6 +865,8 @@ export const en = {
   'upscale.apple_tip': 'VideoToolbox super resolution: the upscaler built into macOS',
   'upscale.rtx_note': 'Done by the NVIDIA driver; its strength is set in the NVIDIA app',
   'upscale.rtx_not_applied': 'The NVIDIA driver is not applying it. Turn it on in the NVIDIA app: System → Video → RTX Video Enhancements → Super Resolution',
+  'upscale.nvidia_off': 'It is off in the NVIDIA app. Turning it on applies to every program.',
+  'upscale.nvidia_turn_on': 'Turn on',
   'upscale.rtx_size': 'Not active: RTX upscaling takes video from 320 to 1440 lines high',
   'upscale.intel_note': 'Done by the Intel graphics driver',
   'upscale.apple_note': 'Done by macOS (VideoToolbox)',

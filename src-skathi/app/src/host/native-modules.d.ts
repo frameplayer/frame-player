@@ -40,7 +40,9 @@ declare module 'native:mpv' {
   export function systemUpscalers(): { rtx: boolean; rtxHdr: boolean; intel: boolean; apple?: boolean; appleMax?: { w: number; h: number } | null } | null | Promise<{ rtx: boolean; rtxHdr: boolean; intel: boolean; apple?: boolean; appleMax?: { w: number; h: number } | null } | null>;
   /** Whether the driver applies each now, from a test frame (Windows). Null: could not tell. `rtxHdrPeak`: in
    *  nits, as the NVIDIA app has it set. */
-  export const systemUpscalersActive: undefined | (() => { rtx: boolean | null; rtxHdr: boolean | null; rtxHdrPeak?: number | null } | null | Promise<{ rtx: boolean | null; rtxHdr: boolean | null; rtxHdrPeak?: number | null } | null>);
+  export const systemUpscalersActive: undefined | (() => { rtx: boolean | null; rtxHdr: boolean | null; rtxHdrPeak?: number | null; canTurnOn?: boolean } | null | Promise<{ rtx: boolean | null; rtxHdr: boolean | null; rtxHdrPeak?: number | null; canTurnOn?: boolean } | null>);
+  /** Windows: the driver's own switch, through the NVIDIA app's library. Whether it took. */
+  export const systemUpscalerTurnOn: undefined | ((kind: 'rtx' | 'rtxHdr') => Promise<boolean>);
   export function debugLogState(): { verbose: boolean; since: number | null; from_env: boolean };
   export function debugLogSet(on: boolean): { verbose: boolean; since: number | null; from_env: boolean };
   /** logs.rs: created, last session's kept as `mpv.prev.log`. */

@@ -82,17 +82,30 @@ export async function systemUpscalers(): Promise<{
  * Whether the NVIDIA driver applies its upscaler and its SDR-to-HDR conversion right now, found by processing
  * a test frame: the driver accepts the request either way, and does nothing while "RTX Video Enhancements" is
  * off in the NVIDIA app. Null for what could not be told, which is not "switched off". `rtxHdrPeak`: the
- * NVIDIA app's "Peak brightness", in nits.
+ * NVIDIA app's "Peak brightness", in nits. `canTurnOn`: `systemUpscalerTurnOn` has a way here.
  */
-export async function systemUpscalersActive(): Promise<{ rtx: boolean | null; rtxHdr: boolean | null; rtxHdrPeak: number | null }> {
+export async function systemUpscalersActive(): Promise<{ rtx: boolean | null; rtxHdr: boolean | null; rtxHdrPeak: number | null; canTurnOn: boolean }> {
   count('system.systemUpscalersActive');
   const known = (v: unknown) => (typeof v === 'boolean' ? v : null);
   const nits = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
   try {
     const st = await mpv.systemUpscalersActive?.();
-    return { rtx: known(st?.rtx), rtxHdr: known(st?.rtxHdr), rtxHdrPeak: nits(st?.rtxHdrPeak) };
+    return { rtx: known(st?.rtx), rtxHdr: known(st?.rtxHdr), rtxHdrPeak: nits(st?.rtxHdrPeak), canTurnOn: st?.canTurnOn === true };
   } catch {
-    return { rtx: null, rtxHdr: null, rtxHdrPeak: null };
+    return { rtx: null, rtxHdr: null, rtxHdrPeak: null, canTurnOn: false };
+  }
+}
+
+/**
+ * Turn one of them on in the NVIDIA driver, as the NVIDIA app's own switch does: for every program, and it stays.
+ * False when it could not be done (`nvidia_switch.rs`).
+ */
+export async function systemUpscalerTurnOn(kind: 'rtx' | 'rtxHdr'): Promise<boolean> {
+  count('system.systemUpscalerTurnOn');
+  try {
+    return (await mpv.systemUpscalerTurnOn?.(kind)) === true;
+  } catch {
+    return false;
   }
 }
 

@@ -29,6 +29,9 @@ pub mod vsync_pace;
 /// Which of the drivers' video processors (`d3d11vpp`'s vendor extensions) the adapter accepts.
 #[path = "upscalers.rs"]
 pub mod upscalers;
+/// RTX Video's switches in the driver.
+#[path = "nvidia_switch.rs"]
+pub mod nvidia_switch;
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};

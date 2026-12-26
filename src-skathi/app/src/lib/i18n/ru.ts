@@ -874,6 +874,8 @@ export const ru = {
   'upscale.apple_tip': 'Суперразрешение VideoToolbox — повышение чёткости, встроенное в macOS',
   'upscale.rtx_note': 'Выполняет драйвер NVIDIA; сила задаётся в приложении NVIDIA',
   'upscale.rtx_not_applied': 'Драйвер NVIDIA его не применяет. Включите в приложении NVIDIA: «System» → «Video» → «RTX Video Enhancements» → «Super Resolution»',
+  'upscale.nvidia_off': 'Выключено в приложении NVIDIA. Включится для всех программ.',
+  'upscale.nvidia_turn_on': 'Включить',
   'upscale.rtx_size': 'Сейчас не работает: RTX берёт видео высотой от 320 до 1440 строк',
   'upscale.intel_note': 'Выполняет графический драйвер Intel',
   'upscale.apple_note': 'Выполняет macOS (VideoToolbox)',

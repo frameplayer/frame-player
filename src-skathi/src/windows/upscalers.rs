@@ -221,9 +221,27 @@ pub fn hdr_peak(raw: Option<u32>) -> Option<u32> {
     raw.filter(|p| (100..=10_000).contains(p))
 }
 
+/// The two switches as numbers and the peak, as they stand in the registry.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RawSwitches {
+    pub vsr: u32,
+    pub hdr: u32,
+    pub hdr_peak: Option<u32>,
+}
+
+impl RawSwitches {
+    fn read(self) -> Switches {
+        Switches { vsr: self.vsr != 0, hdr: self.hdr != 0, hdr_peak: hdr_peak(self.hdr_peak) }
+    }
+}
+
+pub fn switches(vendor: u32, device: u32, name: &str) -> Option<Switches> {
+    raw_switches(vendor, device, name).map(RawSwitches::read)
+}
+
 /// The settings under the adapter's key: the one whose `MatchingDeviceId` names the vendor and device
 /// and whose `DriverDesc` is the adapter's name. `None` when no key matches.
-pub fn switches(vendor: u32, device: u32, name: &str) -> Option<Switches> {
+fn raw_switches(vendor: u32, device: u32, name: &str) -> Option<RawSwitches> {
     let class = windows_registry::LOCAL_MACHINE.open(r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}").ok()?;
     let id = format!("ven_{vendor:04x}&dev_{device:04x}");
     for sub in class.keys().ok()? {
@@ -233,10 +251,10 @@ pub fn switches(vendor: u32, device: u32, name: &str) -> Option<Switches> {
         let Ok(k) = class.open(&sub) else { continue };
         let matches = k.get_string("MatchingDeviceId").is_ok_and(|m| m.to_ascii_lowercase().contains(&id)) && k.get_string("DriverDesc").is_ok_and(|d| d == name);
         if matches {
-            return Some(Switches {
-                vsr: k.get_u32("_User_Global_VAL_SuperResolution").unwrap_or(0) != 0,
-                hdr: k.get_u32("_User_Global_VAL_TrueHDR").unwrap_or(0) != 0,
-                hdr_peak: hdr_peak(k.get_u32("_User_Global_VAL_TrueHDR_P").ok()),
+            return Some(RawSwitches {
+                vsr: k.get_u32("_User_Global_VAL_SuperResolution").unwrap_or(0),
+                hdr: k.get_u32("_User_Global_VAL_TrueHDR").unwrap_or(0),
+                hdr_peak: k.get_u32("_User_Global_VAL_TrueHDR_P").ok(),
             });
         }
     }
@@ -264,11 +282,13 @@ static ACTIVE_LOCK: Mutex<()> = Mutex::new(());
 pub struct Now {
     pub active: Active,
     pub hdr_peak: Option<u32>,
+    /// `turn_on` has a way here.
+    pub can_turn_on: bool,
 }
 
 impl Now {
     pub fn to_json(self) -> Value {
-        json!({ "rtx": self.active.rtx, "rtxHdr": self.active.rtx_hdr, "rtxHdrPeak": self.hdr_peak })
+        json!({ "rtx": self.active.rtx, "rtxHdr": self.active.rtx_hdr, "rtxHdrPeak": self.hdr_peak, "canTurnOn": self.can_turn_on })
     }
 }
 
@@ -284,6 +304,7 @@ pub fn system_upscalers_active() -> Now {
         switches(d.VendorId, d.DeviceId, &String::from_utf16_lossy(&d.Description[..len]))
     });
     let hdr_peak = sw.and_then(|s| s.hdr_peak);
+    let can_turn_on = sw.is_some() && one_nvidia() && super::nvidia_switch::library().is_some();
     match unsafe { measure_active(&adapter, PROBE_IN, PROBE_OUT) } {
         Ok((probe, r, note)) => {
             let a = combine(probe, sw.map(|s| (s.vsr, s.hdr)));
@@ -294,13 +315,36 @@ pub fn system_upscalers_active() -> Now {
                 r.gray_nits,
                 r.ms
             );
-            Now { active: a, hdr_peak }
+            Now { active: a, hdr_peak, can_turn_on }
         }
         Err(e) => {
             eprintln!("[fpui] system upscalers active: unknown ({e}); switches {sw:?}");
-            Now { active: Active::default(), hdr_peak }
+            Now { active: Active::default(), hdr_peak, can_turn_on }
         }
     }
+}
+
+/// The driver's library is asked about its first card: with two NVIDIA ones that may not be the picture's.
+fn one_nvidia() -> bool {
+    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return false };
+    let cards = (0..).map_while(|i| unsafe { factory.EnumAdapters1(i) }.ok());
+    cards.filter(|a| unsafe { a.GetDesc1() }.is_ok_and(|d| d.VendorId == NVIDIA)).count() == 1
+}
+
+/// Turn RTX Video Super Resolution (`rtx`) or RTX Video HDR (`rtxHdr`) on in the driver, for every program
+/// (`nvidia_switch.rs`). Whether it took; a processor made before keeps what it had.
+pub fn turn_on(name: &str) -> bool {
+    use super::nvidia_switch::{turn_on, Switch};
+    let Some(switch) = Switch::from_name(name) else { return false };
+    let _one = ACTIVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if !one_nvidia() {
+        return false;
+    }
+    let raw = unsafe { adapter(super::adapter_in_use()).and_then(|(_, a)| a.GetDesc1().ok()) }.and_then(|d| {
+        let len = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
+        raw_switches(d.VendorId, d.DeviceId, &String::from_utf16_lossy(&d.Description[..len]))
+    });
+    raw.is_some_and(|r| turn_on(switch, if switch == Switch::Vsr { r.vsr } else { r.hdr }))
 }
 
 /// The synthetic NV12 (studio range) test frame: a soft gradient with hard-edged blocks, thin lines and
@@ -638,9 +682,9 @@ mod tests {
         assert_eq!(hdr_peak(Some(0)), None);
         assert_eq!(hdr_peak(Some(50)), None);
         assert_eq!(hdr_peak(Some(0x8000_0001)), None);
-        let now = Now { active: Active { rtx: Some(true), rtx_hdr: Some(false) }, hdr_peak: Some(650) };
-        assert_eq!(now.to_json(), json!({ "rtx": true, "rtxHdr": false, "rtxHdrPeak": 650 }));
-        assert_eq!(Now::default().to_json(), json!({ "rtx": null, "rtxHdr": null, "rtxHdrPeak": null }));
+        let now = Now { active: Active { rtx: Some(true), rtx_hdr: Some(false) }, hdr_peak: Some(650), can_turn_on: true };
+        assert_eq!(now.to_json(), json!({ "rtx": true, "rtxHdr": false, "rtxHdrPeak": 650, "canTurnOn": true }));
+        assert_eq!(Now::default().to_json(), json!({ "rtx": null, "rtxHdr": null, "rtxHdrPeak": null, "canTurnOn": false }));
     }
 
     #[test]
