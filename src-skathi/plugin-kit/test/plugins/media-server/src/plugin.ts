@@ -10,7 +10,7 @@ export default definePlugin({
   start: () => server.load(),
 
   // A film from the history: its address may have changed since.
-  async open({ key, source }) {
+  async open({ key, source, variant }) {
     // Of a server they have since left.
     if (source !== server.id) return;
     const mine = server.session;
@@ -18,7 +18,7 @@ export default definePlugin({
     const [item, episodes] = await Promise.all([server.call<Item>(`/api/items/${key}`), server.season(key)]);
     // Or left, or signed out, while it answered: `film` would name the new one's address, or no token.
     if (source !== server.id || mine !== server.session) return;
-    return { key, title: item.title, group: item.group, episodes, ...server.film(key), resume: { position: item.position, updatedAt: item.watched } };
+    return { key, title: item.title, group: item.group, episodes, ...server.film(key, variant), resume: { position: item.position, updatedAt: item.watched } };
   },
 
   async playback(event) {

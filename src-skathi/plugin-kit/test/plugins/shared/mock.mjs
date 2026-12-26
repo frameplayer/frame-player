@@ -62,7 +62,7 @@ function send(req, res, file) {
   stream.pipe(res);
 }
 
-/** `answer(request)` gives `{ status?, json?, png?, file?, headers? }` or `null` for 404. `delay`: milliseconds before each. */
+/** `answer(request)` gives `{ status?, json?, text?, png?, file?, headers? }` or `null` for 404. `delay`: milliseconds before each. */
 export function serve(port, answer, { delay = 0 } = {}) {
   const server = createServer((req, res) => {
     handle(req, res).catch((e) => {
@@ -84,8 +84,8 @@ export function serve(port, answer, { delay = 0 } = {}) {
     if (delay) await new Promise((done) => setTimeout(done, delay));
     const a = answer({ method: req.method, path: url.pathname, query: url.searchParams, headers: req.headers, json }) ?? { status: 404, json: { error: 'not found' } };
     if (a.file) return send(req, res, a.file);
-    res.writeHead(a.status ?? 200, { 'content-type': a.png ? 'image/png' : 'application/json', ...(a.png ? { 'cache-control': 'max-age=3600' } : {}), ...a.headers });
-    res.end(a.png ?? JSON.stringify(a.json ?? {}));
+    res.writeHead(a.status ?? 200, { 'content-type': a.png ? 'image/png' : a.text ? 'text/plain; charset=utf-8' : 'application/json', ...(a.png ? { 'cache-control': 'max-age=3600' } : {}), ...a.headers });
+    res.end(a.png ?? a.text ?? JSON.stringify(a.json ?? {}));
   };
   return new Promise((done) => server.listen(port, '127.0.0.1', () => done(server)));
 }

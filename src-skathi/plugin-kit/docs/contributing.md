@@ -22,7 +22,7 @@ trying a change to the kit, not for copying: a plugin to learn from is
 
 | Plugin | What it covers | Its server |
 |---|---|---|
-| `media-server` | an address the viewer gives, a sign-in, secrets, the settings, series, what is told about playback | `localhost:47811`, name and password `guest` |
+| `media-server` | an address the viewer gives, a sign-in, secrets, the settings, series, what is told about playback, a film's variants in both track menus | `localhost:47811`, name and password `guest` |
 | `public-archive` | a host named in `plugin.json`, a search, pages of a long grid | `localhost:47812` |
 
 To see one in the player, start its server with a film of yours, which is what every title then plays:
@@ -30,6 +30,8 @@ To see one in the player, start its server with a film of yours, which is what e
 ```bash
 bun test/plugins/media-server/server.mjs 47811 film.mp4
 ```
+
+(a second film after it is the version with subtitles in the picture),
 
 and in a second terminal build the plugin at every change, with Settings → Plugins → Developer mode switched on in the
 player:

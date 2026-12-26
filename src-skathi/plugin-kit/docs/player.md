@@ -152,6 +152,45 @@ What a plugin can count on, and what it is held to. Every limit here is the play
     };
   },
   ```
+- **Subtitles that are streams of their own.** `Film.subtitles` is for files that fit the stream that plays. Subtitles
+  made for another release, or drawn into the picture of another stream, are variants with `kind: 'subtitle'`: the
+  subtitle menu lists them over the tracks of the stream, and choosing one goes as for any variant.
+
+  ```ts
+  variants: [
+    { id: 'dub', label: 'Studio dub', lang: 'en' },
+    { id: 'raw', label: 'No subtitles', kind: 'subtitle', off: true },
+    { id: 'tv', label: 'TV release, in the picture', lang: 'en', kind: 'subtitle' },
+    { id: 'disc', label: 'Disc release, Japanese sound', lang: 'en', kind: 'subtitle' },
+  ],
+  variant: 'raw',
+  ```
+
+  - **Say what else changes in the `label`.** Another stream may have another sound or only the original one; the player
+    keeps the viewer's audio language where the new stream has it, and neither asks nor warns.
+  - **A subtitle variant stands for one track of its stream**: the one the film returned for it names in `subtitle`, or
+    the first. That track is not listed a second time, and choosing the variant turns it on, over the subtitles the viewer
+    had before. Its other tracks are listed under it. Name it every time: opened again from the history, a film that
+    names none goes by what the viewer last chose in the player, an earlier Off among it.
+  - **For subtitles in the picture say `subtitle: false`** in the film returned. A stream with no subtitle track and no
+    `subtitles` is taken for one by itself; one that has tracks as well is not.
+  - **Off** turns the track off. Mark the stream with a clean picture `off: true`, and Off switches to it from subtitles
+    in the picture; one of `kind: 'subtitle'` is then the menu's Off and has no row of its own. The mark may stand on a
+    variant of the audio menu instead. Without one, Off leaves subtitles in the picture where they are.
+    `playback` hears a `track` with `place: null` first, and then `open` is asked for that variant.
+  - **`variant` is still one id**, of the stream that plays, whichever menu lists it, and not always the entry ticked: with
+    another track of that stream on, or none, the subtitle menu ticks that track, or Off. While a subtitle variant plays, the
+    audio menu ticks no variant but the stream's own track, and the other way round. A service with a stream for every
+    pair of dub and subtitles gives each menu the streams that make sense beside the one that plays.
+  - The subtitle keys go through the tracks of the stream that plays and load no other; the on/off key does what Off does.
+
+  A player before `2.0.0-beta.126` lists every variant in the audio menu, so a label has to make sense there too. To leave
+  them out for it:
+
+  ```ts
+  const beta = Number(/^2\.0\.0-beta\.(\d+)$/.exec(app.version)?.[1] ?? Infinity);
+  const listed = beta >= 126 ? variants : variants.filter((v) => v.kind !== 'subtitle');
+  ```
 - **Watching together.** A room is told nothing of your film until its viewer agrees to it, once for the plugin; then it
   sees the title, the length and the plugin's name, and never the address. Set `shareable: true` on a film whose `key` and
   `source` mean the same for every viewer and hold nothing private (a server's address, a token and an account's number

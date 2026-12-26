@@ -1,5 +1,5 @@
-// A personal media server, pretended: `bun server.mjs [port] [film.mp4]`. Name "guest", password "guest".
-// Every film and episode is the file given.
+// A personal media server, pretended: `bun server.mjs [port] [film.mp4] [subtitled.mp4]`. Name "guest", password "guest".
+// Every film and episode is the file given; its version with subtitles in the picture is the second, when there is one.
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { film, picture, serve } from '../shared/mock.mjs';
@@ -7,7 +7,9 @@ import { film, picture, serve } from '../shared/mock.mjs';
 const SERIES = Array.from({ length: 12 }, (_, n) => ({ ...film(n * 3 + 1), id: `s${n}`, title: `${film(n * 3 + 1).title}: the series`, series: true, seasons: 1 + (n % 4) }));
 const FILMS = Array.from({ length: 400 }, (_, n) => film(n));
 
-export function start(port = 47811, { stream = null, ...options } = {}) {
+const clock = (s) => new Date(s * 1000).toISOString().slice(11, 19);
+
+export function start(port = 47811, { stream = null, subtitled = stream, ...options } = {}) {
   const tokens = new Set();
   /** Seconds watched and when, by film or episode. */
   const then = Date.now() - 86_400_000;
@@ -33,7 +35,8 @@ export function start(port = 47811, { stream = null, ...options } = {}) {
     }
     if (!tokens.has(String(headers.authorization ?? '').replace('Bearer ', ''))) return { status: 401, json: { error: 'sign in first' } };
 
-    if (stream && path.startsWith('/stream/')) return { file: stream };
+    if (stream && path.startsWith('/stream/')) return { file: query.get('version') === 'tv' ? subtitled : stream };
+    if (path.startsWith('/subs/')) return { text: Array.from({ length: 600 }, (_, i) => `${i + 1}\n${clock(i * 5)},000 --> ${clock(i * 5 + 4)},000\nThe disc's line ${i + 1}\n`).join('\n') };
     if (path === '/api/home') {
       const started = [...positions.keys()].map((id) => FILMS.find((f) => f.id === id)).filter(Boolean);
       return {
@@ -77,6 +80,6 @@ export function start(port = 47811, { stream = null, ...options } = {}) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = +(process.argv[2] ?? 47811);
-  await start(port, { stream: process.argv[3] });
+  await start(port, { stream: process.argv[3], subtitled: process.argv[4] });
   console.log(`a pretended media server at http://localhost:${port}, name "guest", password "guest"`);
 }

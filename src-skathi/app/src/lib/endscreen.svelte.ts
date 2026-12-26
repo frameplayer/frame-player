@@ -37,6 +37,7 @@ import { startsWellBefore } from './skip-asked';
 import { jumpToChapter, openEntry, playback, seekToTime } from './playback.svelte';
 import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './player.svelte';
 import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbor, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
+import { onSwitchOver, switchPending } from './plugins/variants.svelte';
 import { step } from './step-engine.svelte';
 import { wire } from './sync/wire.svelte';
 
@@ -356,6 +357,10 @@ let endHandled = false;
 /// The end handled last had no next entry: only such an end is handled again when the queue grows (`onFolderGrew`),
 /// not one that had a next entry and was left without a countdown on purpose (auto-advance off at the time).
 let endWithoutNext = false;
+/// The countdown to the next film was held back, or stopped, for another stream of this one (`switchPending`).
+let endHeld = false;
+/// The same of an offer of it on the credits.
+let offerHeld = false;
 
 /// Take the skip offer — from the button or from Enter, which is why it is a
 /// function and not an inline handler.
@@ -425,6 +430,11 @@ function waitOf(hint: SkipHint): ReturnType<typeof waitFor> {
   // television gets ready, and the next episode opened under it would go to
   // the television in the middle of its hand-over.
   if (playback.session) return button('a cast session');
+  // The viewer waits for this film in another voice or with other subtitles.
+  if (hint.entry && switchPending()) {
+    offerHeld = true;
+    return button('another stream of this film is on its way');
+  }
   if (roomHolds()) return button('a room somebody else drives');
   const { skipIntro, skipCredits, keepFirstIntro, autoAdvance } = playlist;
   return waitFor(hint, { skipIntro, skipCredits, keepFirstIntro, autoAdvance, first: firstEpisode(path), always: alwaysSkips(path) });
@@ -576,10 +586,29 @@ export function dropAutoSkip() {
 }
 
 export function cancelAdvance() {
+  endHeld = false;
   clearTimeout(advanceTimer);
   clearInterval(secondsTimer);
   endOfFile.advancing = false;
 }
+
+/// Another stream of the film was asked for: a countdown under way stops, and starts again if none comes.
+export function holdAdvance() {
+  const held = endHeld || endOfFile.advancing;
+  cancelAdvance();
+  endHeld = held;
+}
+
+onSwitchOver(() => {
+  // Its time on screen ran out meanwhile: the offer is first shown from here, as when the next file comes late.
+  if (offerHeld && !endOfFile.hint) endOfFile.nextLate = playback.position;
+  offerHeld = false;
+  if (!endHeld) return;
+  endHeld = false;
+  if (!endHandled || endOfFile.dismissed || !player.eofReached) return;
+  endHandled = false;
+  onReachedEnd();
+});
 
 /// Open what the end screen offers: its buttons, and Enter. Through the verb, as
 /// the queue's rows are: a room and a television have their say.
@@ -622,6 +651,11 @@ export function onReachedEnd() {
     if (prev) await ensurePoster(prev.path);
   })();
   if (!next || !playlist.autoAdvance || roomHolds()) return;
+  // The viewer waits for this film in another voice or with other subtitles: its end comes again with that stream.
+  if (switchPending()) {
+    endHeld = true;
+    return;
+  }
   endOfFile.advancing = true;
   endOfFile.seq++;
   clearTimeout(advanceTimer);
@@ -632,6 +666,11 @@ export function onReachedEnd() {
   advanceTimer = setTimeout(() => {
     clearInterval(secondsTimer);
     endOfFile.advancing = false;
+    // The plugin's own replacement, which no choice of the viewer's announced.
+    if (switchPending()) {
+      endHeld = true;
+      return;
+    }
     // Re-read rather than closing over `next`: the countdown outlives several
     // frames, and the queue can be edited from the panel while it runs.
     const target = neighbor(1);
@@ -709,6 +748,7 @@ export function resetSkipGuard() {
   endOfFile.auto = null;
   endOfFile.autoRefused = [];
   endOfFile.nextLate = null;
+  offerHeld = false;
   lackedNextAt = null;
   travel = null;
   carriedTo = null;

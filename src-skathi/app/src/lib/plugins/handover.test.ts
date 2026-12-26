@@ -20,12 +20,17 @@ describe('a stream that takes over', () => {
     expect(variantsAfter(from, { variants: [{ id: 'c', label: 'C' }], variant: 'c' }, 'b')).toEqual({ variants: [{ id: 'c', label: 'C' }], variant: 'c' });
   });
 
-  it('keeps the viewer’s tracks, but for the sound another variant names', () => {
+  it('keeps the viewer’s tracks, but for what another variant is of and names', () => {
     const track = { lang: 'en', title: null, codec: 'aac', forced: false, index: 0 };
-    const carried = { audio: track, sub: 'no' as const, files: [] };
-    expect(tracksAfter(carried, { variantChanged: true, audioNamed: true })).toEqual({ sub: 'no', files: [] });
-    expect(tracksAfter(carried, { variantChanged: true, audioNamed: false })).toEqual(carried);
-    expect(tracksAfter(carried, { variantChanged: false, audioNamed: true })).toEqual(carried);
+    const carried = { audio: track, sub: track, files: [] };
+    const over = { variantChanged: true, kind: 'audio' as const, audioNamed: true, subtitleNamed: true };
+    expect(tracksAfter(carried, over)).toEqual({ sub: track, files: [] });
+    expect(tracksAfter(carried, { ...over, audioNamed: false })).toEqual(carried);
+    expect(tracksAfter(carried, { ...over, variantChanged: false })).toEqual(carried);
+    expect(tracksAfter(carried, { ...over, kind: 'subtitle' })).toEqual({ audio: track, files: [] });
+    expect(tracksAfter(carried, { ...over, kind: 'subtitle', subtitleNamed: false })).toEqual(carried);
+    // Off is a choice too, also from a stream that had no track to say so by.
+    expect(tracksAfter({ files: [] }, { ...over, kind: 'off' })).toEqual({ sub: 'no', files: [] });
   });
 
   it('is the plugin’s to ask for only of its own film, as it plays', () => {

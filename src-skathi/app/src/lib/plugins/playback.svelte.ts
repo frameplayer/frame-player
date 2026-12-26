@@ -13,7 +13,7 @@
  * the viewer watches never reaches a plugin, by name, by position or by the fact of it.
  *
  * **One stream may take over from another of the same film** (`handOver`): the viewer chose another variant of it
- * in the audio menu, or its plugin replaced a stream (`player.replace`). The film goes on from where it is, with
+ * in the audio or the subtitle menu, or its plugin replaced a stream (`player.replace`). The film goes on from where it is, with
  * its pause, its queue and the viewer's tracks; a replacement that does not open gives way to the stream before it,
  * once.
  *
@@ -21,7 +21,8 @@
  * card, or to follow a film of its own that has just ended; never by itself over what is watched.
  */
 import { onBeforeQuit } from '$lib/before-quit';
-import { cancelAdvance } from '$lib/endscreen.svelte';
+import { holdAdvance } from '$lib/endscreen.svelte';
+import { frameStep } from '$lib/frame-step.svelte';
 import { ownRecordOf } from '$lib/history.svelte';
 import { locale, t } from '$lib/i18n.svelte';
 import { opening } from '$lib/open.svelte';
@@ -37,7 +38,7 @@ import { whereNow } from '$lib/undo-log';
 import { capabilitiesCopy } from './capabilities';
 import { addressesOf, asObject, loadOptions, loggedForms, mpvAddress, readOpen, seasonEntries, seasonOf, type FilmQueue, type OpenRequest } from './film';
 import { accessOf, may } from './grants';
-import { carriedPlace, replaceRefused, tracksAfter, variantsAfter } from './handover';
+import { carriedPlace, pickedStill, replaceRefused, tracksAfter, variantsAfter, withPicked } from './handover';
 import { logLine } from './log';
 import { dropPluginNotice, showPluginNotice } from './notice.svelte';
 import { readRefusal } from './refusal';
@@ -45,9 +46,9 @@ import { decideStart } from './resume-decision';
 import { forgetGestures, keepPress, manager, mayRun, noteGesture, pluginById, pressStands, setCall } from './runtime.svelte';
 import { leaveForAnotherFilm, parkPluginSection } from './section.svelte';
 import { seam } from './seam';
-import { addPluginSource, addressOfOpening, isPluginRef, setFilmReader, type FilmToRead, carriedSecrets, lastSeasonOf, noteCarried, noteQueuedTitle, queuedTitleOf, rememberSeason, onPluginTrackPicked, parsePluginRef, pluginRef, pluginSourceOf, setPluginOpener, type CarriedTracks, type PickedTrack, type PluginSource, type RefOpened } from './sources';
+import { addPluginSource, addressOfOpening, isPluginRef, setFilmReader, type FilmToRead, carriedSecrets, lastSeasonOf, noteCarried, noteQueuedTitle, queuedTitleOf, rememberSeason, onPluginTrackPicked, parsePluginRef, pluginRef, pluginSourceOf, setPluginOpener, type CarriedTracks, type PickedTrack, type PluginSource, type RefOpened, type TrackWords } from './sources';
 import type { PluginRecord } from './types';
-import { filmVariants, mayHandOver, showVariants } from './variants.svelte';
+import { filmVariants, mayHandOver, setSwitchPending, showVariants, switchOver } from './variants.svelte';
 import { pluginName } from './words';
 
 /** How often the plugin is told where its film is while it plays. */
@@ -75,6 +76,17 @@ let position = 0;
 let duration = 0;
 let told = 0;
 let ended = false;
+/**
+ * When it was last paused, and whether that was its end's doing: mpv pauses there by itself (`keep-open`). Only what
+ * was seen to happen counts: of an end that a paused film is taken to mpv says nothing (measured on 0.41; the mirror
+ * learns of it by its sweep), and that pause is the viewer's.
+ */
+let pausedAt = -Infinity;
+let endPaused = false;
+/** The two reports of an end, the pause and the end itself, come together, in either order. */
+const END_PAUSE_MS = 250;
+/** The film stands at its end, where mpv paused it and not the viewer. */
+const pausedByEnd = (): boolean => player.eofReached && endPaused && !frameStep.reverse;
 /** The film is loaded and its plugin has not been told yet: it is told once mpv says where it is and how long. */
 let starting = false;
 let startTimer: ReturnType<typeof setTimeout> | undefined;
@@ -112,7 +124,9 @@ export function pluginLoadFailed(): void {
 }
 
 /** A replacement handed to mpv and not loaded yet, and the stream to go back to when it never is, with the viewer's tracks of it: once. */
-let trial: { source: PluginSource; back: PluginSource; tracks: CarriedTracks | undefined; season: Films | null } | null = null;
+let trial: Trial | null = null;
+/** `picked`: what they chose while that one was on its way and is not carried out yet. */
+type Trial = { source: PluginSource; back: PluginSource; tracks: CarriedTracks | undefined; picked: PluginSource['picked']; season: Films | null };
 /** Going back to the stream before, by its own open. */
 let goingBack: Attempt | null = null;
 
@@ -129,12 +143,12 @@ export function replacementFailed(): boolean {
     goingBack = null;
     return false;
   }
-  void goBack(failed.source, failed.back, failed.tracks, failed.season);
+  void goBack(failed.source, failed);
   return true;
 }
 
 /** The stream `back` again, at the place and with the pause of the replacement that did not open. */
-async function goBack(failed: PluginSource, back: PluginSource, tracks: CarriedTracks | undefined, season: Films | null): Promise<void> {
+async function goBack(failed: PluginSource, { back, tracks, picked, season }: Trial): Promise<void> {
   const record = pluginById(back.plugin);
   logLine(back.plugin, 'warn', 'the stream that was to take over did not open: back to the one before');
   if (record) showOsd(t('plugin.switch_back', { name: pluginName(record, locale()) }));
@@ -146,6 +160,7 @@ async function goBack(failed: PluginSource, back: PluginSource, tracks: CarriedT
     start: failed.start,
     replaces: failed.session,
     carried: tracks,
+    picked: picked || failed.picked ? { ...picked, ...failed.picked } : undefined,
   };
   replacedBy.set(failed, source.session);
   // Said here and not when the load is over: whichever of the two is first, the failed one ends before it.
@@ -157,7 +172,7 @@ async function goBack(failed: PluginSource, back: PluginSource, tracks: CarriedT
   runs.set(source, run);
   addPluginSource(source);
   try {
-    await load(source, run, () => carryPlace(source.start.pos, source.start.dur), season, false);
+    await load(source, run, () => carryPlace(source.start.pos, source.start.dur).then(() => false), season, false);
   } catch (e) {
     logLine(back.plugin, 'warn', `the stream before did not come back: ${e instanceof Error ? e.message : String(e)}`);
     if (!run.stale) {
@@ -293,7 +308,10 @@ function watchStart(source: PluginSource): void {
 const failedOnes = new WeakSet<PluginSource>();
 
 /** The viewer picked a track of the film in the player (`tracks.svelte.ts`): its plugin hears which, to remember it. */
-function trackPicked(track: PickedTrack): void {
+function trackPicked(track: PickedTrack, words: TrackWords): void {
+  // Another stream of it is on its way, and opens with its own: this is newer, and is for that one.
+  const next = incoming();
+  if (next) next.picked = { ...next.picked, [track.kind === 'audio' ? 'audio' : 'sub']: words };
   if (playing) void send(playing, 'track', undefined, { track });
 }
 
@@ -375,11 +393,14 @@ export function pluginPropertyChanged(name: string, data?: unknown): void {
       break;
     }
     case 'pause':
+      if (player.paused) pausedAt = performance.now();
+      endPaused = player.paused && player.eofReached;
       // Paused by the viewer before it moved: whether it would have is not known, and not theirs to be told.
       if (player.paused && startWatch?.source === playing) stopWatchingStart();
       if (!starting) tell(player.paused ? 'paused' : 'resumed');
       break;
     case 'eof-reached':
+      endPaused = player.eofReached && (!player.paused || performance.now() - pausedAt <= END_PAUSE_MS);
       if (player.eofReached && !ended) {
         ended = true;
         if (duration > 0) position = duration;
@@ -465,7 +486,7 @@ function queueSeason(source: PluginSource, season: FilmQueue, run: Attempt): voi
 const asked = new Map<string, { run: Attempt; room: boolean }>();
 
 /** Hands a film to mpv, with the season it plays in. False never comes back: what overtook it is thrown. */
-async function load(source: PluginSource, run: Attempt, takeOver: (() => Promise<void>) | undefined, season: { films: FilmQueue['films'] } | null, mayStop = true): Promise<void> {
+async function load(source: PluginSource, run: Attempt, takeOver: (() => Promise<boolean>) | undefined, season: { films: FilmQueue['films'] } | null, mayStop = true): Promise<void> {
   setTimeout(() => void blankLog(source), OPENED_MS);
   // Switched off while the player prepared the load: not sent to mpv. One sent already plays on.
   let sent = false;
@@ -584,11 +605,27 @@ async function open(plugin: PluginRecord, args: unknown): Promise<{ session: num
 const switches = latest();
 
 /** A replacement on its way through `loadFiles`, which is not turned round there, and what the viewer chose since. */
-let handing: { next: string | null } | null = null;
+let handing: { to: string | null; source: PluginSource | null; next: { id: string; off: boolean; subtitles: boolean } | null } | null = null;
+
+/** The replacement on its way from here to mpv, or in mpv and not loaded: nothing is known of its tracks yet. */
+function incoming(): PluginSource | null {
+  const source = handing?.source ?? (awaiting?.replaces !== undefined ? awaiting : null);
+  return source === playing ? null : source;
+}
+
+/** The viewer's request for another variant, while its plugin is asked: stale once anything is opened. */
+let asking: Attempt | null = null;
+
+/** Whether another stream of the film is past calling off and not loaded yet. */
+export const streamIncoming = (): boolean => incoming() !== null;
+
+/** The replacement the viewer chose in the subtitle menu, while nothing newer has been chosen. */
+let subtitleSwitch: Attempt | null = null;
 
 /** Whether the film `from` is still the one to replace: nothing opened, nothing newer chosen, the film not left. */
-function switching(from: PluginSource): () => void {
+function switching(from: PluginSource, subtitles = false): () => void {
   const mine = switches.begin();
+  subtitleSwitch = subtitles ? mine : null;
   const opens = watchOpens();
   return () => {
     if (mine.stale || opens.stale || (awaiting ?? playing) !== from) throw new Overtaken();
@@ -608,14 +645,18 @@ class Overtaken extends Error {
  * and only then is the player claimed. The place, the pause and the tracks are read at that moment, and the place
  * the plugin named is not: the viewer is where they are.
  */
-async function handOver(from: PluginSource, request: OpenRequest, chosen: string | null, still: () => void): Promise<{ session: number }> {
+async function handOver(from: PluginSource, answer: OpenRequest, chosen: string | null, still: () => void, off = false): Promise<{ session: number }> {
   const id = from.plugin;
   still();
+  const variants = variantsAfter(from, answer, chosen);
+  const kind = off ? 'off' : (variants.variants.find((v) => v.id === variants.variant)?.kind ?? 'audio');
+  // Chosen for its subtitles, it shows them: its first ones when its plugin named none. For Off it shows none.
+  const subtitle = off ? false : (answer.subtitle ?? (chosen !== null && kind === 'subtitle' ? 1 : null));
+  const request: OpenRequest = { ...answer, subtitle };
   const forMpv = await dressed(id, request, still);
-  const variants = variantsAfter(from, request, chosen);
   // What it plays in is the queue as the viewer has it, whatever the answer says.
   const season = queuedSeason(from) ?? lastSeasonOf(from);
-  const mine: { next: string | null } = { next: null };
+  const mine: NonNullable<typeof handing> = { to: variants.variant, source: null, next: null };
   handing = mine;
   const run = claimPlayer(id);
   const source: PluginSource = {
@@ -630,7 +671,9 @@ async function handOver(from: PluginSource, request: OpenRequest, chosen: string
     start: { ...from.start, resumed: false },
     ...(variants.variants.length ? variants : {}),
     replaces: from.session,
+    ...(off && from.variant ? { left: from.variant } : {}),
   };
+  mine.source = source;
   addPluginSource(source);
   runs.set(source, run);
   try {
@@ -644,10 +687,29 @@ async function handOver(from: PluginSource, request: OpenRequest, chosen: string
       const before = trial?.source === from ? trial : null;
       const back = live ? from : (before?.back ?? null);
       const tracks = live ? tracksToCarry() : before ? before.tracks : from.carried;
-      source.carried = tracks && tracksAfter(tracks, { variantChanged: variants.variant !== ((back ?? from).variant ?? null), audioNamed: request.audio !== null });
-      trial = back && !failedOnes.has(back) ? { source, back, tracks, season } : null;
+      // The viewer's choice is newer than all of these, one of the stream they had before included. Without it, each is as
+      // old as the stream it was made on, or for.
+      const after = (over: PluginSource): Parameters<typeof tracksAfter>[1] => ({
+        variantChanged: chosen !== null || variants.variant !== (over.variant ?? null),
+        kind,
+        audioNamed: request.audio !== null,
+        subtitleNamed: subtitle !== null,
+      });
+      const picks = live || !from.picked ? undefined : tracksAfter({ files: [], ...from.picked }, after(from));
+      const kept = tracks && tracksAfter(tracks, after(back ?? from));
+      source.carried = picks ? { ...kept, ...picks, files: kept?.files ?? [] } : kept;
+      if (!live && from.picked) source.picked = { ...pickedStill(from.picked, source.carried), ...source.picked };
+      trial = back && !failedOnes.has(back) ? {
+        source,
+        back,
+        tracks: live ? tracks : withPicked(tracks, from.picked),
+        picked: live ? (filmVariants.offKept ? { sub: 'no' } : undefined) : before?.picked,
+        season,
+      } : null;
       replacedBy.set(from, source.session);
       await carryPlace(source.start.pos, source.start.dur);
+      // Its end is to come again, with the new stream. One still on its way was let go on with its own loading.
+      return live && pausedByEnd();
     }, season);
   } catch (e) {
     if (trial?.source === source) trial = null;
@@ -660,7 +722,8 @@ async function handOver(from: PluginSource, request: OpenRequest, chosen: string
   } finally {
     if (handing === mine) handing = null;
     // Chosen while this one was handed over: asked for now, from whichever of the two it has come to.
-    if (mine.next !== null && !run.stale) void chooseVariant(mine.next);
+    if (mine.next !== null && !run.stale) void chooseVariant(mine.next.id, mine.next.off);
+    if (!run.stale) switchOver();
   }
   return { session: source.session };
 }
@@ -701,27 +764,58 @@ function refusedBy(plugin: PluginRecord, answer: Record<string, unknown>, retry:
 }
 
 /**
- * The viewer chose another variant of the film in the audio menu: its plugin is asked for that stream, and it takes
- * over from the one that plays. Whatever goes wrong, the one that plays goes on.
+ * The variant the film is of, or is about to be: the menus show the one before until the next is loaded.
  */
-export async function chooseVariant(variant: string): Promise<void> {
+export const comingVariant = (): string | null => (handing ? handing.to : ((awaiting ?? playing)?.variant ?? null));
+
+/** Whatever was asked for in the place of the stream that plays is not wanted any more. */
+function callOff(): void {
+  switches.begin();
+  const request = asking;
+  asking = null;
+  if (request && !request.stale) switchOver();
+}
+
+/** The viewer chose something else in the subtitle menu: subtitles in another stream, still asked for, are not wanted. */
+export function dropSubtitleSwitch(): void {
+  // An Off kept from before is older than this choice.
+  filmVariants.offKept = false;
+  if (subtitleSwitch && !subtitleSwitch.stale && !handing) callOff();
+  subtitleSwitch = null;
+  if (handing?.next?.subtitles) handing.next = null;
+}
+
+/**
+ * The viewer chose another variant of the film in the audio or the subtitle menu: its plugin is asked for that
+ * stream, and it takes over from the one that plays. Whatever goes wrong, the one that plays goes on. `off`: it was
+ * chosen as the subtitle menu's Off (`FilmVariant.off`).
+ */
+export async function chooseVariant(variant: string, off = false): Promise<void> {
   const from = awaiting ?? playing;
-  const label = from?.variants?.find((v) => v.id === variant)?.label;
+  const one = from?.variants?.find((v) => v.id === variant);
+  const label = one?.label;
   // Another film is on its way, and the menu still shows the variants of the one before.
   if (!from || filmVariants.of !== pluginRef(from) || label === undefined || !mayHandOver()) return;
-  if (handing) return void (handing.next = variant);
+  const subtitles = off || one?.kind === 'subtitle';
+  if (handing) return void (handing.next = { id: variant, off, subtitles });
   // The one that plays: whatever was on its way to take its place is not wanted any more.
-  if (variant === from.variant) return void switches.begin();
+  if (variant === from.variant) {
+    // On its way still, and chosen again: over the track picked since.
+    if (from === awaiting && from.picked) delete from.picked[subtitles ? 'sub' : 'audio'];
+    if (subtitles) filmVariants.offKept = false;
+    return callOff();
+  }
   const plugin = from.orphan ? undefined : pluginById(from.plugin);
   if (!plugin) return void showOsd(t('plugin.card_gone'));
   const name = pluginName(plugin, locale());
   if (!mayRun(plugin)) return void showOsd(t('plugin.card_off', { name }));
-  const still = switching(from);
+  const still = switching(from, subtitles);
   dropPluginNotice();
-  // The next episode is not to begin while the viewer waits for this one in another voice.
-  cancelAdvance();
+  // The next episode is not to begin while the viewer waits for this one in another voice or with other subtitles.
+  holdAdvance();
+  const request = (asking = watchOpens());
   noteGesture(from.plugin);
-  showOsd(t('plugin.switching'), { sub: label });
+  showOsd(t('plugin.switching'), { sub: off ? t('osd.subs_off') : label });
   try {
     const session = await manager.ensure(from.plugin);
     still();
@@ -730,9 +824,9 @@ export async function chooseVariant(variant: string): Promise<void> {
     still();
     const now = pluginById(from.plugin) ?? plugin;
     // The same choice again, while it is still this film that plays.
-    if (refusedBy(now, answer, () => (awaiting ?? playing) === from && void chooseVariant(variant))) return;
+    if (refusedBy(now, answer, () => (awaiting ?? playing) === from && void chooseVariant(variant, off))) return;
     if (!answer.url) throw new Error('the plugin gave no film for this variant');
-    await handOver(from, readOpen({ ...answer, key: from.key, source: from.source }, accessOf(now), from.title), variant, still);
+    await handOver(from, readOpen({ ...answer, key: from.key, source: from.source }, accessOf(now), from.title), variant, still, off);
   } catch (e) {
     if (e instanceof Overtaken) return;
     try {
@@ -742,6 +836,11 @@ export async function chooseVariant(variant: string): Promise<void> {
     }
     logLine(from.plugin, 'error', `another variant of its film did not open: ${e instanceof Error ? e.message : String(e)}`);
     showOsd(t('plugin.switch_failed', { name }));
+  } finally {
+    if (asking === request) {
+      asking = null;
+      if (!request.stale) switchOver();
+    }
   }
 }
 
@@ -839,7 +938,8 @@ async function readQueued(ref: string): Promise<FilmToRead | null> {
 export function initPluginPlayback(): void {
   setPluginOpener(openFilm);
   setFilmReader(readQueued);
-  onPluginTrackPicked(trackPicked);
+  onPluginTrackPicked(trackPicked, dropSubtitleSwitch);
+  setSwitchPending(() => (!!asking && !asking.stale) || streamIncoming() || (!!goingBack && !goingBack.stale));
   // The player is closing: the film's last position reaches its plugin before the window goes.
   onBeforeQuit(async () => {
     // An opening still on its way is overtaken: loaded during the wait below, it would end with no `stopped`.
