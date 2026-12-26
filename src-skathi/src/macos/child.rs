@@ -11,7 +11,7 @@
 //! MTLSharedEvent and presents the drawable. Skathi's window stays 8-bit SDR whatever plays.
 //!
 //! SDR files: BGRA8Unorm, sRGB, no EDR. HDR files (the control thread's `hdr`): BGR10A2Unorm tagged
-//! BT.2100 PQ with HDR10 EDR metadata, macOS mapping it to the headroom (REPORT s39); with
+//! BT.2100 PQ with HDR10 EDR metadata, macOS mapping it to the headroom; with
 //! `FPUI_HDR=linear` RGBA16Float, extended linear sRGB (1.0 = SDR white = 203 nits), EDR on.
 
 use std::ffi::c_void;
@@ -125,13 +125,13 @@ pub fn freeze(target: Option<(u32, u32)>, fill: bool) {
     unsafe {
         // Fit on the way in; fill on the way out, as mpv (`layerContentsPlacement`): the held drawable is the
         // fullscreen one, letterbox bars and all, and fitting it into the window kept those bars (a picture
-        // 572 pt tall in a 640 pt window, then a snap, measured REPORT s36); filling crops them.
+        // 572 pt tall in a 640 pt window, then a snap, measured); filling crops them.
         let gravity = if fill { c"resizeAspectFill" } else { c"resizeAspect" };
         let g: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: gravity.as_ptr()];
         let _: () = msg_send![&*c.layer, setContentsGravity: g];
         // Skathi places the layer again only after the transition, so AppKit's live half of its
-        // cross-fade showed the picture at its old box in a corner of the full screen (measured,
-        // REPORT s33). The video element is the whole window: let AppKit size the view with it.
+        // cross-fade showed the picture at its old box in a corner of the full screen (measured).
+        // The video element is the whole window: let AppKit size the view with it.
         let v = c.view as *mut AnyObject;
         let sup: *mut AnyObject = msg_send![v, superview];
         if !sup.is_null() {
@@ -532,7 +532,7 @@ unsafe fn watch_frame(v: *mut AnyObject) {
 /// transparent page still presents a frame per display frame, and the layer's animation stalled behind
 /// them (an enter held for 250 ms, measured s44). But AppKit takes the first responder from a view it hides
 /// and does not give it back: in beta.13 every key after the first transition (F, Esc) reached the window,
-/// not the page — no responder, a beep, the page's state out of step (measured, ui-port REPORT s44). So the
+/// not the page — no responder, a beep, the page's state out of step (measured). So the
 /// first responder is handed back to the page at once, and again when it is shown. Main thread.
 unsafe fn set_page_hidden(sup: *mut AnyObject, video: *mut AnyObject, hidden: bool) {
     let subs: *mut AnyObject = msg_send![sup, subviews];
@@ -1254,7 +1254,7 @@ pub fn configure(layer: &CAMetalLayer, hdr: bool) {
     unsafe {
         if hdr && crate::mpv::hdr_pq() {
             // As bare mpv with `target-colorspace-hint` (MoltenVK's HDR10_ST2084): mpv writes PQ, the
-            // layer says so, and macOS maps it to the display's headroom as QuickTime does (REPORT s39).
+            // layer says so, and macOS maps it to the display's headroom as QuickTime does.
             // 10-bit, as MoltenVK's HDR10_ST2084 swapchain: a half-float drawable tagged PQ came out with
             // the shadows crushed (dark frame median 0.0029 against QuickTime's 0.0216; 10-bit 0.0216,
             // measured, s39). FPUI_HDR_FMT=16 keeps half float.

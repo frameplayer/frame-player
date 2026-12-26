@@ -1,6 +1,6 @@
 <!-- Version 1's stylesheet as Skathi needs it written. Each rule makes Skathi draw what WebKit and
      WebView2 draw from `src/` unchanged; none of them reaches version 1, which never loads this file.
-     Measured against the same build in Playwright WebKit and Chromium (ui-port REPORT section 32). -->
+     Measured against the same build in Playwright WebKit and Chromium. -->
 <style>
   /* The control bar as a rounded glass panel over the video (`data-glass`, appearance.svelte.ts; FPUI_GLASS
      for a run). The panel's tint and rim are the page's in every mode; what is behind it is the mode's:
@@ -793,7 +793,7 @@
 
   /* Windows text. sk.config.json keeps `"textRendering": "optimized"` (DirectWrite, grayscale here:
      the window is not opaque, and WebView2 draws version 1's text grayscale too). Measured at
-     a88f6683 against Edge 158 drawing the same `src/` (text-2026-11-25, ui-port REPORT section 50),
+     a88f6683 against Edge 158 drawing the same `src/`,
      126 text elements over the title bar, the control panel, the context menu, the settings sheet
      and the start screen in en/ru/zh:
      - optimized alone: 0.97 of Edge's ink, light text on dark lightest (control panel 0.91, title 0.94);

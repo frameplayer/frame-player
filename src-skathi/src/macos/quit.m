@@ -70,7 +70,7 @@ static NSApplicationTerminateReply fp_should_terminate(id self, SEL cmd, NSAppli
     NSApplicationTerminateReply reply = ((NSApplicationTerminateReply(*)(id, SEL, NSApplication *))g_should_terminate)(self, cmd, app);
     // gpui answers TerminateLater and never replies: AppKit then waits inside `terminate:` and the app
     // loop gpui stopped cannot return, so the process ended only at Skathi's 4 s deadline, mpv still
-    // playing (sampled, REPORT s39). gpui's quit is queued on the main queue; this reply comes after it
+    // playing (sampled). gpui's quit is queued on the main queue; this reply comes after it
     // and ends AppKit's wait: NO, because the embedder ends the process (app.rs), not AppKit.
     // A logout/restart/shutdown keeps gpui's answer: a NO there would read as refusing it.
     // Since Skathi 0.13 gpui answers TerminateCancel to a user's quit itself, so this is for a gpui that does not.

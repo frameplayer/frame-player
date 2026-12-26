@@ -5,7 +5,7 @@
 //!
 //! Skathi reports no live resize, so the page kept its bars up through one, and their work cost the
 //! frames: with the interface shown a 1080p resize ran at 96–107 fps with frames over 33 ms, against
-//! 113–117 and none with it hidden (measured, ui-port REPORT section 33).
+//! 113–117 and none with it hidden (measured).
 //!
 //! AppKit also calls a fullscreen transition a live resize; as in version 1, only a resize that a
 //! press began counts, and none while a fullscreen transition is under way.

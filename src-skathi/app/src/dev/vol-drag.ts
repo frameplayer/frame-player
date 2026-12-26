@@ -144,7 +144,7 @@ export function vdrag(spec: string): void {
 // to 97 % of the slider and back in <sweep> ms a way, for <s> seconds, then released. Logged against Skathi's clock
 // (the host's `[ptr] sweep start` line has the pointer's start): every painted frame (the range's value, the mirror,
 // mpv.getProperty's count and time so far — the 1 s resync is 30-odd reads), every `input` and every `volume`
-// report of mpv's. Records as `[glass] hdrag rec` lines; `scripts/hana.mjs` of the run folder reads them.
+// report of mpv's. Records as `[glass] hdrag rec` lines.
 export function hdrag(spec: string): void {
   const [s, sweep, every] = spec.split(':').map(Number);
   const feed = (mpv as unknown as { testPointer?: (k: number, x: number, y: number, tag: string) => void }).testPointer;

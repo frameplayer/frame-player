@@ -118,7 +118,7 @@ func newImageCache(dir string, ttl time.Duration) (*imageCache, error) {
 }
 
 // The file this key is stored at. `key` has already been validated by the
-// caller against a strict pattern — see `validImagePath` — so it cannot contain
+// caller against a strict pattern — see `filePattern` — so it cannot contain
 // a separator or a dot segment, and `filepath.Join` cannot be walked out of the
 // directory. Validation lives at the edge rather than here because the edge is
 // where the untrusted string arrives, and a check applied once at the boundary

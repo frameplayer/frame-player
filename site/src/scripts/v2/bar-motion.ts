@@ -1,6 +1,6 @@
 /*
   The setup mock's control bar on its way from one layout to another, as the
-  app moves it (src-skathi/app/src/lib/bar-motion.ts on the v2 branch): the
+  app moves it (src-skathi/app/src/lib/bar-motion.ts): the
   new layout is the bar's at once, and what is drawn travels to it from where
   it was. A button or a time by a transform of its own, a slider by its width
   as well (scaled, its knob would be an oval), the seek preview by the middle
