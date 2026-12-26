@@ -16,8 +16,7 @@ async fn state_is(service: &Arc<DlnaService>, cast: &Arc<CastService>, want: &st
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_serves_the_file_and_is_controlled() {
     let dir = scratch("dlna-session");
-    // Windows has no `<` or `>` in a file's name: there the name's part of the check is the `&` alone,
-    // and the title, which is not a file's name, still carries all three.
+    // Windows has no `<` or `>` in a file's name; the title still carries all three.
     let (name, in_the_url) = if cfg!(windows) {
         ("Tom & Jerry (1).mp4", "/Tom%20%26%20Jerry%20%281%29.mp4")
     } else {
@@ -100,7 +99,7 @@ async fn a_session_serves_the_file_and_is_controlled() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The sixth privacy point: a hidden file goes by its token and has no title of its own.
+/// A hidden file goes by its token and has no title of its own.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hidden_file_is_named_by_its_token() {
     let dir = scratch("dlna-hidden");
@@ -187,10 +186,9 @@ async fn refusals_are_errors_and_a_url_needs_no_file() {
     let closed = fake::start(Habits { closed_volume: true, ..Default::default() }).await;
     connect(&service, tv.device()).unwrap();
     connect(&service, closed.device()).unwrap();
-    // A URL this player does not serve: handed over as it is, with what the page knows of it. Its
-    // port takes a connection and drops it. A port nobody listens on would do on macOS, where it
-    // is refused at once; Windows tries such a port for two seconds before it says so, the fake
-    // renderer asks the URL four times before it answers, and the SOAP call gives up after eight.
+    // A URL this player does not serve, handed over as it is. Its port takes a connection and drops
+    // it: Windows tries a port nobody listens on for two seconds, the fake renderer asks four times
+    // before it answers, and the SOAP call gives up after eight.
     let elsewhere = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let url = format!("http://{}/film.mkv", elsewhere.local_addr().unwrap());
     tokio::spawn(async move {
@@ -244,8 +242,8 @@ async fn the_device_check_asks_and_starts_nothing() {
 }
 
 /// The conversion rung on DLNA: one MPEG-TS from the playhead, served while it grows and announced
-/// as not seekable, its audio AC-3 still (what a television's own player takes) but encoded again,
-/// so that it starts with the picture, and nothing left of it once the session ends.
+/// as not seekable, its AC-3 encoded again so that it starts with the picture, and nothing left of
+/// it once the session ends.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picture_the_renderer_cannot_open_is_converted_into_one_stream() {
     use crate::cast::convert;
@@ -289,15 +287,14 @@ async fn a_picture_the_renderer_cannot_open_is_converted_into_one_stream() {
     assert_eq!((got[1].status, got[1].bytes), (206, 100));
     assert_eq!(got[2].status, 200);
     let full = std::fs::read(&stream).unwrap();
-    // The complete length is `*` while the encode runs, and the stream's once it has finished — which
-    // a short clip may have done before the renderer asked.
+    // `*` while the encode runs, the stream's length once it has finished, which a short clip may
+    // have done before the renderer asked.
     let range = got[1].content_range.as_deref().unwrap_or_default();
     assert!(range == "bytes 0-99/*" || range == format!("bytes 0-99/{}", full.len()), "{range}");
     assert_eq!((got[2].bytes, got[2].hash), (full.len(), crate::cast::fake::fnv(&full)));
     let held = streams(&stream);
     assert!(held.contains("Video: h264") && held.contains("Audio: ac3") && held.contains("5.1"), "{held}");
-    // The stream's clock starts at its own zero (the muxer's lead of 1.4 s aside): the renderer
-    // counts from where it begins, and the page adds `start` back.
+    // The stream's clock starts at its own zero (the muxer's lead of 1.4 s aside).
     assert!((start_of(&stream) - 1.4).abs() < 0.3, "{}", start_of(&stream));
     let (v, a) = first_pts(&stream);
     assert!((a - v).abs() <= ONE_FRAME, "video {v}, audio {a}");
@@ -307,8 +304,8 @@ async fn a_picture_the_renderer_cannot_open_is_converted_into_one_stream() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// One ranged GET of the growing stream: its status, its `Content-Range`, its body — whose length is
-/// the `Content-Length` it was sent with, when it had one.
+/// One ranged GET of the growing stream: its status, its `Content-Range`, its body, held to the
+/// `Content-Length` when it had one.
 async fn ranged(client: &reqwest::Client, url: &str, from: u64) -> (u16, Option<String>, Vec<u8>) {
     let res = client.get(url).header("Range", format!("bytes={from}-")).send().await.unwrap();
     let header = |name: &str| res.headers().get(name).map(|v| v.to_str().unwrap().to_string());
@@ -320,13 +317,9 @@ async fn ranged(client: &reqwest::Client, url: &str, from: u64) -> (u16, Option<
     (status, range, body)
 }
 
-/// The growing stream to a reader that comes back part-way (`bytes=N-`), with the writer held where
-/// each case needs it (a conversion written by hand, not an encoder racing the reader): while it
-/// grows, a `206` carries exactly the bytes its `Content-Range` names with `*` for the complete
-/// length, a start not written yet is waited for, and one asked about without waiting is "later",
-/// not unsatisfiable; the whole stream follows the writer to its end; past the end of a finished
-/// stream is a `416` with its length; and a conversion that ends badly ends the body with an error,
-/// never as if the film were over.
+/// The growing stream to a reader that comes back part-way (`bytes=N-`), with a conversion written by
+/// hand so that no encoder races the reader. A conversion that ends badly ends the body with an
+/// error, never as if the film were over.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_growing_stream_follows_the_encoder_to_its_end() {
     use crate::cast::convert;
@@ -369,9 +362,8 @@ async fn the_growing_stream_follows_the_encoder_to_its_end() {
         async move { client.get(&url).send().await.unwrap().bytes().await.unwrap().to_vec() }
     });
     tokio::time::sleep(Duration::from_millis(300)).await;
-    // A renderer that reads range by range while the encode runs: each `206` names exactly the
-    // bytes it carries, the next asks from the byte after, and the pieces put together are the file.
-    // From 1000: `bytes=0-` is the whole stream, which the request above already follows.
+    // Range by range while the encode runs. From 1000: `bytes=0-` is the whole stream, which the
+    // request above already follows.
     let mut joined: Vec<u8> = full[..1000].to_vec();
     let mut written = 9000;
     loop {
@@ -401,8 +393,7 @@ async fn the_growing_stream_follows_the_encoder_to_its_end() {
     let (status, range, _) = ranged(&client, &url, 12_000).await;
     assert_eq!((status, range.as_deref()), (416, Some("bytes */12000")));
 
-    // Begun again, and ended from under its reader: a broken body, not the end of the film. The one
-    // it replaced is not registered over it any more.
+    // Begun again, and ended from under its reader: a broken body, not the end of the film.
     let stale = conversion;
     let conversion = convert::by_hand(&cast);
     append(&conversion.info.path, &full[..5000]);
@@ -430,9 +421,8 @@ async fn the_growing_stream_follows_the_encoder_to_its_end() {
     crate::cast::release_server(&cast);
 }
 
-/// The device check on a renderer laid out as a Samsung is: the description it reads is the one
-/// the row was found at, an address that is not a description is a failure with its status, and a
-/// description with nothing to push to says what it does have.
+/// The device check on a renderer laid out as a Samsung is: it reads the description at the row's
+/// LOCATION, and says why one that fails or has nothing to push to did.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_device_check_reads_the_location_and_says_why_it_failed() {
     let renderer = fake::start(Habits { samsung_paths: true, ..Default::default() }).await;
@@ -449,7 +439,7 @@ async fn the_device_check_reads_the_location_and_says_why_it_failed() {
     assert_eq!(found["avtransport"], ("ok".into(), device.control_url.clone()));
     assert_eq!(found["seeking"].0, "ok");
 
-    // What the page used to guess from the control URL: the origin, which is no description.
+    // The control URL's origin, which is no description.
     let origin = format!("http://{}/", renderer.addr);
     let lines = diagnose("127.0.0.1".into(), None, Some(origin.clone())).await;
     let found = by(&lines);
@@ -494,8 +484,7 @@ async fn a_samsung_shaped_renderer_plays() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The type the metadata names is the type the server answers with: an AVI the renderer lists as
-/// `video/avi` was served as `application/octet-stream`, a mismatch a strict renderer refuses.
+/// The type the metadata names is the type the server answers with.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_served_type_is_the_negotiated_one() {
     let dir = scratch("dlna-avi");
@@ -533,9 +522,8 @@ async fn the_served_type_is_the_negotiated_one() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// One extension for both answers: a file whose name holds a `#` (`clip.mov#1.mp4`, an MP4 to the
-/// file system) was negotiated as `mov` from the path cut at the `#` and as `mp4` from the encoded
-/// URL, so the server and the DIDL named two types.
+/// One extension for both answers: a file whose name holds a `#` (`clip.mov#1.mp4`) is an MP4 to the
+/// server and to the DIDL.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_with_a_hash_is_one_type() {
     let dir = scratch("dlna-hash");
@@ -560,9 +548,8 @@ async fn a_name_with_a_hash_is_one_type() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Two loads one after the other, the second asked for while the first still waits for the
-/// renderer to start: the first sends nothing more once the second exists, the second runs alone,
-/// and the renderer ends on the second's URI.
+/// A second load asked for while the first still waits for the renderer to start: the first sends
+/// nothing more, and the renderer ends on the second's URI.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_newer_load_supersedes_one_still_talking_to_the_renderer() {
     let dir = scratch("dlna-superseded");
@@ -589,8 +576,8 @@ async fn a_newer_load_supersedes_one_still_talking_to_the_renderer() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A disconnect while a load still retries `Play`: the load sends nothing after it, so the
-/// television is not started again behind the Stop that ended the session.
+/// A disconnect while a load still retries `Play`: the television is not started again behind the
+/// Stop that ended the session.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_disconnect_ends_a_load_still_retrying_play() {
     let dir = scratch("dlna-disconnect-load");
@@ -612,8 +599,7 @@ async fn a_disconnect_ends_a_load_still_retrying_play() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `ERROR_OCCURRED` is a failed load whatever state it comes with: after a `TRANSITIONING` while
-/// `Play` is refused, the load is refused; in the same breath as `PLAYING`, the poll says so.
+/// `ERROR_OCCURRED` is a failed load whatever state it comes with: `TRANSITIONING` or `PLAYING`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_renderer_that_gives_up_fails_the_load() {
     let dir = scratch("dlna-gives-up");
@@ -715,10 +701,9 @@ async fn the_viewers_subtitle_outlives_the_session() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// DLNA's loads overlap: a load the page has overtaken still finishes its subtitle after a newer
-/// load registered its film and its converted copy. Neither the stale load's clearing of the
-/// copies' folder (it sends no copy) nor its refused attach (it converted the same subtitle, so
-/// its copy is the newer one's file) may take the copy the current registration serves.
+/// Loads overlap: one the page has overtaken still finishes its subtitle after a newer load
+/// registered its film and its converted copy. Neither its clearing of the folder nor its refused
+/// attach may take the copy the current registration serves.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stale_load_leaves_the_newer_loads_subtitle() {
     if crate::cast::ffmpeg_bin().is_none() {

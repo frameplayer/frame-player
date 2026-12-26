@@ -1,9 +1,5 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/cast/castv2.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files. What differs:
-//! the reader task runs on `net_runtime.rs`.
-//!
-//! The CASTV2 client: the wire format, TLS to the device's 8009, and the
-//! session pump that speaks to the receiver.
+//! The CASTV2 client: the wire format, TLS to the device's 8009, and the session pump that speaks
+//! to the receiver.
 
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
@@ -17,9 +13,8 @@ use tokio_rustls::rustls;
 
 use super::discovery::CastDeviceInfo;
 
-/// The Default Media Receiver. No registration and no custom receiver: a custom
-/// Web Receiver runs on the same hardware decoders, so it buys UI, not codec
-/// support (docs/casting.md, "Deliberately not done").
+/// The Default Media Receiver. A custom one runs on the same hardware decoders, so it would buy UI,
+/// not codec support (docs/casting.md, "Deliberately not done").
 const DEFAULT_RECEIVER_APP: &str = "CC1AD845";
 
 pub(super) const NS_CONNECTION: &str = "urn:x-cast:com.google.cast.tp.connection";
@@ -30,33 +25,27 @@ const NS_MEDIA: &str = "urn:x-cast:com.google.cast.media";
 const SENDER_ID: &str = "sender-0";
 pub(super) const RECEIVER_ID: &str = "receiver-0";
 
-/// TCP + TLS connect budget. A device that answers mDNS but not 8009 is off or
-/// firewalled on its side; waiting longer only delays the message saying so.
+/// TCP + TLS connect budget. A device that answers mDNS but not 8009 is off or firewalled.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 
-/// The device pings us every ~5 s and we ping it every 5 s; three missed
-/// exchanges in a row means the wire is dead, not slow.
+/// The device pings about every 5 s, and so do we: three missed exchanges mean a dead wire.
 const TRAFFIC_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// How often the pump asks the receiver where playback is. The frontend
-/// extrapolates between reports, so 1 Hz is a smooth seekbar, not a choppy one.
+/// How often the pump asks where playback is; the page extrapolates between reports.
 const STATUS_POLL: Duration = Duration::from_secs(1);
 
 const PING_EVERY: Duration = Duration::from_secs(5);
-/// How long a LOAD may go unanswered, from the moment it is sent: neither its answer nor a status
-/// of the media loaded or failed in that time fails it as `load_timeout`. The heartbeat keeps the
-/// connection alive and says nothing about the LOAD, so it does not count.
+/// How long a LOAD may go without its answer or a status of the media loaded or failed before it
+/// fails as `load_timeout`. The heartbeat says nothing about the LOAD, so it does not count.
 pub(super) const LOAD_DEADLINE: Duration = Duration::from_secs(60);
 
-/// Ceiling for one CASTV2 frame. The spec caps messages at 64 KB; anything
-/// larger is a desynchronized stream, and reading it as a length would allocate
-/// garbage gigabytes.
+/// Ceiling for one CASTV2 frame. The spec caps messages at 64 KB; a larger length is a
+/// desynchronized stream, not something to allocate.
 const MAX_FRAME: usize = 256 * 1024;
 
 // ---- The wire format -------------------------------------------------------
 //
-// One protobuf message type (CastMessage from cast_channel.proto), encoded by
-// hand because the schema is seven fields and stable since 2014:
+// One protobuf message type (CastMessage from cast_channel.proto), encoded by hand:
 //   1 protocol_version (varint, CASTV2_1_0 = 0)   4 namespace (string)
 //   2 source_id (string)                          5 payload_type (varint, 0 = STRING)
 //   3 destination_id (string)                     6 payload_utf8 (string)
@@ -158,23 +147,12 @@ pub(super) mod wire {
 
 // ---- TLS -------------------------------------------------------------------
 
-/// Cast devices present certificates signed by Google's own Cast CA, not a
-/// public one, so verification against the platform store can only fail —
-/// every sender library ships this same "accept the device's cert" verifier.
-/// The provider is pinned to `ring` explicitly: the tree compiles both ring
-/// and aws-lc-rs, and rustls' plain `builder()` panics when two providers are
-/// enabled at once.
+/// Accepts whatever certificate the device presents. Cast devices are signed by Google's own Cast
+/// CA, so verification against the platform store can only fail.
 ///
-/// The handshake-signature methods below return assertions too, and that is
-/// measured, not paranoia: device certificates are **X.509 v1**, which webpki
-/// refuses to parse at all — a real TV on this LAN failed with
-/// `invalid peer certificate: Other(OtherError(UnsupportedCertVersion))`
-/// inside rustls' own `verify_tls13_signature`, which parses the cert to
-/// extract the public key before checking anything. (The JBL soundbar happened
-/// to carry a parseable cert, which is why the smoke test passed first.)
-/// "Do not verify the device's certificate" therefore has to include the
-/// signatures made with its key; `rust_cast`'s no-verification mode keeps
-/// webpki here and fails on the same devices.
+/// The handshake-signature methods assert too: some devices' certificates are **X.509 v1**, which
+/// webpki refuses to parse at all (`UnsupportedCertVersion` inside `verify_tls13_signature`,
+/// measured on a television), so checking signatures alone fails on them.
 #[derive(Debug)]
 struct AcceptDeviceCert(rustls::crypto::CryptoProvider);
 
@@ -196,8 +174,7 @@ impl rustls::client::danger::ServerCertVerifier for AcceptDeviceCert {
         _cert: &rustls::pki_types::CertificateDer<'_>,
         _dss: &rustls::DigitallySignedStruct,
     ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        // See the struct comment: the cert is X.509 v1, webpki cannot even
-        // parse it, and this connection is not authenticated by PKI anyway.
+        // The cert may be X.509 v1, which webpki cannot parse: see the struct comment.
         Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
     }
 
@@ -252,9 +229,8 @@ pub(super) enum Cmd {
         mime: &'static str,
         title: Option<String>,
         position: f64,
-        /// `Some("ts" | "fmp4")` for an HLS playlist: the Default Media
-        /// Receiver historically assumes TS segments, so fMP4 needs the
-        /// `hlsSegmentFormat`/`hlsVideoSegmentFormat` hints in the LOAD.
+        /// `Some("ts" | "fmp4")` for an HLS playlist: the Default Media Receiver assumes TS segments,
+        /// so fMP4 needs a hint in the LOAD.
         hls_format: Option<String>,
     },
     Play,
@@ -262,21 +238,19 @@ pub(super) enum Cmd {
     Seek(f64),
     SetVolume(f64),
     SetMuted(bool),
-    /// Stop the receiver app (the TV goes back to its home screen) and close
-    /// the connection.
+    /// Stops the receiver app (the TV goes back to its home screen) and closes the connection.
     Disconnect,
 }
 
-/// What the pump knows, mirrored for `cast_status`. `media_time` is the last
-/// report plus its timestamp — `snapshot()` extrapolates while playing, so the
-/// frontend's 500 ms poll draws a smooth bar out of 1 Hz reports.
+/// What the pump knows, mirrored for `cast_status`. `media_time` is the last report;
+/// `snapshot()` extrapolates from it while playing.
 #[derive(Default)]
 pub(super) struct StatusInner {
     /// connecting | connected | loading | buffering | playing | paused |
     /// ended | stopped | error
     pub(super) state: String,
-    /// Machine-readable reason, one of the strings the frontend maps to a
-    /// sentence: unreachable | launch_failed | load_failed | load_timeout | closed | app_gone.
+    /// One of the strings the page maps to a sentence: unreachable | launch_failed | load_failed |
+    /// load_timeout | closed | app_gone.
     pub(super) error: Option<String>,
     pub(super) media_time: f64,
     pub(super) reported_at: Option<Instant>,
@@ -284,11 +258,9 @@ pub(super) struct StatusInner {
     pub(super) duration: f64,
     pub(super) volume: f64,
     pub(super) muted: bool,
-    /// The receiver's `volume.controlType`: "master"/"attenuation" mean the
-    /// device takes SET_VOLUME, "fixed" means it does not (volume lives on the
-    /// TV remote), and None means no status has carried a volume object yet —
-    /// one measured television answers its first GET_STATUS without one, so absence
-    /// is a normal state, not an error.
+    /// The receiver's `volume.controlType`: "master"/"attenuation" take SET_VOLUME, "fixed" does
+    /// not (the TV remote has it). None until a status carries a volume object; one measured
+    /// television answers its first GET_STATUS without one, so absence is a normal state.
     pub(super) volume_control: Option<String>,
 }
 
@@ -297,12 +269,9 @@ fn set_status(status: &Arc<Mutex<StatusInner>>, f: impl FnOnce(&mut StatusInner)
     f(&mut guard);
 }
 
-/// A failed LOAD is the one thing worth printing unconditionally: the receiver
-/// names its own reason and we otherwise collapse every failure into
-/// `load_failed`, which is the same sentence for a codec it cannot decode and a
-/// segment it cannot parse. `detailedErrorCode` is the Web Receiver's
-/// `ErrorCode` enum — the HLS band (2xx) is what distinguishes "cannot fetch"
-/// from "cannot parse what it fetched".
+/// Printed always: the page has one `load_failed` for a codec that cannot be decoded and a segment
+/// that cannot be parsed. `detailedErrorCode` is the Web Receiver's `ErrorCode` enum; its HLS band
+/// (2xx) tells "cannot fetch" from "cannot parse".
 fn log_media_error(what: &str, payload: &Value) {
     let code = payload["detailedErrorCode"].as_i64();
     let named = match code {
@@ -328,8 +297,6 @@ fn log_media_error(what: &str, payload: &Value) {
     );
 }
 
-/// Everything the pump loop needs in one place, so helpers can borrow it as a
-/// unit instead of threading six arguments.
 pub(super) struct Pump {
     pub(super) wr: tokio::io::WriteHalf<tokio_rustls::client::TlsStream<TcpStream>>,
     pub(super) status: Arc<Mutex<StatusInner>>,
@@ -341,18 +308,15 @@ pub(super) struct Pump {
     pub(super) pending_load: Option<Cmd>,
     /// requestId of the in-flight LOAD, to tie an error answer to it.
     pub(super) load_request: Option<u64>,
-    /// When the in-flight LOAD fails for want of an answer: set when it is sent (`LOAD_DEADLINE`
-    /// after), moved by a newer LOAD, and gone with `load_request` once it is answered.
+    /// When the in-flight LOAD fails for want of an answer; gone with `load_request` once answered.
     pub(super) load_deadline: Option<tokio::time::Instant>,
     /// `LOAD_DEADLINE`, or a test's shorter one.
     pub(super) load_timeout: Duration,
-    /// A LOAD missed its deadline: the `load_timeout` stands until a newer LOAD, and no status of
-    /// the media it was meant to replace (still playing on the receiver) may cover it before the
-    /// page has read it and handed playback back.
+    /// A LOAD missed its deadline: `load_timeout` stands until a newer LOAD, and no status of the
+    /// media still playing on the receiver may cover it before the page has read it.
     pub(super) timed_out: bool,
     /// The requestId of the last LOAD sent, kept past its answer and its timeout. Request ids only
-    /// grow, so a status answering a request sent before it (an older LOAD, replaced or timed out,
-    /// or a poll) describes the media that LOAD displaces, however late it comes.
+    /// grow, so a status answering an earlier request describes the media that LOAD displaces.
     pub(super) last_load: u64,
 }
 
@@ -373,17 +337,11 @@ impl Pump {
         self.wr.flush().await.map_err(|e| format!("send: {e}"))
     }
 
-    /// The end of a session that ended in order: our side of the connection is closed, and what the
-    /// receiver still says is read until it closes its own, for `LINGER` at most.
+    /// The end of a session that ended in order: shut our side (TLS's close, then FIN) and read what
+    /// the receiver still says until it closes its own, for `LINGER` at most.
     ///
-    /// The goodbyes are written but not yet read when the pump ends, and the receiver answers the
-    /// first of them (a `MEDIA_STATUS` for the media's STOP). Dropping the socket there closes it
-    /// with that answer unread or about to arrive, and Windows then resets the connection instead
-    /// of finishing it. A reset discards what the other end has not read yet: the tests' receiver,
-    /// on Windows, got `media:STOP` and then an error, never the receiver's STOP and the two CLOSEs
-    /// behind it (macOS delivered all four). So the write half is shut (TLS's close, then FIN),
-    /// which says "nothing more from us" and throws nothing away, and the reader goes on taking
-    /// frames until the receiver has hung up.
+    /// Dropping the socket with the receiver's answer unread makes Windows reset the connection, and a
+    /// reset discards what the other end has not read yet: the receiver's STOP and the CLOSEs behind it.
     async fn hang_up(&mut self, frames: &mut mpsc::Receiver<wire::Decoded>) {
         const LINGER: Duration = Duration::from_millis(400);
         let _ = tokio::time::timeout(LINGER, async {
@@ -398,9 +356,8 @@ impl Pump {
         self.request_id
     }
 
-    /// The LOAD in flight has had its time: it fails as `load_timeout`, which the page words as a
-    /// television that did not respond and ends the session on, as on any other failed load. A LOAD
-    /// already answered (no `load_request`) has no deadline left to miss.
+    /// Fails the LOAD in flight as `load_timeout` once its time is up. An answered one (no
+    /// `load_request`) has no deadline left to miss.
     fn expire_load(&mut self, now: tokio::time::Instant) {
         let Some(deadline) = self.load_deadline else { return };
         if self.load_request.is_none() {
@@ -434,7 +391,7 @@ impl Pump {
         let id = self.next_id();
         self.load_request = Some(id);
         self.last_load = id;
-        // A newer LOAD supersedes the older one's deadline with its own, and a timeout before it.
+        // A newer LOAD brings its own deadline and ends an earlier timeout.
         self.load_deadline = Some(tokio::time::Instant::now() + self.load_timeout);
         self.timed_out = false;
         let mut media = json!({
@@ -443,14 +400,9 @@ impl Pump {
             "contentType": mime,
         });
         if let Some(format) = hls_format {
-            // Only the *video* hint, and that is load-bearing: `hlsSegmentFormat`
-            // is the format of an HLS **audio** segment, and sending it beside a
-            // muxed A/V stream made this TV reject the LOAD outright — a bare
-            // `LOAD_FAILED` with no `detailedErrorCode`, after it had already
-            // fetched the playlist, the init segment and segment zero. Measured
-            // both ways on the same rendition: with the field, refused; without
-            // it, plays. It cost fMP4 entirely, and looked like "the receiver
-            // cannot do fMP4" because fMP4 was only ever tried with HEVC.
+            // Only the *video* hint: `hlsSegmentFormat` is the format of an HLS **audio** segment, and
+            // beside a muxed A/V stream a measured television refused the LOAD with a bare `LOAD_FAILED`,
+            // after fetching the playlist, the init segment and segment zero. Without it, it plays.
             media["hlsVideoSegmentFormat"] =
                 json!(if format == "fmp4" { "fmp4" } else { "mpeg2_ts" });
         }
@@ -505,9 +457,8 @@ impl Pump {
             Cmd::Play => self.media_cmd("PLAY", json!({})).await?,
             Cmd::Pause => self.media_cmd("PAUSE", json!({})).await?,
             Cmd::Seek(t) => {
-                // Optimistic, like the local seek popup: the next MEDIA_STATUS
-                // is up to a second away, and a knob that springs back until it
-                // arrives reads as a failed seek.
+                // Optimistic: the next MEDIA_STATUS is up to a second away, and a knob that springs back
+                // until then reads as a failed seek.
                 set_status(&self.status, |s| {
                     s.media_time = t;
                     s.reported_at = Some(Instant::now());
@@ -533,8 +484,7 @@ impl Pump {
                 self.send(NS_RECEIVER, RECEIVER_ID, payload).await?;
             }
             Cmd::Disconnect => {
-                // Media STOP first (harmless if there is none), then the
-                // receiver STOP that sends the TV back to its home screen.
+                // Media STOP first (harmless if there is none), then the receiver's, which sends the TV home.
                 let _ = self.media_cmd("STOP", json!({})).await;
                 if let Some((session_id, transport_id)) = self.transport.clone() {
                     let id = self.next_id();
@@ -568,16 +518,15 @@ impl Pump {
         match msg.namespace.as_str() {
             NS_HEARTBEAT => {
                 if kind == "PING" {
-                    // Reply to whoever pinged — the platform pings from its own
-                    // transport id, and answering "receiver-0" does not count.
+                    // To whoever pinged: the platform pings from its own transport id, and an answer to
+                    // "receiver-0" does not count.
                     self.send(NS_HEARTBEAT, &msg.source, json!({ "type": "PONG" }))
                         .await?;
                 }
             }
             NS_CONNECTION => {
                 if kind == "CLOSE" {
-                    // The receiver side hung up. If it was the app transport,
-                    // the session it carried is gone with it.
+                    // If the app transport hung up, the session it carried is gone with it.
                     if let Some((_, transport_id)) = &self.transport {
                         if msg.source == *transport_id {
                             self.transport = None;
@@ -638,9 +587,7 @@ impl Pump {
                             }
                         }
                         (Some(_), None) => {
-                            // Our app left the TV — someone cast over us or
-                            // pressed stop on the device. The session is dead;
-                            // the frontend hands playback back to mpv.
+                            // Our app left the TV: someone cast over us or pressed stop on the device.
                             self.transport = None;
                             self.media_session = None;
                             set_status(&self.status, |s| {
@@ -663,8 +610,8 @@ impl Pump {
             },
             NS_MEDIA => match kind {
                 "MEDIA_STATUS" => {
-                    // After a timeout the receiver still reports the media it kept playing: the
-                    // failure stands until the page has acted on it.
+                    // The receiver still reports the media it kept playing: the failure stands until the page has
+                    // acted on it.
                     if self.timed_out {
                         return Ok(false);
                     }
@@ -673,17 +620,13 @@ impl Pump {
                     };
                     let player_state = entry["playerState"].as_str().unwrap_or("");
                     let idle_reason = entry["idleReason"].as_str().unwrap_or("");
-                    // While our LOAD is pending, a status of the media it displaces (an answer to
-                    // the poll, a broadcast) says nothing about the new media: taken as its answer,
-                    // it cleared the pending LOAD, and the LOAD's own failure that followed was then
-                    // nobody's — the page went on showing playback. The answer to the LOAD carries
-                    // its requestId, whatever session number the receiver gives the new media.
+                    // While our LOAD is pending, a status of the media it displaces says nothing about the new
+                    // one: taken as its answer, it would clear the LOAD and leave the LOAD's own failure to nobody.
+                    // The real answer carries the LOAD's requestId, whatever session number it gives.
                     if let Some(load) = self.load_request {
                         let answers_load = payload["requestId"].as_u64() == Some(load);
-                        // The answer to a request sent before this LOAD — an older LOAD, replaced or
-                        // timed out, or a poll — is about the media this one displaces, whatever its
-                        // session number: it settles nothing, and its session is the displaced one
-                        // from here on (the polls about it neither). Request ids only grow.
+                        // An answer to a request sent before this LOAD settles nothing, and its session is the
+                        // displaced one from here on. Request ids only grow.
                         let older = payload["requestId"].as_u64().is_some_and(|id| id != 0 && id < self.last_load);
                         if older && !answers_load {
                             if let Some(id) = entry["mediaSessionId"].as_i64() {
@@ -696,15 +639,9 @@ impl Pump {
                             return Ok(false);
                         }
                     }
-                    // A LOAD in flight displaces the previous media session,
-                    // and the receiver announces that as MEDIA_STATUS
-                    // IDLE/INTERRUPTED for the OLD session before the new one
-                    // reports in. Reading that as "stopped from the TV" is
-                    // what made a mid-cast audio switch end the whole session.
-                    // While our LOAD is pending, IDLE is transit noise — with
-                    // one exception: IDLE/ERROR is the new media failing on a
-                    // receiver that reports it this way instead of
-                    // LOAD_FAILED, and swallowing it would hang "loading".
+                    // The receiver announces the displaced session as IDLE/INTERRUPTED before the new one reports
+                    // in: with a LOAD pending, IDLE is not "stopped from the TV". Except IDLE/ERROR, which is the
+                    // new media failing on a receiver that does not send LOAD_FAILED.
                     if self.load_request.is_some() && player_state == "IDLE" {
                         if idle_reason == "ERROR" {
                             log_media_error("IDLE/ERROR", &payload);
@@ -750,8 +687,7 @@ impl Pump {
                 }
                 "LOAD_FAILED" | "LOAD_CANCELLED" | "INVALID_REQUEST" | "ERROR" => {
                     log_media_error(kind, &payload);
-                    // Only a failure of OUR load counts — an unrelated error
-                    // frame must not tear the session down.
+                    // Only a failure of OUR load counts: an unrelated error must not end the session.
                     let answered = payload["requestId"].as_u64();
                     if self.load_request.is_some() && answered == self.load_request {
                         self.load_request = None;
@@ -770,8 +706,6 @@ impl Pump {
 }
 
 /// The session: connect, launch, then pump until told to stop or the wire dies.
-///
-/// `load_timeout` is how long a LOAD may go unanswered (`LOAD_DEADLINE`, a test's shorter one).
 pub(super) async fn run_session(
     device: CastDeviceInfo,
     status: Arc<Mutex<StatusInner>>,
@@ -803,9 +737,8 @@ pub(super) async fn run_session(
 
     let (rd, wr) = tokio::io::split(stream);
 
-    // A dedicated reader task: `read_exact` inside `select!` is not
-    // cancellation-safe (a canceled half-read frame desynchronizes the
-    // framing for good), so frames are read in one place and forwarded.
+    // A dedicated reader task: `read_exact` inside `select!` is not cancellation-safe (a canceled
+    // half-read frame desynchronizes the framing for good).
     let (msg_tx, mut msg_rx) = mpsc::channel::<wire::Decoded>(16);
     let reader = crate::net_runtime::spawn(async move {
         let mut rd = rd;
@@ -847,8 +780,7 @@ pub(super) async fn run_session(
         last_load: 0,
     };
 
-    // The platform handshake: CONNECT to the platform receiver, ask it what is
-    // running, launch our app. The RECEIVER_STATUS answers drive the rest.
+    // The platform handshake; the RECEIVER_STATUS answers drive the rest.
     let opened = async {
         pump.send(NS_CONNECTION, RECEIVER_ID, json!({ "type": "CONNECT" }))
             .await?;
@@ -916,10 +848,7 @@ pub(super) async fn run_session(
                             .send(NS_HEARTBEAT, RECEIVER_ID, json!({ "type": "PING" }))
                             .await
                             .map(|_| false);
-                        // Volume rides on receiver statuses, which otherwise
-                        // only arrive as broadcasts — and a measured television answers
-                        // its first status without a volume object at all, so
-                        // ask periodically rather than hoping.
+                        // Volume rides on receiver statuses, and a first one may come without it: ask periodically.
                         if result.is_ok() {
                             let id = pump.next_id();
                             result = pump
@@ -971,11 +900,8 @@ pub(super) async fn run_session(
     reader.abort();
 }
 
-/// Connect, CONNECT, GET_STATUS — the smoke test the kept `discover_smoke`
-/// runs, as something the diagnosis can call. **Deliberately stops short of
-/// LAUNCH**: answering a diagnostic question by starting an app on someone's
-/// television is a surprise, and everything that can be learned without it is
-/// learned here.
+/// Connect, CONNECT, GET_STATUS, for the diagnosis. **Deliberately stops short of LAUNCH**: a
+/// diagnostic question must not start an app on someone's television.
 pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, String> {
     let stream = tls_connect(ip, port).await?;
     let (rd, wr) = tokio::io::split(stream);
@@ -1012,8 +938,7 @@ pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, Stri
         let mut len = [0u8; 4];
         match tokio::time::timeout(left, rd.read_exact(&mut len)).await {
             Err(_) => return Err("no RECEIVER_STATUS within 6 s".into()),
-            // Closed before a frame began: nothing more will come, so the check ends now rather than
-            // reading an empty socket until its deadline.
+            // Closed before a frame began: nothing more will come.
             Ok(Err(_)) => return Err("connection closed".into()),
             Ok(Ok(_)) => {}
         }
@@ -1021,8 +946,7 @@ pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, Stri
         if n > MAX_FRAME {
             return Err("oversized frame".into());
         }
-        // The body is held to the same deadline: a receiver that sends a length and then stalls
-        // must not keep the device check waiting with no limit.
+        // Under the same deadline: a receiver may send a length and then stall.
         let mut buf = vec![0u8; n];
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(left, rd.read_exact(&mut buf)).await {
@@ -1044,9 +968,7 @@ pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, Stri
             .as_array()
             .map(|a| a.len())
             .unwrap_or(0);
-        // Data, not prose: this string ends up in a localized report window,
-        // where the sentence belongs to the frontend and only the device's own
-        // answers belong here.
+        // Data, not prose: the sentence around it in the report belongs to the page, localized.
         return Ok(format!("volume={volume} apps={apps}"));
     }
 }

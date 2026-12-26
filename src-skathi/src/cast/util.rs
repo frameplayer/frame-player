@@ -1,6 +1,4 @@
-//! Version 2's own. Three small functions the casting code takes from the torrent code in version 1
-//! (`torrent/http.rs`, `torrent/storage.rs`), which version 2 does not have: they are copied here, and
-//! a fix both players need is made in both.
+//! Small functions of the casting code: a file's name in a URL, `Range` headers, bytes on disk.
 
 /// Percent-encode everything that is not unreserved: one file name for one URL.
 pub(crate) fn urlencode(s: &str) -> String {
@@ -15,9 +13,8 @@ pub(crate) fn urlencode(s: &str) -> String {
 }
 
 /// The last segment of a URL for a file under a private root: the token, and the name's extension
-/// when it has one a receiver can read (the receiver probes the type by it), never anything else of
-/// the name. A name with no such extension (`Private Recording`, `a.tar/ep`) gives the token alone,
-/// since whatever follows its last dot is a piece of the name.
+/// when a receiver can read it (it probes the type by it). Otherwise the token alone: whatever
+/// follows the last dot is then a piece of the name.
 pub(crate) fn private_url_name(token: &str, name: &str) -> String {
     let ext = name
         .rsplit_once('.')
@@ -29,8 +26,7 @@ pub(crate) fn private_url_name(token: &str, name: &str) -> String {
     }
 }
 
-/// What follows `bytes=` in a `Range` header. The unit's name is case-insensitive (RFC 9110, 14.1):
-/// `Bytes=0-1` is the same two bytes, not a header to ignore.
+/// What follows `bytes=` in a `Range` header. The unit is case-insensitive (RFC 9110, 14.1).
 pub(crate) fn bytes_spec(value: &str) -> Option<&str> {
     let value = value.trim();
     let (unit, spec) = value.split_once('=')?;
@@ -38,9 +34,8 @@ pub(crate) fn bytes_spec(value: &str) -> Option<&str> {
 }
 
 /// `Some(Some((start, end_inclusive)))` for a usable range, `Some(None)` for one that is present but
-/// unsatisfiable, `None` for a header we do not understand (which is served as the whole file, per
-/// RFC 9110). Only the single-range `bytes=` form: that is what a receiver sends, and a multipart
-/// response to a media player would be answering a question nobody asked.
+/// unsatisfiable, `None` for a header we do not understand, multi-range included (served as the whole
+/// file, per RFC 9110).
 pub(crate) fn parse_range(value: &str, total: u64) -> Option<Option<(u64, u64)>> {
     let spec = bytes_spec(value)?;
     if spec.contains(',') {
@@ -81,8 +76,7 @@ fn file_disk_size(meta: &std::fs::Metadata) -> u64 {
     meta.len()
 }
 
-/// Bytes on disk under a path. A symlink is measured as the link and never followed: one pointing out
-/// of the cache would be counted as ours, and a cycle would not end.
+/// Bytes on disk under a path. A symlink is never followed: it may point out of the cache, or loop.
 pub(crate) fn dir_size(path: &std::path::Path) -> u64 {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return 0;

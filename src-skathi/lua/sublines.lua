@@ -1,32 +1,19 @@
--- The two subtitle lines, as far as they are the player's: the second one
--- drawn on mpv's OSD where its position is ours, and where both of them are on
--- screen, so the player can lay a grab handle over each.
+-- The two subtitle lines, as far as they are the player's: the second one drawn on mpv's OSD where its
+-- position is ours, and where both are on screen, so the player can lay a grab handle over each.
 --
--- THE SECOND LINE. mpv's own drawing of `secondary-sid` cannot be given a top
--- margin: `secondary-sub-pos` hangs the block from a fixed bottom, so its
--- distance from the top edge changes with the number of lines (second-line.ts
--- has the measurements). So mpv is told not to draw it
--- (`secondary-sub-visibility=no`) and still selects and times it, reporting the
--- text as `secondary-sub-text`; this script draws that text as an ASS overlay
--- anchored at one edge (`\an8` / `\an2` + `\pos`) at a place the player sends.
+-- THE SECOND LINE. `secondary-sub-pos` hangs mpv's own drawing from a fixed bottom, so its distance from the
+-- top edge changes with the number of lines (second-line.ts has the measurements). So mpv is told not to draw
+-- it (`secondary-sub-visibility=no`) and still times it, and this script draws `secondary-sub-text` as an ASS
+-- overlay anchored at one edge (`\an8` / `\an2` + `\pos`) at a place the player sends. On mpv's core thread
+-- there is no bridge latency and no lost property event, and the line moves with the picture during a resize.
 --
--- Drawn here rather than in the web view because a line that changes every few
--- seconds keeps WebKit's GPU process repainting, which holds ~200 MB for part of
--- the time. Here it is libass, the same renderer as the main line, on mpv's
--- core thread: no bridge latency, no lost property event, and the line moves
--- with the picture during a resize.
+-- The overlay takes its look from mpv's OSD style (osd_libass.c: an external overlay's events use the "OSD"
+-- style built from the `osd-*` options, and the border style has no override tag). The player draws its own
+-- OSD and controls, so that style is free, and this script keeps it a copy of the `sub-*` one.
 --
--- The overlay takes its look from mpv's OSD style, not from an ASS style of its
--- own (osd_libass.c: an external overlay's events use the "OSD" style built
--- from the `osd-*` options, and the border style has no override tag). The
--- player draws its own OSD and controls (`osc=no`, no default bindings), so the
--- `osd-*` style is free, and this script keeps it a copy of the `sub-*` one.
---
--- THE MAIN LINE stays mpv's own drawing — frame export keeps it, and ASS and
--- image subtitles have nothing else to be drawn by. Only where it is gets
--- measured: the same text set in a hidden overlay at the place libass puts a
--- plain-text subtitle (see `measure_main`), which is pixel for pixel the line
--- itself, since the overlay's style is the subtitles' own.
+-- THE MAIN LINE stays mpv's own drawing: frame export keeps it, and ASS and image subtitles have nothing else
+-- to be drawn by. Only where it is gets measured (`measure_main`): the same text in a hidden overlay of the
+-- subtitles' own style, at the place libass puts a plain-text subtitle, is the line itself pixel for pixel.
 --
 -- Messages (script-message-to sublines …):
 --   place <shown 0|1> <x> <y> <edge>
@@ -57,8 +44,8 @@ local shown = false
 local center_x = 0.5
 local edge_y = 0.03
 local edge = "top"
--- The overlays' coordinate space: 720 high, as wide as the window's aspect —
--- what mpv uses for `res_y = 0`, set explicitly so `\pos` is in known units.
+-- The overlays' coordinate space: 720 high, as wide as the window's aspect. What mpv uses for `res_y = 0`, set
+-- explicitly so `\pos` is in known units.
 local res_y = 720
 local res_x = 1280
 
@@ -71,24 +58,21 @@ local COPIED = {
     "font", "bold", "italic", "outline-color", "border-style", "color",
     "back-color", "blur", "justify", "margin-x",
 }
--- Copied times the subtitle's scale: `osd-scale` reaches only mpv's own OSD
--- text, never an external overlay (osd_libass.c), so the factor goes into the
--- sizes themselves.
+-- Copied times the subtitle's scale: `osd-scale` never reaches an external overlay (osd_libass.c), so the
+-- factor goes into the sizes themselves.
 local SCALED = { "font-size", "outline-size", "shadow-offset", "spacing" }
--- What the factor is made of. sd_ass.c, for a text subtitle: `sub-scale`,
--- times window height over picture height unless `sub-scale-with-window`, and
--- over 720 / window height unless `sub-scale-by-window`. The overlay is laid
--- out against the window's height already, so each "no" undoes part of that.
--- The rest is where the main line goes.
+-- What the factor is made of. sd_ass.c, for a text subtitle: `sub-scale`, times window height over picture
+-- height unless `sub-scale-with-window`, and over 720 / window height unless `sub-scale-by-window`. The
+-- overlay is laid out against the window's height already, so each "no" undoes part of that. The rest is
+-- where the main line goes.
 local FACTOR = {
     "scale", "scale-with-window", "scale-by-window", "use-margins", "margin-y",
     "pos", "visibility",
 }
 local sub = {}
 
--- The main track's codec, and the ones mpv turns into plain text in its own
--- style — the tracks whose place this script can predict. ASS lays itself out,
--- and an image or a closed caption is not text at all.
+-- The main track's codec, and the ones mpv turns into plain text in its own style: the tracks whose place this
+-- script can predict. ASS lays itself out, and an image or a closed caption is not text at all.
 local main_codec = nil
 local main_text = ""
 local TEXT_CODECS = {
@@ -99,9 +83,8 @@ local TEXT_CODECS = {
 }
 
 local function escape(s)
-    -- As mpv's own scripts do: a backslash is broken with a zero-width no-break
-    -- space so it cannot start a tag, `{` cannot open an override block, and a
-    -- line break is ASS's own (`\n` would split the overlay into events).
+    -- As mpv's own scripts do: a backslash is broken with a zero-width no-break space so it cannot start a tag,
+    -- `{` cannot open an override block, and `\n` would split the overlay into events.
     s = s:gsub("\\", "\\\239\187\191")
     s = s:gsub("{", "\\{")
     s = s:gsub("\n", "\\N")
@@ -131,8 +114,7 @@ local function factor()
     if dims and dims.h > 0 then
         local video_h = dims.h - (dims.mt or 0) - (dims.mb or 0)
         if sub["scale-with-window"] == false and video_h > 0 then
-            -- Against the picture rather than the window, as mpv's
-            -- get_libass_scale_height has it.
+            -- Against the picture rather than the window, as mpv's get_libass_scale_height has it.
             local scale_h = video_h
             if sub["use-margins"] then
                 local video_w = dims.w - (dims.ml or 0) - (dims.mr or 0)
@@ -193,8 +175,7 @@ local function main_frame()
     return top, h - margin
 end
 
--- The probe is set where nothing can clip it: bounds are cut at the window's
--- edges.
+-- The probe is set where nothing can clip it: bounds are cut at the window's edges.
 local PROBE_AT = 0.75
 
 local function probe_bounds(data)
@@ -236,8 +217,7 @@ local function measure_main()
     end
     local top, range = main_frame()
     local bottom = (top + range * math.min(pos, 150) / 100) / dims.h
-    -- Measured where nothing can clip it — a block pushed against the top would
-    -- come back short — and then moved to where the line is.
+    -- Then moved to where the line is: measured there, a block pushed against the top would come back short.
     local x0, y0, x1, y1 = probe_bounds(escape(t))
     if not x0 then
         report("main", "")
@@ -270,12 +250,10 @@ for _, name in ipairs(COPIED) do
         end
     end)
 end
--- The fonts the viewer imported (subtitle_fonts.rs) are a folder of the
--- subtitles' renderer, and the OSD has its own: without the copy a family
--- picked from that folder draws the main line and not the second, and the
--- probe measures the main line in a fallback font. An overlay reads the folder
--- once, when its renderer is made (osd_libass.c), so a change removes both —
--- the next update makes them again with the folder as it is now.
+-- Imported fonts (subtitle_fonts.rs) are a folder of the subtitles' renderer, and the OSD has its own: without
+-- the copy the second line is drawn, and the main one measured, in a fallback font. An overlay reads the folder
+-- once, when its renderer is made (osd_libass.c), so a change removes both and the next update makes them
+-- again.
 mp.observe_property("sub-fonts-dir", "string", function(_, value)
     if value == nil then return end
     mp.set_property("osd-fonts-dir", value)

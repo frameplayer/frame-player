@@ -120,8 +120,8 @@ pub async fn send(body: String) -> Result<Sent, String> {
     }
 }
 
-/// What a send by both names comes to. Both failing is `unconfirmed` if the first was: it may have
-/// kept the report, whatever the second said.
+/// What a send by both names comes to. Both failing is `unconfirmed` if either was: that one may have
+/// kept the report, whatever the other said.
 fn after_both(first: &str, second: Result<Sent, String>) -> Result<Sent, String> {
     match second {
         Err(_) if first == "unconfirmed" => Err(first.to_string()),

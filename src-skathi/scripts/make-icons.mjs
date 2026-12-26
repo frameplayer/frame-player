@@ -1,8 +1,7 @@
 // Renders icons/icon.svg and icons/icon-macos.svg into the three files the builds use:
 //   icon.png (sk.config.json), icon.ico (the Windows exe, the shortcut), icon.icns (the bundle, the image).
 //   node src-skathi/scripts/make-icons.mjs
-// Both draw the same mark: amber corners, a pale cream triangle (#fff2dc; pure white was tried
-// and taken back), on the dark tile.
+// Both draw the same mark: amber corners, a pale cream triangle (#fff2dc), on the dark tile.
 // Needs resvg (brew install resvg) and iconutil, so it runs on macOS; its output is tracked.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

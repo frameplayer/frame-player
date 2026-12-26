@@ -1,6 +1,3 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/cast/discovery.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
-//!
 //! Finding Cast devices: the mDNS browse and the unicast sweep's probe.
 
 use std::collections::{HashMap, HashSet};
@@ -16,9 +13,8 @@ use tokio::net::TcpStream;
 
 // ---- Discovery -------------------------------------------------------------
 
-/// One Cast device as the picker shows it. `id` is the mDNS fullname — unique
-/// on the network and stable while the device is up, which is all the picker
-/// needs; nothing here is ever persisted.
+/// One Cast device as the picker shows it. `id` is the mDNS fullname: unique on the network and
+/// stable while the device is up. Nothing here is persisted.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct CastDeviceInfo {
     pub id: String,
@@ -26,11 +22,9 @@ pub struct CastDeviceInfo {
     pub model: String,
     pub ip: String,
     pub port: u16,
-    /// Whether the receiver has a picture at all, from the `ca` capability
-    /// bitmask its announcement carries (bit 0, video out): a Nest speaker or
-    /// a speaker group answers on the same service as a Chromecast and plays
-    /// sound only. `None` where nothing said — a device found by the unicast
-    /// sweep, whose setup endpoint is asked for its name and nothing else.
+    /// Whether the receiver has a picture at all: bit 0 of the `ca` bitmask it announces. A Nest
+    /// speaker or a speaker group answers on the same service and plays sound only. `None` for a
+    /// device found by the unicast sweep.
     #[serde(default)]
     pub video: Option<bool>,
 }
@@ -38,18 +32,14 @@ pub struct CastDeviceInfo {
 pub(super) struct Discovery {
     daemon: mdns_sd::ServiceDaemon,
     pub(super) devices: Arc<Mutex<HashMap<String, CastDeviceInfo>>>,
-    /// Devices that answered a unicast query (see [`crate::lan_sweep`]), with
-    /// how many rounds since have ended without their answer — the ones
-    /// multicast never delivered. Kept apart from `devices` because nothing
-    /// announces their departure: they age out.
+    /// Devices that answered a unicast query (see [`crate::lan_sweep`]), with how many rounds since
+    /// have ended without their answer. Apart from `devices`: nothing announces their departure.
     swept: Swept,
     sweep: crate::net_runtime::JoinHandle<()>,
 }
 
-/// How long a sweep waits between rounds, and how many whole rounds a device
-/// that stopped answering stays listed through — two, so one lost probe does
-/// not blink the row. Counted in rounds, not seconds: a round over a /22 takes
-/// longer than any fixed time a second one would have to fit in.
+/// How long a sweep waits between rounds, and in how many whole rounds a silent device goes: two, so
+/// one lost probe does not blink the row. Rounds, not seconds: a round over a /22 is long.
 const SWEEP_EVERY: Duration = Duration::from_secs(12);
 const SWEEP_MISSES: u32 = 2;
 
@@ -58,29 +48,21 @@ type Swept = Arc<Mutex<HashMap<String, (CastDeviceInfo, u32)>>>;
 const CAST_SERVICE: &str = "_googlecast._tcp.local.";
 
 impl Discovery {
-    /// Browse-only: we query for `_googlecast._tcp` and never advertise a
-    /// service of our own, so nothing about the app or its files is announced
-    /// to the network.
+    /// Browse-only: we query for `_googlecast._tcp` and never advertise anything ourselves.
     ///
-    /// Alongside the browse, a unicast sweep asks `hints` (addresses a device
-    /// was seen at before) and every host of the LAN subnets directly — the
-    /// case it exists for is a router that drops multicast between a wired or
-    /// 5 GHz machine and a 2.4 GHz television.
+    /// Alongside it a unicast sweep asks `hints` (addresses a device was seen at before) and every
+    /// host of the LAN subnets, for a router that drops multicast between them.
     pub(super) fn start(hints: Vec<Ipv4Addr>) -> Result<Discovery, String> {
         let daemon = mdns_sd::ServiceDaemon::new().map_err(|e| format!("mdns: {e}"))?;
         let receiver = daemon.browse(CAST_SERVICE).map_err(|e| format!("mdns: {e}"))?;
         let devices: Arc<Mutex<HashMap<String, CastDeviceInfo>>> = Arc::default();
         let sink = devices.clone();
-        // A plain thread rather than a tokio task: flume's blocking iterator is
-        // the crate's own idiom, and the thread ends when the daemon shuts down
-        // and the channel closes.
+        // A plain thread: flume's blocking iterator ends when the daemon shuts down.
         std::thread::spawn(move || {
             for event in receiver.iter() {
                 match event {
                     mdns_sd::ServiceEvent::ServiceResolved(info) => {
-                        // Prefer a routable IPv4; a device that only announced
-                        // link-local or v6 addresses is skipped rather than
-                        // guessed at.
+                        // A device that announced no routable IPv4 is skipped rather than guessed at.
                         let ip = info
                             .addresses
                             .iter()
@@ -142,8 +124,8 @@ impl Discovery {
         let _ = self.daemon.shutdown();
     }
 
-    /// Both halves as one list. A device multicast found wins over its swept
-    /// twin (same id or same address): the browse also hears it leave.
+    /// Both halves as one list. A device multicast found wins over its swept twin: the browse also
+    /// hears it leave.
     pub(super) fn list(&self) -> Vec<CastDeviceInfo> {
         let mut list: Vec<CastDeviceInfo> = {
             let map = self.devices.lock().unwrap_or_else(|p| p.into_inner());
@@ -160,13 +142,9 @@ impl Discovery {
     }
 }
 
-/// The unicast half of discovery: every sweep target asked directly, repeated
-/// while the picker is open. See [`crate::lan_sweep`] for why this is not an
-/// mDNS query aimed at each host — that was measured and Cast does not answer.
-///
-/// A device is listed the moment it answers, not when the round ends: a
-/// remembered address is asked in the first wave, and a round over a /22 is
-/// mostly silent addresses waiting out their connect.
+/// The unicast half of discovery, repeated while the picker is open; why it is not an mDNS query
+/// aimed at each host: [`crate::lan_sweep`]. A device is listed the moment it answers, since most
+/// of a round is silent addresses waiting out their connect.
 async fn sweep_loop(hints: Vec<Ipv4Addr>, sink: Swept) {
     loop {
         let targets = crate::lan_sweep::sweep_targets(&hints);
@@ -189,8 +167,7 @@ async fn sweep_loop(hints: Vec<Ipv4Addr>, sink: Swept) {
     }
 }
 
-/// The end of a round: a device that did not answer in it has missed one more, and one that has
-/// missed `SWEEP_MISSES` in a row is no longer listed.
+/// The end of a round: a device silent for `SWEEP_MISSES` in a row is no longer listed.
 fn forget_missing(map: &mut HashMap<String, (CastDeviceInfo, u32)>, answered: &HashSet<String>) {
     for (id, (_, missed)) in map.iter_mut() {
         if !answered.contains(id) {
@@ -200,26 +177,17 @@ fn forget_missing(map: &mut HashMap<String, (CastDeviceInfo, u32)>, answered: &H
     map.retain(|_, (_, missed)| *missed < SWEEP_MISSES);
 }
 
-/// How many addresses are in flight at once. Most of a sweep is addresses with
-/// nobody behind them, each waiting out `SWEEP_CONNECT`, so a round costs about
-/// `targets / SWEEP_PARALLEL` of those — measured on a /24, 253 addresses took
-/// 18 s at 48 in flight and 6 s at 128. Remembered addresses go first, so a known device is found in
-/// the first wave whatever this is.
+/// How many addresses are in flight at once. Measured on a /24 (253 addresses): 18 s a round at 48,
+/// 6 s at 128.
 pub(super) const SWEEP_PARALLEL: usize = 128;
-/// Generous for a LAN on purpose: a device on Wi-Fi power save was measured
-/// missing a 1.5 s connect on the first try and answering the next one.
+/// Generous for a LAN: a device on Wi-Fi power save was measured missing a 1.5 s connect.
 const SWEEP_CONNECT: Duration = Duration::from_secs(3);
 
 /// Is there a Cast receiver at `ip`, and what is it called?
 ///
-/// `:8009` answering is the cheap filter; the name comes from
-/// `:8008/setup/eureka_info` — measured answering on a Cast soundbar that
-/// ignores unicast mDNS, and the receiver's own setup endpoint rather than
-/// anything a third party serves. A device that keeps 8008 closed (newer
-/// firmware may) is still admitted if 8009 answers a receiver status request
-/// (`probe_receiver`: CONNECT and GET_STATUS, never a LAUNCH) — a TLS handshake
-/// alone would admit any TLS service that happens to listen there; it is listed
-/// under its address, the one name it is known by.
+/// `:8009` answering is the cheap filter; the name comes from the receiver's own
+/// `:8008/setup/eureka_info`. A device that keeps 8008 closed is admitted under its address if 8009
+/// answers a receiver status request (never a LAUNCH): a TLS handshake alone proves nothing.
 pub(super) async fn probe_cast(ip: Ipv4Addr) -> Option<CastDeviceInfo> {
     let addr = IpAddr::V4(ip);
     tokio::time::timeout(SWEEP_CONNECT, TcpStream::connect((addr, 8009)))
@@ -249,8 +217,7 @@ pub(super) async fn probe_cast(ip: Ipv4Addr) -> Option<CastDeviceInfo> {
         }
     };
     Some(CastDeviceInfo {
-        // Not the mDNS fullname — that embeds the model, which nothing here
-        // reports — so a profile saved under one is found by name+model.
+        // Not the mDNS fullname, so a profile saved under one is found by name+model.
         id: udn.map(|u| format!("unicast:{u}")).unwrap_or_else(|| format!("unicast:{ip}")),
         name,
         model: String::new(),
@@ -260,16 +227,14 @@ pub(super) async fn probe_cast(ip: Ipv4Addr) -> Option<CastDeviceInfo> {
     })
 }
 
-/// The client the setup endpoint is asked with. It follows no redirect: the sweep asks every host
-/// of the LAN, and whichever answers on 8008 could otherwise send the request to any address at
-/// all. A receiver answers this endpoint itself, with a 200.
+/// The client the setup endpoint is asked with. No redirect is followed: the sweep asks every host of
+/// the LAN, and whichever answers on 8008 could otherwise send the request anywhere.
 fn eureka_http() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap_or_default())
 }
 
-/// The name and the UDN out of an `eureka_info` answer; empty strings count as
-/// absent. Pure, so the shape is pinned by a test.
+/// The name and the UDN out of an `eureka_info` answer; empty strings count as absent.
 fn eureka_identity(info: Option<&Value>) -> (Option<String>, Option<String>) {
     let field = |key: &str| {
         info.and_then(|v| v.get(key))

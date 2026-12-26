@@ -1,11 +1,5 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/cast/prepare.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files. What differs:
-//! where the ffmpeg binary is looked for (`ffmpeg_bin`), progress goes to the service's listener
-//! (an event of `native:cast`) rather than to a Tauri event, and the running child is parked with
-//! the number of its job, so a job that ends takes its own child back and never a later one's.
-//!
-//! The ffmpeg side of preparing a file for a receiver: the cache, the
-//! multi-track copy's arguments and the job runner. The commands are in mod.rs.
+//! The ffmpeg side of preparing a file for a receiver: the cache, the copies' arguments and the job
+//! runner. The commands are in mod.rs.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -16,27 +10,17 @@ use super::CastService;
 
 // ---- Prepare: remux / audio-transcode into a Cast-ready MP4 ----------------
 //
-// The rung a real television validated: video is NEVER re-encoded (`-c:v copy`:
-// lossless, and the whole reason a film takes seconds), audio is copied when
-// the receiver can take it and re-encoded to E-AC-3 640k otherwise (passthrough
-// confirmed working on the real chain). The output is a complete `+faststart`
-// MP4 in the cast cache, so the serving side stays the plain
-// Range-on-a-real-file path.
+// Video is NEVER re-encoded (`-c:v copy`); audio is copied when the receiver takes it, else E-AC-3
+// 640k. The output is a complete `+faststart` MP4, so serving stays plain Range on a real file.
 //
-// The CLI rather than ffmpeg-the-third: `-movflags +faststart`, progress
-// reporting and kill-to-cancel are free with the binary (a shim over the
-// libraries the app already ships), and the library route would mean hand
-// wiring a decode→encode chain for the audio rung.
+// The CLI rather than ffmpeg-the-third: faststart, progress and kill-to-cancel are free with it.
 
-/// HLS sessions live under this dot-dir inside the cast cache: transient by
-/// contract (removed at disconnect, swept at the next HLS start), and the
-/// dot name keeps them out of the file-only LRU math.
+/// HLS sessions live under this dot-dir inside the cast cache: removed at disconnect, swept at the
+/// next HLS start, and kept out of the file-only LRU math by the dot.
 pub(crate) const HLS_DIR: &str = ".hls";
 
-/// Copies made of a private file (`thumbs::is_private`, judged by the host when the copy is asked
-/// for) live under this dot-dir of the cast cache, apart from the others: the folder is the mark.
-/// Nothing in it survives a restart (`cast::sweep_private` at start), and what the page forgets is
-/// deleted from it at once or retried (`cast::forget_prepared`, `cast::retry_forgotten`).
+/// Copies made of a private file (`thumbs::is_private`) live under this dot-dir of the cast cache:
+/// the folder is the mark. Nothing in it survives a restart (`cast::sweep_private`).
 pub(crate) const PRIVATE_DIR: &str = ".private";
 
 #[cfg(windows)]
@@ -44,15 +28,10 @@ const FFMPEG_BIN: &str = "ffmpeg.exe";
 #[cfg(not(windows))]
 const FFMPEG_BIN: &str = "ffmpeg";
 
-/// Where the ffmpeg CLI is, in the order a copy of the player has it:
-/// - `FPUI_FFMPEG`, a developer's own;
-/// - beside the executable: a Windows package (the DLLs it loads are there), and a development build
-///   that put it there;
-/// - `Contents/Helpers/ffmpeg` of a macOS bundle (`bundle-macos.sh`, which gives it the run path of
-///   `Contents/Frameworks`);
-/// - beside the library set of a development run: `MPV_LIB_DIR/../ffmpeg-macos/bin` (macOS), or in
-///   `MPV_LIB_DIR` itself (Windows: `lib-win`, where the set puts the tool beside its DLLs);
-/// - in a test, the same folders of the source tree (`ffmpeg-macos/bin`, `lib-win`).
+/// Where the ffmpeg CLI is, in order: `FPUI_FFMPEG`; beside the executable (a Windows package, whose
+/// DLLs are there); `Contents/Helpers` of a macOS bundle; the library set of a development run, from
+/// `MPV_LIB_DIR` (`../ffmpeg-macos/bin`, or `lib-win` itself); in a test, the same folders of the
+/// source tree.
 pub(crate) fn ffmpeg_bin() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(own) = std::env::var_os("FPUI_FFMPEG") {
@@ -80,11 +59,9 @@ pub(crate) fn ffmpeg_bin() -> Option<PathBuf> {
 
 /// A command for the ffmpeg CLI that finds its libraries and shows no console.
 ///
-/// In a package the binary finds them by itself (its run path in a macOS bundle, its own folder on
-/// Windows). A development copy on macOS has the run path `@executable_path/lib`, which is no folder
-/// of the source tree, so the library set is named as the loader's fallback: `MPV_LIB_DIR`, or the
-/// `lib` beside `ffmpeg-macos`. The hardened runtime of a signed bundle ignores the variable, which
-/// is right: there the run path is the answer.
+/// A development copy on macOS has the run path `@executable_path/lib`, which is no folder of the
+/// source tree, so the library set is named as the loader's fallback. A signed bundle's hardened
+/// runtime ignores the variable, and its run path is right.
 pub(crate) fn ffmpeg_command(ffmpeg: &std::path::Path) -> std::process::Command {
     let mut cmd = std::process::Command::new(ffmpeg);
     if cfg!(target_os = "macos") {
@@ -107,15 +84,10 @@ pub(crate) fn ffmpeg_command(ffmpeg: &std::path::Path) -> std::process::Command 
 
 /// Windows: an ffmpeg this player started ends when the player does, however the player ends.
 ///
-/// The quit path kills a running job (`shutdown`), and that is all macOS needs in practice. On
-/// Windows a child is not ended with its parent, and a player ended from the Task Manager, by a
-/// crash or at sign-out never reaches its quit path: measured, the tool then went on to the end of
-/// the film, writing a copy the size of the film that nobody would serve. So every child is put in
-/// one job object whose only rule is "end what is in it when its last handle closes", and the only
-/// handle is this process's, never closed: the system closes it when the process is gone.
-///
-/// Nothing is reported when it fails (a job the player itself was started in may forbid it): the
-/// quit path still does its part.
+/// A child is not ended with its parent there, and a crash or the Task Manager never reaches the quit
+/// path (measured: the tool wrote the film to its end). So every child goes into one job object that
+/// ends what is in it when its last handle closes; the only handle is this process's, never closed.
+/// A failure is not reported: a job the player itself was started in may forbid it.
 #[cfg(windows)]
 pub(crate) fn end_with_the_player(child: &std::process::Child) {
     use std::os::windows::io::AsRawHandle as _;
@@ -126,7 +98,7 @@ pub(crate) fn end_with_the_player(child: &std::process::Child) {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
 
-    // The handle as a number: a `HANDLE` is a pointer and may not sit in a static.
+    // As a number: a `HANDLE` is a pointer and may not sit in a static.
     static JOB: OnceLock<Option<usize>> = OnceLock::new();
     let job = JOB.get_or_init(|| {
         // SAFETY: plain Win32 calls; `info` is a zeroed structure of the size it is said to have.
@@ -150,9 +122,7 @@ pub(crate) fn end_with_the_player(child: &std::process::Child) {
     }
 }
 
-/// Cache key: source identity (path + size + mtime, the thumbnail cache's
-/// convention) plus what was asked of the transcode — a different audio track
-/// or rung is a different output.
+/// Cache key: source identity (path + size + mtime) plus what was asked of the transcode.
 pub(super) fn prepare_key(path: &std::path::Path, meta: &std::fs::Metadata, audio_index: i64, transcode: bool) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -168,18 +138,13 @@ pub(super) fn prepare_key(path: &std::path::Path, meta: &std::fs::Metadata, audi
     format!("{:016x}", h.finish())
 }
 
-/// Prepared files are full film size (video is copied), so the cap is real.
-/// LRU by mtime; the file just produced is never pruned — a cap of zero
-/// therefore means "keep nothing but the current session's file", and the
-/// frontend deletes that one too when the session ends.
+/// LRU by mtime. The file just produced (`keep`) is never pruned, so a cap of zero keeps only the
+/// current session's file, and the page deletes that one when the session ends.
 ///
-/// A partial file written to lately is another run's, still going (one that began as this one
-/// ended): it is not a cache entry, and deleting it fails that run at its rename. One untouched
-/// for `STALE_PART` is what a run that never finished left, and is pruned like the rest.
+/// A partial file written to lately is another run's, still going: deleting it fails that run at its
+/// rename. One untouched for `STALE_PART` is a leftover, pruned like the rest.
 ///
-/// **One cap over both folders of copies**: `dir` is the one the copy was written to, the cache or
-/// its `.private`, and both are counted and pruned together, or a private copy would leave the
-/// public ones over the cap (and the other way round).
+/// **One cap over both folders of copies**, the cache and its `.private`, whichever `dir` is.
 pub(super) fn prune_cast_cache(dir: &std::path::Path, keep: &std::path::Path, cap: u64) {
     const STALE_PART: std::time::Duration = std::time::Duration::from_secs(3600);
     let root = if dir.file_name().is_some_and(|n| n == PRIVATE_DIR) { dir.parent().unwrap_or(dir) } else { dir };
@@ -221,9 +186,8 @@ pub(super) fn prune_cast_cache(dir: &std::path::Path, keep: &std::path::Path, ca
     }
 }
 
-/// One track of a multi-track copy: which input it comes from (`None` is the
-/// video file itself, `Some` an external file mpv loaded beside it), its index
-/// among that input's streams of its kind, and what the copy needs to know.
+/// One track of a multi-track copy: which input it comes from (`None` is the video file itself,
+/// `Some` an external file) and its index among that input's streams of its kind.
 #[derive(Deserialize, Hash, Clone, Debug)]
 pub struct TrackSource {
     pub file: Option<String>,
@@ -237,8 +201,7 @@ pub struct TrackSource {
     pub channels: i64,
 }
 
-/// The source's identity, every external file's identity, and the plan — a
-/// subtitle file added later is a different copy.
+/// The source's identity, every external file's identity, and the plan.
 pub(super) fn tracks_key(
     src: &std::path::Path,
     meta: &std::fs::Metadata,
@@ -266,11 +229,9 @@ pub(super) fn tracks_key(
     format!("t{:015x}", h.finish() >> 4)
 }
 
-/// A sound file's copy: no picture to carry, so neither the MP4 with a video stream the prepare
-/// rung makes nor its E-AC-3, which is a television's sound and not a speaker's. The page decides
-/// the shape (`lib/cast/sound.ts`): the container the receiver plays (`ext`) and what goes in it —
-/// the track copied, or re-encoded to AAC, FLAC or ALAC (`codec`). What this ffmpeg cannot write
-/// is brought down to what it can (`resolve_sound`) before the shape names a file.
+/// A sound file's copy. The page decides the shape (`lib/cast/sound.ts`): the container the receiver
+/// plays (`ext`) and the track copied, or re-encoded to AAC, FLAC or ALAC (`codec`). What this ffmpeg
+/// cannot write is brought down to what it can (`resolve_sound`) before the shape names a file.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct SoundOut {
     pub ext: String,
@@ -280,13 +241,12 @@ pub struct SoundOut {
     pub channels: i64,
 }
 
-/// The rates a re-encoded sound may keep: its own when it is one of them, else the nearest — 96 kHz
-/// for anything above, the most a Cast receiver takes in FLAC. A filter rather than a rate read
-/// from the player, so the copy never depends on a reading that can fail or be of another track.
+/// The rates a re-encoded sound may keep; the nearest is taken, 96 kHz for anything above (the most a
+/// Cast receiver takes in FLAC). A filter, not a rate read from the player, which can fail or be of
+/// another track.
 const SOUND_RATES: &str = "aformat=sample_rates=8000|11025|12000|16000|22050|24000|32000|44100|48000|88200|96000";
 
-/// A sound copy's key: the source's, the track, the shape, and the bitrate tier the channels pick
-/// — everything the output depends on. Its own prefix, so no key of the picture's rung can be one.
+/// A sound copy's key: the source, the track, the shape, and the bitrate tier the channels pick.
 pub(super) fn sound_key(path: &std::path::Path, meta: &std::fs::Metadata, audio_index: i64, sound: &SoundOut) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -298,8 +258,8 @@ pub(super) fn sound_key(path: &std::path::Path, meta: &std::fs::Metadata, audio_
     format!("s{:015x}", h.finish() >> 4)
 }
 
-/// What this ffmpeg can write, of what a sound copy may ask for. Version 2's Windows build carries a
-/// trimmed list of encoders and muxers (`build-windows-libs.ps1`), the macOS one all of them.
+/// What this ffmpeg can write, of what a sound copy may ask for: the Windows build carries a trimmed
+/// list (`build-windows-libs.ps1`).
 #[derive(Clone, Debug, Default)]
 pub struct SoundCaps {
     pub encoders: Vec<String>,
@@ -315,8 +275,8 @@ impl SoundCaps {
     }
 }
 
-/// The names in ffmpeg's `-encoders` / `-muxers` listing: the second word of each line under the
-/// `--` rule (a muxer line may name several, comma-separated).
+/// The names in ffmpeg's `-encoders` / `-muxers` listing: the second word of each line under the `--`
+/// rule, comma-separated in a muxer line.
 pub(super) fn listed_names(listing: &str) -> Vec<String> {
     listing
         .lines()
@@ -345,9 +305,8 @@ pub(super) fn sound_caps(ffmpeg: &std::path::Path) -> SoundCaps {
 }
 
 /// The shape this ffmpeg can write: the one asked for, else AAC or a copy in an MP4 (`.m4a`), which
-/// every build writes and every receiver plays. A FLAC track copies into an MP4 losslessly; an MP3
-/// does not — the MP4 muxer refuses MP3 below 16 kHz, and the rate is not known here — so it becomes
-/// AAC with a copy into Ogg or WAV and a re-encode to FLAC or ALAC.
+/// every build writes and every receiver plays. FLAC copies into an MP4 losslessly; MP3 does not (the
+/// muxer refuses it below 16 kHz, and the rate is not known here).
 pub(super) fn resolve_sound(sound: SoundOut, caps: &SoundCaps) -> SoundOut {
     let muxer = match sound.ext.as_str() {
         "m4a" => "mp4",
@@ -364,9 +323,7 @@ pub(super) fn resolve_sound(sound: SoundOut, caps: &SoundCaps) -> SoundOut {
     m4a("aac")
 }
 
-/// The codec and container arguments of a sound copy, or why the shape is not one this rung makes.
-/// Pure, so the pairs are pinned by a test: AAC and ALAC go in an MP4 (`.m4a`), FLAC in its own
-/// container, and a copy in whichever of the five the page named.
+/// The codec and container arguments of a sound copy, or why this rung does not make that shape.
 pub(super) fn sound_args(sound: &SoundOut) -> Result<Vec<String>, String> {
     let format = match sound.ext.as_str() {
         "m4a" => "mp4",
@@ -380,13 +337,13 @@ pub(super) fn sound_args(sound: &SoundOut) -> Result<Vec<String>, String> {
     match (sound.codec.as_str(), sound.ext.as_str()) {
         ("copy", _) => a.extend(["-c:a".into(), "copy".into()]),
         ("aac", "m4a") => {
-            // 256k is transparent for stereo; more channels get more.
+            // 256k is transparent for stereo.
             let rate = if sound.channels > 2 { "448k" } else { "256k" };
             a.extend(["-c:a".into(), "aac".into(), "-b:a".into(), rate.into()]);
         }
         ("alac", "m4a") => a.extend(["-c:a".into(), "alac".into()]),
-        // FLAC above 24 bits is not one every decoder takes; ffmpeg's encoder stops at 24 unless
-        // told otherwise, which is what is wanted here.
+        // ffmpeg's encoder stops at 24 bits unless told otherwise, which is what is wanted: not
+        // every decoder takes more.
         ("flac", "flac") => a.extend(["-c:a".into(), "flac".into()]),
         (codec, ext) => return Err(format!("no {codec} sound copy in .{ext}")),
     }
@@ -400,8 +357,7 @@ pub(super) fn sound_args(sound: &SoundOut) -> Result<Vec<String>, String> {
     Ok(a)
 }
 
-/// The sound copy: the chosen audio track and nothing else — no cover art (a picture stream the
-/// receiver would have to skip), no subtitles.
+/// The sound copy: the chosen audio track and nothing else, no cover art and no subtitles.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_sound_prepare(
     service: &Arc<CastService>,
@@ -429,9 +385,8 @@ pub(super) fn run_sound_prepare(
     finish_prepare(service, cmd, tmp, out, duration, cap_bytes, generation)
 }
 
-/// Run a prepare's ffmpeg and put its file in place: the partial file goes on failure, the cache
-/// is pruned around the new one on success. `generation` is the cancel generation the prepare was
-/// asked for in (`run_ffmpeg_job`).
+/// Run a prepare's ffmpeg and put its file in place, or remove the partial one. `generation` is the
+/// cancel generation the prepare was asked for in (`run_ffmpeg_job`).
 fn finish_prepare(
     service: &Arc<CastService>,
     cmd: std::process::Command,
@@ -450,9 +405,8 @@ fn finish_prepare(
     Ok(())
 }
 
-/// Pure, so the argument list is pinned by a test: inputs deduplicated in
-/// order of first use, one `-map` per track, per-stream codecs, and metadata
-/// written only where the stream itself has none to carry (an external file).
+/// Inputs deduplicated in order of first use, and metadata written only where the stream has none to
+/// carry (an external file).
 fn tracks_args(src: &str, tmp: &str, audio: &[TrackSource], subs: &[TrackSource], hevc_tag: bool) -> Vec<String> {
     let mut inputs: Vec<String> = vec![src.to_string()];
     let mut input_of = |file: &Option<String>| -> usize {
@@ -515,8 +469,7 @@ fn tracks_args(src: &str, tmp: &str, audio: &[TrackSource], subs: &[TrackSource]
             }
         }
     }
-    // A receiver that cannot be told which track to play takes the default
-    // one, so the first — the chosen — is it, and no other is.
+    // A receiver that cannot be told which track to play takes the default one.
     if !audio.is_empty() {
         a.extend(["-disposition:a".into(), "0".into(), "-disposition:a:0".into(), "default".into()]);
     }
@@ -542,22 +495,17 @@ pub(super) fn tracks_command(
 
 // ---- A DLNA renderer's copy: the film whole, the sound it cannot decode re-encoded --------------
 //
-// A renderer is the television's own player, and it takes a container it lists without looking at
-// the sound inside: a film with DTS or TrueHD on a set that has no decoder for them plays its
-// picture in silence, and says nothing a sender could read. So the page asks for this copy when a
-// track's codec is one a television commonly lacks and the renderer does not list it: everything
-// copied (the picture, every other sound track, the subtitles, the fonts they need), those tracks
-// alone re-encoded to AC-3, in Matroska so nothing the original carried has to be left out. The
-// television reads the copy's own index and seeks in it as it would in the original.
+// A renderer takes a container it lists without looking at the sound inside: a film with DTS or
+// TrueHD on a set with no decoder for them plays in silence, and nothing says so. So everything is
+// copied, those tracks alone re-encoded to AC-3, in Matroska, which holds whatever the original did.
 
-/// AC-3 is the sound every television with a Dolby decoder plays, E-AC-3 not on every older one;
-/// 640k is its ceiling, and its ceiling of channels is 5.1.
+/// AC-3 is the sound every television with a Dolby decoder plays, E-AC-3 not on every older one.
+/// 640k and 5.1 are its ceilings.
 const DLNA_SOUND_CODEC: &str = "ac3";
 const DLNA_SOUND_BITRATE: &str = "640k";
 
-/// What the copy holds and changes. `maps` are the input streams it keeps, by their index in the
-/// file and in its order; `encode` and `text_subs` count places among the *kept* streams of a kind
-/// (the output's `a:k` and `s:k`), which is what ffmpeg's per-stream options address.
+/// `maps` are the input streams the copy keeps, by their index in the file and in its order; `encode`
+/// and `text_subs` count places among the *kept* streams of a kind (the output's `a:k` and `s:k`).
 #[derive(Debug, Default, PartialEq, Hash)]
 pub(super) struct DlnaSoundPlan {
     pub maps: Vec<usize>,
@@ -568,13 +516,10 @@ pub(super) struct DlnaSoundPlan {
 }
 
 /// The plan for `path`: its audio streams whose codec (FFmpeg's name, which is mpv's) is in `codecs`
-/// are re-encoded. Everything is kept but two kinds of stream that would fail the whole copy, which
-/// the original would not have shown either: a sound ffmpeg cannot use (no rate or no channels — a
-/// TrueHD M2TS may announce an empty AC-3 companion, which Matroska refuses) and a subtitle Matroska
-/// cannot hold (a DVB teletext, an MP4's CEA-608; MP4's own `mov_text` is converted instead). Data
-/// streams are not mapped, and neither is a cover (an attached picture). The film's pictures and its
-/// attachments always go: a font answers "no" to Matroska's codec query and is written all the same,
-/// and a picture whose parameters are not read yet still copies. Empty `encode` means the copy would change nothing worth making it for.
+/// are re-encoded; an empty `encode` means no copy is needed. Left out is what would fail the whole
+/// copy: a sound with no rate or no channels (a TrueHD M2TS may announce an empty AC-3 companion), a
+/// subtitle Matroska cannot hold (teletext, CEA-608) and a cover. Attachments always go: a font
+/// answers "no" to Matroska's codec query and is written all the same.
 pub(super) fn dlna_sound_plan(path: &std::path::Path, codecs: &[String]) -> Result<DlnaSoundPlan, String> {
     use ffmpeg_the_third as ffmpeg;
     use ffmpeg::media::Type;
@@ -593,9 +538,8 @@ pub(super) fn dlna_sound_plan(path: &std::path::Path, codecs: &[String]) -> Resu
             if p.is_null() { (0, 0, ffmpeg::ffi::AVCodecID::NONE) } else { ((*p).sample_rate, (*p).ch_layout.nb_channels, (*p).codec_id) }
         };
         match medium {
-            // A cover is an attached picture: mapped as a stream it becomes a video track, and after a
-            // font it fails the muxer outright ("a packet for an attachment stream"). A television
-            // shows no cover, so it stays out.
+            // Mapped as a stream a cover becomes a video track, and after a font it fails the muxer
+            // ("a packet for an attachment stream").
             Type::Video if s.disposition().contains(ffmpeg::format::stream::Disposition::ATTACHED_PIC) => {}
             Type::Video | Type::Attachment => plan.maps.push(s.index()),
             Type::Audio => {
@@ -627,9 +571,8 @@ pub(super) fn dlna_sound_plan(path: &std::path::Path, codecs: &[String]) -> Resu
     Ok(plan)
 }
 
-/// Pure, so the argument list is pinned by a test. One `-map` per kept stream, in the file's order,
-/// so a kind's `k`-th kept stream is the output's `a:k`/`s:k`; `+genpts` because an AVI's packets
-/// may come without the times Matroska needs.
+/// One `-map` per kept stream, in the file's order; `+genpts` because an AVI's packets may come without
+/// the times Matroska needs.
 pub(super) fn dlna_sound_args(src: &str, tmp: &str, plan: &DlnaSoundPlan) -> Vec<String> {
     let mut a: Vec<String> = ["-y", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-fflags", "+genpts", "-i"]
         .map(String::from)
@@ -647,12 +590,12 @@ pub(super) fn dlna_sound_args(src: &str, tmp: &str, plan: &DlnaSoundPlan) -> Vec
         }
     }
     for &k in &plan.text_subs {
-        // `text`, not `srt`: the encoder version 2's Windows build carries (`build-windows-libs.ps1`),
-        // which Matroska writes as the same S_TEXT/UTF8.
+        // `text`, not `srt`: the Windows build carries only that encoder (`build-windows-libs.ps1`),
+        // and Matroska writes it as the same S_TEXT/UTF8.
         a.extend([format!("-c:s:{k}"), "text".into()]);
     }
-    // A film's video copied beside a sound being encoded can run ahead of it by more than the muxer's
-    // default queue, which then stops the copy with "too many packets buffered".
+    // Copied video can run ahead of a sound being encoded by more than the muxer's default queue,
+    // which then stops the copy with "too many packets buffered".
     a.extend(["-max_muxing_queue_size", "4096", "-f", "matroska"].map(String::from));
     a.push(tmp.to_string());
     a
@@ -683,14 +626,12 @@ pub(super) fn run_prepare(
         .args(["-map", &audio_map(audio_index)])
         .args(["-c:v", "copy"]);
     if hevc_tag {
-        // The tag the receiver's MP4 parser expects for HEVC; wrong on H.264,
-        // hence conditional.
+        // The tag the receiver's MP4 parser expects for HEVC; wrong on H.264.
         cmd.args(["-tag:v", "hvc1"]);
     }
     if transcode_audio {
         cmd.args(["-c:a", "eac3", "-b:a", "640k"]);
-        // E-AC-3 tops out at 5.1: a 7.1 TrueHD/DTS-HD core folds down, a
-        // stereo source must NOT be upmixed — hence conditional.
+        // E-AC-3 tops out at 5.1; a stereo source must NOT be upmixed.
         if channels > 6 {
             cmd.args(["-ac", "6"]);
         }
@@ -701,9 +642,8 @@ pub(super) fn run_prepare(
     finish_prepare(service, cmd, tmp, out, duration, cap_bytes, generation)
 }
 
-/// The audio `-map` of a prepare. The first track is what the page asks for when a file has no
-/// sound at all (it names no track), so that one is optional: a film without sound is copied
-/// without it. Any other is a track somebody chose, and a file without it is an error.
+/// The audio `-map` of a prepare. The first track is what the page asks for when a file has no sound
+/// at all, so that one is optional; any other is a track somebody chose.
 pub(super) fn audio_map(audio_index: i64) -> String {
     match audio_index.max(0) {
         0 => "0:a:0?".to_string(),
@@ -712,16 +652,13 @@ pub(super) fn audio_map(audio_index: i64) -> String {
 }
 
 /// Spawn one ffmpeg, park it for cancellation, forward its progress, reap it.
-/// Shared by the MP4 prepare and the HLS generation: one place for the child
-/// bookkeeping, the stderr drain and the µs-progress quirk.
 ///
-/// One job at a time is what the page asks for, and what is kept when it does not: a job that
-/// starts while another runs ends the other (its child is killed, and it answers "canceled"), and a
-/// job that ends takes back the child with its own number only.
+/// One job at a time: a job that starts while another runs ends the other ("canceled"), and a job
+/// that ends takes back the child with its own number only.
 ///
-/// `generation` is the cancel generation the job was asked for in (`claim_prepare`): a
-/// cancel since then ends it wherever it is — before its ffmpeg starts, once it is parked, and
-/// after it has finished, before the caller puts its output in place.
+/// `generation` is the cancel generation the job was asked for in (`claim_prepare`): a cancel since
+/// then ends it before its ffmpeg starts, once it is parked, and after it has finished, before the
+/// caller puts its output in place.
 pub(crate) fn run_ffmpeg_job(
     service: &Arc<CastService>,
     mut cmd: std::process::Command,
@@ -738,8 +675,6 @@ pub(crate) fn run_ffmpeg_job(
         service.closing.load(std::sync::atomic::Ordering::Relaxed)
             || service.cancels.load(std::sync::atomic::Ordering::SeqCst) != generation
     };
-    // The service is going away (the player is quitting), or the job was canceled while it waited
-    // to start: nothing new starts.
     if canceled() {
         return Err("canceled".into());
     }
@@ -749,12 +684,11 @@ pub(crate) fn run_ffmpeg_job(
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
 
-    // Parked in the service so `cast_prepare_cancel` can kill it.
+    // Parked in the service so a cancel can kill it.
     let job = service.jobs.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let displaced = {
         let mut parked = service.prepare.lock().unwrap_or_else(|p| p.into_inner());
-        // A cancel since the check above: this attempt is stale, and it ends its own child rather
-        // than displace one a start after the cancel parked there.
+        // A cancel since the check above: do not displace a child a later start parked there.
         if canceled() {
             drop(parked);
             let _ = child.kill();
@@ -767,8 +701,7 @@ pub(crate) fn run_ffmpeg_job(
         let _ = old.kill();
         let _ = old.wait();
     }
-    // A quit or a cancel that came between the check above and the parking has already looked
-    // for a child to kill and found none: this one, if it is still the parked one, is ended here.
+    // A cancel between that check and the parking found no child to kill.
     if canceled() {
         let mine = {
             let mut parked = service.prepare.lock().unwrap_or_else(|p| p.into_inner());
@@ -780,8 +713,7 @@ pub(crate) fn run_ffmpeg_job(
         }
     }
 
-    // Drain stderr on its own thread: `-loglevel error` keeps it tiny, but a
-    // filling pipe would deadlock the progress loop below.
+    // Drained on its own thread: a filling pipe would deadlock the progress loop below.
     let err_buf = std::sync::Arc::new(Mutex::new(String::new()));
     let err_sink = err_buf.clone();
     let err_thread = std::thread::spawn(move || {
@@ -797,8 +729,7 @@ pub(crate) fn run_ffmpeg_job(
         }
     });
 
-    // ffmpeg's `-progress` blocks: `out_time_us` is microseconds (as is the
-    // misnamed `out_time_ms`, a known quirk: both are µs).
+    // `out_time_ms` is microseconds too (a known quirk).
     if let Some(stdout) = stdout {
         let reader = std::io::BufReader::new(stdout);
         let mut last_pct = -1i64;
@@ -832,9 +763,8 @@ pub(crate) fn run_ffmpeg_job(
                 child.wait().map_err(|e| format!("ffmpeg: {e}"))?
             }
             other => {
-                // Canceled from the outside (the canceler killed and reaped it), or displaced by a
-                // later job, whose child goes back where it was. The caller removes whatever
-                // partial output its mode produced.
+                // Canceled from the outside (killed and reaped there), or displaced by a later job, whose
+                // child goes back. The caller removes the partial output.
                 *parked = other;
                 let _ = err_thread.join();
                 return Err("canceled".into());
@@ -848,8 +778,8 @@ pub(crate) fn run_ffmpeg_job(
         let tail = err.lines().last().unwrap_or("ffmpeg failed").to_string();
         return Err(tail);
     }
-    // A cancel after the child left the slot found nothing to kill: the output it made is not put
-    // in place (a private file's copy must not outlive the session that ended).
+    // A cancel after the child left the slot found nothing to kill: a private file's copy must not
+    // outlive its session.
     if canceled() {
         return Err("canceled".into());
     }
@@ -860,8 +790,7 @@ pub(crate) fn run_ffmpeg_job(
 mod tests {
     use super::*;
 
-    /// The kept streams mapped one by one, the named audio tracks to AC-3 at their places among the
-    /// kept ones, 7.1 folded to 5.1 and stereo left as it is, MP4's text subtitles as plain text.
+    /// Only the named audio tracks change, 7.1 folded to 5.1, and MP4's text subtitles become plain text.
     #[test]
     fn a_dlna_sound_copy_changes_only_what_the_plan_names() {
         let plan = DlnaSoundPlan { maps: vec![0, 1, 2, 4, 5], encode: vec![(1, 8), (2, 2)], text_subs: vec![0] };
@@ -894,8 +823,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The cap is one over the cache and its private copies: a copy written to either folder
-    /// prunes the oldest of both.
+    /// A copy written to either folder prunes the oldest of both.
     #[test]
     fn the_prune_counts_both_folders_of_copies() {
         let dir = std::env::temp_dir().join(format!("fp-prune-both-{}", std::process::id()));
@@ -959,8 +887,7 @@ mod tests {
         let s = tracks_args("/f.mp4", "/t", &audio, &[], false).join(" ");
         assert!(!s.contains("mov_text"));
         assert!(!s.contains("-disposition:s"));
-        // The one audio track is the default one, for a receiver that cannot
-        // be told which to play.
+        // The one audio track is the default one.
         assert!(s.contains("-disposition:a 0 -disposition:a:0 default"));
         assert!(!s.contains("hvc1"));
     }
@@ -1036,11 +963,8 @@ mod tests {
         (path, meta)
     }
 
-    /// The prepared copy is found again by this key, and a stale hit is silent:
-    /// the television plays a copy made with another audio track, or the
-    /// original audio a receiver cannot decode, and nothing says so. So
-    /// everything that changes the output changes the key — the track, the
-    /// transcode, the source itself — and nothing else does.
+    /// A stale hit is silent (the television plays another audio track, or one it cannot decode), so
+    /// everything that changes the output changes the key, and nothing else does.
     #[test]
     fn prepare_key_changes_with_what_changes_the_copy() {
         let (path, meta) = scratch("film.mkv", b"one");
@@ -1055,7 +979,6 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// The multi-track copy's key: the plan and every external file in it.
     /// A subtitle added beside the film, or edited, is a different copy.
     #[test]
     fn tracks_key_follows_the_plan_and_the_external_files() {

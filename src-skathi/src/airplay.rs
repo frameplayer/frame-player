@@ -1,13 +1,11 @@
-//! AirPlay, handed to the system: an `AVPlayer` given the casting server's URL and AVKit's route
-//! picker to choose the receiver (docs/airplay.md). macOS only. Began as version 1's `airplay.rs`;
-//! a fix both need is made in both files.
+//! AirPlay, handed to the system: an `AVPlayer` given the casting server's URL, and AVKit's route
+//! picker to choose the receiver. macOS only; why, and the measurements: docs/airplay.md.
 //!
-//! The same status and control as the other transports, over a `Backend` (`macos/airplay.rs`), so
-//! the session's rules are tested without AVFoundation. No public API lists receivers or picks one:
-//! the menu's row opens the **system's** list, and the session waits for an external route.
-//!
-//! With a device list from a file (`FPUI_CAST_DEVICES`) nothing is detected or browsed.
-// On Windows the calls answer without it (`api`); the session's rules are compiled, not reached.
+//! No public API lists AirPlay receivers or picks one, so the menu's row opens the **system's**
+//! list (an invisible `AVRoutePickerView` over the bar's cast button, pressed), and the session
+//! exists from then on, waiting for an active external route. The rules are here, over a
+//! `Backend`, so they are tested without AVFoundation; the real one is `macos/airplay.rs`.
+// On Windows only `api` answers; the session's rules are compiled and tested but not reached.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use std::net::IpAddr;
@@ -34,7 +32,7 @@ pub struct Anchor {
 /// Where the picker goes when the page gave no anchor: the window's top-left corner.
 const NO_ANCHOR: Anchor = Anchor { x: 90.0, y: 8.0, w: 40.0, h: 40.0 };
 
-/// The other transports' status, plus the address that is fetching: how the page learns which
+/// The other transports' status, plus the address that is fetching: the only sign of which
 /// television was chosen (`AVPlayer` does not say on macOS).
 #[derive(Serialize, Default, Debug)]
 pub struct AirPlayStatus {
@@ -49,7 +47,7 @@ pub struct AirPlayStatus {
     pub fetches: u64,
     pub device: Option<String>,
     pub peer: Option<String>,
-    /// As its own announcement spells it: a bug report has it instead of the set's name.
+    /// The receiver's `model` as it announces it: a bug report records it instead of the set's name.
     pub model: Option<String>,
 }
 
@@ -57,18 +55,20 @@ fn idle() -> AirPlayStatus {
     AirPlayStatus { state: "idle".into(), ..Default::default() }
 }
 
-/// How long after the system's list closes a session may take to become an external route. A
-/// television whose AirPlay is off and a list closed without a pick both report nothing, so only
-/// this ends either. Measured: 1.5–3 s from a pick to `isExternalPlaybackActive`, and the list does
-/// not close on a pick. Unmeasured: a receiver that asks for a code.
+/// Seconds after the system's list closes before a session with no external route is called off.
+/// A television whose AirPlay setting is off, and a list closed without a pick, both tell the Mac
+/// nothing at all, so only this timeout ends them. Measured: 1.5–3 s from a pick to
+/// `isExternalPlaybackActive`, and the list does **not** close on a pick, so the route is normally
+/// external before this starts. Unmeasured: a receiver that asks for a code typed on the Mac.
 const NOT_STARTED_AFTER: f64 = 4.0;
 
 /// A seek counts as landed once the reported position is this close to it.
 const SEEK_LANDED: f64 = 1.5;
-/// …or after this long: a seek the receiver refused must not pin the knob.
+/// …or after this long: a seek the receiver quietly refused must not pin the knob.
 const SEEK_PATIENCE: Duration = Duration::from_secs(8);
 
-/// How long a fresh replace may take to bring the route back before it reads as AirPlay stopped.
+/// How long a fresh replace may take to bring the route back before the missing route is read as
+/// the viewer stopping AirPlay.
 const SWAP_PATIENCE: Duration = Duration::from_secs(12);
 /// How long the item stays away in a fresh replace, for the set to close the session it refused.
 const SWAP_PAUSE: Duration = Duration::from_millis(1500);
@@ -97,9 +97,10 @@ pub struct Snapshot {
     pub waiting_reason: Option<String>,
 }
 
-/// The system's half of a session: `macos/airplay.rs` on a Mac; a script in the tests.
+/// The system's half of a session. `macos/airplay.rs` on a Mac; a script in the tests.
 pub trait Backend: Send + Sync + 'static {
-    /// Our address on the way out past any VPN: what the LAN server binds to.
+    /// Our address on the way out past any VPN, for the LAN server to bind to: the system picks the
+    /// receiver after the URL exists, so there is no device address to choose an interface by.
     fn lan_ip(&self) -> Option<IpAddr>;
     /// A player for the URL, muted and playing, and the system's list opened at the anchor.
     fn open(&self, url: &str, position: f64, anchor: Anchor) -> Result<(), String>;
@@ -127,29 +128,28 @@ pub trait Backend: Send + Sync + 'static {
 struct Shared {
     /// Our address, the server's binding.
     lan_ip: Option<IpAddr>,
-    /// The route was external at some point: losing it now is a stop.
+    /// The route was external at some point: losing it now is a stop, not a failed start.
     saw_external: bool,
     /// A session exists: the name browse outlives the menu for it.
     live: bool,
     unmuted: bool,
     /// The last state reported, for the wire log's one line per change.
     last_logged: String,
-    /// The item's length as last reported while known: **at the end of an item AVPlayer reports a
-    /// duration of zero**.
+    /// The item's length while it was known: **at the end of an item AVPlayer reports a duration of
+    /// zero** (measured), so "paused at the end" is judged against this.
     duration: f64,
-    /// A seek sent and not yet seen to land: `currentTime` keeps the old position until the
-    /// television has fetched the new one, and the knob would jump back.
+    /// A seek sent and not yet seen to land. `currentTime` answers the old position until the
+    /// television has fetched the new one: without this the knob jumps back and forth.
     seek_target: Option<(f64, Instant)>,
-    /// The position at the previous poll: a receiver may keep AVPlayer "waiting to play" while its
-    /// own screen plays on.
+    /// The position at the previous poll. A receiver may keep AVPlayer "waiting to play" while its
+    /// own screen plays on, so a position that moves is the stronger evidence.
     last_pos: Option<(f64, Instant)>,
-    /// An HLS session directory being served, deleted when replaced or when the session ends.
+    /// The HLS session directory being served, deleted on a replace or at the session's end.
     hls_dir: Option<PathBuf>,
-    /// The tracks to play from an HLS rendition, waiting for the item to be
-    /// ready: its selection groups are only there once the asset has loaded.
+    /// The tracks to play from an HLS rendition, held until the item is ready to select them.
     selection: Option<(i64, i64)>,
-    /// A fresh replace took the item away on purpose, and the external route drops with it: that
-    /// reads as loading until the route is back or this moment has passed.
+    /// A fresh replace is under way: the external route drops with the item taken away, which must
+    /// read as loading, not as the viewer stopping AirPlay, until the route is back or this moment.
     swapping_until: Option<Instant>,
 }
 
@@ -199,9 +199,8 @@ fn judge(sh: &mut Shared, now: &Snapshot, at: Instant) -> (&'static str, Option<
     } else {
         match now.control {
             Control::Playing => ("playing", None),
-            // The player's own position, not a seek's target held for the knob: a seek to the last
-            // second while paused has not ended the film. Nor has one at the end with a seek away
-            // on its way.
+            // `now.time` is the player's own position: a seek to the last second sent while paused has not
+            // ended the item. `time` is a held seek's target: one away from the end is about to move back.
             Control::Paused if duration > 0.0 && now.time >= duration - 1.0 && time >= duration - 1.0 => ("ended", None),
             Control::Paused => ("paused", None),
             Control::Waiting if advancing => ("playing", None),
@@ -228,12 +227,12 @@ pub struct AirPlay<B: Backend> {
     backend: B,
     shared: Mutex<Shared>,
     swap_pause: Duration,
-    /// An open and a replace run one at a time, or a replace waiting out a fresh swap would put its
-    /// file on a newer session's server and player. A disconnect takes no turn: it ends `live`,
-    /// asked after every wait.
+    /// An open and a replace run one at a time, each to its end, or a replace waiting out a fresh
+    /// swap would put its file on a newer session. A disconnect takes no turn: it ends `live`,
+    /// which a replace asks after every wait.
     turn: tokio::sync::Mutex<()>,
-    /// How many disconnects there have been, live session or not: an open that a disconnect
-    /// overtook while it registered its file (there was no session yet to end) starts none.
+    /// Counts every disconnect, live session or not: an open overtaken by one while it registered
+    /// its file starts none.
     ends: std::sync::atomic::AtomicU64,
 }
 
@@ -266,8 +265,7 @@ impl<B: Backend> AirPlay<B> {
     }
 
     pub async fn open(&self, cast: &Arc<CastService>, path: String, position: f64, hidden: bool, anchor: Option<Anchor>) -> Result<(), String> {
-        // The disconnects counted from when the open was asked for, not from when its turn came: a
-        // disconnect while it waited behind a replace is one it must not outlive.
+        // Read when the open was asked for, not when its turn came: a disconnect in between ends it.
         let ends = self.ends.load(std::sync::atomic::Ordering::SeqCst);
         let _turn = self.turn.lock().await;
         if self.ends.load(std::sync::atomic::Ordering::SeqCst) != ends {
@@ -282,8 +280,8 @@ impl<B: Backend> AirPlay<B> {
         let url = match self.serve(cast, &path, hidden).await {
             Ok(url) => url,
             Err(e) => {
-                // The earlier session's player is closed already: its registration and its browse
-                // go too.
+                // The earlier session's player is closed already: end the rest too, or its registration and
+                // its browse stay up while the status reads idle.
                 if was_live {
                     self.shared(|s| s.live = false);
                     crate::cast::release_server(cast);
@@ -295,8 +293,8 @@ impl<B: Backend> AirPlay<B> {
         if crate::logs::verbose() {
             eprintln!("{TAG} open {url} at {position:.1}");
         }
-        // Live from here, unless a disconnect came while the file was registered. Asked and set
-        // under one lock, which the disconnect's own test of `live` takes too.
+        // Asked and set under one lock, which the disconnect's own test of `live` takes too: a
+        // disconnect that came while the file was registered had no session to end.
         let started = self.shared(|s| {
             if self.ends.load(std::sync::atomic::Ordering::SeqCst) != ends {
                 return false;
@@ -319,16 +317,15 @@ impl<B: Backend> AirPlay<B> {
         opened
     }
 
-    /// Another file on the live route (the next episode, another audio track): only the item
-    /// changes.
+    /// Another file on the live route: the next episode, or the same film with another audio track.
+    /// The player and its route stay; only the item changes.
     pub async fn replace(&self, cast: &Arc<CastService>, path: String, position: f64, hidden: bool, fresh: bool) -> Result<(), String> {
         let _turn = self.turn.lock().await;
         if !self.shared(|s| s.live) {
             return Err("not connected".into());
         }
-        // After a receiver refused an HLS rendition, a new item on the same player left the set on
-        // its AirPlay splash screen (measured): taking the item away first lets it close that
-        // session.
+        // After a refused HLS rendition a new item alone was not enough: the set stayed on its AirPlay
+        // splash screen (measured). Taking the item away first lets it close the refused session.
         if fresh {
             self.shared(|s| s.swapping_until = Some(Instant::now() + SWAP_PATIENCE));
             self.backend.set_item(None, 0.0)?;
@@ -338,7 +335,7 @@ impl<B: Backend> AirPlay<B> {
             }
         }
         let url = self.serve(cast, &path, hidden).await?;
-        // The session may have ended meanwhile: the server made for it must not outlive it.
+        // The session may have ended during either wait: the server must not outlive it.
         if !self.shared(|s| s.live) {
             crate::cast::release_server(cast);
             drop_session_dir(self.shared(|s| s.hls_dir.take()), None);
@@ -352,8 +349,8 @@ impl<B: Backend> AirPlay<B> {
             s.selection = None;
         });
         self.backend.set_item(Some(&url), position)?;
-        // On a route already external a replaced item starts from zero whatever its own seek says
-        // (measured), so the player seeks too.
+        // On a route already external a replaced item starts from zero (measured), where a fresh
+        // player's first item honors its own seek. So the player seeks too.
         if position > 0.5 {
             self.backend.seek(position);
         }
@@ -399,11 +396,11 @@ impl<B: Backend> AirPlay<B> {
             duration,
             volume: 1.0,
             muted: false,
-            // AVPlayer's volume is the Mac's mix; the television's is its own remote's.
+            // The television's volume is its own remote's: AVPlayer's is the Mac's mix.
             volume_known: false,
             volume_fixed: true,
-            // Only a fetch by somebody other than this Mac says anything of the television's path
-            // to us.
+            // The player opens the URL itself while the viewer is choosing: only a fetch by somebody
+            // other than this Mac says anything about the television's path to us.
             fetches: if peer.is_some() { crate::cast::server_remote_hits(cast) } else { 0 },
             device: named.as_ref().map(|(name, _)| name.clone()),
             peer: peer.map(|p| p.to_string()),
@@ -421,7 +418,7 @@ impl<B: Backend> AirPlay<B> {
         match action {
             "play" => self.backend.play(),
             "pause" => self.backend.pause(),
-            // Each lands, as a fresh Range request from the television at the new offset.
+            // Each lands as a fresh Range request from the television at the new offset.
             "seek" => {
                 let target = value.unwrap_or(0.0).max(0.0);
                 self.shared(|s| s.seek_target = Some((target, Instant::now())));
@@ -442,8 +439,7 @@ impl<B: Backend> AirPlay<B> {
         }
     }
 
-    /// Which of an HLS rendition's tracks play. Applied by the status poll as
-    /// soon as the item is ready; immediately when it already is.
+    /// Which of an HLS rendition's tracks play: at once if the item is ready, else by the status poll.
     pub fn select(&self, audio: i64, sub: i64) {
         self.shared(|s| s.selection = Some((audio, sub)));
         if self.shared(|s| s.live) {
@@ -451,14 +447,13 @@ impl<B: Backend> AirPlay<B> {
         }
     }
 
-    /// The session ended: everything of it let go. Answers where the player was.
+    /// Ends the session and all it holds. Returns where the player was.
     pub fn disconnect(&self, cast: &Arc<CastService>) -> f64 {
         self.ends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if !self.shared(|s| std::mem::replace(&mut s.live, false)) {
             return 0.0;
         }
         let t = self.backend.close().max(0.0);
-        // Every transport that borrows the LAN server releases it: the token dies with the session.
         crate::cast::release_server(cast);
         drop_session_dir(self.shared(|s| s.hls_dir.take()), None);
         self.backend.names(false);
@@ -484,7 +479,7 @@ impl<B: Backend> AirPlay<B> {
     }
 }
 
-/// The calls of `native:cast`; on Windows they answer that there is no AirPlay.
+/// The calls of `native:cast`, on both systems; on Windows they answer that AirPlay is the Mac's.
 pub mod api {
     use super::*;
 
@@ -497,7 +492,7 @@ pub mod api {
         SESSION.get_or_init(|| AirPlay::new(crate::macos_airplay::Native))
     }
 
-    /// A device list from a file stands in for every discovery (cast/mod.rs).
+    /// A device list from a file stands in for every discovery (cast/mod.rs), AirPlay's too.
     fn discovery_off() -> bool {
         crate::cast::listed_devices().is_some()
     }
@@ -579,7 +574,7 @@ pub mod api {
         false
     }
 
-    /// The player is quitting: a live session ends as a disconnect ends it.
+    /// The player is quitting.
     pub fn shutdown() {
         disconnect();
     }

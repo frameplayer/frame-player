@@ -15,25 +15,16 @@ use tokio_util::io::ReaderStream;
 
 use super::TorrentService;
 
-/// Read size for one body chunk. Matches librqbit's own streaming handler; a
-/// piece is typically 1–16 MB, so this is well inside one and the reader blocks
-/// on piece arrival rather than on the buffer.
+/// Read size for one body chunk, as librqbit's own streaming handler has it: well inside one piece
+/// (1–16 MB).
 const STREAM_CHUNK: usize = 65536;
 
 type Body = BoxBody<Bytes, std::io::Error>;
 
 impl TorrentService {
-    /// The loopback HTTP server, started with the first session and kept
-    /// through every rebuild of it.
-    ///
-    /// Deliberately independent of the session: the session is torn down and
-    /// rebuilt whenever the seeding preference changes, and rebinding a listener
-    /// each time would leak an accept loop and hand out URLs on a port the old
-    /// one still owns. The one moment it goes is when the session goes for
-    /// lack of torrents (`stop_when_idle`): then no URL it handed out can be
-    /// served any more — every torrent left with the session — the accept loop
-    /// is aborted rather than leaked (`stop_server`), and the next add starts it
-    /// again on a new port and hands out new URLs.
+    /// The loopback HTTP server, started with the first session and kept through every rebuild of it, so
+    /// the URLs handed out stay good. It goes only with a session stopped for lack of torrents
+    /// (`stop_when_idle`): none of its URLs can be served then, and the next add starts it on a new port.
     pub(super) async fn ensure_server(self: &Arc<Self>) -> Result<u16, String> {
         {
             let inner = self.inner.lock().await;
@@ -83,15 +74,10 @@ impl TorrentService {
         Ok(port)
     }
 
-    /// Close the loopback server: the accept loop, and the listener with it.
-    ///
-    /// A connection already accepted is not reached from here — it runs on its
-    /// own task — so it is closed by what it asks next instead: its requests
-    /// carry the start of the server they were accepted under, and `serve`
-    /// refuses one from a server that has been stopped. Without that a
-    /// keep-alive connection from before the stop would go on being served by
-    /// the session that follows. A response already under way ends with the
-    /// session it reads from.
+    /// Close the loopback server: the accept loop, and the listener with it. A connection already accepted
+    /// runs on its own task and is closed by what it asks next: its requests carry the start of the server
+    /// they were accepted under, and `serve` refuses one from a server that has been stopped. A response
+    /// under way ends with the session it reads from.
     pub(super) async fn stop_server(&self) {
         let mut inner = self.inner.lock().await;
         if let Some(accept) = inner.server.take() {
@@ -128,22 +114,17 @@ impl TorrentService {
         let res = self
             .serve_file(hash, index, &name, range, req.method() == Method::HEAD)
             .await;
-        // Asked again once the torrent is found: a request admitted just before
-        // the server stopped may have waited (a torrent initializing) through
-        // the stop and a reopen, and found the torrent in the session that
-        // followed — which is not the one it was admitted for.
+        // Asked again once the torrent is found: a request admitted just before the stop may have waited
+        // through it and a reopen, and found the torrent in a session it was not admitted for.
         if self.inner.lock().await.server_gen != gen {
             return retired();
         }
         res
     }
 
-    /// Serve one file of one torrent, Range and all. Split out of the route so
-    /// the **cast** server can call it: a television cannot fetch from the
-    /// loopback address this listener binds, and exposing this one to the LAN
-    /// would put every torrent in the session on the network under a guessable
-    /// path. So the cast side keeps its single-registered-source-behind-a-token
-    /// rule and streams through here.
+    /// Serve one file of one torrent, Range and all. Apart from the route for the **cast** server: a
+    /// television cannot reach this loopback listener, and exposing it to the LAN would put every torrent
+    /// of the session on the network under a guessable path.
     pub(crate) async fn serve_file(
         self: &Arc<Self>,
         hash: &str,
@@ -152,20 +133,13 @@ impl TorrentService {
         range: Option<String>,
         head_only: bool,
     ) -> Response<Body> {
-        // The request itself is what selects the file: see the header of mod.rs.
-        //
-        // The reason is logged rather than swallowed. This used to answer a bare
-        // 404 for every failure, and "the torrent is still initializing" then
-        // looked exactly like "no such file" — which cost a diagnosis, because
-        // the only visible symptom was a player that would not start on some
-        // torrents and would on others.
+        // The request itself is what selects the file (mod.rs); why it could not is logged.
         let handle = match self.select(hash, index).await {
             Ok(h) => h,
             Err(e) => {
                 eprintln!("[torrent] select {hash}/{index} failed: {e}");
-                // Not 404: the file exists, it is not ready. A distinct code
-                // keeps the two apart in a log and tells ffmpeg to give up on
-                // this attempt rather than on the URL.
+                // Not 404: the file exists and is not ready, and ffmpeg gives up on this attempt rather than
+                // on the URL.
                 return simple(StatusCode::SERVICE_UNAVAILABLE);
             }
         };
@@ -180,12 +154,10 @@ impl TorrentService {
         let total = stream.len();
 
         let mut res = Response::builder()
-            // Without this ffmpeg treats the source as unseekable and the
-            // seekbar becomes a progress bar.
+            // Without this ffmpeg treats the source as unseekable.
             .header(header::ACCEPT_RANGES, "bytes")
             .header(header::CONTENT_TYPE, mime_for(name))
-            // A DLNA renderer reads these before it will seek; harmless to
-            // everyone else (see cast/server.rs, where the same pair is set).
+            // A DLNA renderer reads these before it will seek (cast/server.rs sets the same pair).
             .header("transferMode.dlna.org", "Streaming")
             .header(
                 "contentFeatures.dlna.org",
@@ -207,8 +179,7 @@ impl TorrentService {
                     end_inclusive - start + 1,
                 )
             }
-            // A Range header that was present and unsatisfiable. Saying so is
-            // what makes ffmpeg fall back sanely instead of reading garbage.
+            // Present and unsatisfiable: said so, ffmpeg falls back instead of reading garbage.
             Some(None) => {
                 return Response::builder()
                     .status(StatusCode::RANGE_NOT_SATISFIABLE)
@@ -237,9 +208,8 @@ impl TorrentService {
 }
 
 pub(super) fn stream_url(port: u16, info_hash: &str, index: usize, path: &str) -> String {
-    // Only the last component goes into the URL, and only to give ffmpeg an
-    // extension: the path inside a torrent may contain anything, and the
-    // identity is already in the hash and the index.
+    // The last component only, for ffmpeg to have an extension: the identity is in the hash and the
+    // index.
     let name = path.rsplit('/').next().unwrap_or("video");
     format!(
         "http://127.0.0.1:{port}/t/{info_hash}/{index}/{}",
@@ -247,9 +217,7 @@ pub(super) fn stream_url(port: u16, info_hash: &str, index: usize, path: &str) -
     )
 }
 
-/// Percent-encode everything that is not unreserved. Small and local rather than
-/// a dependency: this escapes one file name for one loopback URL. `pub(crate)`
-/// because cast/ builds its URLs the same way.
+/// Percent-encode everything that is not unreserved. cast/ builds its URLs the same way.
 pub(crate) fn urlencode(s: &str) -> String {
     urlencode_bytes(s.as_bytes())
 }
@@ -267,13 +235,9 @@ pub(super) fn urlencode_bytes(s: &[u8]) -> String {
     out
 }
 
-/// `Some(Some((start, end_inclusive)))` for a usable range, `Some(None)` for one
-/// that is present but unsatisfiable, `None` for a header we do not understand
-/// (which is served as the whole file, per RFC 9110).
-///
-/// Only the single-range `bytes=` form: that is what ffmpeg sends (and what a
-/// Cast receiver sends — cast/server.rs shares this parser), and a multipart response
-/// to a media player would be answering a question nobody asked.
+/// `Some(Some((start, end_inclusive)))` for a usable range, `Some(None)` for one that is present but
+/// unsatisfiable, `None` for a header we do not understand, served as the whole file (RFC 9110). Only
+/// the single-range `bytes=` form, which is what ffmpeg sends.
 pub(crate) fn parse_range(value: &str, total: u64) -> Option<Option<(u64, u64)>> {
     let spec = value.trim().strip_prefix("bytes=")?;
     if spec.contains(',') {
@@ -282,7 +246,7 @@ pub(crate) fn parse_range(value: &str, total: u64) -> Option<Option<(u64, u64)>>
     let (start, end) = spec.split_once('-')?;
     let (start, end) = (start.trim(), end.trim());
 
-    // A suffix range ("last N bytes") — ffmpeg uses it to read a trailing index.
+    // A suffix range ("last N bytes"): ffmpeg reads a trailing index with it.
     if start.is_empty() {
         let n: u64 = end.parse().ok()?;
         if n == 0 || total == 0 {
@@ -326,8 +290,7 @@ fn empty() -> Body {
     BoxBody::new(Empty::<Bytes>::new().map_err(|e| match e {}))
 }
 
-/// The answer to a request on a connection of a server since stopped:
-/// `Connection: close` ends the connection with it.
+/// The answer to a request on a connection of a server since stopped.
 fn retired() -> Response<Body> {
     Response::builder()
         .status(StatusCode::SERVICE_UNAVAILABLE)
@@ -344,9 +307,7 @@ fn simple(status: StatusCode) -> Response<Body> {
 mod tests {
     use super::*;
 
-    /// The Range header is the whole seek contract with ffmpeg: get it wrong and
-    /// the picture is either garbage or the seekbar stops working, both of which
-    /// look like a torrent problem rather than a parsing one.
+    /// The Range header is the whole seek contract with ffmpeg.
     #[test]
     fn ranges() {
         // Plain, open-ended, and a single byte.
@@ -355,20 +316,15 @@ mod tests {
         assert_eq!(parse_range("bytes=0-0", 1000), Some(Some((0, 0))));
         assert_eq!(parse_range(" bytes=10-20 ", 1000), Some(Some((10, 20))));
 
-        // An end past the file is clamped rather than refused — ffmpeg asks for
-        // more than exists when it probes near the tail, and RFC 9110 says the
-        // server clamps.
+        // An end past the file is clamped: ffmpeg asks for more than exists near the tail.
         assert_eq!(parse_range("bytes=900-5000", 1000), Some(Some((900, 999))));
 
-        // Suffix form: the last N bytes. This is how ffmpeg reads an MP4 moov
-        // atom that sits at the end of the file, so it is the first request of
-        // playback for a large class of torrents — and it is why the whole tail
-        // of the file has to be reachable before any of the middle.
+        // The last N bytes: how ffmpeg reads an MP4 moov atom at the end of the file, so the first request
+        // of playback for many torrents.
         assert_eq!(parse_range("bytes=-100", 1000), Some(Some((900, 999))));
         assert_eq!(parse_range("bytes=-5000", 1000), Some(Some((0, 999))));
 
-        // Present but unsatisfiable → 416, which ffmpeg handles. Answering 200
-        // with the whole file instead would have it decode from the wrong offset.
+        // Present but unsatisfiable → 416; a 200 would have ffmpeg decode from the wrong offset.
         assert_eq!(parse_range("bytes=1000-", 1000), Some(None));
         assert_eq!(parse_range("bytes=50-20", 1000), Some(None));
         assert_eq!(parse_range("bytes=-0", 1000), Some(None));
@@ -379,8 +335,7 @@ mod tests {
         assert_eq!(parse_range("bytes=abc-", 1000), None);
     }
 
-    /// The identity the frontend reads back out of the URL. If this shape
-    /// changes, `parseTorrentUrl` in source.ts changes with it.
+    /// The identity the page reads back out of the URL (`parseTorrentUrl` in source.ts).
     #[test]
     fn urls_carry_the_identity() {
         let url = stream_url(51234, "abcdef", 3, "Season 1/Ep 3 [1080p].mkv");
@@ -392,11 +347,8 @@ mod tests {
         assert!(url.ends_with(".mkv"));
     }
 
-    /// mpv opens what `stream_url` builds, and the name is part of it — and a
-    /// release named in Cyrillic or with brackets and spaces is the ordinary
-    /// case, not the edge. Each byte of the UTF-8 is escaped, a slash inside a
-    /// name never becomes a path separator, and the unreserved four stay as
-    /// they are (RFC 3986), so the extension ffmpeg probes by survives.
+    /// Each byte of the UTF-8 is escaped, a slash inside a name never becomes a path separator, and the
+    /// unreserved four stay as they are (RFC 3986), so the extension survives.
     #[test]
     fn names_are_escaped_byte_by_byte() {
         assert_eq!(urlencode("Брат 2.mkv"), "%D0%91%D1%80%D0%B0%D1%82%202.mkv");
@@ -405,9 +357,7 @@ mod tests {
         assert_eq!(urlencode("%20"), "%2520");
     }
 
-    /// What mpv is told a stream is. By the extension and in any case, and an
-    /// unknown one is octet-stream rather than a guess — a wrong video type is
-    /// worse than none, since the demuxer probes the bytes either way.
+    /// By the extension and in any case; an unknown one is octet-stream rather than a guess.
     #[test]
     fn mime_by_extension() {
         assert_eq!(mime_for("Film.MKV"), "video/x-matroska");

@@ -1,13 +1,11 @@
 //! A link to a plugin by its GitHub repository (`?github=<owner>/<repository>`): which file that is.
 //!
-//! A README is written once and a release comes out many times, so the link names no version and no
-//! hash: the plugin is the one `.fpplugin` in the repository's latest release. What vouches for it is
-//! the repository, whoever can publish a release there, and the question and the sheet say no more than
-//! that. Only GitHub's own API is asked ([`on_the_api`]), without an account, after the viewer's press.
+//! The link names no version and no hash: the plugin is the one `.fpplugin` in the latest release. What vouches
+//! for it is the repository, whoever can publish a release there, and the question and the sheet say no more
+//! than that. Only GitHub's own API is asked ([`on_the_api`]), without an account, after the viewer's press.
 //!
-//! "Latest" is GitHub's: the full release its page marks so. Without one that has a plugin, the newest
-//! release that has (of the last [`RELEASES`]), a full one before a pre-release, so that a plugin still
-//! in its betas can be linked to as well.
+//! "Latest" is GitHub's. Where that one has no plugin, the newest release that has (of the last [`RELEASES`]),
+//! a full one before a pre-release, so that a plugin still in its betas can be linked to.
 use reqwest::Url;
 use serde::Deserialize;
 

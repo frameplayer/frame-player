@@ -1,23 +1,12 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/dlna/xml.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
-//!
-//! The XML a renderer speaks, read by string scanning rather than a parser
-//! (the module header says why): `tag` and `chunks` carry the whole tolerance
-//! for the shapes vendors emit, `unescape` and `escape_*` the entities.
+//! The XML a renderer speaks, read by string scanning rather than a parser (mod.rs says why): `tag`
+//! and `chunks` carry the whole tolerance for the shapes vendors emit.
 
 /// Just past the `>` of the first opening `<name …>`.
 ///
-/// **Matching on the literal `<name>` is what makes a parser vendor-specific.**
-/// Three shapes are legal and all of them appear in the field: an attribute
-/// (`<friendlyName xml:lang="en">`), a namespace prefix (`<av:CurrentTransportState>`
-/// — the UPnP schema says out-arguments are unqualified and not every renderer
-/// obeys), and the empty element `<friendlyName/>`. So the tag name is compared
-/// as a *local* name against everything up to the first whitespace, and an empty
-/// element is skipped rather than mistaken for content.
-///
-/// The delimiter check is what keeps `deviceType` from answering a search for
-/// `device`; the old `format!("<{name}>")` got that right by accident and a
-/// bare `starts_with` would not.
+/// Three legal shapes appear in the field: an attribute (`<friendlyName xml:lang="en">`), a namespace
+/// prefix (`<av:CurrentTransportState>`) and the empty element `<friendlyName/>`. So the *local* name
+/// is compared with everything up to the first whitespace (`deviceType` must not answer for
+/// `device`), and an empty element is skipped.
 fn open_tag_end(xml: &str, name: &str) -> Option<usize> {
     let mut from = 0usize;
     while let Some(rel) = xml[from..].find('<') {
@@ -32,8 +21,7 @@ fn open_tag_end(xml: &str, name: &str) -> Option<usize> {
         if inner.starts_with(['/', '?', '!']) {
             continue;
         }
-        // An empty element has no content to return; keep looking rather than
-        // reporting the tag absent, in case a real one follows.
+        // No content to return; a real one may follow.
         if inner.ends_with('/') {
             continue;
         }
@@ -62,17 +50,15 @@ fn close_tag_start(xml: &str, name: &str) -> Option<usize> {
     None
 }
 
-/// The text between the first `<tag>` and its `</tag>`, if any. Still raw —
-/// call [`unescape`] on anything destined for a screen.
+/// The text between the first `<tag>` and its `</tag>`, if any. Still raw: call [`unescape`] on
+/// anything destined for a screen.
 pub(crate) fn tag<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
     let start = open_tag_end(xml, name)?;
     let end = close_tag_start(&xml[start..], name)? + start;
     Some(xml[start..end].trim())
 }
 
-/// Every `<name …>` in the document, each as a slice running from just past its
-/// opening tag to the end. The caller narrows further; this only replaces
-/// `split("<name>")`, which cannot see an attribute or a prefix.
+/// Every `<name …>` in the document, each as a slice from just past its opening tag to the end.
 pub(crate) fn chunks<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut from = 0usize;
@@ -83,11 +69,9 @@ pub(crate) fn chunks<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
     out
 }
 
-/// Each `<name …>` element of the document, from just past its opening tag to its own `</name>`:
-/// [`chunks`] cut at the close, so a child the element lacks is not read off the next one. An
-/// element with no close runs to the end of the document, as a chunk does. Not for an element
-/// that nests itself (a `device` holds a `deviceList` of `device`s): there the first close is a
-/// child's.
+/// Each `<name …>` element of the document: [`chunks`] cut at the first close, so a child the element
+/// lacks is not read off the next one. Not for an element that nests itself (a `device` holds a
+/// `deviceList` of `device`s): there the first close is a child's.
 pub(crate) fn elements<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
     chunks(xml, name).into_iter().map(|chunk| until_close(chunk, name)).collect()
 }
@@ -97,9 +81,7 @@ pub(crate) fn until_close<'a>(chunk: &'a str, name: &str) -> &'a str {
     close_tag_start(chunk, name).map_or(chunk, |end| &chunk[..end])
 }
 
-/// XML text, decoded. Without this a television called "Living Room &amp; Kitchen"
-/// is listed under its markup — the picker is the one place these strings are
-/// read by a person.
+/// XML text, decoded.
 pub(crate) fn unescape(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
@@ -109,8 +91,7 @@ pub(crate) fn unescape(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         let after = &rest[i + 1..];
-        // Bounded: an unescaped `&` in somebody's device name must not swallow
-        // the rest of the string looking for a semicolon that never comes.
+        // Bounded: a bare `&` in a device's name must not look for a semicolon to the end.
         let semi = after.find(';').filter(|&n| n > 0 && n <= 10);
         let decoded = semi.and_then(|n| match &after[..n] {
             "amp" => Some('&'),
@@ -141,10 +122,9 @@ pub(crate) fn unescape(s: &str) -> String {
     out
 }
 
-/// Escape for an XML **text node**. Attribute values additionally need `"`,
-/// which [`escape_attr`] adds; nothing here may escape more than that, because
-/// the result is escaped a second time on its way into `CurrentURIMetaData` and
-/// every extra entity survives both rounds.
+/// Escape for an XML **text node**; an attribute value also needs `"` ([`escape_attr`]). Nothing more:
+/// the result is escaped again on its way into `CurrentURIMetaData`, and an extra entity survives
+/// both rounds.
 pub(super) fn escape_text(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }

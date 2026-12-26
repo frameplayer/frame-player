@@ -1,6 +1,5 @@
-//! AirPlay's session without AVFoundation: the rules of `airplay.rs` over a backend that is a
-//! script. Nothing here makes a player, a picker or a route detector, presses anything or looks
-//! at the network; the LAN server is the real one, on loopback.
+//! AirPlay's session over a scripted backend: no player, no picker, no route detector. The LAN
+//! server is the real one, on loopback.
 use std::sync::Mutex;
 
 use super::*;
@@ -181,8 +180,7 @@ fn a_fresh_replace_reads_as_loading_until_the_route_is_back() {
     assert_eq!(judge(&mut sh, &away, t0 + Duration::from_secs(13)).0, "stopped");
 }
 
-/// Who fetches names the television: anybody but this machine. The player itself opens the URL
-/// while the viewer chooses, and that says nothing about a receiver.
+/// Who fetches names the television: anybody but this machine, whose player opens the URL itself.
 #[test]
 fn the_receiver_is_whoever_fetches_that_is_not_us() {
     let ip = |s: &str| s.parse::<IpAddr>().unwrap();
@@ -213,8 +211,7 @@ async fn a_session_from_the_list_to_the_handback() {
     let st = airplay.status(&cast);
     assert_eq!((st.state.as_str(), st.fetches, st.peer.as_deref(), st.volume_fixed, st.volume_known), ("connecting", 0, None, true, false));
     assert!(fake.calls().is_empty());
-    // The file is served by the token on the address the backend gave, and to nobody as a receiver
-    // yet: this machine's own requests do not count.
+    // Served by the token on the backend's address; this machine's own requests do not count.
     let url = crate::cast::served_url_for_tests(&cast).expect("a registration");
     assert!(url.starts_with("http://127.0.0.1:"), "{url}");
     assert_eq!(fetch("GET", &url, None, &[]).await.hash, fnv(&bytes));
@@ -253,8 +250,7 @@ async fn a_session_from_the_list_to_the_handback() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The queue and the track switch: another item on the same route. And the fallback after a
-/// refused rendition: the item away first, the copy after, and the rendition's folder gone.
+/// Another item on the same route; and after a refused rendition the item goes away first.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replace_keeps_the_route_and_a_fresh_one_takes_the_item_away_first() {
     let dir = scratch("airplay-replace");
@@ -393,8 +389,7 @@ async fn an_open_waiting_behind_a_replace_is_ended_by_a_disconnect() {
     let cast = CastService::with_cache(dir.join("cache"));
     let fake = Arc::new(Fake::default());
     let mut airplay = AirPlay::new(fake.clone());
-    // Long against the scheduler: the replace holds the turn for the whole pause, so the open is
-    // still waiting for it, with its count read, when the disconnect comes 300 ms in.
+    // Long against the scheduler: the open is still waiting for its turn when the disconnect comes.
     airplay.swap_pause = Duration::from_secs(3);
     let airplay = Arc::new(airplay);
     airplay.open(&cast, old.to_string_lossy().into_owned(), 0.0, false, None).await.unwrap();
@@ -447,8 +442,7 @@ async fn a_replace_from_an_ended_session_touches_nothing_of_the_next() {
     let cast = CastService::with_cache(dir.join("cache"));
     let fake = Arc::new(Fake::default());
     let mut airplay = AirPlay::new(fake.clone());
-    // The disconnect and the new open below must come inside the pause: long enough for any
-    // scheduler, and the new open waits for the turn the pause holds anyway.
+    // Long enough for the disconnect and the new open below to come inside the pause.
     airplay.swap_pause = Duration::from_secs(2);
     let airplay = Arc::new(airplay);
     airplay.open(&cast, old.to_string_lossy().into_owned(), 0.0, false, None).await.unwrap();

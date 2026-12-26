@@ -1,15 +1,10 @@
-//! Version 2's own copy. It began as version 1's `src-tauri/src/dlna/metadata.rs`; the two are
-//! maintained separately since, and a fix both players need is made in both files.
-//!
-//! What a load tells the renderer about the file: the DIDL-Lite, where it
-//! decides whether the stream may be seeked, and the MIME type, spelled the way
-//! the device itself advertises it.
+//! What a load tells the renderer about the file: the DIDL-Lite, where it decides whether the stream
+//! may be seeked, and the MIME type, spelled the way the device itself advertises it.
 
 use super::xml::{escape_attr, escape_text};
 
-/// `H:MM:SS.mmm`, the only duration format DIDL-Lite takes.
-/// Rounded to the millisecond before it is split, so 59.9996 s is a whole minute rather than
-/// `0:00:60.000`.
+/// `H:MM:SS.mmm`, the only duration format DIDL-Lite takes. Rounded before it is split, so 59.9996 s
+/// is a whole minute rather than `0:00:60.000`.
 fn didl_duration(seconds: f64) -> String {
     let ms = (seconds.max(0.0) * 1000.0).round() as u64;
     let (h, m, s, frac) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000);
@@ -23,30 +18,17 @@ pub(super) fn media_duration(path: &std::path::Path) -> Option<f64> {
     (d > 0).then(|| d as f64 / ffmpeg_the_third::ffi::AV_TIME_BASE as f64)
 }
 
-/// The DIDL-Lite that goes with the URI — and **this is where a renderer
-/// decides whether the stream may be seeked**, before it has fetched a single
-/// byte. Measured on the LG: with a bare `<res protocolInfo="http-get:*:mime:*">`
-/// the TV's own on-screen transport grays its seek buttons out from the start
-/// and answers a sender `Seek` with "not available", no matter what the HTTP
-/// responses later advertise. The three things it reads are the DLNA flags in
-/// the fourth protocolInfo field, `size`, and `duration`.
+/// The DIDL-Lite that goes with the URI. It is where a renderer decides whether the stream may be
+/// seeked, before it fetches a byte: from the DLNA flags in the fourth protocolInfo field, `size` and
+/// `duration`. Measured on the LG: with a bare `http-get:*:mime:*` it refuses a `Seek`, whatever the
+/// HTTP responses advertise later.
 ///
-/// **The escaping is two rounds and the inner one was missing.** The DIDL is a
-/// document in its own right, embedded as *text* inside `CurrentURIMetaData`,
-/// so a title has to be escaped for the DIDL and the whole DIDL escaped again
-/// for the SOAP envelope. Escaping once means the receiver unescapes once and
-/// its DIDL parser then meets a bare `&` — which is not valid XML, so any film
-/// with an ampersand in its name ("Tom & Jerry" is not an edge case) produced
-/// metadata that a strict renderer rejects outright and a lenient one silently
-/// mangles. The `<`/`>` half is the same story for a name in angle brackets.
+/// Escaped twice: the DIDL is a document of its own, embedded as text inside `CurrentURIMetaData`, so
+/// a title is escaped for the DIDL and the whole DIDL again for the SOAP envelope.
 ///
-/// **An external subtitle is said two ways, because renderers read two.** A
-/// second `<res>` of a subtitle type after the video's is the generic form
-/// (the one LG and most others take); Samsung reads its own
-/// `sec:CaptionInfoEx` element instead — and, for a set that asks, the
-/// `CaptionInfo.sec` header on the video's answer (cast/server.rs). Both appear only
-/// when there is a subtitle, so the metadata of every other file is what it
-/// always was.
+/// An external subtitle is said two ways, because renderers read two: a second `<res>` of a subtitle
+/// type after the video's (LG and most others), and Samsung's `sec:CaptionInfoEx`, beside the
+/// `CaptionInfo.sec` header on the video's answer (cast/server.rs).
 pub(super) fn didl(
     url: &str,
     mime: &str,
@@ -103,20 +85,12 @@ fn didl_with(
     escape_text(&item)
 }
 
-/// The MIME spellings one container is advertised under, in the order we would
-/// rather send them.
+/// The MIME spellings one container is advertised under, in the order we would rather send them. They
+/// differ by vendor, and a name the device does not list earns UPnP 714 "illegal MIME type" from a
+/// strict one.
 ///
-/// **There is no single right answer per container, and the device is the one
-/// who decides.** Renderers announce what they take in `GetProtocolInfo`, and
-/// the spellings differ by vendor — Matroska appears as `video/x-matroska` and
-/// as `video/x-mkv`, AVI has four live forms, MPEG-TS three. Sending a name the
-/// device does not list earns UPnP 714 "illegal MIME type" from a strict one.
-///
-/// Kept in step with `DLNA_MIME` in `src/lib/cast/devices.ts`, which answers the
-/// neighboring question — whether to *offer* the device at all. A divergence
-/// costs a worse guess rather than a failure: [`negotiate_mime`] falls back to
-/// the first spelling here, so the frontend saying yes and this table saying
-/// nothing can no longer produce `application/octet-stream` on the wire.
+/// Kept in step with `DLNA_MIME` in the page's `lib/cast/devices.ts`, which says whether to *offer*
+/// the device at all.
 fn mime_candidates(ext: &str) -> &'static [&'static str] {
     match ext {
         "mkv" => &["video/x-matroska", "video/x-mkv", "video/mkv"],
@@ -163,8 +137,7 @@ fn mime_candidates(ext: &str) -> &'static [&'static str] {
     }
 }
 
-/// The extension of whatever the URL or path ends in, lower-cased, with any
-/// query or fragment removed.
+/// The extension of whatever the URL or path ends in, lower-cased, without a query or fragment.
 pub(super) fn extension_of(source: &str) -> String {
     let path = source.split(['?', '#']).next().unwrap_or(source);
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
@@ -174,19 +147,12 @@ pub(super) fn extension_of(source: &str) -> String {
     }
 }
 
-/// The spelling to put on the wire: what the renderer advertised if it
-/// advertised any of them, our own preference otherwise.
+/// The spelling to put on the wire: what the renderer advertised if it advertised any of them, our own
+/// preference otherwise, since `wanted` may be `application/octet-stream` (every container Cast never
+/// carries), which no renderer accepts.
 ///
-/// The fallback is the interesting half. `cast_mime` answers
-/// `application/octet-stream` for every container Cast never carries — AVI,
-/// MPEG-TS, WMV, MPEG — while the frontend was perfectly willing to offer such
-/// a file to a renderer that lists `video/x-msvideo`. So the load went out
-/// naming a type no device accepts, and the failure looked like the television
-/// refusing the file.
-///
-/// Borrowed from `wanted` or from the table, so a `'static` preference gives a
-/// `'static` answer: the LAN server keeps the same spelling as its
-/// `Content-Type` (`serve_one_file`).
+/// Borrowed from `wanted` or from the table, so a `'static` preference gives a `'static` answer, which
+/// the LAN server keeps as its `Content-Type` (`serve_one_file`).
 pub(super) fn negotiate_mime<'a>(advertised: &[String], ext: &str, wanted: &'a str) -> &'a str {
     let candidates = mime_candidates(ext);
     if let Some(m) = candidates
@@ -213,10 +179,9 @@ mod tests {
             .collect();
         // The device's own spelling wins over our preferred one.
         assert_eq!(negotiate_mime(&advertised, "mkv", "video/x-matroska"), "video/x-mkv");
-        // The regression this exists for: AVI reached the wire as octet-stream.
+        // AVI must not reach the wire as octet-stream.
         assert_eq!(negotiate_mime(&advertised, "avi", "application/octet-stream"), "video/x-msvideo");
-        // Nothing advertised for the container: our first spelling, never the
-        // octet-stream fallback, which no renderer accepts.
+        // Nothing advertised for the container: our first spelling.
         assert_eq!(negotiate_mime(&[], "avi", "application/octet-stream"), "video/avi");
         // A container we have no opinion about keeps the caller's answer.
         assert_eq!(negotiate_mime(&[], "xyz", "application/octet-stream"), "application/octet-stream");
