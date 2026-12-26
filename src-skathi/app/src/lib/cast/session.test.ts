@@ -1,10 +1,8 @@
 /**
- * The session around a conversion, against a host whose answers the test holds back and releases:
- * one attempt is in charge at a time (a start, a poll, a load or a failure that belongs to a
- * session already replaced does nothing), an offer belongs to the file it was made for, a DLNA
- * load the renderer refuses takes the way a failed start takes, the track controls of a
- * converted session restart the conversion rather than send the television the original, and the
- * queue onto a file that goes over the device's other transport connects that transport.
+ * The session around a conversion, against a host whose answers the test holds back and releases: a
+ * start, a poll, a load or a failure of a session already replaced does nothing; an offer belongs
+ * to the file it was made for; a renderer's refusal goes the way of a failed start; a converted
+ * session's track controls restart the conversion.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,7 +62,7 @@ vi.mock('$host/cast', async (orig) => ({
   dlnaLoadUrl: vi.fn(async () => 'video/x-matroska'),
 }));
 
-// The queue here is a chosen one, whose files are looked for before they are played: they are all there.
+// Every file of the queue is there.
 vi.mock('$host/files', async (orig) => ({
   ...(await orig<typeof import('$host/files')>()),
   pathsExist: vi.fn(async ({ paths }: { paths: string[] }) => paths.map(() => true)),
@@ -122,7 +120,6 @@ async function settle() {
   for (let i = 0; i < 20; i++) await flush();
 }
 
-/// What made an offer necessary; these tests are about the session, not about remembering it.
 const SIGNATURE = { why: 'codec', codec: 'mpeg4', container: '', target: 'hls', size: 'sd' } as const;
 
 function track(id: number, label: string): Track {
@@ -156,7 +153,7 @@ describe('one attempt in charge', () => {
     const started = castCurrentFile(chromecast);
     await flush();
     // A film the receiver plays as it is opens with its tracks while the start still waits for the
-    // sound file's: without the stop, its codecs would plan the sound file and the start connect.
+    // sound file's: without the stop, its codecs would plan the sound file.
     props = { ...props, 'video-format': 'h264', 'audio-codec-name': 'aac' };
     player.filePath = '/f/film.mp4';
     player.tracksOf = '/f/film.mp4';
@@ -902,8 +899,7 @@ describe('the queue handing the next file to a live session', () => {
   it('a second move overtakes the first: the television and mpv end on the same file', async () => {
     await casting();
     const other = { index: 2, path: '/f/third.avi', title: 'Third' } as unknown as Parameters<typeof castFollow>[0];
-    // mpv takes its time switching to the second entry: that move is still opening it when the
-    // first one's file arrives.
+    // The move to the second entry is still opening it when the first one's file arrives.
     const opening = host.held<void>();
     vi.mocked(mpv.command).mockImplementation(async (name, args) =>
       name === 'playlist-play-index' && String(args?.[0]) === '2' ? opening.promise : undefined,
