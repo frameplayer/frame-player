@@ -86,6 +86,12 @@ export class UndoStack<P extends { id: string }> {
     this.future = [];
   }
 
+  /** The film last opened never loaded, and the one before it is back. */
+  unopened(is: (to: P) => boolean) {
+    const top = this.past.at(-1);
+    if (top?.kind === 'film' && is(top.to)) this.past.pop();
+  }
+
   private push(entry: UndoEntry<P>) {
     this.settle();
     this.past.push(entry);

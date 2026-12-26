@@ -15,6 +15,7 @@ import { extensionOf, samePath } from './format';
 import { onFinished, rememberUpNext } from './history.svelte';
 import { AUDIO_EXTENSIONS, isAudioPath, isNetworkSource } from './player.svelte';
 import { playlist, queueFrom } from './playlist.svelte';
+import { isQueuedRef } from './queue-ref';
 import { nextWorthOffering } from './recents';
 import { sourceId } from './source';
 
@@ -57,7 +58,8 @@ export function initUpNext() {
     let at = entries.findIndex((e) => e.path === path);
     if (at < 0 && !isNetworkSource(path)) at = entries.findIndex((e) => samePath(e.path, path));
     const next = at < 0 ? undefined : entries[at + 1];
-    if (!next || isMusic(path) || isMusic(next.path)) return;
+    // A torrent waiting its turn has no address to make a card from, and may never have been opened.
+    if (!next || isQueuedRef(next.path) || isMusic(path) || isMusic(next.path)) return;
     // Another open is under way: the queue read may be the one it replaces, of either kind.
     const origin = queueFrom();
     if (origin === 'pending') return;

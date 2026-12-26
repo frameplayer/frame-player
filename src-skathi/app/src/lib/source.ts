@@ -18,9 +18,13 @@
  * `/a/b.mkv`, so there is nothing to migrate.
  */
 
+import { isBareMagnet, isMagnet } from './magnet';
 import { isShareSource } from './sync/share-source';
 import { isPluginRef, refOf } from './plugins/sources';
+import { isInfoHash, parseQueuedRef } from './queue-ref';
 import { isNetworkSource } from './player.svelte';
+
+export { isBareMagnet, isMagnet };
 
 /**
  * Query parameters that identify the *visit* rather than the video.
@@ -73,24 +77,6 @@ export function isLocalFile(path: string | null): boolean {
 export function isTorrentLink(src: string): boolean {
   const s = src.trim();
   return isMagnet(s) || /\.torrent(?:[?#]|$)/i.test(s);
-}
-
-export function isMagnet(src: string): boolean {
-  return /^magnet:/i.test(src.trim());
-}
-
-/**
- * A magnet that names no tracker, only the hash: its swarm can be looked for through the DHT alone.
- * An indexer gives these for sites whose tracker answers registered users only, and the seeders it
- * counts are then mostly behind that tracker. Measured on one title's results: 2 to 12 peers in the
- * DHT for such releases, 10 to 44 for those with trackers.
- */
-export function isBareMagnet(src: string): boolean {
-  if (!isMagnet(src)) return false;
-  // By parameter, as the host reads it (librqbit's `Magnet::parse`: names decoded, `tr` exactly,
-  // nothing past a '#'): a title in `dn` may hold "?tr=" of its own.
-  const query = src.slice(src.indexOf('?') + 1).split('#')[0];
-  return !new URLSearchParams(query).getAll('tr').some(Boolean);
 }
 
 /**
@@ -295,6 +281,9 @@ export function sourceId(src: string): string {
   const own = refOf(src);
   if (own) return own;
   if (isPluginRef(src)) return src;
+  // A torrent's file waiting in the queue is the film it will play (queue-ref.ts).
+  const queued = parseQueuedRef(src);
+  if (queued) return queued.file !== null && isInfoHash(queued.key) ? torrentId(queued.key, queued.file) : src;
   const torrent = parseTorrentUrl(src);
   if (torrent) return torrentId(torrent.infoHash, torrent.index);
   if (!isNetworkSource(src)) return src;

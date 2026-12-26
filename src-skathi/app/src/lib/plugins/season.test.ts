@@ -50,6 +50,7 @@ vi.mock('$lib/player.svelte', async (orig) => ({
 vi.mock('$host/settings-window', () => ({ canHostWindow: () => false, forcedSettingsPlace: () => null, windowFrame: () => null, playerMinimized: () => false, restorePlayer: () => {} }));
 
 import { onReachedEnd, endOfFile, resetEnd } from '$lib/endscreen.svelte';
+import { opening } from '$lib/open.svelte';
 import { advance, openEntry } from '$lib/playback.svelte';
 import { player } from '$lib/player.svelte';
 import { ADVANCE_MS, moveInQueue, neighbor, playlist, removeFromQueue } from '$lib/playlist.svelte';
@@ -77,6 +78,7 @@ async function loaded() {
   player.filePath = mpv.list[mpv.at];
   player.filename = 'film';
   player.duration = 1400;
+  opening.busy = false;
   pluginFileLoaded();
   await settle();
 }
