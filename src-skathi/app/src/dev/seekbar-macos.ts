@@ -1,14 +1,12 @@
-// The macOS host's seekbar drivers: FPUI_GLASS_HOVER and FPUI_GLASS_SCRUB there.
 import { IS_WINDOWS, mpv } from '$host/native';
 
 export function installSeekbarDriversMac(): void {
-  // FPUI_GLASS_SCRUB and FPUI_GLASS_HOVER are each host's own drivers under one name: the measurement scripts of
-  // each system (kept outside the repository) are written against its own, so both stay, chosen by the platform.
+  // FPUI_GLASS_SCRUB and FPUI_GLASS_HOVER are each host's own drivers under one name, chosen by the platform:
+  // the measurement scripts of each system (kept outside the repository) are written against its own.
   const scrub = Number(mpv.glassEnv('FPUI_GLASS_SCRUB'));
   const hover = Number(mpv.glassEnv('FPUI_GLASS_HOVER'));
-  // macOS: FPUI_GLASS_HOVER=<ms> (glass10): the seekbar hovered in process, a pointermove every <ms> to a
-  // new spot from FPUI_GLASS_HOVER_AT ms on (FPUI_GLASS_HOVER_STOP ms: stop, the preview closed);
-  // every painted frame logs the preview's state (the image, its previous frame, the loader).
+  // FPUI_GLASS_HOVER=<ms>: a pointermove on the seekbar every <ms> to a new spot from FPUI_GLASS_HOVER_AT ms
+  // on (FPUI_GLASS_HOVER_STOP ms: stop, the preview closed); every painted frame logs the preview's state.
   if (!IS_WINDOWS && hover > 0) {
     const at = Number(mpv.glassEnv('FPUI_GLASS_HOVER_AT') || '8000');
     const stop = Number(mpv.glassEnv('FPUI_GLASS_HOVER_STOP') || '0');
@@ -41,9 +39,8 @@ export function installSeekbarDriversMac(): void {
       }, stop - at);
     }, at);
   }
-  // macOS: FPUI_GLASS_SCRUB=<ms> (glass10): a seekbar drag, in process: paused, then a keyframe seek every
-  // <ms> to a pseudo-random frame between 5 s and 55 s (the sync clip is all keyframes, one color a
-  // frame), logged with the native clock.
+  // FPUI_GLASS_SCRUB=<ms>: paused, then a keyframe seek every <ms> to a pseudo-random frame between 5 s and
+  // 55 s (the sync clip is all keyframes, one color a frame), logged with the native clock.
   if (!IS_WINDOWS && scrub > 0) {
     void import('$host/mpv').then((p) => {
       let k = 0;

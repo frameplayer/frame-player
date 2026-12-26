@@ -2,11 +2,10 @@ import { mpv } from '$host/native';
 
 /// For choosing a shade by eye, not for shipping:
 /// - `FPUI_GLASS_SCRIM=<density>[,<curve>]`: the shade under the bottom bar (the classic bar and the mini
-///   player), its density at the window's edge (0.76 shipped) and how it goes to nothing: `holdNN` (held
-///   for the first NN hundredths of its height, then one S-curve; `hold30` shipped, `hold45` over an HDR picture), `today5` (the five
-///   stops it had before).
+/// player), its density at the window's edge and how it goes to nothing: `holdNN` (held for the first NN
+/// hundredths of its height, then one S-curve) or `today5` (five stops).
 /// - `FPUI_GLASS_MINIPLAY=<alpha>`: the plate under the mini player's play button.
-/// - `FPUI_GLASS_MINISCRIM=<px>`: how far above the mini player's bar its shade starts (40 shipped).
+/// - `FPUI_GLASS_MINISCRIM=<px>`: how far above the mini player's bar its shade starts.
 /// Set on the elements themselves, over whatever the stylesheet says, HDR picture or not.
 export function installScrim(): void {
   // `FPUI_GLASS_SCRIM_LOG=1`: the bottom shade's reach over its bar, each time it changes.
@@ -37,7 +36,7 @@ export function installScrim(): void {
   const gradient = `linear-gradient(to top, ${stops.join(', ')})`;
   setInterval(() => {
     if (scrim) for (const el of document.querySelectorAll<HTMLElement>('.oscscrim')) if (el.style.background !== gradient) el.style.background = gradient;
-    // Only while the window is the mini player: left on the element, it shortened the full window's shade too.
+    // Only while the window is the mini player: left on the element, it shortens the full window's shade too.
     if (reach >= 0) for (const el of document.querySelectorAll<HTMLElement>('.oscscrim')) el.style.top = el.closest('.player.mini') ? `-${reach}px` : '';
     if (play >= 0) for (const el of document.querySelectorAll<HTMLElement>('.mini-play')) el.style.background = `rgba(0,0,0,${play})`;
   }, 250);

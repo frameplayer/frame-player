@@ -1,20 +1,20 @@
-// What plays, as Windows lists it: Skathi's `navigator.mediaSession`, which is the window's System Media
-// Transport Controls there (the media keys, a headset's buttons, the system's media controls).
+// What plays, as Windows lists it: Skathi's `navigator.mediaSession`, the window's System Media Transport
+// Controls.
 //
-// Every write waits for a turn of its own (`later`). Skathi ties the controls to the window whose event
-// the page is answering, so a pause chosen in the context menu, a window of its own, would open a second
-// set of controls on the menu and leave the player's saying it plays.
+// Every write waits for a turn of its own (`later`): Skathi ties the controls to the window whose event the
+// page is answering, so a pause chosen in the context menu, a window of its own, would open a second set
+// there and leave the player's saying it plays.
 
-/** What the page reports of what plays (`now-playing.svelte.ts`); macOS's host reads the same record. */
+/** macOS's host reads the same record. */
 export interface NowPlaying {
-  /** False: nothing is there to list, and the other fields say nothing. */
+  /** False: the other fields say nothing. */
   playing: boolean;
   title: string;
   /** Seconds; 0 for a stream whose length is not known. */
   duration: number;
-  /** Seconds, as of the report: the system counts on from it at `rate`. */
+  /** In seconds, as of the report: the system counts on from it at `rate`. */
   position: number;
-  /** The speed; 0 on pause, and while playback waits for data. */
+  /** 0 on pause, and while playback waits for data. */
   rate: number;
   paused: boolean;
   next: boolean;
@@ -31,29 +31,22 @@ export interface RemoteCommand {
   position?: number;
 }
 
-/** What the listing is made of; a test hands in its own. */
 export interface ListingParts {
   session: MediaSession;
-  /** A command of the system's, for the page. */
   emit: (command: RemoteCommand) => void;
   /** A file's cover, empty for none. */
   readCover: (path: string) => Promise<ArrayBuffer>;
-  /** Runs `then` in a turn of its own, `ms` from now at the soonest; what it returns takes that back. */
+  /** In a turn of its own, `ms` from now at the soonest; what it returns takes that back. */
   later: (then: () => void, ms: number) => () => void;
-  /** Milliseconds. */
   now: () => number;
 }
 
-/**
- * How far apart two writes are when only the position moved. A drag along the seekbar reports every step
- * of it, and Skathi sends the whole listing again each time, the cover with it.
- */
+/** Between two writes when only the position moved: Skathi sends the whole listing again each time, the cover with it. */
 const POSITION_MS = 500;
 
-/** As good as standing still, for a session that takes no rate of 0. */
+/** For a session that takes no rate of 0. */
 const STILL_RATE = 0.001;
 
-/** Two reports that differ in nothing but where playback is. */
 function onlyMoved(a: NowPlaying, b: NowPlaying): boolean {
   return (Object.keys(b) as (keyof NowPlaying)[]).every((k) => k === 'position' || a[k] === b[k]);
 }
@@ -61,13 +54,10 @@ function onlyMoved(a: NowPlaying, b: NowPlaying): boolean {
 export class MediaListing {
   #parts: ListingParts;
   #info: NowPlaying | null = null;
-  /** When `#info` was reported. */
   #at = 0;
-  /** The listing is up, or about to be: nothing is asked of the system before there is something to list. */
+  /** Nothing is asked of the system before there is something to list. */
   #listed = false;
-  /** The write on its way: when it is due, and how to take it back. */
   #queued: { due: number; cancel: () => void } | null = null;
-  /** When the system was last written to. */
   #wrote = -Infinity;
   /** The cover of `path`: an object URL, or null while it is read and for none. */
   #cover: { path: string; url: string | null } | null = null;
@@ -97,7 +87,6 @@ export class MediaListing {
     this.#cover = cover;
     this.#parts.readCover(path).then(
       (bytes) => {
-        // Another file is reported by now, or none.
         if (this.#cover !== cover || !bytes.byteLength) return;
         cover.url = URL.createObjectURL(new Blob([bytes]));
         this.#write(this.#parts.now());
@@ -106,7 +95,7 @@ export class MediaListing {
     );
   }
 
-  /** The last report goes out at `due`, or with a write that is due sooner. */
+  /** Or with a write that is due sooner. */
   #write(due: number): void {
     if (this.#queued && this.#queued.due <= due) return;
     this.#queued?.cancel();
@@ -130,7 +119,7 @@ export class MediaListing {
       session.setActionHandler(action, enabled ? () => emit({ command }) : null);
     on('play', 'play');
     on('pause', 'pause');
-    // A keyboard's stop key pauses, as on macOS: there is no stopped film to go back to.
+    // A keyboard's stop key pauses: there is no stopped film to go back to.
     on('stop', 'pause');
     on('nexttrack', 'next', info.next);
     on('previoustrack', 'previous', info.previous);
@@ -146,7 +135,7 @@ export class MediaListing {
     });
     session.playbackState = info.paused ? 'paused' : 'playing';
     if (info.duration > 0) {
-      // Where playback is by now: the cover may have joined the report long after it was made.
+      // The cover may have joined the report long after it was made.
       const since = info.paused ? 0 : ((this.#parts.now() - this.#at) / 1000) * info.rate;
       session.setPositionState({
         duration: info.duration,

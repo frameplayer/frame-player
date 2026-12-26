@@ -1,15 +1,11 @@
-// What version 2's host does not do yet, in one table. The page still carries the code of every
-// feature here (it began as a copy of version 1's page); each of that code's calls into the host is
-// a typed function in this folder that names its feature and answers through `notYet`. Porting a
-// feature means replacing those functions' bodies and taking its row out; nothing else answers for
-// a missing feature, so this file is the list of what is missing.
+// What version 2's host does not do yet, in one table. The page still carries every feature's code; each call
+// of it into the host names its feature and answers through `notYet`. Porting one means replacing those
+// functions' bodies and taking its row out.
 import { count } from './calls';
 
 /**
- * - `missing`: version 1 has it, version 2's host does not yet.
- * - `partial`: some of it is ported; the row says which part.
- * - `never`: a mechanism of version 1's window or runtime that version 2 has no use for. The
- *   page's calls stay until the code around them is taken out.
+ * `missing`: version 1 has it, version 2's host does not yet. `partial`: the row says which part is ported.
+ * `never`: a mechanism of version 1's window or runtime that version 2 has no use for.
  */
 export type Status = 'missing' | 'partial' | 'never';
 
@@ -26,14 +22,11 @@ export type Feature = keyof typeof FEATURES;
 class Refusal {
   constructor(readonly message: string) {}
 }
-/** A refusal as `notYet`'s answer: the call is rejected with this message instead of answered. */
 export const refuse = (message: string) => new Refusal(message);
 
 /**
- * The answer of a call into a feature that is not ported: the neutral value the page has always
- * been given for it (nothing found, nothing done), or a refusal. `R` is the type the page's code
- * was written against, and it stays with that code: the host has no answer of that type until the
- * feature is ported, which is why a function that ends here is generic in its result.
+ * The neutral value (nothing found, nothing done), or a refusal. `R` is the type the page's code was written
+ * against: the host has no answer of that type.
  */
 export function notYet<R>(feature: Feature, id: string, neutral: unknown = null): Promise<R> {
   void feature;
@@ -41,7 +34,6 @@ export function notYet<R>(feature: Feature, id: string, neutral: unknown = null)
   return neutral instanceof Refusal ? Promise.reject(neutral.message) : Promise.resolve(neutral as R);
 }
 
-/** A subscription to something an unported feature would report: nothing ever arrives. */
 export function neverReports(feature: Feature): () => void {
   void feature;
   return () => {};

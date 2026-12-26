@@ -1,12 +1,12 @@
 <script lang="ts">
-  /// One of several: `fp-tabs`, and `fp-select` while its choices fit one row. A longer list folds behind
-  /// its chosen value.
+  /// One of several: `fp-tabs`, and `fp-select` while its choices fit one row. A longer list folds behind its
+  /// chosen value.
   ///
-  /// The unfolded list stands at the document's root, over everything: inside the sheet it was cut by the box that
-  /// scrolls the page, and a `position: fixed` box inside a blurred sheet is placed against the sheet. Its place is
-  /// counted from the field's (`placeList`) when it opens and when anything around it scrolls; a resize of the
-  /// window by hand closes it, since nothing reads a box while that goes on. A list longer than `LONG` unfolds with
-  /// a field to filter it and draws only the rows in view (`rowsInView`): an episode list of a thousand.
+  /// The unfolded list stands at the document's root: inside the sheet the box that scrolls the page would cut
+  /// it, and `position: fixed` inside a blurred sheet is placed against the sheet. Its place is counted from
+  /// the field's (`placeList`) when it opens and when anything around it scrolls; a resize of the window by
+  /// hand closes it, since nothing reads a box meanwhile. A list longer than `LONG` has a filter and draws
+  /// only the rows in view (`rowsInView`).
   import { tick } from 'svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { t } from '$lib/i18n.svelte';
@@ -20,22 +20,20 @@
 
   /// As many characters and choices as a row of buttons carries on a phone-sized window.
   const ROW = { choices: 5, letters: 44 };
-  /// How high the list may stand: a short one as it always did, a long one with room for its filter.
   const WANT = { short: 248, long: 360 };
 
   const p = $derived(node.props as TagProps<'fp-select'>);
   const tabs = $derived(node.tag === 'fp-tabs');
   const choices = $derived<readonly Choice[]>(p.choices ?? []);
   const value = $derived(String(node.owned?.value ?? ''));
-  /// A small rounded button that unfolds the choices however few there are (`compact`); its list is wider than
-  /// it, since the choices' names are longer than the value it shows.
+  /// A small rounded button that unfolds the choices however few there are; its list is wider than it, since
+  /// the choices' names are longer than the value it shows.
   const compact = $derived(!tabs && p.compact === true);
   const icon = $derived(compact ? iconOf(p.icon) : null);
   const COMPACT_LIST = 300;
   const row = $derived(tabs || (!compact && choices.length <= ROW.choices && choices.reduce((n, c) => n + c.label.length, 0) <= ROW.letters));
   const long = $derived(!row && choices.length > LONG);
   const chosen = $derived(choices.find((c) => c.value === value));
-  /// The Tab key comes to the chosen one, or to the first where nothing is chosen.
   const entry = $derived(chosen?.value ?? choices[0]?.value);
 
   let open = $state(false);
@@ -45,7 +43,6 @@
   let listEl = $state<HTMLElement | undefined>();
   let place = $state.raw<Placed | null>(null);
 
-  /// The long list: what the filter leaves, and the stretch of it in view.
   let typed = $state('');
   let top = $state(0);
   let height = $state(WANT.long);
@@ -69,7 +66,7 @@
     const doc = opener.ownerDocument.documentElement;
     const box = opener.getBoundingClientRect();
     const placed = placeList(box, doc.clientWidth, doc.clientHeight, long ? WANT.long : WANT.short, compact ? COMPACT_LIST : undefined);
-    // A compact field in the window's right half: its wider list hangs from its right edge, over the page.
+    // A compact field in the window's right half: its wider list hangs from its right edge.
     const hang = compact && box.left + box.width / 2 > doc.clientWidth / 2;
     place = hang ? { ...placed, left: Math.max(8, box.right - placed.width) } : placed;
   }
@@ -92,13 +89,12 @@
     first?.scrollIntoView({ block: 'nearest' });
   }
 
-  /// Moves the list to the document's root while it stands; it goes with this component.
   function lift(node: HTMLElement) {
     (node.ownerDocument.body ?? node.ownerDocument.documentElement).append(node);
     return () => node.remove();
   }
 
-  /// Something around the field scrolled: the list follows it, as long as the field is in sight.
+  /// Something around the field scrolled: the list follows it.
   $effect(() => {
     if (!open) return;
     const doc = opener?.ownerDocument;
@@ -115,12 +111,11 @@
     if (open && chrome.resizing) fold(false);
   });
 
-  /// Kept on screen for the next isolate (`held`): the list lifted to the root goes, with its keys.
+  /// Kept on screen for the next isolate: the list lifted to the root goes, with its keys.
   $effect(() => {
     if (open && surface.held) fold(false);
   });
 
-  /// The keyboard or a press went elsewhere.
   function onfocusout(e: FocusEvent) {
     const to = e.relatedTarget as Node | null;
     if (open && !el?.contains(to) && !pop?.contains(to)) fold(false);
@@ -132,7 +127,7 @@
     height = listEl.clientHeight;
   }
 
-  /// Row `at` of what the filter left, brought into view and given the keyboard.
+  /// Row `at` of what the filter left.
   async function focusRow(at: number) {
     if (long && listEl) {
       listEl.scrollTop = top = scrollToRow(at, listEl.scrollTop, listEl.clientHeight);
@@ -145,8 +140,8 @@
 
   function onkeydown(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    // A choice with the keyboard takes its own two keys. The unfolded list stands at the document's root, where
-    // the surface does not keep them from the player (`SurfaceView`): Space was its pause.
+    // The unfolded list stands at the document's root, where the surface does not keep these keys from the
+    // player (`SurfaceView`): Space is its pause.
     if (e.key === ' ' || e.key === 'Enter') return e.stopPropagation();
     if (e.key === 'Escape' && open) {
       fold();
@@ -159,7 +154,7 @@
         pop?.querySelector<HTMLInputElement>('.choose-filter')?.focus({ preventScroll: true });
       } else {
         void focusRow(to);
-        // In a row the arrows choose, as they do among radio buttons; in a list they look, and Enter chooses.
+        // In a row the arrows choose, as among radio buttons; in a list they look, and Enter chooses.
         if (row && to !== at) choose(choices[left[to]].value);
       }
     }
@@ -167,7 +162,6 @@
     e.stopPropagation();
   }
 
-  /// The filter: typed letters are its own, the arrow down goes into the list, Enter takes the first left.
   function onfilterkey(e: KeyboardEvent) {
     e.stopPropagation();
     if (e.key === 'Escape') {
@@ -199,7 +193,6 @@
   >{c.label}</button>
 {/snippet}
 
-<!-- The arrows go from choice to choice; the box itself takes nothing. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="choose" class:choose-tabs={tabs} class:compact {onkeydown} {onfocusout} bind:this={el}>
   {#if p.label && !p.hidelabel && !tabs && !compact}<div class="choose-label">{p.label}</div>{/if}
@@ -281,7 +274,7 @@
     min-width: 0;
   }
 
-  /* Beside others it grows; in a column the same basis would be its height. */
+  /* In a column the basis would be its height. */
   :global(.prow) > .choose:not(.choose-tabs) {
     flex: 1 1 200px;
   }
@@ -347,7 +340,7 @@
     transform: rotate(90deg);
   }
 
-  /* As wide as its value beside buttons; the row does not stretch it. */
+  /* The row does not stretch it. */
   :global(.prow) > .choose.compact {
     flex: none;
   }
@@ -355,7 +348,7 @@
   .choose-open.compact {
     width: auto;
     max-width: 200px;
-    /* A button's, which it stands beside. */
+    /* As a button's, which it stands beside. */
     height: 36px;
     gap: 8px;
     padding: 0 10px 0 12px;
@@ -373,8 +366,7 @@
     transform: rotate(-90deg);
   }
 
-  /* Over the sheet and everything else, at the document's root; outside the page's root, so its face is said
-     again. */
+  /* At the document's root, outside the page's, so its face is said again. */
   .choose-pop {
     position: fixed;
     z-index: 90;
@@ -417,7 +409,7 @@
     border-color: var(--accent-hi);
   }
 
-  /* A long list's rows are one height each, which is what its arithmetic counts on (`choices.ts`). */
+  /* One height each, which the arithmetic counts on (`choices.ts`). */
   .long .choose-list .segopt {
     height: 30px;
     min-height: 30px;

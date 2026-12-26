@@ -1,9 +1,7 @@
-// A developer driver (`shell/start.ts` runs each in turn; each does nothing unless its switch is set).
 import { appWindow, mpv } from '$host/native';
 
 export function installGlassDrive(): void {
-  // FPUI_GLASS_DRIVE=1: the layer interactions, in process (no system input), the bar held shown:
-  // an OSD line, an animated resize, fullscreen in and out, the mini player in and out.
+  // FPUI_GLASS_DRIVE=1: the layer interactions, in process, the bar held shown.
   if (mpv.glassDrive() === '1') {
     document.documentElement.toggleAttribute('data-glass-shown', true);
     const say = (m: string) => console.log(`[glass] drive ${m} t=${Math.round(performance.now())}`);

@@ -1,11 +1,11 @@
 <script lang="ts">
-  /// One mark, on a card and among the facts of a title's page: a short text in the color of its meaning, with a
-  /// drawing before it. Its neighbors' distance is whoever's draws the line.
+  /// One mark, on a card and among the facts of a title's page: a short text in the color of its meaning, with
+  /// a drawing before it.
   import { Glyph } from './glyph';
   import { inkOf, yellowStar } from './marks';
   import type { Mark } from './schema';
 
-  /// `plain`: the color of a mark without a meaning, the line's own unless said.
+  /// `plain`: the color of a mark without a meaning.
   let { mark, plain = 'inherit' }: { mark: Mark; plain?: string } = $props();
 </script>
 
@@ -33,8 +33,8 @@
     font-weight: 500;
   }
 
-  /* The drawing's room is kept by the padding and it stands outside the line: in it, by `vertical-align` or as a
-     flex item, Skathi took the line's height or baseline from it and drew the mark over its neighbors. */
+  /* The drawing stands outside the line, its room kept by the padding: in the line, Skathi takes the
+     line's height or baseline from it and draws the mark over its neighbors. */
   .pmark.drawn {
     padding-left: 18px;
   }
@@ -43,8 +43,7 @@
     padding-left: 25.5px;
   }
 
-  /* Whose rating it is, drawn in the rating's color just before it: as a glyph of the player's (24 by 24, its
-     stroke), or half as wide again for a plaque (`wide`, 36 by 24), at the same height. */
+  /* As a glyph of the player's (24 by 24), or half as wide again for a plaque (`wide`, 36 by 24), at the same height. */
   .pmark-glyph,
   .pmark > :global(.glyph) {
     position: absolute;

@@ -1,9 +1,7 @@
-// Svelte's renderer inside a plugin's isolate, where there is no DOM: it keeps the tree Svelte asks
-// about, and writes what changes in the attached part of it as the stream of `wire.ts` (the player's
-// `app/src/lib/plugins/ui/wire.ts` holds the format).
+// Svelte's renderer inside a plugin's isolate, where there is no DOM: it keeps the tree Svelte asks about,
+// and writes what changes in it as the stream of the player's `app/src/lib/plugins/ui/wire.ts`.
 //
-// Only what is attached is written. Svelte builds a component in a fragment and puts it in whole, takes a
-// branch out and may put it back: a node has an id on the wire (`wid`) from the moment it is attached until
+// Only what is attached is written: a node has an id on the wire (`wid`) from the moment it is attached until
 // it is taken out, and the same node put back gets another. So the page never holds a node nothing shows.
 import { createRenderer } from 'svelte/renderer';
 import { follow } from './follow.svelte.js';

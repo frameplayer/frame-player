@@ -11,7 +11,7 @@ import { codeOf, recordOf } from './host-shape';
 import { connectPlugins, type FetchedPackage } from './seam';
 import { mountSurface } from './ui/mount';
 
-/** A download as the page's inspection: the same shape `inspect` gives for a file, "from" its address. */
+/** A download as the page's inspection: the shape `inspect` gives for a file, "from" its address. */
 function fetchedOf(fetched: PluginFetched): FetchedPackage {
   const { plugin, installed } = fetched;
   if (plugin.error) throw plugin.error;
@@ -33,7 +33,6 @@ export function connect(): void {
         const { plugin, installed, incumbent } = await inspectPlugin(path);
         const { manifest, locales, hash } = recordOf(plugin);
         if (plugin.error) throw plugin.error;
-        // A package that is not installed has no source of its own yet: it is the file being looked at.
         return { manifest, locales, hash, from: path.split(/[/\\]/).at(-1), installed: installed && recordOf(installed), incumbent };
       },
       install: async (path, hash, choice, incumbent, on) => {

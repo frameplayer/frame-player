@@ -1,8 +1,6 @@
 /**
- * The Russian interface strings, and the key set: every key the player has is
- * one here, and `MessageKey` is read off this object — so a key missing from
- * `en.ts` or `zh.ts` is a type error. Reached through `t()` in
- * `i18n.svelte.ts`; nothing else imports this.
+ * The Russian interface strings, and the key set: `MessageKey` is read off this object, so a key missing from
+ * `en.ts` or `zh.ts` is a type error. Reached through `t()` in `i18n.svelte.ts` only.
  */
 export const ru = {
   'start.open': 'Открыть файл',
@@ -98,10 +96,8 @@ export const ru = {
   'catalog.failed': 'Не удалось выполнить поиск',
   'catalog.no_key_hint':
     'Сервис описаний недоступен, поэтому постеров и описаний не будет — поиск идёт напрямую по раздачам.',
-  // **Deliberately not translated, and identical in both dictionaries.** The
-  // TMDB API terms (§3) prescribe this exact sentence; a translation is a
-  // different sentence, and being the only untranslated string in the file is a
-  // smaller fault than reproducing a required notice inaccurately.
+  // **Not translated, and the same in every dictionary**: the TMDB API terms (§3) prescribe this exact
+  // sentence.
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
   // The attribution the databases' license asks for, beside TMDB's.
@@ -236,8 +232,7 @@ export const ru = {
 
   'chapter.generic': 'Глава {n}',
 
-  // Not «повтор» for the recap: in this player that word already names the
-  // loop mode, and a button offering to skip it would read as a control.
+  // Not «повтор» for the recap: here that word names the loop mode.
   'skip.intro': 'Пропустить заставку',
   'skip.recap': 'Пропустить краткое содержание',
   'skip.preview': 'Пропустить анонс',
@@ -433,8 +428,7 @@ export const ru = {
   'torrent.verifying': 'Проверяем скачанное…',
   'torrent.no_peers': 'Нет источников',
   'torrent.connecting': 'Подключаемся к раздаче…',
-  // Сказать вслух то, что видно по счётчикам, но не читается без объяснения:
-  // адреса приходят, а соединения не встают — так выглядит блокировка.
+  // Addresses arrive and connections do not: this is what blocking looks like.
   'torrent.no_peers_hint': 'Никто не отвечает. Так же выглядит блокировка торрентов на VPN или у провайдера.',
   'torrent.connecting_hint':
     'Участники находятся, но соединения не устанавливаются — обычно так выглядит блокировка торрентов на VPN или у провайдера.',
@@ -645,8 +639,7 @@ export const ru = {
   'cast.stream_format':
     'Телевизор не заявляет формат {what} — недокачанную раздачу перепаковать нельзя, так что придётся дождаться загрузки.',
   'set.tab_tv': 'Трансляция',
-  // The picker's second line: what clicking this row will mean, in the terms a
-  // viewer decides on — waiting, sound, whether it plays at all.
+  // What clicking this row will mean, in the terms a viewer decides on.
   'cast.sum_direct': 'Играет как есть',
   'cast.sum_prepare': 'Подготовка перед стартом',
   'cast.sum_dolby_sound': 'звук в Dolby Digital',
@@ -657,9 +650,8 @@ export const ru = {
   'cast.sum_audio_only': 'Только звук',
   'cast.sum_stream': 'Поток с раздачи',
   'cast.sum_stream_as_is': 'как есть',
-  // Not «дождитесь загрузки»: the reason is not that too little has arrived —
-  // half the film may be on disk — but that this device needs the whole file,
-  // because a torrent still downloading cannot be repacked for it.
+  // Not «дождитесь загрузки»: half the film may be on disk, but this device needs the whole file, since a
+  // torrent still downloading cannot be repacked for it.
   'cast.sum_stream_wait': 'Ещё качается: нужен файл целиком',
   'cast.sum_checking': 'Проверяем способы подключения…',
   'cast.transport': 'Способ передачи',
@@ -669,9 +661,7 @@ export const ru = {
   'cast.transport_auto_dlna': 'Авто выбирает DLNA: телевизор берёт файл как есть.',
   'cast.transport_auto_cast': 'Авто выбирает Chromecast: файл сначала перепаковывается.',
   'cast.transport_settings': 'Настройки устройства',
-  // The device check. `diag.<id>` is the label; `diag.<id>_<state>` is the
-  // sentence shown when the answer needs one — its absence means the data says
-  // enough on its own.
+  // `diag.<id>` is the label; `diag.<id>_<state>` the sentence shown when the answer needs one.
   'diag.diagnosis': 'Проверка',
   'diag.diagnosis_fail': 'Проверка не выполнилась.',
   'diag.address': 'Адрес устройства',
@@ -801,9 +791,8 @@ export const ru = {
   'info.samplerate': 'Частота дискретизации',
   'info.playback': 'Воспроизведение',
   'info.avsync': 'Рассинхрон A/V',
-  // Current and worst-since-this-file-opened, because a stall of the picture is
-  // a step that mpv works off over the next seconds — the current value is back
-  // to nothing long before anybody opens this panel to look at it.
+  // Current and worst since the file was opened: a stall is worked off within seconds, so the current value
+  // is back to nothing before anybody looks at it.
   'info.max_s': 'макс {max} с',
   'info.fps_actual': 'Фактическая частота',
   'info.drop_decoder': 'Пропущено декодером',
@@ -819,8 +808,7 @@ export const ru = {
   'info.mb': '{value} МБ',
   'info.mbps': '{value} Мбит/с',
   'info.kbps': '{value} кбит/с',
-  // Bytes, not bits: a download rate is read in bytes everywhere a torrent
-  // client is, and the two units sitting side by side would look like an error.
+  // Bytes, not bits, as in every torrent client.
   'info.mbs': '{value} МБ/с',
   'info.kbs': '{value} КБ/с',
   'info.fps': '{value} кадр/с',
@@ -1317,18 +1305,13 @@ export const ru = {
     'программное (аппаратное недоступно для этого кодека — точная перемотка будет медленнее)',
   'set.hwdec_hw': 'аппаратное, {name}',
   'set.engine_foot': 'Интерфейс: Skathi {version}',
-  // Says «файл целиком» on purpose: mpv refuses initialization over one bad
-  // option, so the loss is never just that line — and a viewer who reads it as
-  // "one setting was skipped" will go looking for the wrong thing.
+  // «Файл целиком» on purpose: mpv refuses initialization over one bad option.
   'set.conf_ignored':
     'mpv отверг настройку из mpv.conf, поэтому файл не применён целиком — плеер запущен с настройками по умолчанию. Ответ mpv:',
   'set.conf_foot':
     'Настройки mpv сохраняются в mpv.conf и применяются сразу.\nТонкая настройка — в самом файле:',
   'set.conf_reveal_mac': 'показать mpv.conf в Finder',
   'set.conf_reveal_win': 'показать mpv.conf в проводнике',
-  // The notice LGPL-2.1 section 6 requires: it has to name the libraries and say
-  // they are covered by that license. It is a sentence rather than a bare link
-  // for that reason — the link alone would satisfy nobody's obligation.
   'set.default_app': 'Открывать видео в Frame Player 2',
   'set.default_app_some': 'Сейчас открывает видеоформатов: {ours} из {total}',
   'set.default_app_all': 'Открывает все видеоформаты ({total})',
@@ -1352,6 +1335,8 @@ export const ru = {
   'set.handler_elsewhere':
     'Сейчас эти файлы открывает другая копия. Эта заберёт их обратно при следующем запуске; чтобы оставить как есть, выключите переключатель.',
   'set.portable_foot': 'Настройки, история просмотра и кэш — в {path}',
+  // The notice LGPL-2.1 section 6 requires names the libraries and says that license covers them: a link
+  // alone would not do.
   'set.licenses_foot':
     'Плеер работает на mpv, FFmpeg и других свободных библиотеках — они распространяются по LGPL и другим лицензиям, их полные тексты входят в поставку.',
   'set.licenses_open': 'Открыть лицензии',
@@ -1511,7 +1496,7 @@ export const ru = {
   'set.home_layout_classic': 'Как в версии 1',
   'set.home_layout_center_desc': 'Название посередине, недавние лентой внизу, раздачи на второй вкладке',
   'set.home_layout_columns_desc': 'Название и кнопки слева, недавние и раздачи справа',
-  /** The home layout preview's sample films: invented titles, never real films. */
+  /** Invented titles, never real films. */
   'prev.film_1': 'Северный берег',
   'prev.film_2': 'Ночной поезд',
   'prev.film_3': 'Летний сад',
@@ -1560,8 +1545,7 @@ export const ru = {
     'Удалит позиции просмотра, список «Продолжить просмотр» и все превью с диска. Отменить нельзя. Сохранённые плейлисты останутся, забудется только место, где каждый был остановлен.',
   'set.clear_btn': 'Очистить историю',
 
-  // Key bindings editor. `keys.<id>` mirrors ActionId in keys.svelte.ts — a new
-  // action there is a type error here until both dictionaries name it.
+  // `keys.<id>` mirrors ActionId in keys.svelte.ts.
   'key.space': 'Пробел',
   'kgroup.playback': 'Воспроизведение',
   'kgroup.seek': 'Перемотка',
@@ -1756,12 +1740,10 @@ export const ru = {
   'osc.time_show_left': 'Показать, сколько осталось',
   'osc.time_show_total': 'Показать длительность',
   'osc.leveling': 'Выравнивание громкости включено — нажмите, чтобы выключить',
-  // The key is a parameter rather than part of the sentence: it is editable now,
-  // so a translation carrying "(пробел)" would go stale the moment it is moved.
   'osc.prev': 'Предыдущий файл',
   'osc.play': 'Играть/пауза',
   'osc.next': 'Следующий файл',
-  /** A label with its hotkey after it. One key for every such tooltip. */
+  /** For every tooltip with a hotkey, which the viewer can change. */
   'osc.with_key': '{label} ({key})',
   'loop.off': 'Повтор: выключен',
   'loop.all': 'Повтор: все файлы',
@@ -1835,9 +1817,8 @@ export const ru = {
   'osc.add_file': 'Добавить файл…',
   'osc.sub_remove': 'Убрать эти субтитры',
 
-  // Watch together. `sync.*` throughout; the relay's own refusals arrive as
-  // codes and are translated by `sync.err_<code>`, so a code the relay grows
-  // without a sentence here is a compile error rather than a blank line.
+  // The relay's refusals arrive as codes and are translated by `sync.err_<code>`; one without a sentence here
+  // is a compile error.
   'sync.menu': 'Смотреть вместе…',
   'sync.title': 'Смотреть вместе',
   'sync.lead': 'Общие позиция, пауза и скорость, а по умолчанию\u00a0и\u00a0аудиодорожка.\nСубтитры, громкость и окно остаются вашими.\nВидео через сервер не идёт.',
@@ -2077,7 +2058,6 @@ export const ru = {
   'covers.season_eps': 'серий в {season} сезоне: {n}',
   'covers.not_aired': 'ещё не вышла',
   'covers.not_aired_on': 'выйдет {date}',
-  // Plugins: the settings' list, the questions the viewer is asked, and a plugin's section.
   'set.tab_plugins': 'Плагины',
   'sec.plugins': 'Установка',
   'sec.plugins_installed': 'Установленные',

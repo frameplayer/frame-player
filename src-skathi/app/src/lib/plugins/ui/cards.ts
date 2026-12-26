@@ -1,9 +1,9 @@
 /**
  * Where cards stand, as arithmetic: how many go across, how large they are, and which of them are in view.
- * Nothing is measured but the width of the place and how far it is scrolled, so a list of ten thousand
- * draws the few dozen that are seen, and the length of the page is right from the first frame.
+ * Only the width of the place and how far it is scrolled are measured, so a long list draws only what is
+ * seen. Pure.
  *
- * Pure. Sizes are CSS pixels and whole: a card's width goes to its caption as a number (KNOWN-ISSUES 60).
+ * Sizes are CSS pixels and whole: a card's width goes to its caption as a number (KNOWN-ISSUES 60).
  */
 import { SHAPES } from './schema';
 
@@ -12,8 +12,8 @@ export type Shape = (typeof SHAPES)[number];
 /// Between cards across, as on the home screen; and down, a caption between two rows of pictures.
 export const GAP = 16;
 export const ROW_GAP = 18;
-/// Under a picture: the progress line with its gaps (6 + 5 + 2, as the home's `StillBar`), the title's
-/// line, the second line.
+/// Under a picture: the progress line with its gaps (6 + 5 + 2, as `StillBar`), the title's line, the second
+/// line.
 export const CAPTION = 6 + 5 + 2 + 20 + 17;
 
 const RATIO: Record<Shape, number> = { poster: 2 / 3, wide: 16 / 9, square: 1 };
@@ -25,7 +25,6 @@ export const asShape = (raw: unknown, otherwise: Shape): Shape => (SHAPES.includ
 
 export interface Cells {
   columns: number;
-  /// A card, and its picture.
   width: number;
   height: number;
   picture: { width: number; height: number };
@@ -39,7 +38,7 @@ function card(width: number, shape: Shape): Pick<Cells, 'width' | 'height' | 'pi
   return { width, height: picture.height + CAPTION, picture };
 }
 
-/** Cards in as many columns as fit, two at the least, filling the width. */
+/** As many columns as fit, two at the least, filling the width. */
 export function gridCells(room: number, shape: Shape): Cells {
   const columns = Math.max(2, Math.floor((room + GAP) / (IN_GRID[shape] + GAP)));
   const one = card(Math.max(40, Math.floor((room - GAP * (columns - 1)) / columns)), shape);
@@ -51,9 +50,8 @@ export function shelfCells(shape: Shape): Cells {
   return { columns: 1, ...one, stepX: one.width + GAP, stepY: one.height };
 }
 
-/// A large row's picture: a poster as large as the catalog's on a title's page (`.cat-poster-big`, 116 wide), the
-/// other shapes as tall as they stand well beside its words. A row is 190 high, about three and a half in a sheet;
-/// at 80 by 120 the poster was small beside the words.
+/// A large row's picture: a poster as large as the catalog's on a title's page (`.cat-poster-big`, 116 wide),
+/// the other shapes as tall as they stand well beside its words.
 const LARGE: Record<Shape, { width: number; height: number }> = {
   poster: { width: 116, height: 174 },
   wide: { width: 160, height: 90 },
@@ -63,13 +61,12 @@ const LARGE: Record<Shape, { width: number; height: number }> = {
 /** A row: the picture 72 high at its left, 8 around it; `large` (`size="l"`), the picture of `LARGE`. */
 export function listCells(room: number, shape: Shape, large = false): Cells {
   const picture = large ? LARGE[shape] : { width: Math.round(72 * RATIO[shape]), height: 72 };
-  // A large row's words (title 22, marks 2+18, subtitle 19, two lines of text 6+40) need 107: a picture lower
-  // than that (wide 90, square 96) would squeeze them out of the row.
+  // A large row's words (title 22, marks 2+18, subtitle 19, two lines of text 6+40) need 107, more than a
+  // wide or a square picture.
   const height = Math.max(picture.height, large ? 112 : 72) + 16;
   return { columns: 1, width: Math.max(0, Math.floor(room)), height, picture, stepX: room, stepY: height + 4 };
 }
 
-/** The length of `count` cards down. */
 export function lengthOf(cells: Cells, count: number): number {
   const rows = Math.ceil(count / cells.columns);
   return rows ? (rows - 1) * cells.stepY + cells.height : 0;
@@ -89,9 +86,10 @@ export function inView(step: number, size: number, perLine: number, count: numbe
 }
 
 /**
- * The cards drawn, each the very object it was for as long as it is drawn in the same place. An `{#each}` given a new
- * object writes all of the card's properties again, and Skathi restyles a button for any `disabled` written, the same
- * or not: every line that came into view restyled the whole grid, 6 ms of a frame's 8.3 at 120 Hz (M3 Max).
+ * The cards drawn, each the very object it was for as long as it is drawn in the same place. An `{#each}`
+ * given a new object writes all of the card's properties again, and Skathi restyles a button for any
+ * `disabled` written: every line that came into view would restyle the whole grid, 6 ms of a frame's 8.3 at
+ * 120 Hz.
  */
 export class Drawn<T> {
   #now = new Map<T, { card: T; i: number }>();
@@ -107,8 +105,8 @@ export class Drawn<T> {
 }
 
 /**
- * Whether the viewer is near the last card: the lines drawn (`to`, one beyond the view) reach the last two. A list
- * with nothing drawn is away from the view, and its end is near to nobody, however short it is.
+ * Whether the lines drawn (`to`, one beyond the view) reach the last two. A list with nothing drawn is out of
+ * view, and its end is near to nobody.
  */
 export function nearEnd(to: number, count: number, columns: number): boolean {
   return to > 0 && to >= count - 2 * columns;
@@ -118,9 +116,9 @@ export function nearEnd(to: number, count: number, columns: number): boolean {
 const PAGES = 1000;
 
 /**
- * When a list says that the viewer is near its end (`onend`): once for each length, and, where the plugin names
- * the page it has read (`page`), once for each page of one length as well. A page that added no card asks for the next
- * one so, and nothing asks twice for the same: not a page that comes again, nor one taken away.
+ * When a list says that the viewer is near its end (`onend`): once for each length, and, where the plugin
+ * names the page it has read (`page`), once for each page of one length as well, so that a page that added no
+ * card asks for the next one.
  */
 export class EndCalls {
   #length = -1;

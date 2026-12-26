@@ -1,16 +1,13 @@
-// vdrag:<where>:<s>:<min>:<max>:<sweep>[:<leave|->[:<burst>]] of FPUI_GLASS_SEQ: the volume slider dragged by the
-// host's pointer (FPUI_PTR_TEST=2: in order, no cursor read-back) back and forth for <s> seconds, a tick every <min>..<max> ms (drawn at random, as
-// a hand's are uneven) with <burst> moves in it (default 1), from one end of the slider to the other and back in
-// <sweep> ms each way. <where> is `bar` (the row's range input) or `pop` (the popup's slider of a narrow row). With
-// `leave` the pointer goes off the slider, 60 px past its long side, after the first third of the drag, and is
-// released there: the tooltip's case. With `bounce` it goes off for 150 ms at the first third and comes back, as a
-// hand drifting off a thin band does.
+// vdrag:<where>:<s>:<min>:<max>:<sweep>[:<leave|->[:<burst>]] of FPUI_GLASS_SEQ: the volume slider dragged by
+// the host's pointer (FPUI_PTR_TEST=2: in order, no cursor read-back) from one end to the other and back in
+// <sweep> ms each way, for <s> seconds, a tick every <min>..<max> ms (at random, as a hand's are uneven) with
+// <burst> moves in it (default 1). <where> is `bar` (the row's range input) or `pop` (the popup's slider).
+// With `leave` the pointer goes 60 px off the slider after the first third and is released there: the
+// tooltip's case. With `bounce` it goes off for 150 ms and comes back, as a hand drifting off a thin band
+// does.
 //
-// Logged while it runs, against the page's clock: every move sent (the pointer's place), every `input` the slider
-// dispatched (its value is the engine's own reading of the pointer), every `volume` event from mpv, every write
-// of the volume mirror, and on every painted frame what the slider shows (the range's own value, the mirror its
-// fill, readout and tooltip read) and the tooltip's text. One `[glass] vdrag` summary line at the end and, with
-// `FPUI_GLASS_VDRAG_RAW=1`, the records in `[glass] vdrag rec` lines for the analysis script.
+// One `[glass] vdrag` summary line at the end and, with `FPUI_GLASS_VDRAG_RAW=1`, every move, `input`,
+// `volume` event, write of the mirror and painted frame in `[glass] vdrag rec` lines for the analysis script.
 import { callTime } from '$host/calls';
 import { mpv } from '$host/native';
 import { listenEvents } from '$host/mpv';
@@ -92,8 +89,8 @@ export function vdrag(spec: string): void {
       const step = () => {
         const t = performance.now() - start;
         if (t < ms) {
-          // A burst: the moves a fast mouse makes between two of the page's timer ticks, spread over the time since
-          // the last tick (a page timer is no finer than a few ms; a mouse reports every 1 to 8).
+          // The moves a fast mouse makes between two of the page's timer ticks: a page timer is no finer than
+          // a few ms, a mouse reports every 1 to 8.
           for (let k = 1; k < burst; k++) {
             const tk = prevT + ((t - prevT) * k) / burst;
             send('drag', share(tk), offAt(tk));
@@ -139,12 +136,11 @@ export function vdrag(spec: string): void {
   }
 }
 
-// hdrag:<s>:<sweep>:<every_us> of FPUI_GLASS_SEQ: the row's volume slider pressed and swept back and forth by the
-// HOST's pointer (kind 7 of `testPointer`, rz.rs `sweep`): a move every <every_us> on a thread of its own, from 3 %
-// to 97 % of the slider and back in <sweep> ms a way, for <s> seconds, then released. Logged against Skathi's clock
-// (the host's `[ptr] sweep start` line has the pointer's start): every painted frame (the range's value, the mirror,
-// mpv.getProperty's count and time so far — the 1 s resync is 30-odd reads), every `input` and every `volume`
-// report of mpv's. Records as `[glass] hdrag rec` lines.
+// hdrag:<s>:<sweep>:<every_us> of FPUI_GLASS_SEQ: the row's volume slider swept back and forth by the HOST's
+// pointer (kind 7 of `testPointer`, rz.rs `sweep`): a move every <every_us> on a thread of its own, from 3 %
+// to 97 % of the slider and back in <sweep> ms a way, for <s> seconds. Records as `[glass] hdrag rec` lines,
+// on Skathi's clock: painted frames (the range's value, the mirror, mpv.getProperty's count and time so far:
+// the 1 s resync is 30-odd reads), `input`s and mpv's `volume` reports.
 export function hdrag(spec: string): void {
   const [s, sweep, every] = spec.split(':').map(Number);
   const feed = (mpv as unknown as { testPointer?: (k: number, x: number, y: number, tag: string) => void }).testPointer;
@@ -160,7 +156,7 @@ export function hdrag(spec: string): void {
     const onInput = (e: Event) => {
       if (e.target === el) inputs.push([now(), Number(el.value), -performance.now()]);
     };
-    // How long the page took for the input (its own handler and anything it ran), as the third column.
+    // How long the page took for the input, as the third column.
     const afterInput = (e: Event) => {
       const last = inputs.at(-1);
       if (e.target === el && last && last[2] < 0) last[2] = +(performance.now() + last[2]).toFixed(3);

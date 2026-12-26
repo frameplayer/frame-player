@@ -1,11 +1,10 @@
 /**
- * The announcement surfaces open on screen: the post and the notification. Apart from
- * `announce.svelte.ts` so that `overlays.svelte.ts` can close the post on Escape without importing
- * the module that reads the overlays (the two would be a cycle).
+ * The announcement surfaces open on screen. Apart from `announce.svelte.ts` so that `overlays.svelte.ts` can
+ * close the post on Escape without an import cycle.
  */
 import type { Entry } from './feed';
 
-/** A surface open on screen, and how long before it closes itself (0 = never). */
+/** `autoClose`: seconds, 0 for never. */
 export interface Shown {
   entry: Entry;
   autoClose: number;

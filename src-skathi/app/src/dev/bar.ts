@@ -2,9 +2,9 @@
 import { appWindow, mpv } from '$host/native';
 
 export function installReveal(): void {
-  // FPUI_GLASS_REVEAL=N (glass2, part A): the real hide/reveal path (`chrome.tuning`, `pokeUi`), toggled
-  // every N s, and for 700 ms after each toggle a line per painted frame: the native clock, the
-  // bar's and the glass layer's computed opacity and the bar's transform.
+  // FPUI_GLASS_REVEAL=N: the real hide/reveal path (`chrome.tuning`, `pokeUi`), toggled every N s, and for
+  // 700 ms after each toggle a line per painted frame: the native clock, the bar's and the glass layer's
+  // computed opacity and the bar's transform.
   const rv = Number(mpv.glassEnv('FPUI_GLASS_REVEAL'));
   if (rv > 0) {
     void import('$lib/chrome.svelte').then(({ chrome, pokeUi }) => {
@@ -31,9 +31,9 @@ export function installReveal(): void {
 }
 
 export function installBenchPhases(): void {
-  // glass3: FPUI_GLASS_BENCH_PHASES=h,s (or s,h): each phase FPUI_GLASS_BENCH_PHASE_S seconds, the bar
-  // held hidden (`chrome.tuning`, whatever the pointer does) or held shown (`data-glass-shown`).
-  // FPUI_GLASS_BENCH_FS=1: fullscreen first, in process. Phases start FPUI_GLASS_BENCH_LEAD_S in.
+  // FPUI_GLASS_BENCH_PHASES=h,s (or s,h): each phase FPUI_GLASS_BENCH_PHASE_S seconds, the bar held hidden
+  // (`chrome.tuning`) or shown (`data-glass-shown`), from FPUI_GLASS_BENCH_LEAD_S on. FPUI_GLASS_BENCH_FS=1:
+  // fullscreen first.
   const phases = mpv.glassEnv('FPUI_GLASS_BENCH_PHASES');
   if (phases) {
     void import('$lib/chrome.svelte').then((c) => {
@@ -55,9 +55,9 @@ export function installBenchPhases(): void {
 }
 
 export function installPoke(): void {
-  // glass10 (test hooks, no system input). FPUI_GLASS_POKE=N: every N s the page's own activity poke (`pokeUi`, what a
-  // mouse move calls), so the bar comes up and then goes on the real idle timer (`hideDelay`), with the cursor hide
-  // that goes with it. FPUI_GLASS_POKE_LEAD=<s> before the first (default 3).
+  // FPUI_GLASS_POKE=N: every N s the page's own activity poke (`pokeUi`, what a mouse move calls), so the bar
+  // comes up and goes on the real idle timer, with the cursor. FPUI_GLASS_POKE_LEAD=<s> before the first
+  // (default 3).
   const poke = Number(mpv.glassEnv('FPUI_GLASS_POKE'));
   if (poke > 0) {
     void import('$lib/chrome.svelte').then((c) => {
@@ -68,9 +68,8 @@ export function installPoke(): void {
 }
 
 export function installPausedSeq(): void {
-  // FPUI_GLASS_PAUSED_SEQ=1: paused at 6 s (on whatever frame is up), then the bar shown by a poke (and left to hide)
-  // at 8 s, fullscreen in at 11, a poke at 14, fullscreen out at 17, a poke at 20, the window resized to 70 % at 23,
-  // a poke at 26, back at 29, a poke at 32: each poke's bar is over a paused picture the layer was re-placed for.
+  // FPUI_GLASS_PAUSED_SEQ=1: paused at 6 s, then the bar poked after each thing that re-places the layer:
+  // fullscreen in and out, the window resized to 70 % and back.
   if (mpv.glassEnv('FPUI_GLASS_PAUSED_SEQ') === '1') {
     void Promise.all([import('$lib/chrome.svelte'), import('$host/mpv')]).then(([c, p]) => {
       const at = (s: number, m: string, f: () => unknown) => setTimeout(() => { console.log(`[glass] paused-seq ${m} t=${mpv.glassMs().toFixed(1)}`); void f(); }, s * 1000);
@@ -93,7 +92,7 @@ export function installCycle(): void {
   // FPUI_GLASS_CYCLE=N: the bar forced shown for N s, then left to hide, alternately (measurements).
   const n = Number(mpv.glassCycle());
   if (n > 0) {
-    // glass2: mpv's own drop counters, every 2 s, on the native clock.
+    // mpv's own drop counters on the native clock.
     void import('$host/mpv').then((p) =>
       setInterval(async () => {
         const v = await Promise.all(

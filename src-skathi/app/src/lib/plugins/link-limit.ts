@@ -1,10 +1,8 @@
 /**
- * How often a plugin link may put its question. A web page can fire `frameplayer2://` without a click
- * once the viewer told the browser to always allow it, so a page must not be able to bury the player in
- * questions until one is answered yes by mistake: one question at a time (a link while one is up is
- * dropped, not queued), none for `QUIET_MS` after the viewer said no, and at most `PER_MINUTE` a minute.
- *
- * Pure, with its clock handed in, for its test.
+ * How often a plugin link may put its question. A web page can fire `frameplayer2://` without a click once
+ * the browser always allows it, so it must not be able to bury the player in questions until one is answered
+ * yes by mistake: one at a time (a link while one is up is dropped, not queued), none for `QUIET_MS` after a
+ * no, and at most `PER_MINUTE` a minute.
  */
 export const QUIET_MS = 10_000;
 export const PER_MINUTE = 3;
@@ -28,10 +26,8 @@ export class LinkLimit {
     return true;
   }
 
-  /**
-   * Its first question is on screen now: the minute counts from here, not from the lookup before it (a
-   * catalog's card can take its time), so no three questions are ever put within one minute.
-   */
+  /** Its first question is on screen: the minute counts from here, not from the lookup before it, so more than
+   *  `PER_MINUTE` questions are never put within one minute. */
   shown(): void {
     if (this.open && this.asked.length) this.asked[this.asked.length - 1] = this.now();
   }
@@ -42,10 +38,7 @@ export class LinkLimit {
     if (declined) this.quietUntil = this.now() + QUIET_MS;
   }
 
-  /**
-   * The link put no question and waits to be offered again (a file is being picked): its place is given
-   * back, so its own retry is the attempt that counts, once.
-   */
+  /** The link put no question and waits to be offered again: its place is given back, so only its retry counts. */
   deferred(): void {
     if (this.open) this.asked.pop();
     this.open = false;

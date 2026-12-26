@@ -1,6 +1,6 @@
 <script lang="ts">
-  /// `fp-grid` and `fp-list`: every card has its place by arithmetic (`cards.ts`), and only those in view
-  /// are in the page, with the one that has the keyboard wherever it is.
+  /// `fp-grid` and `fp-list`: every card has its place by arithmetic (`cards.ts`), and only those in view are
+  /// in the page, with the one that has the keyboard.
   import { tick, untrack } from 'svelte';
   import { fadeTo } from '$lib/loop';
   import Card from './Card.svelte';
@@ -17,25 +17,23 @@
   const row = $derived(node.tag === 'fp-list');
   const list = $derived(row ? (node.props as TagProps<'fp-list'>) : null);
   const large = $derived(list?.size === 'l');
-  /// A numbered list's column is as wide as its longest number.
   const digits = $derived(list?.numbered ? String(Math.max(1, node.kids.length)).length : 0);
   const cards = $derived(node.kids);
 
   let el = $state<HTMLElement | undefined>();
   let seen = $state.raw({ width: 0, from: 0, to: 0 });
-  /// The card the Tab key comes to, and the one with the keyboard now.
   let current = $state.raw<UiNode | null>(null);
   let held = $state(false);
 
-  /// A number of its own: from `seen` itself the cells would be new ones at every step of a scroll, and every
-  /// card with them.
+  /// A number of its own: from `seen` itself the cells, and every card with them, would be new at every step
+  /// of a scroll.
   const width = $derived(seen.width);
   const cells = $derived(row ? listCells(width, asShape(p.shape, 'wide'), large) : gridCells(width, asShape(p.shape, 'poster')));
   /// Placeholders: to the end of the last line and one line more, or two lines where there is nothing yet.
   const ghosts = $derived(p.busy ? (cells.columns - (cards.length % cells.columns)) % cells.columns + cells.columns * (cards.length ? 1 : 2) : 0);
   /// Two numbers and not the pair: a scroll that leaves the same cards in view goes no further than here.
   const span = $derived(inView(cells.stepY, cells.height, cells.columns, width ? cards.length + ghosts : 0, seen, 1));
-  /// The cards seen, not the lines drawn beyond them: only those fetch ahead.
+  /// Only the cards seen fetch ahead, not the lines drawn beyond them.
   const sight = $derived(inView(cells.stepY, cells.height, cells.columns, width ? cards.length : 0, seen, 0));
   const from = $derived(span[0]);
   const to = $derived(span[1]);
@@ -63,8 +61,7 @@
     if (el) return watchView(el, (next) => (seen = next));
   });
 
-  /// Told while `busy` too, which a plugin may keep on for as long as more exists: held back by it, the first
-  /// page would be the last.
+  /// Told while `busy` too, which a plugin may keep on for as long as more exists.
   const ends = new EndCalls();
   $effect(() => {
     if (ends.due(nearEnd(to, cards.length, cells.columns), cards.length, p.page)) surface.fire(node, 'end');
@@ -73,7 +70,8 @@
   const downOf = (i: number) => Math.floor(i / cells.columns) * cells.stepY;
 
   /// The viewer came back to this list. Again when its width or its cards change, for as long as the surface
-  /// holds it (`cameBack`): the sheet may turn wide after the page is drawn, and the card come with a later page.
+  /// holds it (`cameBack`): the sheet may turn wide after the page is drawn, and the card come with a later
+  /// page.
   $effect(() => {
     const back = surface.returning;
     if (!back || back.list !== node || !width) return;
@@ -101,7 +99,7 @@
     const from = (e.target as HTMLElement).closest<HTMLElement>('[data-at]');
     if (!from || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !/^(Arrow|Home$|End$)/.test(e.key)) return;
     if (cells.columns === 1 && /^Arrow(Left|Right)$/.test(e.key)) return;
-    // The arrows are the player's seek and volume: among cards they are the cards'.
+    // The arrows are the player's seek and volume elsewhere.
     e.preventDefault();
     e.stopPropagation();
     const to = cardStep(e.key, Number(from.dataset.at), cards.length, cells.columns, usable);
@@ -126,7 +124,6 @@
   }
 </script>
 
-<!-- The list is what the keyboard walks; the div itself takes nothing. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="cells"
