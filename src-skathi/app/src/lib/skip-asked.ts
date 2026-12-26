@@ -1,6 +1,7 @@
 /**
  * Which episode a file is, as the open databases of openings are asked about it (`skip-databases.svelte.ts`),
- * and when their answer is taken over the player's own. Pure, and tested: a wrong episode's opening offered over a scene is worse than no button.
+ * and when their answer is taken over the player's own. Pure, and tested: a wrong episode's opening offered
+ * over a scene is worse than no button.
  */
 
 import type { ParsedName } from './covers/parse';
@@ -31,8 +32,8 @@ export function askedOf(title: { kind: 'movie' | 'tv'; title: string; parsed: Pa
 }
 
 /**
- * The same for a film a plugin gave ids of: an anime's own entry where there is one, since the series' season and
- * episode are found from it, else the series or the film. Null for an episode of a series without its season.
+ * The same for a film a plugin gave ids of. An anime's own entry first: the series' season and episode are
+ * found from it.
  */
 export function askedOfIds(ids: FilmIds) {
   const { mal, anilist, anidb, tmdb, imdb, season = null, episode = null } = ids;
@@ -46,9 +47,8 @@ export function askedOfIds(ids: FilmIds) {
 const WELL_BEFORE_SECONDS = 30;
 
 /**
- * Whether credits others marked begin so much before the ones found in the file that the find is of
- * something after them: black frames or a logo at the very end, after an ending played over a picture
- * that no neighbor shares. Less than this is two answers about one ending, and the file's own is kept.
+ * Whether credits others marked begin so much before the ones found in the file that the find is of something
+ * after them, such as a logo at the very end. Less than this, and the file's own is kept.
  */
 export function startsWellBefore(marked: { start: number }, found: { start: number }): boolean {
   return found.start - marked.start > WELL_BEFORE_SECONDS;

@@ -1,13 +1,11 @@
 /**
- * AnimeJaNai, the networks for animation that are not part of the player
- * (docs/ROADMAP.md, 42): whether they are here, their download, and what the
- * engine says. Whether they are used is `upscale.svelte.ts`'s, which puts the
- * filter in and says why it is doing nothing.
+ * AnimeJaNai, the networks for animation that are not part of the player:
+ * whether they are here, their download, and what the engine says. Whether they
+ * are used is `upscale.svelte.ts`'s.
  *
- * **They are the author's and stay his.** The license forbids commercial use,
- * so the player neither carries nor mirrors them: the panel says whose they
- * are and under what license before the button, and the host fetches them from
- * his repository.
+ * **They are the author's.** The license forbids commercial use, so the player
+ * neither carries nor mirrors them: the panel names the author and the license
+ * before the button, and the host fetches them from the author's repository.
  */
 
 import { neuralCancel, neuralInfo, neuralInstall, neuralRemove, onNeuralProgress, onNeuralState, type NeuralState } from '$host/neural';

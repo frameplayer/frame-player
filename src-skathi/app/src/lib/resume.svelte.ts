@@ -1,27 +1,11 @@
 /**
- * Starting a file where the viewer left off, and keeping the seekbar honest
- * while that happens.
+ * Starting a file where the viewer left off, and keeping the seekbar honest while
+ * that happens: until mpv has opened the file it has no `duration` and `time-pos`
+ * is zero, so the bar borrows both numbers from the history record.
  *
- * Two things arrive at the same moment and neither is available when it is
- * needed. mpv reports `duration` only once it has opened the file, and the OSC
- * is on screen before that — so the knob is drawn as `seek.value / 0`, sits at
- * the far left, and then jumps. And `time-pos` reports zero for the whole of
- * that window, so anything written into the knob is written straight back out.
- * The history record the player is about to resume from already holds both
- * numbers — they are what the "resuming" popup prints — so the bar borrows them
- * until mpv has its own.
- *
- * There are three ways in and they differ only in where the position comes
- * from: the position store (the ordinary case), the snapshot left behind by an
- * update (`setPendingResume`), and nothing at all, which still has to *clear*
- * the knob or the previous file's position would be drawn against the new
- * file's duration.
- *
- * The seek itself is a load-time option rather than a seek after the fact.
- * `start` is set before `loadfile` so mpv decodes from the resume point; the old
- * "load, then exact seek on file-loaded" presented frame 0 for a beat before
- * jumping. `startPrimed` records that this happened, because then `applyResume`
- * must not seek a second time — it only has to release the knob.
+ * mpv's `start` is set before `loadfile`, so that it decodes from the resume point
+ * instead of showing frame 0 first. `startPrimed` records it: `applyResume` must
+ * then only release the knob.
  */
 
 import { command, setProperty } from '$host/mpv';
@@ -39,41 +23,31 @@ import { pluginSourceOf } from './plugins/sources';
 /// Below this the file was barely started and there is nothing to resume.
 const RESUME_FLOOR = 15;
 
-/// How long the knob may be held at the primed position before it is released
-/// regardless. A ceiling for a load that never completes, not a schedule: the
-/// normal release is `applyResume`.
+/// How long the knob may be held, for a load that never completes; normally `applyResume` releases it.
 const HOLD_CEILING_MS = 8000;
 
 class Resume {
-  /// Position and duration from history, for the file currently opening. Null
-  /// once mpv has its own numbers, or when there was nothing to resume.
+  /// From history, for the file opening now. Null once mpv has its own numbers.
   hint = $state<{ pos: number; dur: number } | null>(null);
 
-  /// What the seekbar divides by. mpv's own duration the moment it exists, the
-  /// remembered one before that — **display only**. Seek arithmetic must keep
-  /// using `player.duration`: you cannot seek inside a file whose length is
-  /// still a guess.
+  /// What the seekbar divides by, **display only**: mpv's duration, or the remembered one before that.
+  /// Seek arithmetic must use `player.duration`.
   barDuration = $derived(player.duration > 0 ? player.duration : (this.hint?.dur ?? 0));
 }
 
 export const resume = new Resume();
 
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
-/// A place handed over for the next load: the snapshot an update left behind, or
-/// the film undo is bringing back (`undo.ts`). It is for the source `id` alone:
-/// another film must not start there. With a `run` it is for that open too, and
-/// not for the same film opened by hand meanwhile.
-/// `used`: the load it is for went out with it.
+/// A place handed over for the next load, by an update's snapshot or by undo (`undo.ts`), for the source
+/// `id` alone, and with a `run` for that open alone. `used`: the load it is for went out with it.
 type Pending = { pos: number; paused: boolean; id: string; dur?: number; run?: Attempt; used?: boolean };
 let pending: Pending | null = null;
-/// The load went out with mpv's `start` pointing at the resume position, so
-/// `applyResume` must not seek again.
+/// The load went out with mpv's `start` at the resume position.
 let startPrimed = false;
 
-/// Hand over the position an update restart is resuming from. It outranks the
-/// store: the snapshot was written seconds ago and the store's last write may
-/// be up to five seconds older. `source` is the path it was playing. With `exact`
-/// it is undo's: that very place, in that open only. Returns what takes it back if nothing was opened after all.
+/// Hand over the position to resume `source` from. It outranks the store, whose last write may be five
+/// seconds older. `exact` is undo's: that very place, in that open only. Returns what takes it back if
+/// nothing was opened after all.
 export function setPendingResume(source: string, pos: number, paused: boolean, exact?: { dur: number; run: Attempt }): () => void {
   const mine: Pending = exact
     ? { pos, paused, id: sourceId(source), dur: exact.dur, run: exact.run }
@@ -98,13 +72,7 @@ export function resumeLoadFailed() {
   if (pending?.used) pending = null;
 }
 
-/**
- * Everything that has to happen before `loadfile`.
- *
- * Awaited by the `beforeLoad` hook, and that is not incidental: `start` is a
- * load-time option, so it has to land first or mpv opens at zero and the seek
- * becomes visible again.
- */
+/** Awaited by the `beforeLoad` hook: `start` is a load-time option and has to land before `loadfile`. */
 export async function prepareResume(path: string, run: Attempt) {
   if (pending && (pending.id !== sourceId(path) || (pending.run && !isOrNarrows(run, pending.run)))) pending = null;
   primeResumeKnob(path);
@@ -115,18 +83,8 @@ export async function prepareResume(path: string, run: Attempt) {
   await setProperty('start', startPrimed ? String(target) : 'none').catch(() => {});
 }
 
-/**
- * The knob alone, with no `start` and no mpv call.
- *
- * Launching with a file on the command line needs exactly this and no more: the
- * OSC is on screen from that moment, but mpv has not been initialized yet, so
- * setting `start` there would fail into a `catch` and — worse — record a
- * `startPrimed` that `prepareResume` is about to recompute from `beforeLoad`
- * anyway.
- */
-/// The saved position to resume `path` at — none for what the privacy rules do not keep. A purge
-/// deletes such a position, but one may wait in the store for a decision (a torrent under a
-/// whitelist before the torrents' folder is known, history.svelte.ts) and must not be used then.
+/// The saved position to resume `path` at; none for what the privacy rules do not keep, although one may
+/// wait in the store for a decision (a torrent before the torrents' folder is known, history.svelte.ts).
 function savedPosition(path: string) {
   const id = sourceId(path);
   return hiddenByRules(id) ? undefined : positionsLoad()[id];
@@ -138,18 +96,17 @@ function savedStart(path: string): { pos: number; dur: number } | undefined {
   return saved && saved.pos > RESUME_FLOOR ? { pos: Math.max(0, saved.pos - RESUME_OFFSET), dur: saved.dur } : undefined;
 }
 
+/** The knob alone, with no mpv call: at a launch with a file the bar is on screen before mpv is up. */
 export function primeResumeKnob(path: string) {
   resume.hint = null;
   clearTimeout(holdTimer);
-  // A plugin's film begins where it was decided when it was opened (`plugins/resume-decision.ts`):
-  // what its plugin asked and what its service remembers count there beside the player's own record.
+  // A plugin's film begins where it was decided when it was opened (`plugins/resume-decision.ts`).
   const film = pluginSourceOf(path);
   const at = film ? (film.start.pos > 0 ? film.start : undefined) : savedStart(path);
   if (!at) {
-    // Nothing to resume: clear the knob rather than leaving the previous file's
-    // position to be drawn against the new file's duration.
+    // Or the previous file's position would be drawn against the new file's duration.
     seek.value = 0;
-    // And let go of a hold an earlier open left: nothing will release it otherwise.
+    // A hold an earlier open left: nothing else will release it.
     seek.settling = false;
     return;
   }
@@ -157,9 +114,8 @@ export function primeResumeKnob(path: string) {
 }
 
 /**
- * The place a film goes on from when another stream of it takes over (`plugins/playback.svelte.ts`), said right
- * before `loadfile`: the film has played on since `prepareResume`. The caller has just seen that its open is the
- * newest, so this reaches mpv before a later open's own place.
+ * The place a film goes on from when another stream of it takes over (`plugins/playback.svelte.ts`), said
+ * right before `loadfile`. The caller has just seen that its open is the newest.
  */
 export async function carryPlace(pos: number, dur: number): Promise<void> {
   holdKnob(pos, dur);
@@ -172,20 +128,14 @@ function holdKnob(pos: number, dur: number) {
   clearTimeout(holdTimer);
   resume.hint = { pos, dur };
   seek.value = pos;
-  // Hold the knob there: until the file is open, `time-pos` reports zero and the
-  // observer would write that straight back.
+  // Until the file is open `time-pos` reports zero, and the observer would write that back.
   seek.settling = true;
   holdTimer = setTimeout(() => (seek.settling = false), HOLD_CEILING_MS);
 }
 
 /**
- * Seek to where the viewer left off, with the knob taken along.
- *
- * Only reached when `start` could not be used. Without moving `seek.value` here
- * the knob sits at zero until mpv reports the new position — a second or so on a
- * 4K file — and then jumps across the bar in full view; `seek.settling` is what
- * keeps it there, since the `time-pos` handler would otherwise write mpv's
- * still-zero position back.
+ * Seek to where the viewer left off when `start` could not be used, with the knob
+ * taken along: `seek.settling` keeps the still-zero `time-pos` from it.
  */
 function seekTo(target: number) {
   seek.value = target;
@@ -199,19 +149,15 @@ function seekTo(target: number) {
 }
 
 /**
- * The file is open. Release the knob, and seek only if `start` did not already
- * do it.
- *
- * `start` is sticky, so it is cleared here: the next playlist entry loads
- * without going through `beforeLoad` and would otherwise begin at this file's
- * resume point.
+ * The file is open. `start` is sticky, so it is cleared here: the next playlist
+ * entry loads without `beforeLoad` and would begin at this file's resume point.
  */
 export function applyResume() {
   const primed = startPrimed;
   startPrimed = false;
   void setProperty('start', 'none').catch(() => {});
   if (primed) {
-    // mpv is already decoding at the resume point — just release the knob.
+    // mpv is already decoding at the resume point.
     clearTimeout(holdTimer);
     seek.settling = false;
   }
@@ -228,10 +174,9 @@ export function applyResume() {
   const at = film ? (film.start.pos > 0 ? film.start : undefined) : savedStart(player.filePath);
   if (!at) return;
   if (!primed) seekTo(at.pos);
-  // The place a plugin asked for is not one the viewer left: nothing is resumed, nothing is said.
+  // The place a plugin asked for is not one the viewer left: nothing is said.
   if (film && !film.start.resumed) return;
-  // The remembered length rather than `player.duration`: for a file that has only just
-  // opened, mpv's property may not have arrived yet.
+  // The remembered length: mpv's may not have arrived yet.
   const pos = at.pos + RESUME_OFFSET;
   const total = at.dur > 0 ? at.dur : player.duration;
   showOsd(t('osd.resume'), {

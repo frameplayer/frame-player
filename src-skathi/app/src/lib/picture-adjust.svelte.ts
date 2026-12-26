@@ -1,36 +1,15 @@
 /**
- * Brightness, contrast, saturation, gamma and hue: mpv's equalizer, set from
- * the context menu's picture panel, from the settings sheet (the global values
- * only) and from five pairs of unbound hotkeys.
+ * Brightness, contrast, saturation, gamma and hue: mpv's equalizer. Hue rotates
+ * the chroma planes (-100..100 is ±180°), so an RGB source does not respond.
  *
- * Hue came last and is the one that rotates color rather than scaling it:
- * -100..100 is mpv's ±180°. It acts on the chroma planes, so a source that is
- * already RGB (a PNG, some screen recordings) does not respond to it.
+ * **Three scopes: this file, its playlist (the key the folder track memory uses),
+ * every file; the narrowest that has something wins.** A change in the panel is
+ * written back where the values came from, "this file" with nothing stored.
+ * Moving to a scope that holds other values is a question (`conflict`).
  *
- * **Three scopes, and the narrowest one that has something wins.** A value is
- * kept for this file, for its playlist (the folder, or the torrent; the same
- * key the folder track memory uses) or for every file, and on `file-loaded`
- * the file's own beats the playlist's, which beats the global one. The panel's
- * scope says where the values on screen came from, and a change made there is
- * written back to the same place. With nothing stored anywhere it is "this
- * file": a film graded too dark is the common case, and a correction for it
- * must not follow the viewer into the next one.
- *
- * **Moving to a scope that already holds other values is a question, not an
- * overwrite.** The case that forced it: a file tuned on its own, then a
- * different global correction set in the settings, then "all files" picked in
- * the panel. Either the file's values become everybody's or the file gives its
- * own up for the global ones, and both are reasonable, so the panel asks
- * (`conflict`) instead of silently destroying one of them.
- *
- * **These are options, so they leak.** `gamma` set on one file is still 40 on
- * the next (measured on 0.41, as with `video-crop`), so every file gets an
- * explicit value for each of the four, zero included. A key the viewer set in
- * their own mpv.conf is left alone in both directions, like the SDR mode's.
- *
- * Measured on 0.41 with gpu-next: all four reach a saved frame
- * (`screenshot-to-file … video`), and `gamma` composes with the SDR mode's
- * `gamma-factor` rather than replacing it, so the two need no arbitration.
+ * **These are options, so they leak into the next file**: every file gets an
+ * explicit value for each, zero included, except a key set in the viewer's own
+ * mpv.conf. `gamma` composes with the SDR mode's `gamma-factor`.
  */
 
 import { setProperty } from '$host/mpv';
@@ -47,12 +26,10 @@ export type AdjustParam = (typeof ADJUST_PARAMS)[number];
 
 export const ADJUST_SCOPES: readonly AdjustScope[] = ['file', 'folder', 'all'];
 
-/// One press of a hotkey. mpv's own bindings move by 1, which on a -100..100
-/// scale takes a held key several seconds to show anything.
+/// One press of a hotkey: mpv's own step of 1 takes a held key seconds to show anything.
 export const ADJUST_KEY_STEP = 2;
 
-/// A slider fires on every pixel of a drag; only where it stops is worth
-/// writing down.
+/// A slider fires on every pixel of a drag; only where it stops is written down.
 const WRITE_MS = 400;
 
 export const ZERO: Adjust = { brightness: 0, contrast: 0, saturation: 0, gamma: 0, hue: 0 };
@@ -70,25 +47,21 @@ class PictureAdjust {
   values = $state<Adjust>({ ...ZERO });
   /// Where `values` came from, and where a change in the panel goes.
   scope = $state<AdjustScope>('file');
-  /// Whether this file has a record of its own in `scope`. False means it is
-  /// showing what came from nowhere (zeros) — the one case where a change of
-  /// the global values reaches this file although the panel says "file".
+  /// Whether this file has a record in `scope`. When false it shows zeros from nowhere, and a change
+  /// of the global values reaches it although the panel says "file".
   stored = $state(false);
   /// A link has no playlist scope to offer.
   hasFolder = $state(true);
-  /// The values for every file, which the settings sheet edits whether or not
-  /// anything is playing.
+  /// The values for every file, which the settings sheet edits with nothing playing too.
   global = $state<Adjust | null>(loadAdjustAll());
-  /// A scope the panel was asked to move to that already holds different
-  /// values, waiting for the viewer to say which set survives.
+  /// A scope that already holds different values, waiting for the viewer to say which set survives.
   conflict = $state<{ scope: AdjustScope; theirs: Adjust } | null>(null);
 
   get changed(): boolean {
     return !isZero(this.values);
   }
 
-  /// The global values are what this file shows, so editing them in the
-  /// settings has to repaint it.
+  /// This file shows the global values, so editing them in the settings repaints it.
   get followsGlobal(): boolean {
     return this.scope === 'all' || !this.stored;
   }
@@ -96,9 +69,8 @@ class PictureAdjust {
 
 export const adjust = new PictureAdjust();
 
-/// Writes still waiting for a drag to settle, by what they are for: a file
-/// change flushes them, so a correction dialed in just before the next episode
-/// starts is neither lost nor written against the wrong source.
+/// Writes waiting for a drag to settle. A file change flushes them, so a late correction is neither
+/// lost nor written against the wrong source.
 let pending: { path: string; scope: AdjustScope; values: Adjust } | null = null;
 let pendingGlobal: Adjust | null | undefined;
 let writeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -111,11 +83,8 @@ function send(values: Adjust) {
 }
 
 /**
- * Store `values` in `scope`, or clear it when that changes nothing.
- *
- * All zeros is stored only when a broader scope would otherwise show through:
- * "this file at zero" in a playlist brightened by ten is a real choice, while
- * the same zeros with nothing beneath them are simply no record.
+ * Store `values` in `scope`, or clear it when that changes nothing. All zeros is
+ * a record only when a broader scope would otherwise show through.
  */
 function write(path: string, scope: AdjustScope, values: Adjust) {
   if (scope === 'all') {
@@ -155,8 +124,7 @@ function writeSoon() {
   writeTimer = setTimeout(flush, WRITE_MS);
 }
 
-/// Put this file's values in force: its own, its playlist's, everybody's, or
-/// none. Runs on `file-loaded`.
+/// Put this file's values in force, on `file-loaded`.
 export function restoreAdjust() {
   flush();
   adjust.conflict = null;
@@ -193,14 +161,9 @@ export function setAdjust(k: AdjustParam, value: number) {
 }
 
 /**
- * Edit the values for every file, from the settings sheet.
- *
- * Works with nothing playing. When something is, it is repainted only if it
- * is showing the global values: a file or a playlist with values of its own
- * keeps them, which is exactly what "the narrowest scope wins" promises, and
- * the sheet says so under the sliders. A file showing nothing at all starts
- * following the global values from the first change, the same as the next file
- * opened would.
+ * Edit the values for every file, from the settings sheet. What plays is
+ * repainted only if it follows them; a file showing nothing starts to from the
+ * first change, as the next file opened would.
  */
 export function setGlobalAdjust(k: AdjustParam, value: number) {
   const v = clamp(value);
@@ -238,13 +201,11 @@ export function signed(v: number): string {
   return v > 0 ? `+${v}` : String(v);
 }
 
-/// "Яркость +10, Гамма −5": what a set of values changes, for the conflict
-/// question and the settings hint.
+/// "Яркость +10, Гамма −5": what a set of values changes.
 export function describeAdjust(a: Adjust): string {
   return joinList(ADJUST_PARAMS.filter((k) => a[k]).map((k) => `${adjustLabel(k)} ${signed(a[k])}`));
 }
 
-/// A hotkey's step, with the popup that says where it landed.
 export function nudgeAdjust(k: AdjustParam, delta: number) {
   if (!player.hasFile) return;
   setAdjust(k, adjust.values[k] + delta);
@@ -263,13 +224,10 @@ export function resetAdjust() {
 }
 
 /**
- * Move the values in force to another scope.
- *
- * When the target already holds different values it does not move yet: it
- * raises `conflict`, and `resolveAdjustConflict` finishes the move either way.
- * Widening clears the narrower records for this source, or they would go on
- * overriding what was just made general: "every file" with this file's own
- * record still in place would change every file but this one.
+ * Move the values in force to another scope. A target that holds different values
+ * raises `conflict`, and `resolveAdjustConflict` finishes the move. Widening
+ * clears this source's narrower records, or they would override what was just
+ * made general.
  */
 export function setAdjustScope(scope: AdjustScope) {
   const path = player.filePath;
@@ -312,9 +270,7 @@ function moveTo(path: string, scope: AdjustScope, values: Adjust) {
   adjust.stored = !!adjustScopes(path)[scope];
 }
 
-/// Whatever was asked and not answered is dropped with the surface that asked
-/// it: a question left standing would come back on the next right-click about
-/// a choice the viewer has moved on from.
+/// A question not answered goes with the surface that asked it.
 export function dismissAdjustConflict() {
   adjust.conflict = null;
 }

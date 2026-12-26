@@ -1,7 +1,7 @@
 /**
- * The scrub engine as the seek gestures see it (`$host/scrub`, ROADMAP-v2 V2-42): whether it has the film that is
- * playing, asked anew as each gesture begins, since a filter or a color setting may have changed what mpv draws.
- * Until it has answered, and where it says no, the gesture seeks mpv.
+ * The scrub engine as the seek gestures see it (`$host/scrub`): whether it has the film that is playing, asked
+ * anew as each gesture begins, since a filter or a color setting may have changed what mpv draws. Until it
+ * answers, and where it says no, the gesture seeks mpv.
  */
 import { scrubEnd, scrubGo, scrubOpen } from '$host/scrub';
 
@@ -38,12 +38,12 @@ export class ScrubEngine {
     );
   }
 
-  /** The film is open: a picture asked for now comes, with nothing to wait for first. */
+  /** The film is open: a picture asked for now comes at once. */
   ready(film: string): boolean {
     return this.#has && film === this.#film && performance.now() - this.#used < OPEN_MS;
   }
 
-  /** Asked for this film a moment ago, and the answer is no or still to come: a key's repeats are not to ask again. */
+  /** Asked for this film a moment ago, and it is no or still to come: a key's repeats do not ask again. */
   unanswered(film: string): boolean {
     return !this.#has && film === this.#film && performance.now() - this.#asked < OPEN_MS;
   }
@@ -58,7 +58,6 @@ export class ScrubEngine {
     return true;
   }
 
-  /** The gesture's pictures are the engine's. */
   get shows(): boolean {
     return this.#shows;
   }

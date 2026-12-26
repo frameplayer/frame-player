@@ -1,10 +1,7 @@
 /**
- * What the player asks after a skip, where the skip button stood: after a second opening skipped by hand in
- * a series, whether to always do it there.
- *
- * And what is kept for a series behind that offer (`seriesSkip`, history.svelte.ts): a season's folder, a
- * torrent or what a plugin says its films belong to, and the title in their names, since one folder may
- * hold several shows. It obeys the history's rules like the dub chosen for the same folder.
+ * What the player asks after a second opening skipped by hand in a series: whether to always do it there. And what
+ * is kept for a series behind that offer (`seriesSkip`, history.svelte.ts): by its folder, torrent or plugin's word,
+ * and the title in the names, since one folder may hold several shows. The history's rules apply.
  */
 
 import { foldersOf, foldName, parseName, type ParsedName } from './covers/parse';
@@ -15,12 +12,10 @@ import { isFirstEpisode, offersAlways, type SeriesSkip } from './skip-rules';
 import { parseTorrentUrl } from './source';
 import { rememberedTorrent } from './torrent/remembered';
 
-/// How long the notice stays: long enough to read it and to reach its button.
 const NOTICE_MS = 8000;
 
 export interface SkipNotice {
-  /// `offer` proposes to always skip in this series; `always`, for a viewer who has just stopped one of a
-  /// series it was chosen for, to no longer do it.
+  /// `offer` proposes to always skip in this series; `always`, after one was stopped, to no longer do it.
   says: 'offer' | 'always';
   kind: 'intro' | 'recap';
 }

@@ -1,19 +1,13 @@
 /**
- * The pointer gone from the picture: the bars go at once instead of waiting out the hide delay.
- *
- * Two ways to be gone. It left the window (the root's `mouseleave`), or, in fullscreen, it is pushed
- * against the left or the right edge of the screen, where there is no outside to leave to. Both wait
- * `LEAVE_GRACE_MS`, against a pointer that clips a corner or passes over the edge and comes back.
- *
- * What holds the bars anyway (a menu, a dialog, a cast, "never hide") is not asked here: this only ends
- * the hide delay early, and `chrome.idle` has its terms as before.
- *
+ * The pointer gone from the picture: the bars go at once instead of waiting out the hide delay. It left
+ * the window, or, in fullscreen, is pushed against the left or right edge of the screen, where there is
+ * no outside to leave to. What holds the bars anyway is not asked here: this only ends the delay early.
  * Pure: `chrome.svelte.ts` gives it the timers, the events and the window's measures.
  */
 
 import type { CountdownClock } from './hide-countdown';
 
-/// How long the pointer may be gone before the bars follow it.
+/// How long the pointer may be gone first, against one that clips a corner and comes back.
 export const LEAVE_GRACE_MS = 150;
 
 /// How near a side of the screen counts as pushed against it, in CSS px. The pointer stops a device
@@ -51,11 +45,9 @@ export function atSideEdge(p: Point, f: Frame): boolean {
 }
 
 /**
- * Whether a leave that came after the pointer was last seen at `p` says it is away from the picture. The
- * event brings no position of its own, only that last one. Where it is in doubt the ordinary delay decides:
- * - by the macOS window buttons, which are over the page and take the pointer from it;
- * - in fullscreen, over the top or the bottom: the system's menu bar or the Dock came down over the pointer,
- *   or it is pressed against the edge the bars are at.
+ * Whether a leave after the pointer was last seen at `p` says it is away from the picture. Where it is
+ * in doubt the ordinary delay decides: by the macOS window buttons, which take the pointer from the
+ * page; in fullscreen, over the top or the bottom, where the menu bar or the Dock comes down over it.
  */
 export function leaveCounts(p: Point, f: Frame): boolean {
   if (f.buttons && p.x < BUTTONS_W && p.y < BUTTONS_H) return false;
@@ -68,7 +60,7 @@ export class PointerAway {
   private timer: unknown;
   /// Which of the two the timer runs for: they are called off by different things.
   private why: 'left' | 'edge' | null = null;
-  /// A button is down: whatever is being dragged goes on outside the window.
+  /// A button is down: what is being dragged goes on outside the window.
   private held = false;
   /// The last pointer was a finger, which leaves at every release.
   private touch = false;
@@ -78,8 +70,7 @@ export class PointerAway {
     private readonly gone: () => void,
   ) {}
 
-  /// Every press, move and release. The move is also the way back for a release the system's own window
-  /// drag kept to itself.
+  /// Every press, move and release: a move also tells of a release the system's window drag kept.
   seen(e: { buttons: number; pointerType: string }) {
     this.held = e.buttons !== 0;
     this.touch = e.pointerType === 'touch';
@@ -96,20 +87,19 @@ export class PointerAway {
     this.cancel();
   }
 
-  /// A move over the player. True when it is one along the side edge, which raises nothing. `free`: not over
+  /// A move over the player. True when it is along the side edge, which raises nothing. `free`: not over
   /// a bar or a menu, and nothing holds the bars up.
   moved(p: Point, f: Frame, free: boolean): boolean {
     if (free && !this.held && !this.touch && atSideEdge(p, f)) {
       if (this.why === null) this.start('edge');
       return true;
     }
-    // Not a leave: the frame's last move is reported after the leave it ended in, and only
-    // `entered` says that the pointer is back.
+    // Not a leave: the frame's last move is reported after it, and only `entered` says the pointer is back.
     if (this.why === 'edge') this.cancel();
     return false;
   }
 
-  /// The bars were asked for by something other than the pointer, or the pointer is in another window of ours.
+  /// The bars were asked for by something else, or the pointer is in another window of ours.
   cancel() {
     if (this.why !== null) this.clock.clearTimer(this.timer);
     this.timer = undefined;

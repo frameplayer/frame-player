@@ -25,6 +25,6 @@ export function pillTop(pill: PillBox, lines: readonly (Box | null)[], windowW: 
     const across = b.x0 * windowW < windowW / 2 + pill.half + GAP && b.x1 * windowW > windowW / 2 - pill.half - GAP;
     if (across && b.y0 * windowH < top + pill.height + GAP && b.y1 * windowH + GAP > top) top = b.y1 * windowH + GAP;
   }
-  // Lines that take the picture's upper half, or a window made lower, leave no place under them: over them, at its own.
+  // No place under the lines (they take the upper half, or the window is low): over them, at its own.
   return top + pill.height > windowH / 2 ? pill.top : Math.round(top);
 }

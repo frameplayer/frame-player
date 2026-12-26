@@ -1,22 +1,14 @@
 /**
- * The notes of a waiting update, as the tooltip of the title bar's update
- * button shows them.
+ * The notes of a waiting update, as the tooltip of the title bar's update button
+ * shows them: the summary and the headlines, since a tooltip is plain text in a
+ * box 360px wide. They come as `changelog-v2/<version>.md` packed by
+ * `scripts/changelog.mjs notes`: a summary, then `### New` and `### Improvements
+ * and fixes`, each a list of `- **Headline.** Detail`.
  *
- * They arrive as the update's `notes`, which the release workflow packs from
- * `changelog-v2/<version>.md` through `scripts/changelog.mjs notes --dir`: a
- * one-paragraph summary, then `### New` and
- * `### Improvements and fixes`, each a list of `- **Headline.** Detail`. A
- * tooltip is plain text in a box 360px wide, so what it gets is the summary and
- * the headlines — the details are a paragraph each and would make the tip a
- * page. The full notes are on the site.
- *
- * Pure, because what it reads was written by another program at another time:
- * a manifest from before notes existed has none, and one written by hand may
- * not follow the format at all. Both must degrade to something shown, not to
- * an exception in a hover handler.
+ * Pure. Notes that are missing or not in this format must degrade to something
+ * shown, not to an exception in a hover handler.
  */
 
-/** More than this and the tip stops being a glance. */
 export const MAX_ITEMS = 6;
 
 export interface ReleaseNotes {
@@ -25,8 +17,8 @@ export interface ReleaseNotes {
 }
 
 /**
- * A leading `---` block: what `changelog-v2/<version>.md` starts with. Packages up to 2.0.0-beta.86
- * carry the file as it is, and a published package never changes, so the player reads past it.
+ * A leading `---` block, what `changelog-v2/<version>.md` starts with. A published package may carry the
+ * file as it is, so the player reads past it.
  */
 const FRONT_MATTER = /^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/;
 
@@ -56,8 +48,7 @@ export function parseReleaseNotes(body: string | null | undefined): ReleaseNotes
   }
   const blocks = text.split(/\n\s*\n/);
   const first = blocks[0].startsWith('#') || blocks[0].startsWith('- ') ? '' : blocks[0].replace(/\s*\n\s*/g, ' ');
-  // The front matter's summary is the lead; a body that also opens with it (the notes as the
-  // release workflow writes them now) is not shown twice.
+  // A body that also opens with the front matter's summary is not shown twice.
   const summary = lead || first;
   const items = [...text.matchAll(/^- \*\*(.+?)\*\*/gm)].map((m) => m[1].replace(/\.$/, ''));
   if (!summary && !items.length) {
@@ -67,11 +58,7 @@ export function parseReleaseNotes(body: string | null | undefined): ReleaseNotes
   return { summary, items };
 }
 
-/**
- * The tooltip's text. Lines rather than markup: the tooltip renders text and
- * keeps its line breaks. `more` is the localized "and N more" for what did not
- * fit, since the notes themselves are English and this line is the player's.
- */
+/** Lines rather than markup: the tooltip renders text. `more` is the localized "and N more". */
 export function notesTip(heading: string, notes: ReleaseNotes, more: (n: number) => string): string {
   const shown = notes.items.slice(0, MAX_ITEMS);
   const rest = notes.items.length - shown.length;

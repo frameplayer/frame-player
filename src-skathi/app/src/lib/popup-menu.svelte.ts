@@ -1,12 +1,7 @@
 /// Whether the context menu opens in windows of its own (`PopupContextMenu`) or inside the player's
-/// window (`ContextMenu`).
-///
-/// **On by default on macOS and on Windows** (`DEFAULT_ON`; Windows since the engine's popups were
-/// measured there at the pin fcc2a198, KNOWN-ISSUES 61). The viewer's switch is the stored key
-/// `fp.popupMenu`, with no control in the settings yet: "0" keeps the menu inside the window (the
-/// kill switch), "1" asks for the windows where they are not the default. For a run the developer
-/// switch FPUI_GLASS_MENU (dev/menu-drive.ts) stands over both. Whatever is said, the menu stays
-/// inside the window where the host cannot open a window for it (`canPopupMenu`).
+/// (`ContextMenu`). On by default. The stored key `fp.popupMenu` has no control in the settings: "0"
+/// keeps the menu inside the window (the kill switch). FPUI_GLASS_MENU (dev/menu-drive.ts) stands over
+/// it for a run. Always inside where the host cannot open a window for it (`canPopupMenu`).
 import { canPopupMenu } from '$host/popup-menu';
 
 const KEY = 'fp.popupMenu';

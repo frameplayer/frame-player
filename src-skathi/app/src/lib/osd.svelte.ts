@@ -1,14 +1,4 @@
-/**
- * The on-screen popup.
- *
- * IINA-style: a "label: value" line, an optional bar under it and an optional
- * smaller second line. No icons — text labels give every action a similar
- * width, whereas an icon took space and said nothing about the point.
- *
- * Its own module because practically every other module raises one, and having
- * them all import the page component would be the dependency cycle to end them
- * all.
- */
+/** The on-screen popup: a "label: value" line, an optional bar under it and an optional smaller line. */
 
 /** `text` as a list is the parts of a line (a track's title and language), drawn with `Parts`. */
 export type OsdState = { text: string | readonly string[]; sub?: string; progress?: number };
@@ -16,18 +6,14 @@ export type OsdState = { text: string | readonly string[]; sub?: string; progres
 class Osd {
   current = $state<OsdState | null>(null);
   /**
-   * Bumped by every popup. Asynchronous refinements (the actual position after
-   * a keyframe seek) check it before writing, so they cannot overwrite a popup
-   * that already outlived them.
+   * Bumped by every popup. An asynchronous refinement (the position after a
+   * keyframe seek) checks it, so it cannot overwrite a newer popup.
    */
   seq = $state(0);
   /**
-   * The popup that has just ended and is fading out (`.osd.leaving`, Osd.svelte).
-   * It is no longer `current` — whatever waits for the screen to be free of a
-   * popup (the end screen's announcement) does not wait for the fade — but it
-   * stays mounted for `LEAVE_MS`, so it goes the way it came instead of
-   * vanishing in the frame its timer ran out. A `showOsd` during the fade takes
-   * the plate back.
+   * The popup fading out (`.osd.leaving`, Osd.svelte), mounted for `LEAVE_MS`
+   * more. Not `current`: what waits for the screen to be free of a popup does
+   * not wait for the fade. A `showOsd` meanwhile takes the plate back.
    */
   leaving = $state<OsdState | null>(null);
   /** The plate as laid out, for what has to stand clear of it (SpeedPill.svelte). Null with none mounted. */
@@ -90,23 +76,17 @@ export function osdSeq(): number {
   return state.seq;
 }
 
-/**
- * Raise a popup. It clears itself after a moment — unless `sticky`, which is for
- * an operation whose length is unknown: a "saving…" that vanished halfway would
- * read as the operation having finished, and finishing is exactly what has not
- * happened. A sticky popup waits for the next `showOsd` to replace it, so the
- * caller must always follow it with one, in a `finally` if need be.
- */
-/**
- * Take down the popup raised as `seq`, if it is still the one on screen. For a
- * sticky popup whose wait ended with nothing to report: anything raised since
- * has replaced it and is left alone.
- */
+/** Take down the popup raised as `seq`, a sticky one with nothing to report, unless it was replaced. */
 export function dismissOsd(seq: number) {
   if (state.seq !== seq) return;
   leave();
 }
 
+/**
+ * Raise a popup, which clears itself after a moment. A `sticky` one, for an
+ * operation of unknown length, waits for the next `showOsd`: the caller must
+ * always follow it with one, in a `finally` if need be.
+ */
 export function showOsd(
   text: string | readonly string[],
   opts: { sub?: string; progress?: number; sticky?: boolean } = {},

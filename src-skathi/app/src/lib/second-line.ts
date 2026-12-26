@@ -1,30 +1,14 @@
 /**
- * Where the second subtitle sits. sublines.lua draws it; this decides where.
+ * Where the second subtitle sits; sublines.lua draws it. Pure.
  *
- * mpv can draw a second subtitle (`secondary-sid`) only pinned to the top edge
- * of the frame: `secondary-sub-pos` becomes libass's line position, which lifts
- * a bottom-anchored line and stops it 7 px under the edge at 0, and any other
- * value hangs the line from a fixed *bottom*, so its distance from the top
- * changes with the number of lines and the size (measured on 0.41: 51, 14 and
- * 8 px for one, two and three lines at `secondary-sub-pos=12`). No option
- * reaches that margin — `sub-margin-y` included.
+ * mpv's own second subtitle is pinned to the top edge: `secondary-sub-pos` hangs a
+ * line from a fixed *bottom*, and no option reaches its margin. So
+ * `secondary-sub-visibility=no` keeps it selected and timed, and sublines.lua draws
+ * `secondary-sub-text` as an OSD overlay anchored at one edge.
  *
- * So mpv's subtitle renderer is told not to draw it (`secondary-sub-visibility
- * =no`), keeps selecting and timing it, and sublines.lua draws
- * `secondary-sub-text` as an OSD overlay anchored at one edge (`\an8` / `\an2`
- * + `\pos`), in the subtitles' own look — measured against the main line with
- * the same cue: the same size to the pixel under scale, bold, box and outline
- * styles, and the anchored edge where it was put for one, two and three lines.
- *
- * It was drawn by the web view in 1.47, which matched the look as well but kept
- * WebKit repainting at every cue (docs/subtitles-in-the-interface.md).
- *
- * The viewer can drag it anywhere (`SecondSubLine.svelte`). A place is kept as
- * fractions of the window, so it survives a resize and fullscreen, and as an
- * edge: a line put in the lower half hangs from its bottom, so a cue with an
- * extra line grows away from the frame's edge instead of off it.
- *
- * Pure: the arithmetic is tested, and the component only applies it.
+ * The viewer can drag it (`SecondSubLine.svelte`). A place is fractions of the
+ * window, so it survives a resize, and an edge: a line in the lower half hangs from
+ * its bottom, so a cue with an extra line grows away from the frame's edge.
  */
 
 import { bandSides, clearOf, overAnyway, type Band } from './bar-clear';
@@ -35,23 +19,19 @@ const REFERENCE_H = 720;
 /// Between a bar and the line while the bar is up, in CSS pixels.
 const BAR_GAP = 4;
 
-/// How close to the middle, in CSS pixels, a dragged line's center has to come
-/// to be taken there exactly. Centered is where a subtitle almost always
-/// belongs, and a hand on a mouse does not land on one pixel.
+/// How close to the middle, in CSS pixels, a dragged line's center is taken there exactly.
 export const SNAP_PX = 12;
 
 export type Edge = 'top' | 'bottom';
 
-/// Where the line goes, as fractions of the window: `x` is its center, `y` is
-/// its `edge`.
+/// As fractions of the window: `x` is its center, `y` is its `edge`.
 export interface LinePlace {
   x: number;
   y: number;
   edge: Edge;
 }
 
-/// Where the line was drawn — the bitmap's bounds, outline and shadow
-/// included — as fractions of the window.
+/// Where the line was drawn, outline and shadow included, as fractions of the window.
 export interface Box {
   x0: number;
   y0: number;
@@ -59,19 +39,15 @@ export interface Box {
   y1: number;
 }
 
-/// Before the viewer has moved it: centered, at mpv's own subtitle margin
-/// (`sub-margin-y`, in 720-high units) from the top.
+/// Centered, at mpv's own subtitle margin (`sub-margin-y`, in 720-high units) from the top.
 export function defaultPlace(marginY: number): LinePlace {
   return { x: 0.5, y: marginY / REFERENCE_H, edge: 'top' };
 }
 
-/// The place in force: the viewer's, kept clear of a bar while it is up — the
-/// title bar for a line hanging from the top, the control bar for one standing
-/// on the bottom (only where the viewer lets subtitles get out of its way:
-/// `controls` is null otherwise, the main line's own setting). The mirror of the
-/// main line's lift: off the band the bar covers, on the nearer side with room
-/// for a line `need` pixels tall (bar-clear.ts) — for a line hanging from the
-/// top as well, which a floating bar can be dragged onto.
+/// The viewer's place, kept clear of a bar while it is up. `controls` is null where the viewer does not
+/// let subtitles get out of the control bar's way. As the main line's lift: off the band the bar covers,
+/// on the nearer side with room for a line `need` pixels tall (bar-clear.ts); a line hanging from the top
+/// too, since a floating bar can be dragged onto it.
 export function placeInForce(
   place: LinePlace,
   windowH: number,
@@ -101,9 +77,8 @@ export function placeInForce(
   return bottom === own ? place : { ...place, y: bottom / windowH };
 }
 
-/// `user-data/sublines/second`, or null while nothing is drawn. mpv keeps
-/// `user-data` as a node, and a node read as a string comes formatted as one —
-/// the text arrives in quotes (seen in the app).
+/// `user-data/sublines/second`, or null while nothing is drawn. mpv keeps `user-data` as a node, which
+/// read as a string arrives in quotes.
 export function parseBox(value: string): Box | null {
   const parts = value.trim().replace(/^"|"$/g, '').trim().split(/\s+/).map(Number);
   if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
@@ -115,20 +90,13 @@ export function parseBox(value: string): Box | null {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
- * Where a drag puts the line. `start` is the place in force when the drag began
- * and `box` where the line was drawn then; `dx`/`dy` are how far the pointer
- * has moved, in CSS pixels of a `windowW`×`windowH` window.
+ * Where a drag puts the line. `start` is the place in force when the drag began,
+ * `box` where the line was drawn then; `dx`/`dy` are the pointer's way, in CSS
+ * pixels of the window. The center snaps to the middle within `SNAP_PX`, and the
+ * edge follows the box's half.
  *
- * The box moves with the pointer, stays inside the window, and its center
- * snaps to the middle within `SNAP_PX`. The edge follows the box's center:
- * the upper half hangs from the top, the lower stands on the bottom.
- *
- * The bounds are not the anchor: libass draws the outline outside the line and
- * the top of a line box above its glyphs, so the box starts a little under a
- * top anchor and ends a little under a bottom one (measured: 0.007 and 0.010 of
- * the window). That offset is taken from `start` and kept, so grabbing the line
- * and letting go of it does not move it; on a change of edge the same offset is
- * assumed for the other one, which is right within a pixel or two.
+ * The drawn box is off its anchor by the outline and the line box (0.007 and 0.010
+ * of the window), so the offset of `start` is kept: grabbing the line moves nothing.
  */
 export function dragPlace(
   start: LinePlace,
@@ -163,8 +131,7 @@ export function validPlace(value: unknown): LinePlace | null {
   return { x, y, edge };
 }
 
-/// The `place` message for sublines.lua. Rounded so a resize that leaves the
-/// line where it was sends nothing new.
+/// The `place` message for sublines.lua. Rounded, so a resize that leaves the line where it was sends nothing.
 export function placeArgs(shown: boolean, place: LinePlace): string[] {
   return ['sublines', 'place', shown ? '1' : '0', place.x.toFixed(4), place.y.toFixed(4), place.edge];
 }

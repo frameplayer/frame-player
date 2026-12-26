@@ -2,23 +2,10 @@
  * How a source becomes a playing file: the link box, torrents, and the
  * indicator that says something slow is under way.
  *
- * **This is one module rather than the two it was planned as**, and trying to
- * cut it in half is what showed why. "The link box" and "torrents" depend on
- * each other in both directions and by design: a magnet is pasted into the box
- * that takes links, because that is the obvious place to put a link, so
- * `submitLink` dispatches into the torrent flow — and the torrent flow reports
- * its failures back through `linkBox.torrentError`, raising that same dialog,
- * because a dropped `.torrent` has nowhere else to say what went wrong.
- * Deleting a torrent then has to refresh the box's own recents list, since a
- * magnet in it names a season that no longer exists. A boundary drawn between
- * them would be a cycle with a hook bolted across it.
- *
- * What it deliberately does not own: `loadFiles` (player.svelte.ts), the queue
- * (playlist.svelte.ts) and the position store (history.svelte.ts). It composes
- * those; it does not reimplement any of them.
- *
- * The window dimming that goes with a system file picker is the shell's, and is
- * borrowed through `withFileDialog` rather than reimplemented here.
+ * One module because the two depend on each other both ways: `submitLink`
+ * dispatches a magnet into the torrent flow, which reports its failures through
+ * `opening.box.torrentError`. `loadFiles`, the queue and the position store are
+ * composed here, not owned.
  */
 
 import { isDemoSource } from './demo.svelte';
@@ -116,53 +103,35 @@ import {
 } from './torrent.svelte';
 
 /**
- * An `end-file` error does NOT mean the attempt failed.
- *
- * mpv's ytdl hook routinely raises one on the way to succeeding — it opens the
- * original URL, gives up on it, and loads what yt-dlp resolved instead — and a
- * playlist transition can do the same. Reporting on the event itself therefore
- * threw an error dialog over videos that were about to play, which is worse
- * than saying nothing. So the verdict waits: if anything loads in the meantime,
- * `cancelLoadFailure` (from `onFileLoaded`) cancels it and nobody hears about it.
+ * An `end-file` error does not mean the attempt failed: mpv's ytdl hook raises
+ * one on the way to succeeding, and a playlist transition can too. The verdict
+ * waits this long, and `cancelLoadFailure` drops it if anything loads meanwhile.
  */
 const LOAD_FAIL_GRACE = 2500;
 
-/// How long a swarm may be empty before the readout stops describing it and
-/// starts explaining it.
-///
-/// Zero peers is the ordinary reading for the first seconds of any torrent —
-/// measured on a healthy public swarm, thirteen peers arrive within about ten —
-/// so anything shorter would accuse a working network. Past that it is no
-/// longer a wait, it is a diagnosis: whatever is on screen has stopped being
-/// true, and the viewer is looking at an unchanging line deciding whether the
-/// player is broken.
+/// How long a swarm may be empty before the readout explains it. Zero peers is
+/// ordinary for the first seconds: a healthy public swarm takes about ten.
 const PEERLESS_ADVICE_MS = 20000;
 
 /// How long to wait before asking a site for a title mpv has not produced.
 const TITLE_LOOKUP_DELAY = 1500;
 
-/// How long a feed's answer stands before the start screen asks it again.
-///
-/// The start screen is re-entered every time a film is closed, and a feed that
-/// changes once a week does not need a request each time. The update button
-/// ignores this — somebody pressing it wants to know now.
+/// How long a feed's answer stands before the start screen asks it again; the
+/// update button ignores this.
 const FEED_RECHECK_MS = 10 * 60 * 1000;
 
 class Opening {
   linkOpen = $state(false);
-  /// The link box's own state, grouped so `LinkDialog` can take it whole and
-  /// bind into it. It outlives the dialog closing: a failed link reopens it with
-  /// the same text and an explanation of what went wrong.
+  /// The link box's own state, grouped so `LinkDialog` can bind into it. It outlives the dialog:
+  /// a failed link reopens it with the same text and what went wrong.
   box = $state({
     value: '',
     failed: false,
-    /// A link failed to open. Kept until the next attempt, because the reason is
-    /// worth reading twice — especially the yt-dlp one.
+    /// A torrent failed to open. Kept until the next attempt.
     torrentError: null as string | null,
     /// The release's page, beside an error it is the way out of (`failTorrent`).
     torrentPage: null as string | null,
-    /// Read when the dialog opens rather than kept live: the list only changes
-    /// when a link is opened, which closes the dialog.
+    /// Read when the dialog opens, not kept live.
     recent: [] as string[],
     /// Titles for the rows, by link. A row shows its id until one arrives.
     titles: {} as Record<string, string>,
@@ -170,29 +139,15 @@ class Opening {
   });
   /// The link that failed, so the fix can retry it without retyping.
   lastLink = $state('');
-  /// What the player is currently trying to open. NOT `lastLink`, which only
-  /// ever remembers the last thing typed into the dialog and is never cleared:
-  /// judging a failure by that meant a stray `end-file` error long afterwards —
-  /// and they happen routinely, e.g. when a load is abandoned because another
-  /// file was opened — reopened the link dialog over the start screen. Its
-  /// backdrop then swallowed the next click, so opening a file "did nothing"
-  /// until enough clicks had dismissed enough dialogs.
+  /// What is being opened now, which a failure is judged by. NOT `lastLink`, which is never cleared:
+  /// by that, a stray `end-file` error long afterwards raised the link dialog over the start screen.
   attempting = $state('');
-  /// An install or update of yt-dlp is running.
   ytdlpBusy = $state(false);
-  /// Download progress, 0..100, or null when there is nothing to report — an
-  /// update runs inside yt-dlp itself, which does not tell us how far along it
-  /// is, so the button falls back to a label without a figure.
+  /// Percent, or null when unknown: an update runs inside yt-dlp, which does not report it.
   ytdlpPct = $state<number | null>(null);
 
-  /**
-   * A network source is being opened and nothing is on screen yet.
-   *
-   * Between `loadfile` and the first frame a URL can take many seconds — yt-dlp
-   * resolving the page, then the stream buffering — and all of it used to be a
-   * black window with no sign that anything was happening. Local files never get
-   * here: they open faster than the indicator would fade in.
-   */
+  /// A network source is being opened and nothing is on screen yet. A local file never shows it:
+  /// it opens faster than the indicator would fade in.
   busy = $state(false);
 
   /// A resolved torrent waiting for the viewer to choose a file from it.
@@ -206,49 +161,34 @@ class Opening {
   /// Set when a link typed into the ordinary "Open link…" box looks like a newer
   /// release of something already in the list — see `submitLink`.
   updateSuggested = $state(false);
-  /// The feed item the suggested link came from, when a feed found it — the
-  /// dialog names it, since "a newer upload in your feed" is a stronger claim
-  /// than a resemblance between two names.
+  /// The feed item the suggested link came from, when a feed found it; the dialog names it.
   updateFeedItem = $state<string | null>(null);
-  /// A remark that is not an error: a feed pasted into the update dialog was
-  /// attached, and had nothing newer yet.
+  /// Not an error: a feed pasted into the update dialog was attached, and had nothing newer yet.
   updateNote = $state<string | null>(null);
 
   /// A feed is being read, or one of its items turned into a torrent.
   feedBusy = $state(false);
   /// A feed holding more than one release, waiting for the viewer to choose.
   feedPick = $state<{ url: string; feed: Feed; items: FeedItem[] } | null>(null);
-  /// The torrent whose feed the update button is reading right now.
+  /// The info hash of the torrent whose feed the update button is reading.
   feedChecking = $state<string | null>(null);
 
-  /// The torrent list on the start screen.
   rows = $state<TorrentRow[]>([]);
-  /// The folder being deleted, so its row can gray out — `remove_dir_all` over
-  /// 9 GB is not instant and a row that keeps looking clickable invites a second
-  /// press.
+  /// The folder being deleted: 9 GB is not instant, and its row grays out against a second press.
   rowBusy = $state<string | null>(null);
-  /// The folder currently being resolved, so its row can say so. Resolving a
-  /// magnet is a DHT lookup — a second at best — and the row used to sit there
-  /// looking untouched for all of it.
+  /// The folder being resolved (a DHT lookup, a second at best), so its row can say so.
   rowOpening = $state<string | null>(null);
 
-  /// The name of the video being played, when mpv has none. mpv normally
-  /// supplies it (yt-dlp resolves the page), so this is the fallback for the
-  /// case the viewer actually sees: a link whose title never arrived, leaving a
-  /// video id in the title bar.
+  /// The name of the video being played, when mpv has none (`resolveTitleIfMissing`).
   resolvedTitle = $state<string | null>(null);
 
   total = $derived(this.rows.reduce((sum, r) => sum + r.size, 0));
 
-  /// What the indicator says. mpv reports the cache fill only while there is a
-  /// cache, so an absent figure means "still resolving", not "0%".
+  /// mpv reports the cache fill only while there is a cache: an absent figure is "still resolving",
+  /// not "0%".
   label = $derived.by(() => {
-    // **The magnet resolve is asked about first, because it happens before mpv
-    // has been given anything at all**: there is no cache to report a fill for
-    // and nothing to be stalled on, so every other branch here would answer
-    // "Opening the link…" for a wait that is a DHT lookup and can run to a
-    // minute and a half. That is what made the longest wait in the player also
-    // the emptiest-looking one.
+    // First, because the resolve happens before mpv has been given anything: every other branch
+    // would say "Opening the link…" for a DHT lookup that can run to a minute and a half.
     if (torrent.resolving) return t('torrent.resolving');
     if (player.stalled) return t('load.stalled');
     const pct = player.cacheBuffering;
@@ -262,38 +202,27 @@ class Opening {
     return pct !== null && pct < 100 ? pct / 100 : null;
   });
 
-  /// When the wait now on screen began, or 0 for one that should not be timed.
-  ///
-  /// Only the resolve: everything else the overlay reports has a figure of its
-  /// own — a buffering percentage, a peer count — and a figure beats a clock.
-  /// What a clock is for is the wait with nothing to count, where the only
-  /// question is whether anything is still happening.
+  /// When the wait on screen began, or 0 for one not timed: only the resolve is, having no figure
+  /// of its own.
   since = $derived(torrent.resolving ? torrent.resolvingSince : 0);
 
   /**
-   * The live torrent readout, or null when there is nothing to report.
-   *
-   * Only while a torrent is actually feeding playback: a finished download has
-   * no rate worth watching, and a local file has no swarm. `busy` is excluded
-   * because the loading overlay is already saying all of this, and two copies of
-   * the same numbers on screen at once is worse than one.
+   * The live torrent readout, or null. `busy` is excluded because the loading
+   * overlay says the same numbers.
    */
   chip = $derived.by(() => {
     const s = torrent.status;
     if (!s || !player.hasFile || this.busy) return null;
     if (s.state !== 'live' && s.state !== 'initializing') return null;
-    // Nothing left to fetch for this file — the chip has served its purpose and
-    // would otherwise sit at 100% for the rest of the film.
+    // Nothing left to fetch for this file.
     if (s.file_size > 0 && s.file_done >= s.file_size) return null;
     return s;
   });
 
   /**
-   * A stream — a link that is not a torrent — stopped mid-film to refill its
-   * cache: the top-right chip's figures (TopBar), or null. A torrent's stall
-   * is `chip`'s, which also knows about peers; before the first frame the
-   * loading overlay says it. Before this a stream's stall was a frozen picture
-   * and nothing else. See buffering-readout.ts.
+   * A stream that is not a torrent stopped mid-film to refill its cache: the
+   * top-right chip's figures (TopBar), or null. A torrent's stall is `chip`'s;
+   * before the first frame the loading overlay says it. See buffering-readout.ts.
    */
   streamStall = $derived(
     stallReadout({
@@ -307,63 +236,42 @@ class Opening {
   );
 
   /**
-   * The sentence that names a likely cause, once "connecting…" has stopped
-   * being an answer.
+   * The sentence that names a likely cause, for the loading overlay; apart from
+   * `torrentLabel`, which is also the top-right chip and has no room for it.
    *
-   * Deliberately **not** part of `torrentLabel`: that line is also the top-right
-   * chip, which is a readout beside the picture and cannot grow into a
-   * paragraph. This one is for the loading overlay, where there is room and
-   * where the question is being asked.
-   *
-   * What it says is what the counters already show and nobody can read: peers
-   * *seen* against peers *connected*. Addresses arriving while no connection is
-   * made is the signature of BitTorrent being filtered — a VPN that forbids it,
-   * an ISP that throttles it — and it is the one cause a viewer can act on,
-   * because everything else about it looks exactly like a slow film.
+   * Peers *seen* while none *connect* is the signature of BitTorrent being
+   * filtered (a VPN that forbids it, an ISP that throttles it).
    */
   swarmAdvice = $derived.by(() => {
     const s = torrent.status;
     if (!s || s.state !== 'live' || s.peers > 0) return null;
     const since = torrent.peerlessSince;
-    // Re-read every second with the status, which is what makes the threshold
-    // arrive on its own rather than at the next thing the viewer does.
+    // Re-read every second with the status, so the threshold arrives on its own.
     if (!since || Date.now() - since < PEERLESS_ADVICE_MS) return null;
     return s.peers_seen > 0 ? t('torrent.connecting_hint') : t('torrent.no_peers_hint');
   });
 
   /**
-   * The advice is that peers are known and none will connect, and the one
-   * switch that can change that is off: offered beside the advice as a button
-   * (`turnOnPortForwarding`). Off by default, and only ever turned on by a
-   * person — it opens a port on their router.
+   * Peers are known, none will connect, and port forwarding is off: a button
+   * beside the advice turns it on (`turnOnPortForwarding`). Only ever by a
+   * person, since it opens a port on their router.
    */
   portFix = $derived(
     this.swarmAdvice !== null && (torrent.status?.peers_seen ?? 0) > 0 && !torrentPrefs.portForward,
   );
 
   /**
-   * The second line, when a torrent is what is slow.
-   *
-   * mpv's own answer to "why is nothing happening" over a torrent is
-   * `paused-for-cache`, which says *that* it is waiting and nothing about why.
-   * Whether the swarm is empty or simply slow is the difference between "this is
-   * broken" and "give it ten seconds", and it is the only thing that makes
-   * waiting bearable — so the peer count and the rate go under the label
-   * whenever they are what the viewer is waiting on. Those two are the parts
-   * of a line (`Parts`); every other answer is one sentence.
+   * The second line, when a torrent is what is slow: whether the swarm is empty
+   * or only slow. The peer count and the rate are the parts of a line (`Parts`);
+   * every other answer is one sentence.
    */
   torrentLabel = $derived.by((): string | string[] | null => {
     const s = torrent.status;
     if (!s || s.state === 'gone') return null;
     if (s.state === 'error') return s.error ?? t('torrent.error');
-    // Not a swarm problem at all: librqbit is hashing what is already on disk.
-    // Measured at 3.1 s for a season with 46 MB fetched, and it is the whole of
-    // the wait when reopening a half-watched one — while `peers` is legitimately
-    // zero, so without this the popup announced "no peers" for something that
-    // was not looking for any.
+    // librqbit is hashing what is on disk (3.1 s for a season with 46 MB fetched), and `peers` is
+    // legitimately zero: "no peers" would be wrong here.
     if (s.state === 'initializing') return t('torrent.verifying');
-    // No peers at all is a different problem from a slow one, and the advice
-    // ("this torrent has no seeders") is different too.
     if (s.peers === 0) {
       return s.peers_seen > 0 ? t('torrent.connecting') : t('torrent.no_peers');
     }
@@ -406,19 +314,14 @@ function offerUnread(): boolean {
 }
 
 /**
- * Raise the link box with a link somebody else typed into it.
- *
- * For a `magnet:` that arrived from outside — a browser. **Offered,
- * not opened**, the bargain an invitation to a room keeps (sync/link.svelte.ts):
- * starting one stops what is playing and tells a swarm the page picked where
- * this machine is, and a page can fire the scheme without a click once the
- * browser has been told to always allow it. "Open" is one press away, focused,
- * and goes through `submitLink` like a pasted link — the re-upload question and
- * a broken magnet's failure included.
+ * Raise the link box with a link from outside, a browser's `magnet:`.
+ * **Offered, not opened**: starting one stops what is playing and tells a swarm
+ * where this machine is, and a page can fire the scheme without a click. "Open"
+ * goes through `submitLink` like a pasted link.
  */
 export async function offerLink(url: string) {
-  // Over a draft of another link, a press already on its way was meant for that draft: the field
-  // takes the offer, and Open answers it only after a pause long enough to have read it.
+  // Over a draft of another link, a press already on its way was meant for that draft
+  // (`offerUnread`).
   const draft = opening.box.value.trim();
   if (opening.linkOpen && draft && draft !== url.trim()) {
     offerAt = performance.now();
@@ -434,23 +337,13 @@ export async function offerLink(url: string) {
 }
 
 /**
- * Raise the link box, empty.
- *
- * **Opening it deliberately is a fresh start, and that is not the same as the
- * box surviving a close.** The field and its message are kept across a close on
- * purpose — a link that fails reopens the dialog with the text still in it and
- * an explanation of what went wrong, which is what makes the yt-dlp button
- * usable — but those paths raise the dialog themselves (`reportLoadFailure`,
- * `openTorrent`'s failure) and never come through here. What comes through here
- * is somebody choosing to open a link, and finding the previous one still typed
- * is wrong twice over: it has to be cleared by hand before anything can be
- * pasted, and while the field is non-empty the recents list below it is hidden,
- * so the one place the previous links are offered disappears. A stale error line
- * from a torrent that failed an hour ago goes with it.
+ * Raise the link box, empty: somebody is choosing to open a link. Only a failure
+ * keeps the text and its message, and those paths (`reportLoadFailure`,
+ * `openTorrent`'s) raise the dialog themselves. While the field is not empty the
+ * recents list below it is hidden.
  */
 export async function openLinkDialog() {
-  // A link is on its way: mpv is created while it is pasted (`pickAndLoadFiles`
-  // says why).
+  // mpv is created while the link is being pasted (as in `pickAndLoadFiles`).
   void startPlayer();
   opening.box.value = '';
   opening.box.failed = false;
@@ -463,32 +356,26 @@ export async function openLinkDialog() {
   opening.linkOpen = true;
   void fillLinkTitles();
   await tick();
-  // Focused so the paste shortcut works with nothing else to click.
   opening.box.inputEl?.focus();
   opening.box.inputEl?.select();
 }
 
-/// Fill in whatever names are missing, one request at a time — this is a
-/// network call per unknown link, and a list of eight should not open eight
-/// connections at once.
+/// One request at a time: a list of eight should not open eight connections at once.
 async function fillLinkTitles() {
-  // The list is the one read when the dialog opened: after a removal it may name a link that is
-  // gone, so the run stops rather than ask about it.
+  // The list is the one read when the dialog opened: after a removal the run stops rather than ask
+  // about a link that is gone.
   const before = historyRemovals();
   for (const url of opening.box.recent) {
     if (historyRemovals() !== before) return;
-    // A row dropped meanwhile (`dropLink`) is not asked about: the list is the one read at the start.
+    // A row dropped meanwhile (`dropLink`) is not asked about.
     if (opening.box.titles[url] || !opening.box.recent.includes(url)) continue;
     const title = await resolveTitle(url);
     if (title) opening.box.titles = { ...opening.box.titles, [url]: title };
   }
 }
 
-/// Drop one row of the recent-links list.
-///
-/// The list is the *only* thing touched: a magnet in it may name a torrent whose
-/// episodes are on disk, and "I do not want this link offered again" is not
-/// "delete the season" — that is what the torrent list's own cross is for.
+/// Drop one row of the recent-links list, and only that: a magnet's episodes on
+/// disk are the torrent list's to delete.
 export function dropLink(url: string) {
   forgetLink(url);
   opening.box.recent = recentLinks();
@@ -497,11 +384,8 @@ export function dropLink(url: string) {
 export function submitLink(url = opening.box.value.trim()) {
   if (!url) return;
   if (url === opening.box.value.trim() && offerUnread()) return;
-  // Dispatched by shape, not by a separate box: a magnet and a YouTube link are
-  // the same gesture — the viewer has a link — and which protocol reaches the
-  // video is the player's problem, not theirs.
-  // A feed is asked first and handed on if it turns out not to be one — the
-  // shape of a URL is only a hint, and a wrong guess costs one request.
+  // Dispatched by shape. A feed is asked first and handed on if it turns out not to be one: a wrong
+  // guess costs one request.
   if (isFeedLink(url) && !isTorrentLink(url)) {
     void openFeed(url);
     return;
@@ -511,11 +395,9 @@ export function submitLink(url = opening.box.value.trim()) {
 
 function openOrdinaryLink(url: string) {
   if (isTorrentLink(url)) {
-    // A re-upload usually arrives here rather than through the update button,
-    // because pasting a link into the box that takes the recents list is the
-    // obvious move. Opening it as a separate torrent would silently re-download
-    // a season and reset its history, so the resemblance is worth a question —
-    // asked before anything is added, while both outcomes are still cheap.
+    // A re-upload often arrives here rather than through the update button, and opening it as a
+    // separate torrent would download the season again and reset its history. Asked before
+    // anything is added.
     const superseded = findSupersededTorrent(url);
     if (superseded) {
       opening.linkOpen = false;
@@ -534,11 +416,8 @@ function openOrdinaryLink(url: string) {
 }
 
 /**
- * Install or update yt-dlp, then have another go at the link that failed.
- *
- * Only our own copy is ever updated — one from Homebrew or pip belongs to its
- * package manager, so there the dialog explains instead of offering a button it
- * has no right to press.
+ * Install or update yt-dlp, then have another go at the link that failed. Only
+ * our own copy is ever updated: one from Homebrew or pip is its package manager's.
  */
 export async function fixYtdlp() {
   if (opening.ytdlpBusy) return;
@@ -547,8 +426,7 @@ export async function fixYtdlp() {
   try {
     const version = await (ytdlp.present ? ytdlpUpdate() : ytdlpInstall());
     await refreshYtdlp();
-    // mpv learns the path without a restart: installing it mid-session is
-    // exactly the case this whole flow exists for.
+    // mpv learns the path without a restart.
     applyYtdlpPath();
     showOsd(t('link.ytdlp_ready', { version }));
     opening.box.failed = false;
@@ -566,10 +444,9 @@ export async function fixYtdlp() {
 }
 
 /**
- * Say, after the grace, that the last attempt failed. `then` runs once it has
- * been said — and only if nothing opened meanwhile: a room's way back to its
- * film (`syncNoteLoadFailed`), whose own `beforeLoad` would cancel a verdict
- * still pending.
+ * Say, after the grace, that the last attempt failed. `then` runs after that,
+ * only if nothing opened meanwhile: a room's way back to its film
+ * (`syncNoteLoadFailed`), whose own `beforeLoad` would cancel a pending verdict.
  */
 export function reportLoadFailure(then?: () => void) {
   clearTimeout(loadFailTimer);
@@ -581,24 +458,15 @@ export function reportLoadFailure(then?: () => void) {
 
 function sayLoadFailure() {
   opening.busy = false;
-  // A link that fails deserves more than a popup that fades: the fix is
-  // usually one button, and the dialog is where the user just was. Judged by
-  // what was being opened, and only while nothing has opened since.
-  // A plugin's film: its address is nobody's to see or to retry, and yt-dlp has no part in it. The
-  // card, or the plugin's page, is what is pressed again for a fresh one.
+  // Judged by what was being opened, and only while nothing has opened since.
+  // A plugin's film: its address is nobody's to see or to retry, and yt-dlp has no part in it.
   if (isPluginSource(opening.attempting)) {
     if (!player.hasFile) showOsd(t('plugin.film_failed'), { sub: t('plugin.film_failed_why') });
     return;
   }
   if (isNetworkSource(opening.attempting) && !player.hasFile) {
-    // **A torrent stream is a network source by its URL and nothing else.**
-    // It is our own loopback server, so yt-dlp has no part in what just
-    // failed — and the dialog's other branch says the opposite, in the most
-    // confident wording in the player: "usually this means yt-dlp is out of
-    // date". For a swarm nobody is seeding, that is a false lead sent to
-    // somebody who was already lost. It also must not become `lastLink`: that
-    // is what the retry button reloads, and a dead loopback URL is not the
-    // magnet this came from.
+    // A torrent stream is our own loopback server: yt-dlp has no part in the failure, and the dead
+    // URL must not become `lastLink`, which the retry button reloads.
     if (parseTorrentUrl(opening.attempting)) {
       const why = opening.swarmAdvice;
       failTorrent(why ? `${t('torrent.stream_failed')} ${why}` : t('torrent.stream_failed'));
@@ -611,8 +479,6 @@ function sayLoadFailure() {
     opening.linkOpen = true;
     return;
   }
-  // A file on disk has no yt-dlp to blame, and the line that says so sent
-  // people looking for a website. What it can be is said instead.
   if (opening.attempting && !isNetworkSource(opening.attempting)) {
     showOsd(t('osd.open_failed_file', { name: baseName(opening.attempting) }), {
       sub: t('osd.open_failed_file_why'),
@@ -622,38 +488,27 @@ function sayLoadFailure() {
   showOsd(t('osd.open_failed'));
 }
 
-/// Drop a pending verdict without declaring success — what `beforeLoad` needs,
-/// since the *next* attempt is about to start and the previous one's failure is
-/// no longer anyone's business.
+/// Drop a pending verdict without declaring success: `beforeLoad` starts the next attempt.
 export function cancelLoadFailure() {
   clearTimeout(loadFailTimer);
 }
 
-/// A file opened. Whatever failed on the way there was a step and not an
-/// outcome, and nothing is being attempted any more.
+/// A file opened: whatever failed on the way was a step, not an outcome.
 export function noteOpened() {
   settleOpening();
 }
 
 /**
- * The viewer left before anything opened.
- *
- * Deliberately not `noteOpened`, which says a file arrived: here nothing did,
- * and the two only happen to clear the same three things. The indicator is
- * raised in `beforeLoad` and taken down on `file-loaded`, so **every way out of
- * a load that never lands has to say so** — otherwise the flag stands for the
- * rest of the session. Going back to the start screen from a torrent still
- * finding peers is that way out, and it left "открываем ссылку…" over the
- * picker with nothing left to clear it: mpv answers the `stop` with an
- * `end-file` whose reason is `stop`, and only `error` reaches the failure path.
+ * The viewer left before anything opened. The indicator is raised in
+ * `beforeLoad` and taken down on `file-loaded`, so **every way out of a load
+ * that never lands has to say so**, or the flag stands for the rest of the
+ * session: mpv answers the `stop` with an `end-file` whose reason is `stop`, and
+ * only `error` reaches the failure path.
  */
 export function abandonOpening() {
   settleOpening();
-  // And whatever is still on its way here is no longer wanted. A torrent is
-  // opened in steps with a wait between them — the resolve alone can run to a
-  // minute and a half — and each step used to carry on after the viewer had
-  // left: the resolve came back and started the film over the start screen,
-  // or raised the plate again with nothing left to take it down.
+  // Every step of a torrent open still waiting must find itself stale, or the film would start over
+  // the start screen.
   opens.begin();
   departures += 1;
   forgetResolve();
@@ -663,8 +518,8 @@ export function abandonOpening() {
 
 /**
  * Call off the torrent being looked for: the viewer's own open, still waiting for the swarm to say
- * what is in it. What was on screen stays, a film playing included; nothing else is let go of, which
- * is what `abandonOpening` is for. False when there is no such wait.
+ * what is in it. A film playing stays (`abandonOpening` lets go of the rest). False when there is no
+ * such wait.
  */
 export function cancelOpening(): boolean {
   if (!torrent.resolvingOpen) return false;
@@ -682,9 +537,9 @@ export function cancelOpening(): boolean {
 }
 
 /**
- * Put the link box away. A torrent opened from it and not found yet goes with it, one still waiting
- * for mpv or the VPN question included: the box was the only sign of that wait, and the film would
- * start by itself up to a minute and a half later. One started elsewhere goes on.
+ * Put the link box away, and with it a torrent opened from it and not found yet, one still waiting
+ * for mpv or the VPN question included: the box was the only sign of that wait. One started elsewhere
+ * goes on.
  */
 export function closeLinkBox() {
   opening.linkOpen = false;
@@ -696,36 +551,28 @@ export function closeLinkBox() {
 /// The torrent open made from the link box, until its file list is here.
 let boxOpen: Attempt | null = null;
 
-/// What `noteOpened` and `abandonOpening` share: no verdict is pending and
-/// nothing is being attempted.
 function settleOpening() {
   clearTimeout(loadFailTimer);
   opening.attempting = '';
   opening.busy = false;
 }
 
-/// The torrent opens in flight. Begun by each one and by `abandonOpening`, so
-/// an open is stale once the viewer has left or has asked for something else —
-/// the one token every open shares (`beginOpen`), so a file, a link or a room's
-/// film opened meanwhile overtakes a torrent too.
+/// Begun by each open and by `abandonOpening`, so an open is stale once the
+/// viewer has left or asked for something else. The one token every open shares
+/// (`beginOpen`): a file, a link or a room's film overtakes a torrent too.
 const opens: Latest = { begin: beginOpen };
 
-/// How many times the viewer has left. Apart from `opens` because a step
-/// shared by several opens (`playTorrentFile`) must be able to ask "did they
-/// leave" without making the open that called it stale.
+/// How many times the viewer has left. Apart from `opens`: a step shared by
+/// several opens (`playTorrentFile`) must ask "did they leave" without making
+/// the open that called it stale.
 let departures = 0;
 
 /**
- * Whether a torrent open was overtaken while it waited — and if it was, let go
- * of what it brought back.
- *
- * A resolve that finishes after the viewer has left has still added the
- * torrent to the session, where it would sit connected to its swarm with
- * nothing playing it. Released only when nothing else has a claim on the
- * session: no newer resolve under way, nothing playing, no picker open — and
- * only when the torrent the page follows is the one this open brought back
- * (`got`): a resolve that was itself overtaken never became `torrent.info`,
- * and the one there is somebody else's.
+ * Whether a torrent open was overtaken while it waited, letting go of what it
+ * brought back: a late resolve has still added the torrent to the session, where
+ * it would stay connected with nothing playing it. Released only when nothing
+ * else has a claim on the session, and only when `got` is the torrent the page
+ * follows: an overtaken resolve never became `torrent.info`.
  */
 export function overtaken(run: Attempt, got: { info_hash: string } | null | undefined): boolean {
   if (!run.stale) return false;
@@ -737,33 +584,22 @@ export function overtaken(run: Attempt, got: { info_hash: string } | null | unde
 }
 
 /**
- * Ask the site for a name, but only when mpv came up empty-handed.
- *
- * mpv normally supplies `media-title` — yt-dlp resolved the page on the way in —
- * so this is the fallback for the case the viewer actually sees: a link whose
- * title never arrived, leaving a video id in the title bar. The delay is what
- * makes it rare: a title that is going to appear has appeared by then, and
- * asking the site for something already known is a request for nothing.
- *
- * Guarded on `filePath` at both ends, because a second and a half is long enough
- * for the viewer to have opened something else.
+ * Ask the site for a name when mpv came up without one: yt-dlp normally supplies
+ * `media-title`, and a title that is going to appear has appeared by the delay.
  */
 export function resolveTitleIfMissing() {
   opening.resolvedTitle = null;
   const src = player.filePath;
   if (!src || !isNetworkSource(src) || isDemoSource(src) || isShareSource(src)) return;
-  // A clear or a forget during the delay is a removal the question would come after.
+  // A clear or a forget during the delay is a removal the question must not follow.
   const removals = historyRemovals();
   setTimeout(() => {
     if (historyRemovals() !== removals) return;
-    // `ownTitle`, not `mediaTitle`: with no title of its own mpv answers the
-    // file name there, which for a link is the video id this is meant to
-    // replace — so the lookup never ran. And only a title that arrived for
-    // this file: the mirror can still hold the previous one's.
+    // `ownTitle`, not `mediaTitle`, which without a title is the file name: for a link, the video
+    // id. And only a title that arrived for this file: the mirror can still hold the previous one's.
     if (player.filePath !== src || (player.mediaTitleOf === src && player.ownTitle)) return;
-    // Earlier builds remembered mpv's stand-in (the file name) as a link's
-    // title; one of those, read back, is not a title and must not end the
-    // lookup either (`isStandInTitle` says what counts as one).
+    // Storage may hold mpv's stand-in (the file name) as a link's title: not a title, and it must
+    // not end the lookup.
     const name = player.filename;
     void resolveTitle(src, (title) => isStandInTitle(title, name)).then((title) => {
       if (title && player.filePath === src) opening.resolvedTitle = title;
@@ -773,26 +609,21 @@ export function resolveTitleIfMissing() {
 
 // ---- Torrents -------------------------------------------------------------
 //
-// Resolving a magnet is a DHT lookup that takes ten seconds when it works, so
-// the dialog stays up saying so rather than closing on a black window — the same
-// rule as everywhere else here: a slow operation announces itself before it
-// starts, not after it finishes.
-//
-// What comes back is a *list*. A torrent with one film plays it; a torrent
-// holding a season is a question only the viewer can answer, so it gets a
-// picker. Either way every video in it becomes a queue entry, which costs
-// nothing until one is played (see torrent/mod.rs).
+// Resolving a magnet is a DHT lookup of ten seconds or more, so the dialog stays
+// up saying so. What comes back is a *list*: one film plays, a season gets a
+// picker, and either way every video becomes a queue entry, which costs nothing
+// until it is played (see torrent/mod.rs).
 
-/// Say in the link box why a torrent did not open. `page`: the release's own page, offered where the
-/// catalog knows it. An indexer wrote it, so only a web address is taken.
+/// `page`: the release's own page, where the catalog knows it. An indexer wrote it, so only a web
+/// address is taken.
 function failTorrent(text: string, page?: string | null) {
   opening.box.torrentError = text;
   opening.box.torrentPage = page && /^https?:\/\//i.test(page) ? page : null;
 }
 
 /**
- * Open a torrent. Answers whether this open is still the newest: once overtaken or left, the plate
- * is a newer open's, or nobody's.
+ * Answers whether this open is still the newest: once overtaken or left, the plate is a newer
+ * open's, or nobody's.
  */
 export async function openTorrent(source: string, origin?: CatalogOrigin): Promise<boolean> {
   opening.box.torrentError = null;
@@ -804,31 +635,20 @@ export async function openTorrent(source: string, origin?: CatalogOrigin): Promi
     const info = await addTorrent(source, { claim: run });
     if (boxOpen === run) boxOpen = null;
     if (overtaken(run, info)) return false;
-    // **What is remembered is a magnet, whatever was handed over.** A dropped
-    // `.torrent` file is a path that can be moved or deleted and a `.torrent`
-    // URL is a page that can go down, while the info hash names the torrent for
-    // good — and the metadata cache beside it (torrent/dirs.rs) makes reopening from
-    // a bare magnet cost no lookup at all. So a file opened once keeps working
-    // after it is thrown away, which is what people do with `.torrent` files.
+    // **What is remembered is a magnet, whatever was handed over**: a `.torrent` file or URL can go,
+    // the info hash names the torrent for good, and the metadata cache (torrent/dirs.rs) makes
+    // reopening from it cost no lookup.
     const key = isMagnet(source) ? source : magnetFor(info.info_hash, info.name);
     rememberLink(key);
-    // The torrent's own name against the magnet, so the recents list reads as a
-    // film rather than a hash. `displayName` would fall back to the `dn`
-    // parameter, but that is the name whoever made the link chose to put in it;
-    // this is the one in the torrent.
+    // The torrent's own name, not the magnet's `dn`, which whoever made the link chose.
     if (info.name) rememberTitle(key, info.name);
-    // How to reopen this torrent later, which is what makes the start-screen
-    // list and the history cards work after a restart.
-    // The catalog's context, when the catalog is what opened this. Passed
-    // through rather than reached for: this module must not know the catalog
-    // exists, and a torrent opened any other way simply has none.
+    // `origin`: the catalog's context, passed through because this module must not know the catalog.
     rememberTorrent(info, key, origin);
     opening.box.recent = recentLinks();
     const videos = torrentVideos(info);
     if (videos.length === 0) {
       failTorrent(t('torrent.no_video'));
-      // Raised for the same reason the failure below raises it: a torrent
-      // that did not come from the box would otherwise end in silence.
+      // A torrent that did not come from the box would otherwise end in silence.
       opening.linkOpen = true;
       opening.busy = false;
       return true;
@@ -837,10 +657,7 @@ export async function openTorrent(source: string, origin?: CatalogOrigin): Promi
       await playTorrentFile(info, videos[0], run);
       return !run.stale;
     }
-    // The box has done its job, exactly as it has when a torrent turns out to
-    // hold one film — `playTorrentFile` closes it there. Left open, it sits
-    // *under* the file picker and comes back when the picker is dismissed,
-    // still holding the magnet that produced it.
+    // Left open, the box sits under the file picker and comes back when the picker is dismissed.
     opening.linkOpen = false;
     opening.pick = info;
     // A plate may still be up, raised for this open or for one it overtook: nothing is loading.
@@ -850,31 +667,21 @@ export async function openTorrent(source: string, origin?: CatalogOrigin): Promi
     // Nobody is waiting for the reason any more.
     if (run.stale) return false;
     boxOpen = null;
-    // The one failure worth naming is the timeout, and naming it is
-    // `torrentFailureText`'s job — shared with the room panel, which shows the
-    // same reason for the same call.
     failTorrent(torrentFailureText(e, source), origin?.url);
-    // A torrent does not only arrive from the box that shows this message: a
-    // dropped `.torrent` reaches here with no dialog open, and a corrupt file
-    // would then fail in complete silence. Raising it is the same answer the
-    // start-screen rows give, and it is a no-op when the box is already up.
+    // A torrent that did not come from the box, a corrupt `.torrent` dropped, would otherwise fail in
+    // silence.
     opening.linkOpen = true;
     opening.busy = false;
     return true;
   }
 }
 
-/// The ordinary "open a file" picker. Here rather than in the page because
-/// opening a file is what this module is for; the window dimming belongs to the
-/// shell and is borrowed through `withFileDialog`.
 export async function openFileDialog() {
-  // The picker in front of a mini player that is out of sight past an edge, and the film then in it.
+  // A mini player stashed past an edge is brought back, or the picker and the film are out of sight.
   void unstashMini();
   await withFileDialog(pickAndLoadFiles);
 }
 
-/// Pick a `.torrent` from disk. The same dimming flag as the other pickers: the
-/// system dialog dims the window while it is up.
 export async function pickTorrentFile() {
   const sel = await withFileDialog(() =>
     pickPath({
@@ -891,27 +698,22 @@ export async function playTorrentFile(info: TorrentInfo, file: TorrentFile, run?
   opening.box.failed = false;
   opening.box.torrentError = null;
   const left = departures;
-  // The torrent played is the one the page follows, whichever resolve
-  // brought it: a result `addTorrent` did not make `torrent.info` (another
-  // resolve finished after it, as an update's picker can be) is adopted here,
-  // or its bundled subtitles and next-episode prefetch find another torrent.
+  // The torrent played is the one the page follows, whichever resolve brought it (an update's picker
+  // can be older), or its bundled subtitles and the next-episode prefetch find another torrent.
   if (!run?.stale && torrent.info?.info_hash !== info.info_hash) torrent.info = info;
   // Overtaken by a newer open: the season belongs to whatever plays now.
   if (!(await loadFiles([file.url], run))) return;
-  // Left while the file was being handed over: the `stop` has emptied the
-  // playlist, and a season queued behind nothing would start by itself at the
-  // next nudge.
+  // Left meanwhile: the `stop` has emptied the playlist, and a season queued behind nothing would
+  // start by itself at the next nudge.
   if (left !== departures) return;
-  // After the load, like the folder queue: the entry being played is already in
-  // the playlist and the rest go around it.
+  // After the load: the entry being played is already in the playlist and the rest go around it.
   await queueTorrent(torrentVideos(info), file.url, run);
 }
 
 /**
- * Turning seeding off has to take effect now, not at the next magnet — a switch
- * that reads "off" while pieces are still going out would be a lie about the one
- * behavior here with legal weight attached. That costs the running torrent, so
- * the popup says so rather than leaving a stream that silently died.
+ * Turning seeding off takes effect now, not at the next magnet: a switch reading
+ * "off" while pieces still go out would be a lie with legal weight. That costs
+ * the running torrent, and the popup says so.
  */
 export async function toggleSeeding() {
   const stopped = await setSeeding(!torrentPrefs.seeding);
@@ -923,15 +725,8 @@ export async function toggleSeeding() {
 }
 
 /**
- * Same shape as seeding, and for a related reason: the port mapping is baked
- * into the session too, so turning it off has to shut the port now rather than
- * at the next magnet — a switch reading "off" over a router that is still
- * forwarding would be a lie about the one setting here that changes the machine
- * rather than the app.
- *
- * The status is re-read afterwards because the answer has certainly changed:
- * with the session gone there is nothing mapped, and the row says so instead of
- * standing on what the router replied a minute ago.
+ * As seeding: the port mapping is baked into the session, so turning it off
+ * shuts the port now. The status is re-read because its answer has changed.
  */
 export async function togglePortForward() {
   const stopped = await setPortForward(!torrentPrefs.portForward);
@@ -944,14 +739,10 @@ export async function togglePortForward() {
 }
 
 /**
- * The waiting plate's one-click answer to "peers are seen, none connect": turn
- * port forwarding on and carry on with the same film.
- *
- * The setting is baked into the session, so turning it on ends the stream —
- * which is why this reopens the torrent it was playing. From what is in memory,
- * not from the history: a room guest's torrent, or anybody's with history off,
- * has no record to be re-derived from. It is an open like any other (`opens`),
- * so going back to the start screen or opening something else meanwhile wins.
+ * The waiting plate's answer to "peers are seen, none connect": turn port
+ * forwarding on, which ends the stream, and reopen the same film. From what is
+ * in memory, not from the history: a room guest's torrent, or anybody's with
+ * history off, has no record.
  */
 export async function turnOnPortForwarding() {
   if (torrentPrefs.portForward) return;
@@ -964,16 +755,15 @@ export async function turnOnPortForwarding() {
       : null;
   const run = opens.begin();
   const stopped = await setPortForward(true);
-  // Only the stopped torrent's state: a newer open may already have filled it
-  // in while the session was being rebuilt.
+  // Only the stopped torrent's state: a newer open may have filled it in meanwhile.
   if (stopped && torrent.info === info) {
     torrent.info = null;
     torrent.status = null;
   }
   showOsd(t('torrent.port_turned_on'));
   void refreshPortStatus();
-  // Another file on screen meanwhile is newer too, although a local one does
-  // not go through `opens`; the stopped stream itself may leave none (`null`).
+  // Another file on screen is newer too: a local one does not go through `opens`. The stopped
+  // stream itself may leave none (`null`).
   const replaced = () => player.filePath !== null && player.filePath !== src;
   if (!stopped || !open || !magnet || run.stale || replaced()) return;
   try {
@@ -987,14 +777,9 @@ export async function turnOnPortForwarding() {
 }
 
 /**
- * Choose how peer connections are encrypted.
- *
- * The fourth session preference and the one worth having on: what it changes is
- * the first bytes of every peer connection, which is what a network filtering
- * on the protocol matches. Measured against the live Sintel swarm with the
- * strictest setting — every peer that would not encrypt dropped — the magnet
- * still resolved from the swarm in 840 ms and the file streamed at 2.2 MB/s
- * from 24 peers, so `only` is a usable setting and not a way to be alone.
+ * Choose how peer connections are encrypted, against a network that filters on
+ * the protocol's first bytes. `only` is usable: with every other peer dropped,
+ * the Sintel swarm resolved in 840 ms and streamed at 2.2 MB/s from 24 peers.
  */
 export async function applyEncryption(mode: Encryption) {
   const stopped = await setEncryption(mode);
@@ -1006,19 +791,11 @@ export async function applyEncryption(mode: Encryption) {
 }
 
 /**
- * Point the torrent traffic at a SOCKS5 proxy, or take it off one.
+ * Point the torrent traffic at a SOCKS5 proxy, or take it off one. Baked into
+ * the session, as the two above.
  *
- * The third preference baked into the session, so the same contract as the two
- * above: a real change costs whatever was streaming, and saying so is better
- * than a field that appears to apply and takes effect at the next magnet.
- *
- * **The address is not checked here beyond its shape**, and deliberately: a
- * proxy that refuses connections, or one that is simply not running yet, is
- * indistinguishable from a typo without trying it, and the place that tries it
- * is the session — which refuses to start and reports what it could not parse.
- * What a shape check does buy is the difference between a typo and a value that
- * cannot work at all: `http://…` is a proxy address people paste out of habit,
- * and librqbit takes SOCKS5 alone.
+ * Only the address's shape is checked: a proxy that is not running yet looks the
+ * same as a typo, and the session refuses to start and says why.
  */
 export async function applyProxy(url: string) {
   const stopped = await setProxy(url);
@@ -1031,13 +808,8 @@ export async function applyProxy(url: string) {
 
 
 /**
- * Choose which interface the swarm traffic leaves by.
- *
- * The fifth preference baked into the session, on the proxy's terms: a real
- * change costs what was streaming, and saying so beats a setting that appears
- * to apply and takes effect at the next magnet. The one direction where that is
- * not a formality is back *into* the VPN — pieces still arriving past it after
- * the viewer chose otherwise would be a lie about the thing a VPN is on for.
+ * Choose which interface the swarm traffic leaves by. Baked into the session: a
+ * change *into* the VPN must not leave pieces arriving past it.
  */
 export async function applyRoute(route: Route) {
   const stopped = await setRoute(route);
@@ -1049,9 +821,7 @@ export async function applyRoute(route: Route) {
 }
 
 export async function clearTorrentCache() {
-  // Reported rather than swallowed, like the two per-row deletions: this walks
-  // every root and can fail per folder, and "Freed 0 B" over a cache that is
-  // still full is the same lie in a different place.
+  // Reported, not swallowed: it can fail per folder, and "Freed 0 B" would be a lie.
   try {
     const freed = await withDeadline(torrentClearCache<number>());
     showOsd(t('torrent.cache_cleared', { size: fmtSize(freed) }));
@@ -1061,20 +831,12 @@ export async function clearTorrentCache() {
 }
 
 /**
- * Where torrent files are written, and the two ways to change it.
- *
- * **Nothing is moved by a change**, which is what makes this safe to offer as a
- * plain setting: the previous root is remembered on the Rust side, so a season
- * downloaded last week is still listed, still resumable and still deletable
- * from wherever it already is. Only new torrents follow the new choice.
- *
- * The folder is created when it is chosen rather than at the first torrent —
- * a root that cannot be written to should fail while somebody is looking at
- * the setting, not an hour later in the middle of opening a film.
+ * Choose where torrent files are written. **Nothing is moved**: the previous
+ * root is remembered on the Rust side, so what it holds is still listed,
+ * resumable and deletable. The folder is created now, so that one that cannot be
+ * written to fails while somebody is looking at the setting.
  */
 export async function pickTorrentDir(): Promise<boolean> {
-  // The same dimming flag as every other picker: the system dialog dims the
-  // window while it is up, and the chrome has to know.
   const dir = await withFileDialog(() =>
     pickPath({ directory: true, multiple: false }).catch(() => null),
   );
@@ -1097,18 +859,9 @@ export async function resetTorrentDir(): Promise<boolean> {
 }
 
 /**
- * Open something from the watch history — and **give it back its queue**.
- *
- * A local file is its own address and opens directly, and gets the folder queue
- * for free (`loadFiles` builds it through the `filesOpened` hook). A **torrent
- * entry is neither**: what the record holds is a loopback URL whose port died
- * with the session that issued it, so after a restart every torrent card led to
- * a refused connection — it has to be re-derived from the remembered magnet,
- * which is what `resolveTorrentFile` does and the reason torrents are remembered
- * at all. And the resolver used to hand back one URL with the rest of the season
- * dropped, so an episode opened from the history had no next episode while the
- * same episode opened from the torrent list did: one file, two behaviors,
- * invisible from outside.
+ * Open something from the watch history, **with its queue**. A torrent entry
+ * holds a loopback URL whose port died with its session, so it is re-derived
+ * from the remembered magnet, and the season is queued as from the torrent list.
  */
 export async function openRecent(item: Pick<RecentItem, 'id' | 'path'>) {
   // A plugin's film: its plugin is asked to play it again, which gets it a fresh address.
@@ -1123,15 +876,13 @@ export async function openRecent(item: Pick<RecentItem, 'id' | 'path'>) {
   await openTorrentById(item.id);
 }
 
-/// Re-derive a torrent episode from its id and play it with its season queued.
-/// False when there is nothing to open — the magnet was never recorded or the
-/// swarm is gone — and the viewer has already been told so.
+/// Re-derive a torrent episode from its id and play it with its season queued. When false, the
+/// viewer has already been told why.
 async function openTorrentById(id: string): Promise<boolean> {
   opening.busy = true;
   const run = opens.begin();
-  // `addTorrent` waits for mpv too, but `resolveTorrentFile` turns its refusal
-  // into "the torrent is gone": waited for here so a player that cannot start
-  // says only that (its error is on screen), not that the torrent was lost.
+  // `addTorrent` waits for mpv too, but `resolveTorrentFile` turns its refusal into "the torrent is
+  // gone".
   if (!(await startPlayer())) {
     if (!run.stale) opening.busy = false;
     return false;
@@ -1157,16 +908,15 @@ async function openTorrentById(id: string): Promise<boolean> {
 
 /**
  * Open a source again as it was left: undo bringing back the film another one replaced (`undo.ts`),
- * within the open `run`. Nothing is written down about it: unlike a link submitted or a torrent
- * opened, it was already, or was not to be. `'failed'` has been said on screen, and the film playing
- * meanwhile plays on.
+ * within the open `run`. Nothing is written to the history. `'failed'` has been said on screen, and
+ * the film playing meanwhile plays on.
  */
 export async function reopenSource(
   src: { path: string; queue: string[] | null; magnet: string | null },
   run: Attempt,
 ): Promise<'opened' | 'overtaken' | 'failed'> {
-  // A plugin's film is opened again by its plugin, as from its card: only while it is on and may open
-  // films, and at an address it gives for this opening. One it gave before is never handed to mpv again.
+  // A plugin's film is opened again by its plugin, while it is on and may open films, at an address
+  // it gives for this opening: one it gave before is never handed to mpv again.
   if (isPluginRef(src.path) || isPluginSource(src.path)) {
     const own = isPluginRef(src.path) ? src.path : refOf(src.path);
     if (own) return openPluginRef(own, run);
@@ -1215,15 +965,9 @@ export async function reopenSource(
 }
 
 /**
- * Reopen what was playing before an update restart.
- *
- * The snapshot keeps a path, and for a torrent that path is a loopback URL
- * whose port died with the old process — the session is lazy, so after the
- * restart nothing listens there at all. Handed to mpv as it was, it sat on
- * "opening the link" until the connection failed, the start screen came back,
- * and the stream-failed dialog landed on top of it; the same episode opened
- * fine from the history a moment later, because that path re-resolves. This is
- * that path. False when nothing could be opened.
+ * Reopen what was playing before an update restart. A torrent's path in the
+ * snapshot is a loopback URL whose port died with the old process, so it is
+ * resolved again. False when nothing could be opened.
  */
 export async function openResumeSnapshot(path: string): Promise<boolean> {
   const ref = parseTorrentUrl(path);
@@ -1244,8 +988,7 @@ export async function refreshTorrents() {
   // A newer read has the screen: this one may still hold a torrent deleted since.
   if (run.stale) return;
   opening.rows = rows;
-  // Behind the list rather than before it: the rows are the screen, and an
-  // update line arriving a moment later is the lesser fault.
+  // Behind the list: an update line may arrive a moment after the rows.
   void checkFeedUpdates(opening.rows);
 }
 
@@ -1253,30 +996,18 @@ export async function refreshTorrents() {
 const rowOpens = latest();
 
 /**
- * Reopen a torrent from the start screen.
- *
- * **Goes straight to where the viewer left off**, which is what the row says it
- * will do — it prints "продолжить: S01E03 · 23:14" — and what it used to ignore,
- * dropping the same file picker a freshly pasted magnet gets. Landing on a list
- * of nine identical file names to hunt for the episode you were already watching
- * is the player forgetting something it plainly knows.
- *
- * The picker is still what happens when there is nothing to continue: a torrent
- * opened but never watched, or one whose positions have aged out.
- *
- * What it opens with is `row.magnet`, which is the remembered one where there is
- * one and a magnet built from the folder's own info hash where there is not —
- * see `listTorrents`. Opening it then records it, so a row that arrived on this
- * disk without our knowing it names itself from the second time onwards.
+ * Reopen a torrent from the start screen, **straight to where the viewer left
+ * off**, as the row says. The picker is for one with nothing to continue.
+ * `row.magnet` is the remembered one, or one built from the folder's info hash
+ * (`listTorrents`); opening records it, so the row has a name from then on.
  */
 export async function openRememberedTorrent(row: TorrentRow) {
   if (!row.magnet || opening.rowOpening) return;
   const magnet = row.magnet;
   const resume = torrentResume(row);
   opening.rowOpening = row.folder;
-  // The spinner's own owner, apart from the shared open: a file or a room's
-  // film opened meanwhile overtakes the open but must not strand the spinner
-  // (which refuses every other row while it is up).
+  // Apart from the shared open: a file opened meanwhile overtakes the open but must not strand the
+  // spinner, which refuses every other row while it is up.
   const spinner = rowOpens.begin();
   opening.box.torrentError = null;
   const run = opens.begin();
@@ -1287,8 +1018,7 @@ export async function openRememberedTorrent(row: TorrentRow) {
     const videos = torrentVideos(info);
     if (!videos.length) {
       failTorrent(t('torrent.no_video'));
-      // Raised for the same reason the failure below raises it: a torrent
-      // that did not come from the box would otherwise end in silence.
+      // A torrent that did not come from the box would otherwise end in silence.
       opening.linkOpen = true;
       return;
     }
@@ -1311,19 +1041,12 @@ export async function openRememberedTorrent(row: TorrentRow) {
 }
 
 /**
- * Delete the episodes of a torrent that have been watched to the end, and keep
- * the rest.
+ * Delete the episodes of a torrent that have been watched to the end. A finished
+ * video's position record is deleted, so the torrent store keeps its own list.
  *
- * **The one thing that makes this offerable is that the list exists at all.** A
- * finished video has its position record *deleted* — that is what takes it out
- * of "continue watching" — so "which ones have I seen" cannot be answered from
- * the history, and the torrent store keeps its own record for exactly this.
- *
- * The torrent itself stays: its folder, its cached metadata and its magnet are
- * all still there, so it reopens for nothing and the episodes that were kept
- * play immediately. What it costs is one re-check on that next open, because
- * removing files behind librqbit's back invalidates its resume data — see
- * `forget_files`.
+ * The folder, the metadata and the magnet stay. The next open costs one re-check:
+ * removing files behind librqbit's back invalidates its resume data
+ * (`forget_files`).
  */
 export async function deleteWatchedFiles(row: TorrentRow) {
   if (torrentIsPlaying(row) || opening.rowBusy || !row.info_hash) return;
@@ -1338,27 +1061,21 @@ export async function deleteWatchedFiles(row: TorrentRow) {
   } catch (e) {
     reportDeleteFailure(e);
   } finally {
-    // **In `finally`, so a failure re-reads the disk too.** A deletion that
-    // stopped halfway has changed what is there, and the row is the only place
-    // that says so.
+    // In `finally`: a deletion that stopped halfway has changed the disk too.
     await refreshTorrents();
     opening.rowBusy = null;
   }
 }
 
-/// Say which deletion failed and why, rather than reporting that nothing was
-/// freed — see `forgetTorrent` for how that message came to be the same one
-/// success shows. The console line is for the case the sentence cannot carry:
-/// Rust's own error text is English and often a path.
+/// Say which deletion failed and why. The console line is for what the sentence
+/// cannot carry: Rust's own error text is English and often a path.
 function reportDeleteFailure(e: unknown) {
   console.error('[torrent] delete failed:', e);
   const reason = e === DELETE_STUCK ? t('torrent.delete_stuck') : String(e);
   showOsd(t('torrent.delete_failed', { reason }));
 }
 
-/// Delete a torrent completely — data, history, magnet. One action, because a
-/// half-deleted torrent is the confusing state: files gone but the season still
-/// listed, or the reverse.
+/// Data, history and magnet in one action: a half-deleted torrent is the confusing state.
 export async function deleteTorrent(row: TorrentRow) {
   if (torrentIsPlaying(row) || opening.rowBusy) return;
   opening.rowBusy = row.folder;
@@ -1371,8 +1088,7 @@ export async function deleteTorrent(row: TorrentRow) {
     opening.box.recent = recentLinks();
     showOsd(t('torrent.cache_cleared', { size: fmtSize(freed) }));
   } catch (e) {
-    // The history is deliberately kept: the data is still there, so the
-    // positions and the magnet are still about something.
+    // The history is kept: the data is still there.
     reportDeleteFailure(e);
   } finally {
     await refreshTorrents();
@@ -1382,14 +1098,11 @@ export async function deleteTorrent(row: TorrentRow) {
 
 // ---- Replacing a torrent with its re-upload -------------------------------
 //
-// BitTorrent cannot add a file to a torrent, so an uploader who adds an episode
-// publishes a different one. The player cannot discover that — the new magnet
-// lives on a tracker page we have no access to — but once the viewer brings it,
-// everything else is ours to do: keep the episodes already on disk, and keep the
-// watch history that is keyed by the old info hash.
+// An uploader who adds an episode publishes a different torrent. Once the viewer
+// brings its magnet, the episodes on disk and the watch history, keyed by the old
+// info hash, are carried over.
 
-/// The dialog focuses its own field once it is on screen — see the note in
-/// TorrentUpdateDialog.svelte for why that is not done from here.
+/// The dialog focuses its own field: see TorrentUpdateDialog.svelte.
 export function openUpdateDialog(known: RememberedTorrent, magnet = '', feedItem: string | null = null) {
   opening.updateFor = known;
   opening.updateValue = magnet;
@@ -1419,9 +1132,7 @@ export async function submitUpdate() {
     opening.box.recent = recentLinks();
     await refreshTorrents();
     showOsd(t('torrent.updated', { matched, added }));
-    // Straight into the picker: the viewer came here for the new episode, and
-    // making them click the row again to reach it would be the second half of
-    // the same errand.
+    // Straight into the picker: the viewer came for the new episode.
     const videos = torrentVideos(info);
     if (videos.length) opening.pick = info;
   } catch (e) {
@@ -1438,18 +1149,12 @@ export async function submitUpdate() {
 
 // ---- RSS feeds ------------------------------------------------------------
 //
-// A feed is a link to a *release* rather than to one torrent: the same URL
-// names this week's upload and next week's. So it is both a way in — pasted
-// where a magnet goes — and the one thing that lets the player notice a
-// re-upload without the viewer fetching the new magnet by hand.
-//
-// **Read on the viewer's own gestures and never on a timer**: when it is
-// pasted, when the start screen lists its torrent, and when the update button
-// is pressed. A feed polled in the background is a resident client, which is
-// the line this player draws. And an update found is only ever *offered* —
-// replacing a season's torrent re-checks everything on disk.
+// A feed names a *release* rather than one torrent, so it lets the player notice
+// a re-upload. **Read on the viewer's own gestures and never on a timer**: when
+// it is pasted, when the start screen lists its torrent, when the update button
+// is pressed. An update found is only *offered*: replacing a season's torrent
+// re-checks everything on disk.
 
-/// Turn a feed error into a sentence for the link box.
 function feedFailureText(e: unknown): string {
   const reason = String(e);
   if (reason.includes('not_torrent')) return t('feed.not_torrent');
@@ -1490,19 +1195,15 @@ export async function openFeed(url: string) {
     await pickFeedItem(url, items[0]);
     return;
   }
-  // The box has done its job; the picker is the next question, and leaving the
-  // box under it would bring it back when the picker is dismissed.
+  // Left open, the box would come back when the picker is dismissed.
   opening.linkOpen = false;
   opening.feedPick = { url, feed, items };
 }
 
 /**
- * Open one item of a feed as a torrent, remembering the feed with it.
- *
- * Before anything is added it asks whether this is the **next upload of a
- * season already on disk** — the same question `submitLink` asks a pasted
- * magnet, answered better here: a torrent opened from this very feed with the
- * same release stem is the one being replaced, not a resemblance of names.
+ * Open one item of a feed as a torrent, remembering the feed with it. First it
+ * asks whether this is the **next upload of a season already on disk**: a torrent
+ * from this very feed with the same release stem is the one being replaced.
  */
 export async function pickFeedItem(url: string, item: FeedItem) {
   opening.feedPick = null;
@@ -1527,10 +1228,8 @@ export async function pickFeedItem(url: string, item: FeedItem) {
       known.infoHash !== infoHash.toLowerCase() &&
       findFeedUpdate([item], known.infoHash, known.feed.item) === item,
   );
-  // The name resemblance is still asked for a season that arrived some other
-  // way — but never about a torrent from this same feed, where the stem has
-  // already given the exact answer and a resemblance would only be the other
-  // codec beside it.
+  // The name resemblance is for a season that arrived some other way. For a torrent from this same
+  // feed the stem has given the exact answer, and a resemblance would only be the other codec.
   const lookalike = predecessor ? null : findSupersededTorrent(magnet);
   const superseded = predecessor ?? (lookalike?.feed?.url === url ? null : lookalike);
   if (superseded) {
@@ -1542,10 +1241,8 @@ export async function pickFeedItem(url: string, item: FeedItem) {
 }
 
 /**
- * Ask the feeds of the torrents on the start screen whether anything newer is
- * out. One request per feed, not per torrent, and at most once per
- * `FEED_RECHECK_MS`; sequential, because it runs behind a screen the viewer is
- * already using and nothing about it is urgent.
+ * Whether the feeds of the torrents on the start screen hold anything newer: one
+ * request per feed, sequential, at most once per `FEED_RECHECK_MS`.
  */
 const feedReadAt = new Map<string, number>();
 let feedSweep = false;
@@ -1565,8 +1262,7 @@ export async function checkFeedUpdates(rows: TorrentRow[]) {
     for (const [url, knowns] of byFeed) {
       feedReadAt.set(url, Date.now());
       const feed = await readFeed(url).catch((e) => {
-        // A feed that is down today says nothing about the torrent; the row
-        // simply offers no update, and the button can still be pressed.
+        // A feed that is down says nothing about the torrent: no update is offered.
         console.warn('[feed] check failed:', url, e);
         return null;
       });
@@ -1587,12 +1283,9 @@ function noteFeedUpdates(feed: Feed, knowns: RememberedTorrent[]) {
 }
 
 /**
- * The update button on a torrent that came from a feed: read the feed now,
- * and offer what it holds.
- *
- * Every outcome other than "found one" falls through to the manual dialog, as
- * the catalog's check does — it is the honest answer when the feed has nothing
- * newer, and it is where a different link can still be pasted.
+ * The update button on a torrent that came from a feed: read the feed now.
+ * Without an update it falls through to the manual dialog, where a different
+ * link can still be pasted.
  */
 export async function checkFeedUpdate(known: RememberedTorrent) {
   const origin = known.feed;
@@ -1620,16 +1313,10 @@ export async function checkFeedUpdate(known: RememberedTorrent) {
 }
 
 /**
- * A feed pasted into the update dialog: attach it, and look for the upload.
- *
- * This is how a season that arrived by magnet becomes one the player can watch
- * for. The item the torrent came from is found **by hash** where the feed names
- * one, which is exact; otherwise the feed cannot be tied to this torrent with
- * any confidence and the dialog says so rather than attaching a guess.
- *
- * Nothing is applied: a found upload is put in the field as a magnet, and the
- * viewer presses the button again — the same confirmation every other path to
- * an update asks for.
+ * A feed pasted into the update dialog: attach it, and look for the upload. The
+ * item the torrent came from is found **by hash**; where the feed names none,
+ * the dialog says so rather than attaching a guess. Nothing is applied: a found
+ * upload is put in the field, and the viewer presses the button again.
  */
 async function attachFeedInUpdate(known: RememberedTorrent, url: string) {
   opening.updateBusy = true;

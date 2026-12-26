@@ -37,8 +37,8 @@ const LOW_BELOW = 340;
 /// Less than this between the bars is no panel at all; it then has the window.
 const LEAST = 110;
 
-/// The skip button and the space under it, and what a panel keeps for itself
-/// where it makes way: the button moved beside it would stand on the subtitles.
+/// The skip button and the space under it, and the least height a panel keeps where it ends over the
+/// button: moved beside the panel, the button would stand on the subtitles.
 const SKIP = 62;
 const SKIP_LEAVES = 200;
 
@@ -56,7 +56,7 @@ export function roomFit(
   const width = sheet ? Math.max(0, windowW - 2 * inset) : windowW >= WIDE_FROM ? WIDTH_WIDE : WIDTH;
   let top = topBar + UNDER_TITLE;
   let bottom = barReach + ROOM_INSET;
-  // No room between the bars: the panel takes the window, and the skip button is stood beside it rather than counted under it.
+  // No room between the bars: the panel takes the window, and the skip button stands beside it.
   const whole = windowH - top - bottom < LEAST;
   if (whole) top = bottom = 8;
   const overSkip = Math.max(bottom, (skipOn ?? 0) + ROOM_INSET + SKIP);

@@ -1,14 +1,10 @@
 /**
- * The opening, recap and credits that people marked for the file playing, out of the open databases on
- * this machine (`skip-databases.svelte.ts` finds them, `src/skip_times.rs` keeps the copies).
+ * The opening, recap and credits that people marked for the file playing, out of the open databases
+ * (`skip-databases.svelte.ts` finds them).
  *
- * The last word and never the first: a file's chapters, a service's marks and the player's own search
- * (`skip-detect.svelte.ts`) are all of *this* file, and a mark here was made on somebody else's. So the
- * skip button asks here only where those have nothing, and which of the two bases made a mark goes with
- * it (`by`): only one of them may ever be taken by itself (`waitFor`, skip-rules.ts).
- *
- * State alone, in a module of its own: the button reads it, and what finds it needs the covers and the
- * history, which read the button's own searches.
+ * The last word and never the first: a file's chapters, a service's marks and the player's own search are all of
+ * *this* file, and a mark here was made on somebody else's. Which base made it goes with it (`by`): only one
+ * of them may ever be taken by itself (`waitFor`, skip-rules.ts).
  */
 
 import type { ListedBy } from './skip-rules';
@@ -17,7 +13,7 @@ export interface ListedSpan {
   start: number;
   end: number;
   by: ListedBy;
-  /// As `FoundSpan.late`: where playback was when the marks came, when that was already inside.
+  /// As `FoundSpan.late`.
   late?: number;
 }
 
@@ -30,7 +26,7 @@ export interface ListedMarks {
 }
 
 class Listed {
-  /// What was found, and the source it was found for, as mpv holds it.
+  /// With the source it was found for, as mpv holds it.
   marks = $state.raw<(ListedMarks & { path: string }) | null>(null);
 }
 

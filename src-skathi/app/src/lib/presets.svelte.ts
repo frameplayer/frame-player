@@ -1,15 +1,10 @@
 /**
- * The preset chosen, and what choosing one does (`presets.ts` has the tables and the rules).
- *
- * The preset is stored as its id (`preset-choice.ts`); its keys are the hotkey table's defaults
- * (`setKeyPreset`); its behavior is written into the stores that own each setting — the clicks in
- * `windowPrefs`, the wheel and the steps in `seekSteps`, the ceiling through `applyAmplify` — but
- * only where the setting still has the previous preset's value, so what the viewer chose by hand
- * stays (`switchBehavior`).
+ * The preset chosen, and what choosing one does (`presets.ts` has the tables and the rules). Its keys are
+ * the hotkey table's defaults (`setKeyPreset`); its behavior is written into the stores that own each
+ * setting, only where the setting still has the previous preset's value (`switchBehavior`).
  *
  * Onboarding's card for version 1 is this player's own preset with version 1's values on top
- * (`overlay`, `behaviorFromV1`): the Habits step after it shows what the import will bring, and a
- * card chosen after it takes them back where they were not changed.
+ * (`overlay`, `behaviorFromV1`).
  */
 
 import { applyAmplify, player } from './player.svelte';
@@ -27,7 +22,6 @@ class Presets {
 
 export const presets = new Presets();
 
-/** The settings a preset sets, as they are now. */
 export function currentBehavior(): Behavior {
   return {
     clickOne: windowPrefs.clicks.one,
@@ -57,10 +51,7 @@ function write(change: Partial<Behavior>) {
   if (change.amplify !== undefined) applyAmplify(change.amplify);
 }
 
-/**
- * Choose a preset: its keys become the defaults, and each setting that still has the previous
- * preset's value takes this one's. `overlay` is onboarding's version 1 values, for this run only.
- */
+/** Choose a preset. `overlay` is onboarding's version 1 values, for this run only. */
 export function choosePreset(id: PresetId, overlay: Partial<Behavior> | null = null) {
   const to = { ...behaviorOf(id), ...(overlay ?? {}) };
   write(switchBehavior(currentBehavior(), presetBehavior(), to));
@@ -75,12 +66,11 @@ export function changedFromPreset(): (keyof Behavior)[] {
   return ownSettings(currentBehavior(), presetBehavior());
 }
 
-/** Whether anything at all differs from the preset: a setting, or a key. */
 export function differsFromPreset(): boolean {
   return changedFromPreset().length > 0 || hasCustomBindings();
 }
 
-/** Every setting a preset sets back to the preset's value. The keys are the editor's own reset. */
+/** The keys have the editor's own reset. */
 export function resetToPreset() {
   const preset = presetBehavior();
   const change: Partial<Behavior> = {};
@@ -88,10 +78,7 @@ export function resetToPreset() {
   write(change);
 }
 
-/**
- * Onboarding ended without the import: version 1's values go back to the preset's where they were
- * not changed since (the viewer's own changes stay), and the overlay with them.
- */
+/** Onboarding ended without the import: version 1's values go back where they were not changed since. */
 export function revertOverlay() {
   if (presets.overlay) choosePreset(presets.id);
 }

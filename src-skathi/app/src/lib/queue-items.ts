@@ -1,8 +1,6 @@
 /**
- * What the entries of a queue are once the session that played them is over, and the saved playlists made of
- * them: the storage format of `frameplayer.playlists`, what may go into it, and which entry to try next.
- *
- * Pure.
+ * What a queue's entries are once the session that played them is over, and the saved playlists made of
+ * them: the storage format of `frameplayer.playlists`, and which entry to try next. Pure.
  */
 import { placeFrom } from './queue-window';
 
@@ -28,7 +26,7 @@ export interface SavedPlaylist {
 export interface PlaylistPlace {
   /** The film that played, by its identity (`sourceId`). */
   film: string;
-  /** Its item's place then. The list may have been changed since, so it is held against the film (`placeOf`). */
+  /** Its item's place then. The list may have been changed since, so it is held against the film (`placeInList`). */
   at: number;
   ts: number;
 }
@@ -39,20 +37,20 @@ export const PLAYLISTS_KEY = 'frameplayer.playlists';
  * judge an entry as they judge a position: one of `IDENTIFIED_STORES`, for a window's changes too (`guest-save.ts`).
  */
 export const PLACES_KEY = 'frameplayer.playlistPlaces';
-/** The format of one entry of the store. An entry of a later one is kept as it is and not shown. */
+/** The format of one entry of the store. An entry of a later one is kept and not shown. */
 export const PLAYLIST_FORMAT = 1;
 /** A name is one line of a menu. */
 export const MAX_NAME = 120;
 
-/** The same film, however it is named: the title is no part of it, nor is the magnet two copies of a torrent came by. */
+/** The same film, however it is named and whatever magnet its torrent came by. */
 export function itemKey(item: QueueItem): string {
   return item.hash ? `torrent:${item.hash.toLowerCase()}/${item.file ?? 'all'}` : item.src;
 }
 
 /**
- * The item of `list` that the one at `at` of `queue` is; null when the queue does not hold the list's films in the
- * list's order. A torrent saved whole is its files once it has been opened: `filesOf` gives the files it became, as
- * keys, or null for an item that stands for itself.
+ * The item of `list` that the one at `at` of `queue` is; null when the queue does not hold the list's
+ * films in the list's order. `filesOf`: the files a torrent saved whole became once opened, as keys, or
+ * null for an item that stands for itself.
  */
 export function placeInList(queue: readonly QueueItem[], at: number, list: readonly QueueItem[], filesOf: (item: QueueItem) => readonly string[] | null): number | null {
   const spread = (items: readonly QueueItem[]) => items.flatMap((item, i) => (filesOf(item) ?? [itemKey(item)]).map((key) => ({ key, i })));

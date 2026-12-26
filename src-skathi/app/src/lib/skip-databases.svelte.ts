@@ -1,17 +1,11 @@
 /**
- * Openings, recaps and credits from two open databases, IntroDB and AniSkip (ROADMAP 47): for a file
- * the player's own search has nothing on. An episode with no neighbor to compare with, an ending heard
- * once in a season, a recap, which no search here looks for.
+ * Openings, recaps and credits from two open databases, IntroDB and AniSkip, for a file the player's own
+ * search has nothing on.
  *
- * **The databases are not told what is watched.** The databases are downloaded whole by the host and searched on
- * this machine (`src/skip_times.rs`): the request is the same for everybody. They are checked at launch
- * (with the cover lookup on) and when a file they can be used for opens, at most every four hours, which
- * the host counts; a check does not begin on a metered connection.
- *
- * **Which title a file is comes from the cover lookup** (`covers/`), under its switch and its privacy
- * rules: a private file and a link have none, and are not looked up here either. A plugin's film is the
- * title its plugin says it is (`Film.ids`), and no name of it is guessed from. The one thing asked besides is the title's IMDb id, of the same metadata service by the id it gave
- * (`imdbOf`), once per title.
+ * **The databases are not told what is watched**: the host downloads them whole and searches here
+ * (`src/skip_times.rs`). They are checked at launch and when a file they can be used for opens, at most every
+ * four hours, which the host counts, and never on a metered connection. **Which title a file is comes from the
+ * cover lookup** (`covers/`), under its privacy rules, or from a plugin's word (`Film.ids`).
  */
 
 import { untrack } from 'svelte';
@@ -32,7 +26,7 @@ import { skipLog } from './skip-log';
 /// After the launch's own work; a file opened before then asks sooner.
 const LAUNCH_DELAY_MS = 20_000;
 
-/// Counts the times a copy of a database here changed, whoever asked: the file playing is looked up again.
+/// Counts the times a copy of a database here changed: the file playing is looked up again.
 const copies = $state({ version: 0 });
 
 async function refresh(): Promise<void> {
@@ -90,8 +84,7 @@ export function initSkipDatabases() {
     return () => clearTimeout(timer);
   });
   const file = $derived.by(askedNow);
-  // The title is read again whenever the covers' store is written: the same answer is not looked up twice, and
-  // the IMDb id that the lookup itself had stored is no new question.
+  // The same answer is not looked up twice, and the IMDb id that the lookup itself had stored is no new question.
   const key = $derived(file && JSON.stringify([copies.version, file.path, { ...file.asked, imdb: null }]));
   $effect(() => {
     if (!key) {
