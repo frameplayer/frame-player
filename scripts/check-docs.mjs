@@ -24,10 +24,10 @@ const CEILINGS = {
   'CLAUDE.md': 34_093,
   '.claude/rules/build-and-release.md': 17_307,
   '.claude/rules/casting.md': 23_755,
-  '.claude/rules/mpv-playback.md': 27_796,
-  '.claude/rules/sources-and-privacy.md': 20_181,
+  '.claude/rules/mpv-playback.md': 27_203,
+  '.claude/rules/sources-and-privacy.md': 20_033,
   '.claude/rules/v2-plugins.md': 39_309,
-  '.claude/rules/window.md': 20_193,
+  '.claude/rules/window.md': 19_858,
 };
 
 /** Quotes known to lead nowhere, by the file they are in. Remove an entry with its correction. */
