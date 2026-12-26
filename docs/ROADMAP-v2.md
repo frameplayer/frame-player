@@ -2817,6 +2817,81 @@ other): that is one mpv and a second, mpv-less window, and stays its own item.
 
 ## Site
 
+### V2-49. A mixed queue and saved playlists (first version, 2026-12-26)
+
+Asked for in issue 79: files, links and torrents in one queue, and queues that
+can be saved. Today every open replaces the queue, and a queue is of one kind:
+a folder, a selection, a torrent's files, a plugin's season.
+
+**What stands in mpv's playlist.** mpv's playlist stays the truth. A local file
+and a web link stand in it as themselves: mpv opens the one, and its yt-dlp hook
+resolves the other when it is reached. A torrent's file cannot: its address is
+on a server of this session, and the torrent may not be in the session yet. It
+stands there as a **reference**, `queued://torrent/<hash>/<file>`
+(`queue-ref.ts`), which mpv cannot open and the player intercepts, as it does a
+plugin's episode. Compared with the two alternatives, in the code as it is:
+
+| | |
+|---|---|
+| A reference, intercepted | Chosen. The order, the removal, the drag, the end screen and "next" work on it unchanged; the interception has a precedent (`plugin://`) and four places: `playEntry`, `advance`, `removeFromQueue`, a failed load |
+| Only the playing film in mpv, the rest in the page | One owner for the order, but every other queue would have to move to it as well: an album's gapless advance and the folder's growth are mpv's |
+| mpv's `on_load` hook rewriting the address | mpv's core waits in the hook for as long as a swarm takes to answer, up to 90 s, with the film before it already gone |
+
+With an audio file mpv goes on by itself (`keep-open=yes`, `prefetch-playlist`).
+Before an entry it cannot open, that is off and the player takes the end of the
+file as it does for a film; the next entry is read ahead only when it is a file.
+
+**When an entry's turn comes** (`queue-mix.svelte.ts`) the torrent is added to
+the session while the film before it stays on screen, then the file is opened
+and the queue is put around it again, as undo and a plugin's season do it. A
+magnet nobody has opened yet is one entry until then and its videos after it.
+Nothing is resolved when it is added: a swarm is not asked about a film that may
+never be watched.
+
+**A dead entry** (a file that is gone, a torrent nobody answers for) is named on
+screen and passed over in the direction the viewer was going. Each entry is
+tried once in such a run, round the ends of a repeating queue too, so it ends
+(`nextTry`). When the viewer picked that entry over a film still playing, the
+film stays. mpv itself moves on from what it cannot decode; that is said too.
+
+**Adding** goes to the end and interrupts nothing: files from the queue's panel
+or dropped on it, "Add to queue" on a card, "Add" beside "Open" in the link box.
+With nothing playing the first of what was added starts. A queue that was a
+folder's is the viewer's own from then on and no longer grows with the folder.
+
+**Saved playlists** are under `frameplayer.playlists`, a map by id so that an
+additional window hands home the lists it changed and not the whole store:
+
+```json
+{ "<id>": { "v": 1, "name": "Evening", "ts": 0, "at": 2, "items": [
+  { "src": "/films/a.mkv", "title": "A" },
+  { "src": "https://example.org/b.mp4" },
+  { "src": "magnet:?xt=urn:btih:…", "hash": "…", "file": 3, "title": "C" } ] } }
+```
+
+`src` is always what survives a restart: a path, a link, a magnet, or the path
+of a `.torrent` nobody has opened yet; never a loopback address. An entry of a
+later `v` is left in the store and not shown. `at` is the item that was playing,
+moved as the list plays; the place inside the film is the history's, as for any
+film. Saving over a list keeps its id. The lists open from the queue's panel and
+from a button of the start screen that is there once a list is.
+
+**Privacy.** Saving is the viewer's own act and works with the history off and
+for private files; `at` is not, and is not written for them. Clearing the
+history keeps the lists and forgets every `at`. See
+[sources-and-privacy](rules/sources-and-privacy.md).
+
+**Rooms and television.** The queue is this player's own, in a room as today;
+moving on by it is what the room allows. A television is not given a torrent
+that is not open yet: that entry is refused with a word.
+
+**Left out:** plugins' films (a season is asked for by its plugin and queued
+again with each episode, so what was added would be lost: adding to such a queue
+is refused, and saving leaves its films out and says how many), subtitles added
+to an entry, import and export of `.m3u8` (one opened today still becomes a
+queue, which can be saved), preparing the next torrent before the film ends,
+folders inside a playlist.
+
 ### V2-14. Sponsors on the version 2 landing (planned, 2026-12-05)
 
 The player has GitHub Sponsors (github.com/sponsors/risenxxx), and the landing
