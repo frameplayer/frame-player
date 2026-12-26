@@ -464,7 +464,9 @@
   $effect(() => () => dropVolume());
 
   // ---- The speed's menu ------------------------------------------------------
-  // As the volume's popup, with its timings.
+  // As the volume's popup, with its timings; but it opens only under a pointer that has rested on the button, so
+  // one on its way across the bar opens nothing.
+  const SPEED_REST_MS = 200;
   let speedEl = $state<HTMLButtonElement | undefined>();
   let speedMenu = $state<ReturnType<typeof SpeedMenu> | undefined>();
   let speedOpen = $state(false);
@@ -472,6 +474,7 @@
   let speedOver = false;
   let speedKeyed = false;
   let speedPressedAt = -1e9;
+  let speedRestTimer: ReturnType<typeof setTimeout> | undefined;
   let speedCloseTimer: ReturnType<typeof setTimeout> | undefined;
   let speedGoneTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -493,6 +496,15 @@
   }
 
   function hoverSpeed(over: boolean) {
+    clearTimeout(speedRestTimer);
+    // Still on the page: a pointer that comes back finds it at once.
+    if (over && !speedShown) {
+      speedRestTimer = setTimeout(() => {
+        speedOver = true;
+        settleSpeed();
+      }, SPEED_REST_MS);
+      return;
+    }
     speedOver = over;
     settleSpeed();
   }
@@ -517,6 +529,7 @@
   }
 
   $effect(() => () => {
+    clearTimeout(speedRestTimer);
     clearTimeout(speedCloseTimer);
     clearTimeout(speedGoneTimer);
   });
