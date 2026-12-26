@@ -124,7 +124,7 @@ reviews:
       instructions: |
         The host layer: one typed function per call, typed by what the host
         answers; what it fakes is marked; a call that waits is started and
-        answered with an event. See `.claude/rules/v2-host.md`.
+        answered with an event. See `.claude/rules/v2-page-host.md`.
     - path: "src-skathi/src/**/*.rs"
       instructions: |
         Version 2's host crate. CI (`rust-v2.yml`) runs clippy with

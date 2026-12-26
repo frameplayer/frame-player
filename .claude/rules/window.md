@@ -45,7 +45,7 @@ Bash, which is why `CLAUDE.md` says to read it before changing the area.
 
 Each line is the rule; the chapter it links to is the whole of it.
 
-**Two generations.** The page side — the chrome, the idle and cursor rules, the mini player, the start screen and the title — holds for both. The transparent window, the veil window, the macOS title bar and everything in `src-tauri/src/` are version 1's; version 2's window is Skathi's and its host's (`v2-host.md`, `src-skathi/KNOWN-ISSUES.md`). The one Rust file of this chapter that both have is `power.rs` (on battery or not): version 2's is its own copy, `src-skathi/src/power.rs`, and a fix to it is made in both. The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
+**Two generations.** The page side — the chrome, the idle and cursor rules, the mini player, the start screen and the title — holds for both. The transparent window, the veil window, the macOS title bar and everything in `src-tauri/src/` are version 1's; version 2's window is Skathi's and its host's (`v2-window.md`, `src-skathi/KNOWN-ISSUES.md`). The one Rust file of this chapter that both have is `power.rs` (on battery or not): version 2's is its own copy, `src-skathi/src/power.rs`, and a fix to it is made in both. The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
 
 ## Modules
 
