@@ -53,7 +53,7 @@ export const SECTION_GROUPS: readonly { label: MessageKey; sections: readonly Se
 export const SECTIONS: readonly SectionId[] = SECTION_GROUPS.flatMap((g) => g.sections);
 
 /** What a row may need to be on its page at all. */
-export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'playPriority' | 'defaultApp' | 'defaultAppRow' | 'updates' | 'holiday' | 'glass' | 'isles' | 'winIsles';
+export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'playPriority' | 'gpu' | 'defaultApp' | 'defaultAppRow' | 'updates' | 'holiday' | 'glass' | 'isles' | 'winIsles';
 
 export interface RowDef {
   id: MessageKey;
@@ -187,6 +187,7 @@ export const ROWS: readonly RowDef[] = [
   ]),
   ...card('video', 'sec.decode', [
     ['vset.hwdec', ['vset.hwdec_auto', 'vset.hwdec_sw']],
+    ['set.gpu', ['set.gpu_hint', 'set.gpu_auto'], 'gpu'],
     ['set.play_priority', ['set.play_priority_hint'], 'playPriority'],
   ]),
   ...card('video', 'sec.online', [['vset.quality', ['vset.quality_hint']]]),

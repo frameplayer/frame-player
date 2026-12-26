@@ -946,6 +946,13 @@ fn retry<T>(stop: &AtomicBool, what: &str, mut f: impl FnMut() -> Result<T, Surf
 /// on it too (preview_host.rs).
 pub static SKATHI_ADAPTER: Mutex<Option<windows::Win32::Foundation::LUID>> = Mutex::new(None);
 
+/// The adapter for a device made beside playback's: playback's own, or before there is one Skathi's. None only
+/// before the window is there.
+pub fn adapter_in_use() -> Option<windows::Win32::Foundation::LUID> {
+    let playback = *SKATHI_ADAPTER.lock().unwrap();
+    playback.or_else(crate::gpu_choice::active)
+}
+
 /// A D3D11 device of our own on the adapter Skathi renders on: the shared textures are opened on
 /// its D3D12 device.
 unsafe fn own_device(stop: &AtomicBool, surface: &SurfaceHandle) -> Result<ID3D11Device, String> {
@@ -955,6 +962,10 @@ unsafe fn own_device(stop: &AtomicBool, surface: &SurfaceHandle) -> Result<ID3D1
     *SKATHI_ADAPTER.lock().unwrap() = Some(luid);
     let factory: IDXGIFactory4 = CreateDXGIFactory1().map_err(|e| e.to_string())?;
     let adapter: IDXGIAdapter = factory.EnumAdapterByLuid(luid).map_err(|e| format!("EnumAdapterByLuid: {e}"))?;
+    if let Ok(d) = adapter.GetDesc() {
+        let name = String::from_utf16_lossy(&d.Description);
+        eprintln!("[gpu] mpv draws and decodes on {} (luid {:#x})", name.trim_end_matches('\0'), (d.AdapterLuid.HighPart as u32 as u64) << 32 | u64::from(d.AdapterLuid.LowPart));
+    }
     device_on(&adapter)
 }
 
@@ -2294,8 +2305,14 @@ impl SkVisual {
 
     unsafe fn ground_paint(&mut self, rgb: [f32; 3]) -> Result<IDXGISwapChain1, String> {
         if self.ground_dev.is_none() {
+            // On the card the window is drawn on: the system's first may be another, which this would wake.
+            let adapter: Option<IDXGIAdapter> = match adapter_in_use() {
+                Some(luid) => CreateDXGIFactory1::<IDXGIFactory4>().and_then(|f| f.EnumAdapterByLuid(luid)).map(Some).map_err(|e| format!("EnumAdapterByLuid: {e}"))?,
+                None => None,
+            };
+            let kind = if adapter.is_some() { D3D_DRIVER_TYPE_UNKNOWN } else { D3D_DRIVER_TYPE_HARDWARE };
             let mut dev = None;
-            D3D11CreateDevice(None::<&IDXGIAdapter>, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut dev), None, None)
+            D3D11CreateDevice(adapter.as_ref(), kind, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut dev), None, None)
                 .map_err(|e| format!("D3D11CreateDevice: {e}"))?;
             self.ground_dev = dev;
         }
@@ -2772,6 +2789,12 @@ impl skathi::Layer for SkVideoLayer {
     /// FPUI_GLASS=slang: mpv's picture is what the page's backdrop effects see under the page (backdrop.rs).
     fn picture(&mut self) -> Option<SurfaceHandle> {
         crate::backdrop::picture().cloned()
+    }
+
+    /// The page's frame that first carried this layer has been presented, and the layer with it: the card this start
+    /// is on works (gpu_choice.rs). `frame_submitted` does not say so much, it follows a draw that failed too.
+    fn presented(&mut self) {
+        crate::gpu_choice::start_is_over();
     }
 
     /// Every page frame of the window: the glass sync's take wait looks again (backdrop.rs).
