@@ -583,6 +583,8 @@ export async function boot() {
   // Menus close on a click anywhere outside them: capture phase, because
   // clicks on OSC/title-bar buttons are swallowed by their stopPropagation.
   const closeMenusOnOutsideClick = (e: PointerEvent) => {
+    // The menu of a text field stands over what the field is in, outside it in the page: a press there closes none of it.
+    if ((e.target as Element | null)?.closest?.('.cardmenu')) return hideTooltip(e.target);
     hideTooltip(e.target);
     // The earliest event of a gesture (capture on window), which is why the
     // previous flag is cleared here: a native drag loop may have swallowed
