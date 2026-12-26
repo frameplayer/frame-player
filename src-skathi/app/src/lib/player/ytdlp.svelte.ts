@@ -4,12 +4,8 @@ import { ytdlpStatus } from '$host/system';
 import { command } from '$host/mpv';
 
 /**
- * Where yt-dlp is, and whether it is ours.
- *
- * `managed` decides what the UI may offer: our own copy in the app data
- * directory can be updated in place (that is why it lives there), while one
- * from Homebrew or pip belongs to its package manager and `-U` there would
- * either refuse or fight it.
+ * Where yt-dlp is, and whether it is ours. Only our own copy (`managed`, in the app data directory)
+ * can be updated in place: one from Homebrew or pip belongs to its package manager.
  */
 class Ytdlp {
   path = $state<string | null>(null);
@@ -30,8 +26,7 @@ export async function refreshYtdlp() {
   ytdlp.version = status?.version ?? null;
 }
 
-/// Tell mpv where it is. Set rather than passed at init when the binary arrives
-/// later — installing it mid-session must not need a restart.
+/// Set rather than passed at init: installing it must not need a restart.
 export function applyYtdlpPath() {
   if (!ytdlp.path) return;
   void command('set', ['script-opts', `ytdl_hook-ytdl_path=${ytdlp.path}`]).catch(() => {});
@@ -40,10 +35,8 @@ export function applyYtdlpPath() {
 let applied: Promise<void> | null = null;
 
 /**
- * The status asked for and the path handed to mpv, once per session: the first
- * caller starts it, the rest wait for the same answer. What waits on it is an
- * open that needs yt-dlp (a web page's link, a room's) — not mpv's creation and
- * not a local file. After an install or an update the two are called directly.
+ * The status asked for and the path handed to mpv, once per session. Awaited only by an open that
+ * needs yt-dlp. After an install or an update the two are called directly.
  */
 export function ensureYtdlpPath(): Promise<void> {
   applied ??= refreshYtdlp().then(applyYtdlpPath);

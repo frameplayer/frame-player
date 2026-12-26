@@ -1,8 +1,7 @@
 /**
- * Booting mpv and handing it files: `initPlayer` (observers, events, the
- * hooks the page passes it), `startPlayer` (options and creation, on the first
- * open), and `loadFiles`, which reads those hooks too — the reason they share
- * a module.
+ * Booting mpv and handing it files: `initPlayer` (observers, events, the page's hooks),
+ * `startPlayer` (options and creation, on the first open) and `loadFiles`, which reads those hooks
+ * too.
  */
 
 import { audioDurations } from '$host/files';
@@ -42,31 +41,23 @@ import { ensureYtdlpPath } from './ytdlp.svelte';
 import { isPluginOpening, isPluginSource, optionsFor } from '$lib/plugins/sources';
 
 export type PlayerHooks = {
-  /// Runs for every observed property, after the mirror has been updated —
-  /// so a handler reading `player.x` sees the new value. Kept as one callback
-  /// rather than per-property hooks because the ordering inside a single
-  /// property-change matters in a few places (see the seekbar rules).
+  /// Runs for every observed property, after its mirror is updated. One callback rather than one
+  /// per property: the order inside a single property-change matters (the seekbar rules).
   property?: (name: ObservedName, data: never) => void;
   fileLoaded?: () => void;
   playbackRestart?: () => void;
-  /// Before a new file is loaded, with the path about to be opened, so overlays
-  /// and gestures can stand down and the UI can pre-fill what it already knows
-  /// about that file. Awaited: the page uses it to set load-time mpv options
-  /// (`start`), which must land before the loadfile command.
+  /// Before a new file is loaded, with its path. Awaited: load-time mpv options (`start`) must land
+  /// before the loadfile command.
   beforeLoad?: (path: string, run: Attempt) => void | Promise<void>;
   /// The videos are about to be handed to mpv, in the same step as the command: the open `run`
   /// (`beginOpen`) is still the newest here, which after the waits that follow it may not be.
   handingOver?: (videos: string[], run: Attempt) => void;
-  /// After the videos of a drop have been handed to mpv, with the list that was
-  /// opened. The queue-the-folder rule hangs off this rather than off
-  /// `loadFiles` itself, because this module must not know that a playlist
-  /// module exists — the dependency runs the other way.
+  /// After the videos have been handed to mpv, with the list that was opened: the queue is built
+  /// from here, because this module must not know that a playlist module exists.
   filesOpened?: (videos: string[]) => void;
   /// mpv gave up on the file it was opening.
   loadFailed?: () => void;
-  /// A `.torrent` file was opened. mpv never sees it — the torrent client does —
-  /// so this module classifies it and hands it over, exactly as `filesOpened`
-  /// hands the queue-the-folder decision to someone who knows what a playlist is.
+  /// A `.torrent` file was opened: the torrent client's, never mpv's.
   openTorrentFile?: (path: string) => void;
   /// The viewer dropped subtitle or audio files onto the film playing: a choice of theirs, which a restore
   /// still waiting must not undo.
@@ -76,10 +67,8 @@ export type PlayerHooks = {
 let hooks: PlayerHooks = {};
 
 /**
- * Why libmpv-2.dll could not be loaded, in place of the plugin's "Failed to
- * create mpv instance", which names neither the file nor the cause.
- * `libmpv_load.rs` loads the library before the plugin does in order to keep
- * this; it is Windows-only, and `null` whenever the library loaded.
+ * Why libmpv-2.dll could not be loaded, or `null` when it loaded (Windows only): mpv's own creation
+ * error names neither the file nor the cause.
  */
 async function libmpvLoadError(): Promise<string | null> {
   try {
@@ -94,20 +83,10 @@ async function libmpvLoadError(): Promise<string | null> {
 }
 
 /**
- * Subscribes to mpv and arms its creation. Returns the teardown callbacks.
+ * Subscribes to mpv and arms its creation; returns the teardown callbacks. mpv itself comes up on
+ * the first open (`startPlayer`): idle on the start screen it costs a few hundred wakeups a second.
  *
- * mpv itself is **not** created here: it comes up on the first open of
- * something to play (`startPlayer`), because on the start screen it has
- * nothing to do and its core, scripts, render thread and the host's polls of
- * it cost a few hundred wakeups a second for as long as the start screen
- * stands. What this does is what the page needs from the first frame whether
- * or not mpv exists: the hooks, the event subscriptions (a signal, so they
- * need no mpv to be made and catch its first events), and the mirrors the
- * start screen can show with the values mpv will be given.
- *
- * `started` runs once mpv is up, before the first file is handed to it: what
- * the page sets up on a running mpv (its scripts, its timers) and could not set
- * up before.
+ * `started` runs once mpv is up, before the first file is handed to it; `leaving` as it goes.
  */
 export function initPlayer(
   config: PlayerHooks,
@@ -119,25 +98,21 @@ export function initPlayer(
   beforeUnload = leaving ?? null;
   const unlisteners: Array<() => void> = [];
 
-  // Before the options: both the ceiling and the restored volume depend on it,
-  // and a volume saved at 140 must not come back louder than the switch allows.
+  // Before the options: the ceiling and the restored volume depend on it.
   player.amplify = loadAmplify();
   player.loopMode = loadLoopMode();
-  // The volume mpv will be started with, in the mirror from the start: a
-  // control that shows it before the first file shows the right number.
+  // A control that shows it before the first file shows the right number.
   player.volume = savedVolume();
 
-  // An open that reaches mpv by another way than `loadFiles` (a demo, a
-  // developer driver) creates it as well (`$host/mpv`).
+  // An open that reaches mpv by another way than `loadFiles` creates it as well.
   createOnOpen(startPlayer);
 
   unlisteners.push(
     observeProperties(OBSERVED, (ev) => {
       applyProperty(ev);
-      // Outside `applyProperty`, and that is the whole reason the two paths can
-      // share it: this hook is where the *page* acts on a change — flushing a
-      // position, releasing a torrent, resetting the seek probe — and the 1 s
-      // sweep must move a stale mirror without pretending the event happened.
+      // Not in `applyProperty`, which the 1 s sweep shares: this hook is where the page acts on a
+      // change (flushing a position, releasing a torrent), and the sweep must not pretend an event
+      // happened.
       hooks.property?.(ev.name, ev.data as never);
     }),
   );
@@ -150,9 +125,7 @@ export function initPlayer(
         void onLoaded();
         hooks.fileLoaded?.();
       }
-      // A local file that fails to open at least leaves the start screen up.
-      // A URL fails with no trace at all: nothing loads, nothing changes, and
-      // the player looks like it ignored the paste.
+      // A URL that fails leaves no other trace: nothing loads and nothing changes.
       if (event.event === 'end-file' && event.reason === 'error') {
         hooks.loadFailed?.();
       }
@@ -187,13 +160,9 @@ function savedVolume(): number {
 }
 
 /**
- * Create mpv, once: every caller gets the same promise, which says whether
- * there is a player. Called on the first open — as early as the open is known,
- * so that whatever else the open does (a torrent's metadata, the folder's
- * external tracks) runs while mpv starts — and at start when the player was
- * launched with something to play, where it stands where the creation always
- * stood. On the start screen it may have been ended since (`unloadPlayer`),
- * and then this creates it again.
+ * Create mpv, once: every caller gets the same promise, which says whether there is a player.
+ * Called as soon as an open is known, so that the rest of the open (a torrent's metadata, the
+ * folder's external tracks) runs while mpv starts.
  */
 export function startPlayer(): Promise<boolean> {
   wantedAt = performance.now();
@@ -210,11 +179,9 @@ export function startPlayer(): Promise<boolean> {
 }
 
 /**
- * mpv ends while the start screen stands (`mpv-idle.svelte.ts` says when), and
- * the page is where it was before the first open: settings written meanwhile are
- * held, and the next open creates mpv, waiting for this one to be gone. The
- * host carries over what this mpv was told (`carry.rs`). Nothing here waits.
- * `contextOnly` keeps mpv and ends its render context, for measuring.
+ * mpv ends while the start screen stands (`mpv-idle.svelte.ts` says when), and the next open
+ * creates another, waiting for this one to be gone. The host carries over what this mpv was told
+ * (`carry.rs`). `contextOnly` keeps mpv and ends its render context, for measuring.
  */
 export function unloadPlayer(contextOnly = false): void {
   if (!player.ready || !unload(contextOnly) || contextOnly) return;
@@ -232,12 +199,8 @@ const OURS_ALONE = { 'input-media-keys': 'no', 'media-controls': 'no' };
 
 async function createPlayer(): Promise<boolean> {
   const volume = savedVolume();
-  // Where yt-dlp is, if anywhere.
-  // NOT awaited: nothing about starting mpv depends on it, and anything that
-  // does hold up `init` holds up the whole window — a lesson learned the
-  // expensive way when this call still ran `yt-dlp --version` (11 s a go).
-  // The hook reads `ytdl_path` when it runs, not when it loads, so applying the
-  // path a moment later is in time for any link a human could open.
+  // Not awaited: `init` depends on nothing of it, and the hook reads `ytdl_path` when it runs, so a
+  // path applied a moment later is in time.
   void ensureYtdlpPath();
 
   const initialOptions: Record<string, string | number | boolean> = {
@@ -245,135 +208,81 @@ async function createPlayer(): Promise<boolean> {
     'hwdec': 'auto-safe',
     'force-window': 'yes',
     'input-default-bindings': 'no',
-    // mpv's own Now Playing integration is built for mpv.app and under libmpv
-    // is half of itself: a Control Center entry reading "mpv" that never
-    // learns a title or a pause, with buttons that do nothing. Off, so that it
-    // does not compete with the player's own (now-playing.svelte.ts). Its Windows
-    // one, `media-controls`, would be a second entry in the system's controls whose
-    // buttons set mpv's own pause, so the two would answer one press.
+    // Under libmpv mpv's own Now Playing entry never learns a title or a pause, and on Windows its
+    // `media-controls` would answer a press a second time: the player's own is
+    // now-playing.svelte.ts.
     ...OURS_ALONE,
     'osc': 'no',
     'hr-seek': 'yes',
-    // The "HDR output" row's default, Auto, said here rather than left to mpv's own default for the
-    // option: version 2's host reads it to choose between HDR and SDR output (hdr-output.svelte.ts), and
-    // `no` (SDR) is a line the viewer's mpv.conf carries.
+    // Said here rather than left to mpv's default: the host reads it to choose between HDR and SDR
+    // output (hdr-output.svelte.ts), and `no` (SDR) is a line of the viewer's mpv.conf.
     'target-colorspace-hint': 'auto',
-    // Closed captions (eia_608/708) are decoded incrementally — roll-up and
-    // paint-on modes build the on-screen text over many packets — so a seek
-    // into the middle of a caption leaves residue behind. This player seeks far
-    // harder than stock mpv (the scrub pump and drag previews fire a seek as
-    // fast as the file allows), which compounds the residue into captions from
-    // several different scenes stacked on top of each other. mpv's default is
-    // `no`; for us the trade (a subtitle that began before the seek point stays
-    // hidden until the next event) is plainly worth it.
+    // Closed captions (eia_608/708) are built up over many packets, so a seek leaves residue, and a
+    // scrub would stack several scenes' captions. The price: a subtitle that began before the seek
+    // point stays hidden until the next event.
     'sub-clear-on-seek': 'yes',
-    // mpv's default is `exact`, i.e. only a subtitle file named exactly like
-    // the video. Releases that keep subtitles in a `Subs/` subfolder, or name
-    // them `<movie>.rus.srt`, therefore showed none at all.
+    // mpv's default, `exact`, misses `<movie>.rus.srt` and a `Subs/` folder.
     'sub-auto': 'fuzzy',
-    // The second subtitle is drawn by sublines.lua on mpv's OSD, not by the
-    // subtitle renderer, which can only pin it to the frame's top edge
-    // (second-line.ts). mpv still selects it and times it, and reports the
-    // text as `secondary-sub-text`, which the script draws.
+    // The second subtitle is drawn by sublines.lua on mpv's OSD: the renderer can only pin it to
+    // the frame's top edge (second-line.ts). mpv still times it and reports `secondary-sub-text`.
     'secondary-sub-visibility': 'no',
-    // A path list, so the separator is the platform's own. Only the floor:
-    // `pointAtExternalTracks` widens it per folder before each file opens.
+    // Only the floor: `pointAtExternalTracks` widens it per folder before each file opens.
     'sub-file-paths': SUB_DIRS.join(PATH_LIST_SEP),
-    // External dubs, the same way: mpv's default is `no`, so a release that
-    // ships its dub as `<episode>.mka` beside the video had to be added by hand
-    // every episode. `fuzzy` for the reason `sub-auto` is: the file is named
-    // after the episode, with a studio or a language after it.
+    // External dubs: mpv's default is `no`, and they are named after the episode with a studio or a
+    // language behind it.
     'audio-file-auto': 'fuzzy',
-    // Cover art is the web view's to show (audio-screen.svelte.ts). Drawn by
-    // mpv it would be the video: the window took its square shape at its own
-    // size — 250 px for a typical release — and a cover with any other name
-    // than mpv's few never appeared at all.
+    // Cover art is the web view's to show (audio-screen.svelte.ts). Drawn by mpv it would be the
+    // video, and the window would take its shape and size.
     'audio-display': 'no',
-    // mpv's own default is 130; quiet films regularly need more than that —
-    // unless the viewer turned amplification off, and then it is 100.
+    // mpv's own default is 130, too little for quiet films.
     'volume-max': volumeCeiling(),
-    // mpv defaults to zlib level 7, which is a size-first choice that buys
-    // nothing here. Measured on a 4K frame of photographic content (the same
-    // libavcodec PNG encoder mpv uses for screenshots): level 7 took 1.46 s for
-    // 16.4 MB, level 3 took 0.73 s for 16.4 MB — half the wait, identical size.
-    // Level 0 is 0.21 s but 23.8 MB, which is the right trade only for the
-    // throwaway file behind clipboard copy (see CLIPBOARD_SHOT_OPTIONS).
-    // A 10-bit source doubles all of these, because screenshots of it are
-    // written as 16-bit PNG.
+    // mpv's default, zlib level 7, takes 1.46 s for a 4K frame against 0.73 s here, for the same
+    // 16.4 MB. Level 0 (0.21 s, 23.8 MB) is for the throwaway file of a clipboard copy
+    // (CLIPBOARD_SHOT_OPTIONS).
     'screenshot-png-compression': 3,
     'volume': volume,
-    // Explicit rather than inherited. The CLI enables the ytdl hook by default;
-    // for the client API the manual is ambiguous about it, and a feature that
-    // silently depends on which side of that line libmpv falls is not worth the
-    // saved line.
+    // Explicit: the manual is ambiguous about the client API's default.
     'ytdl': 'yes',
-    // The path is not known yet (the probe above runs in the background) and is
-    // applied by `applyYtdlpPath` when it lands. The hook searches PATH on its
-    // own, which a GUI process does not have — so on macOS it would never find
-    // a Homebrew or ~/bin install without us.
+    // The path is applied when it is known (`applyYtdlpPath`). The hook searches PATH by itself,
+    // but a GUI process on macOS has no Homebrew or ~/bin in it.
 
-    // The end of a file has to be a moment we own: the end screen, the "next
-    // episode" countdown and the wrap of a repeating playlist all live there.
-    // mpv's own `yes` stops only on the LAST playlist entry and advances
-    // silently everywhere else, which is exactly the moment we want.
+    // The end of a file is the player's: the end screen, the countdown and a repeating playlist's
+    // wrap live there. `yes` stops only on the last entry and advances silently everywhere else.
     'keep-open': 'always',
     ...loopOptions(player.loopMode),
   };
 
-  // mpv's own log, for the issue report (report.svelte.ts). libmpv writes
-  // nothing anywhere unless asked — `terminal` is off — so without this every
-  // decoder fallback and every refused option is gone the moment it happens.
-  // A file rather than log messages over the plugin: those would cross the
-  // IPC bridge one event per line, and mpv's file writer has a thread of its
-  // own. mpv writes a log file at `debug` whatever `msg-level` says (msg.c
-  // raises every module to at least that while a file is open), truncates it
-  // when it opens it, and a `log-file` in the viewer's mpv.conf wins, as every
-  // line of theirs does.
+  // mpv's own log, for the issue report (report.svelte.ts): libmpv writes nothing unless asked. A
+  // file, not log messages, which would cross into the page one event a line. mpv writes it at
+  // `debug` whatever `msg-level` says and truncates it when it opens it.
   const logFile = await mpvLogPath().catch(() => null);
   if (logFile) initialOptions['log-file'] = logFile;
 
-  // The compiled shaders, kept across sessions as the mpv CLI keeps them.
-  // libmpv has nowhere to put them by default, so every session compiled every
-  // shader afresh on the render thread, and the picture stands still for as
-  // long as that takes: under D3D11 the upscaler's ArtCNN took 12 s the first
-  // time a window grew past its threshold (FXC, ~2.2 s for each of its five
-  // compute passes; measured on an RTX 5080), and 0 s from the cache. A
-  // `gpu-shader-cache-dir` in the viewer's mpv.conf wins, as every line does.
+  // The compiled shaders, kept across sessions; libmpv has no place for them by default. Without
+  // the cache the picture stands still while they compile: 12 s for ArtCNN under D3D11 (RTX 5080).
   const shaderCache = await mpvShaderCacheDir().catch(() => null);
   if (shaderCache) initialOptions['gpu-shader-cache-dir'] = shaderCache;
 
-  // The cache only helps if a shader's source stays the same. Under D3D11
-  // libplacebo has no specialization constants, so it writes every constant
-  // into the source: the linearization it puts into each upscaler pass
-  // (which follows the output's white and black, so moving the window between
-  // an HDR and an SDR display, which moves mpv's target, changes it) and the
-  // scaler weights (which follow the window's size). Each such change was a
-  // new source, a cache miss and the 12 s compile again, with the picture
-  // standing still (a report: every move across displays, then fullscreen on
-  // the new one). As dynamic constants they are uniforms, and the source does
-  // not change. Not on macOS: Vulkan has specialization constants, whose
-  // values are not part of the cached source (measured: the same 37 objects
-  // loaded for an SDR target, an HDR10 one and another size).
+  // libplacebo has no specialization constants under D3D11 and writes every constant into the
+  // source, so a move between an HDR and an SDR display or a new window size would miss the cache
+  // and compile again. As dynamic constants they are uniforms. Not on macOS: Vulkan's
+  // specialization constants are not part of the cached source.
   if (IS_WINDOWS) initialOptions['libplacebo-opts'] = 'dynamic_constants=yes';
 
-  // The font directory is configured before init; changing the option later
-  // triggers mpv's subtitle-renderer refresh after the viewer imports a font.
+  // Before init; changing the option later makes mpv refresh its subtitle renderer.
   const subtitleFontsDir = await subtitleFontsDirHost().catch((e) => {
     console.warn('subtitle_fonts_dir failed:', e);
     return null;
   });
   if (subtitleFontsDir) initialOptions['sub-fonts-dir'] = subtitleFontsDir;
 
-  // The window to draw into, given by us rather than left to the plugin, whose
-  // value for a Windows handle with bit 31 set is negative — and a negative
-  // `wid` makes mpv open a window of its own (issue 67, `mpv_wid` in lib.rs).
-  // The plugin keeps a `wid` it is handed; `null` (macOS) leaves it its own.
+  // The window to draw into, given by us: a handle with bit 31 set must not arrive negative, or mpv
+  // opens a window of its own. `null` (macOS) leaves it to the host.
   const wid = await mpvWid<number | null>().catch(() => null);
   if (wid != null) initialOptions['wid'] = wid;
 
-  // The user's mpv.conf (%APPDATA%/<app>/mpv.conf) goes on top of the defaults,
-  // mpv-style: the last line wins. Kept as a map of its own rather than merged
-  // in place, because it is the half that may be wrong — see `start` below.
+  // The viewer's mpv.conf goes on top, the last line wins. A map of its own, because it is the half
+  // that may be wrong: see `start`.
   let userOptions: Record<string, string> = {};
   try {
     const conf = await userMpvConf();
@@ -384,29 +293,11 @@ async function createPlayer(): Promise<boolean> {
   }
 
   /**
-   * Start mpv, and do not let somebody's mpv.conf be the reason there is no
-   * player.
-   *
-   * mpv refuses an option it does not know, and refuses *initialization* when
-   * it does — so one bad line takes the whole player down. Calling that a typo
-   * misses what actually happens: options are **removed between mpv versions**
-   * (0.41 dropped `--alpha` in favor of `--background`), so a config that
-   * worked for a year stops working on an upgrade the viewer never asked for,
-   * and it takes the player with it.
-   *
-   * The failure is also the worst shape it could be. Nothing crashes: the
-   * window opens, the start screen draws, everything looks alive — and then the
-   * first file hangs for ever on "opening…", because it is being handed to an
-   * mpv that was never initialized. Nothing on screen connects that to a line
-   * in a text file.
-   *
-   * So the viewer's half is dropped and init is retried without it, with mpv's
-   * own message kept: it names the offending option, which is the one thing
-   * needed to fix the file. Our own defaults stay strict — a failure there is a
-   * bug in this file rather than a configuration, and starting anyway would
-   * hide it. Retrying after a failed `init` may itself not be allowed by the
-   * plugin, and that costs nothing: the second failure lands on the same
-   * `initError` the single attempt used to produce.
+   * Start mpv, and do not let the viewer's mpv.conf be the reason there is no player. mpv refuses
+   * to initialize over one option it does not know, and options are removed between its versions;
+   * the window would then open and the first file hang on "opening…". So on a failure init is
+   * retried without the viewer's half, keeping mpv's message, which names the option. Our own
+   * defaults stay strict: a failure there is a bug of this file.
    */
   // This mpv's answers, not those of one that was here before it.
   const refusedBefore = player.confError;
@@ -441,15 +332,11 @@ async function createPlayer(): Promise<boolean> {
 
   if (!(await start())) return false;
   player.ready = true;
-  // Said out loud rather than left in the console: the viewer's settings are
-  // silently not in force, and the alternative to a popup is finding out weeks
-  // later that the subtitle size in that file never applied.
-  // Once: mpv made again after an unload refuses the same line each time.
+  // Said on screen: the viewer's settings are silently not in force. Once: mpv made again after an
+  // unload refuses the same line each time.
   if (player.confError && player.confError !== refusedBefore) showOsd(t('osd.conf_ignored'), { sub: player.confError });
-  // The user's mpv.conf is merged over `initialOptions`, so a `loop-file` line
-  // in it would win — and the repeat button would then be lying about what the
-  // player is doing. A control with its own persisted state has to be the
-  // source of truth for the property behind it, so the mode is re-asserted here.
+  // A `loop-file` line of the viewer's mpv.conf would make the repeat button lie, so the mode,
+  // which is ours to keep, is asserted again.
   applyLoopMode(player.loopMode);
   applyNormalize(loadNormalize());
   applySdrColor(loadSdrColor());
@@ -458,25 +345,18 @@ async function createPlayer(): Promise<boolean> {
     .then(setHdrHint)
     .catch(() => {});
 
-  // mpv sends the initial value of every observed property the moment it is
-  // observed, inside init(). The listeners are in place by then (`initPlayer`
-  // subscribes long before the first open), but nothing queues an event a
-  // listener missed, and a mirror left at its JS default (pause, volume, loop,
-  // vo-configured) stays wrong until the 1 s resync — visibly late. One sweep
-  // now costs nothing and settles it.
+  // mpv sends every property's initial value inside init(), and nothing queues one a listener
+  // missed: a mirror left at its JS default would stay wrong until the 1 s resync.
   void resyncState();
 
-  // The page's own set-up on a running mpv, before the first file reaches it:
-  // the scripts the file is drawn with have to be loaded by then.
+  // The scripts the first file is drawn with have to be loaded before it.
   await afterStart?.().catch((e) => console.warn('after mpv start:', e));
   return true;
 }
 
-/// The files handed to mpv, each with its open and the external tracks waiting for it. `sub-add`
-/// before `file-loaded` fails, so a drop of "movie + subtitles" has to park the subtitles until
-/// the movie is actually open — and they are attached to *that* movie: a `file-loaded` is matched
-/// to its load by the path mpv reports, so an earlier open finishing late does not take a later
-/// open's tracks. The same match tells the announcement module which open's file loaded.
+/// The files handed to mpv, each with its open and the external tracks waiting for it: `sub-add`
+/// before `file-loaded` fails. A `file-loaded` is matched to its load by path, so an earlier open
+/// finishing late does not take a later one's tracks.
 let loads: Load<{ kind: 'sub' | 'audio'; path: string }>[] = [];
 /// More than this many loads in flight means the oldest will never report.
 const LOADS_KEPT = 8;
@@ -491,14 +371,11 @@ async function onLoaded() {
 }
 
 /**
- * **One open plays: the newest.** Every way of opening something to play — a
- * file, a link, a torrent, the history, a room's film, the launch — begins an
- * attempt here, synchronously, before its first await, and checks it after
- * every await (mpv's first start above all, which every open now waits for).
- * A stale one stops before it hands anything to mpv, and lets go of what it
- * acquired that nothing newer has adopted. An open made of steps (a torrent's
- * resolve, then its file) passes its attempt on to `loadFiles` rather than
- * beginning a second one that would make it stale.
+ * **One open plays: the newest.** Every way of opening something to play begins an attempt here,
+ * synchronously, before its first await, and checks it after every await. A stale one hands nothing
+ * to mpv and lets go of what it acquired that nothing newer adopted. An open made of steps (a
+ * torrent's resolve, then its file) passes its attempt on to `loadFiles` rather than beginning a
+ * second one.
  */
 const playOpens = latest();
 /// Audio dropped onto a film, while it waits for the files' lengths (`loadFiles`).
@@ -508,27 +385,24 @@ export const beginOpen = (): Attempt => playOpens.begin();
 export const watchOpens = (): Attempt => playOpens.watch();
 
 /**
- * Several files become an mpv playlist: the first plays, the rest queue.
- * Subtitle and audio files are separated out and attached to the video instead
- * — the whole set usually arrives in one drop. `claim` is the caller's open
- * (`beginOpen`) when this is a step of it; without one, a call that will play
- * something begins its own, and one that only attaches tracks begins none.
- * False when a newer open overtook it before anything reached mpv: a caller
- * with steps after the load (a torrent's season queue) stops there. `play`:
- * audio is to be played whatever plays now, never attached to it (undo
- * bringing a song back over a film). `takeOver`: the file goes on with the film
- * playing now (another stream of a plugin's film), so the pause stays as it is
- * unless it answers `true`: it was the end of the file that paused. It is
- * awaited last, once nothing can overtake this open, to say where.
+ * Several files become an mpv playlist: the first plays, the rest queue. Subtitle and audio files
+ * are attached to the video instead.
+ *
+ * - `claim`: the caller's open (`beginOpen`) when this is a step of it. Without one, a call that
+ *   will play something begins its own; one that only attaches tracks begins none.
+ * - `play`: audio is played whatever plays now, never attached to it.
+ * - `takeOver`: the file goes on with the film playing now (another stream of a plugin's film).
+ *   Awaited last, once nothing can overtake this open, to say where; the pause stays as it is
+ *   unless it answers `true` (it was the end of the file that paused).
+ *
+ * False when a newer open overtook it before anything reached mpv: a caller with steps after the
+ * load stops there.
  */
 export async function loadFiles(paths: string[], claim?: Attempt, play = false, takeOver?: () => Promise<boolean>): Promise<boolean> {
   if (paths.length === 0) return true;
   let run = claim;
-  // mpv is created on the first open: started now, so that it comes up while
-  // the rest of this (the durations of a drop's audio, `beforeLoad`'s look at
-  // the folder) runs, and waited for just before the file is handed over. A
-  // drop of subtitles alone onto the start screen creates it too, harmlessly:
-  // it is said to have nothing to attach to below.
+  // Started now, waited for just before the file is handed over: mpv comes up while the durations
+  // and `beforeLoad` run.
   const ready = startPlayer();
   const videos: string[] = [];
   const subs: string[] = [];
@@ -544,42 +418,31 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false, 
     else videos.push(path);
   }
 
-  // A `.torrent` is a whole session rather than a file to play, so it is
-  // handled here — where a drop is already sorted by extension — instead of at
-  // each of the four entry points (drop, picker, argv, the Apple Event). Only
-  // when nothing else in the drop is playable: a folder holding both a film and
-  // the torrent it came from should play the film, which is the more certain
-  // intent, and only one torrent can be opened at a time anyway.
+  // Only when nothing else in the drop is playable: a folder holding a film and its torrent plays
+  // the film. One torrent is opened at a time.
   if (torrents.length && !videos.length) {
-    // Claimed, and handed on: the torrent's own open waits for mpv in
-    // `addTorrent`, before the session is touched.
+    // The torrent's own open waits for mpv in `addTorrent`.
     run ??= beginOpen();
     hooks.openTorrentFile?.(torrents[0]);
     return true;
   }
 
-  // Audio with nothing to attach it to is a file to play, not a track to add —
-  // dropping an album on an idle player should start it. Nor is a song a dub
-  // for the song playing now: a picture is what a dub is attached to.
+  // Audio with nothing to attach it to is a file to play, and a dub is attached to a picture, never
+  // to a song.
   const playingAudio =
     player.hasFile &&
     (isAudioPath(player.filePath) || (player.tracksOf === player.filePath && player.pictureTracks === 0));
   if (!videos.length && (play || !player.hasFile || playingAudio) && audios.length) {
     videos.push(...audios.splice(0));
   }
-  // Known to play: claimed before any wait. Audio onto a film is decided by
-  // the durations below and claimed then — a dub attached is no open.
+  // Claimed before any wait. Audio onto a film is claimed only once the durations below say it is
+  // no dub.
   if (videos.length) run ??= beginOpen();
-  // Onto a film, an audio file is a dub only if it runs as long as the film —
-  // a song dropped there is music to play, and attaching it swapped the film's
-  // soundtrack for it (issue 62). One song in the drop makes the whole drop
-  // music: a dub attached to the song that replaces the film is no one's intent.
+  // Onto a film, an audio file is a dub only if it runs as long as the film. One song in the drop
+  // makes the whole drop music.
   if (!videos.length && audios.length && player.hasFile) {
-    // Not claimed yet, so nothing makes this drop stale: an open begun while
-    // the lengths are read (they are read from the files) is newer than the
-    // drop, and a song must not replace it nor a dub join it.
-    // Two such drops in a row are told apart by their own order: the later
-    // one decides, whichever lengths come back first.
+    // Not claimed yet, so an open begun while the lengths are read is newer than this drop and
+    // wins. Of two such drops the later one decides, whichever lengths come first.
     const since = run ? null : playOpens.watch();
     const drop = audioDrops.begin();
     const lengths = await audioDurations({ paths: audios }).catch(
@@ -603,20 +466,17 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false, 
   }
 
   const mine = (run ??= beginOpen());
-  // A player that could not be created leaves `player.initError` on screen,
-  // and the open fails here, before `beforeLoad` takes it over (the busy
-  // state, the open's bookkeeping) for a file nothing can play.
+  // A player that could not be created fails the open here, before `beforeLoad` takes it over;
+  // `player.initError` is on screen.
   if (!(await ready)) throw new Error('mpv is not initialized');
   if (mine.stale) return false;
-  // The poster of the file being replaced, from its picture (before-close.ts).
+  // The poster of the film being replaced, from its picture.
   if (player.hasFile) await beforeClose();
-  // The waits of two opens end in any order, and `beforeLoad` writes down the film being left.
+  // `beforeLoad` writes down the film being left, so a stale open must not reach it.
   if (mine.stale) return false;
   await hooks.beforeLoad?.(videos[0], mine);
   if (mine.stale) return false;
-  // A link may be a web page's, which only yt-dlp opens: its path reaches mpv
-  // first. Started with mpv's creation, so this is a wait only for a link opened
-  // at once (the command line, a link at start); a local file never waits.
+  // A link may be a web page's, which only yt-dlp opens: its path reaches mpv first.
   if (videos.some((v) => /^https?:\/\//i.test(v))) {
     await ensureYtdlpPath();
     if (mine.stale) return false;
@@ -626,8 +486,8 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false, 
     plays = await takeOver();
     if (mine.stale) return false;
   }
-  // A plugin's film goes only with its options, the gate's proxy among them: one whose options were let go of
-  // (many openings since) is not fetched by mpv on its own.
+  // A plugin's film goes only with its options, the gate's proxy among them: one whose options were
+  // let go of is not fetched by mpv on its own.
   const own = optionsFor(videos[0]);
   if (own === null && isPluginOpening(videos[0])) throw new Error('a plugin’s film is opened only through the player’s gate');
   loads = [
@@ -643,9 +503,8 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false, 
   ].slice(-LOADS_KEPT);
   noteSubmitted(videos[0], mine);
   hooks.handingOver?.(videos, mine);
-  // A plugin's film carries its own options for the one file: the headers its server wants, its
-  // title, where to start (plugins/sources.ts). Any other file has none. A `referrer` of the viewer's
-  // mpv.conf is not for a plugin's server.
+  // A plugin's film carries its own options for the one file (plugins/sources.ts). A `referrer` of
+  // the viewer's mpv.conf is not for a plugin's server.
   await command('loadfile', own === null ? [videos[0]] : [videos[0], 'replace', '-1', isUserConfKey('referrer') ? `${own},referrer=%0%` : own]);
   for (const p of videos.slice(1)) {
     await command('loadfile', [p, 'append']);
@@ -657,18 +516,12 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false, 
 
 /** File picker for videos. Returns once the selection has been handed to mpv. */
 export async function pickAndLoadFiles() {
-  // An open is under way: mpv is created while the viewer picks, which takes
-  // longer than its start (about 0.4 s to the first frame of a fresh mpv on a
-  // Mac, its video output being made), so the file plays as soon as it is
-  // chosen. A canceled dialog leaves it up, as it always was before.
+  // mpv is created while the viewer picks, so the file plays as soon as it is chosen.
   void startPlayer();
   const sel = await open({
     multiple: true,
     filters: [
-      // `.torrent` rides in the first filter rather than getting one of its own:
-      // it is another way to arrive at a video, and a picker that makes you
-      // choose "видео" or "торренты" before you can see your file is asking you
-      // to classify what you are looking for before you have found it.
+      // In the first filter: a torrent is another way to arrive at a video.
       { name: t('dialog.video'), extensions: [...VIDEO_EXTENSIONS, 'torrent'] },
       { name: t('dialog.all_files'), extensions: ['*'] },
     ],

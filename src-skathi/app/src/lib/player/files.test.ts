@@ -4,8 +4,6 @@ import { AUDIO_EXTENSIONS, hasPicture, isAudioPath, SUBTITLE_EXTENSIONS, VIDEO_E
 
 describe('the extension lists', () => {
   it('are the file associations, so a format is never queued without being associated', () => {
-    // The second half of issue #76: `.rmvb` was in the queue's list and not in
-    // the association's.
     expect(VIDEO_EXTENSIONS).toContain('rmvb');
     expect(VIDEO_EXTENSIONS).toContain('mkv');
     expect(AUDIO_EXTENSIONS).toContain('m4b');
