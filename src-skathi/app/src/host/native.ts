@@ -48,6 +48,10 @@ export interface OptionalCalls {
   takePendingLinks(): string[];
   /** Windows: the process's priority above other programs', or back (priority.rs). */
   raisePriority(on: boolean): void;
+  /** Windows: the graphics cards, the one chosen and the one in use (gpu_choice.rs `state`). */
+  gpuState(): Promise<unknown>;
+  /** Windows: the card of the next start, a key of the list or empty for Automatic; the state after it. */
+  gpuChoose(key: string): Promise<unknown>;
   /** Windows: how many frames of the picture the host has presented since the file began to load. */
   picturePresents(): number;
   /** Whether the process was started with a file to open. */

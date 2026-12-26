@@ -28,6 +28,7 @@ import { output } from './audio-output.svelte';
 import { cast, lastCastSession } from './cast.svelte';
 import { consoleLines, resizeLoopCount, setVerboseConsole } from './console-log';
 import { extensionOf, formatTime } from './format';
+import { graphicsLine } from './gpu-choice';
 import { locale, t } from './i18n.svelte';
 import { REPO_URL } from './links';
 import { isNetworkSource, player, userConfOptionNames } from './player.svelte';
@@ -333,6 +334,8 @@ export async function buildReport(): Promise<Report> {
     const { installed, portable } = collected.copy;
     summary.splice(2, 0, ['Copy', `${installed ? 'installed' : 'not installed'}${portable ? ', portable' : ''}`]);
   }
+  // Windows: a fault that is one card's or one driver's, on a machine with two.
+  if (collected.graphics) summary.push(['Graphics card', graphicsLine(collected.graphics)]);
   // Which plugins are on, by id and version: their code runs beside the player's, so a report says
   // it is there. Nothing a plugin said or showed is in the report.
   const on = plugins.active;
