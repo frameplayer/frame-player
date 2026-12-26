@@ -1,10 +1,8 @@
-//! What a plugin keeps: two stores of named texts, one for this computer and one ready to follow the
-//! viewer to their other devices.
+//! What a plugin keeps: two stores of named texts, one for this computer and one ready to follow the viewer to
+//! their other devices. Separate, because nobody could later tell a plugin's settings from its cache.
 //!
-//! They are separate from the first version on, because nobody could later tell a plugin's settings
-//! from its cache. The synced one also keeps when each value was written and that one was removed:
-//! devices are to be merged name by name, the newest winning, and a removal that left no mark would
-//! be undone by a device that has not heard of it.
+//! The synced one also keeps when each value was written or removed: devices are to be merged name by name, the
+//! newest winning, and a removal without a mark would be undone by a device that has not heard of it.
 use std::collections::BTreeMap;
 use std::path::Path;
 
