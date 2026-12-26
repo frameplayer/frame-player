@@ -1,81 +1,63 @@
-// Menus in windows of their own: Skathi's menu levels (`createMenuLevel`, the layer `SkContextMenu` is
-// built on, so that a level's markup is the page's own). A level is an element of the page that
-// Skathi paints in a borderless window which belongs to the player's: it may pass the player's edges,
-// it never takes the keyboard from it, and Skathi places it (at a point, under an element, beside the
-// row that opened it), flipping and clamping to the work area of the screen it is on.
+// Menus in windows of their own: Skathi's menu levels (`createMenuLevel`). A level is an element of the page
+// that Skathi paints in a borderless window of the player's: it may pass the player's edges, never takes the
+// keyboard, and is placed, flipped and clamped to the work area by Skathi.
 import { bindSubmenuTrigger, createMenuLevel, type SkMenuAim, type SkMenuBackdrop, type SkMenuCloseReason } from '@skathi-native/runtime';
 
 import { count } from './calls';
 import { hostCall, optional } from './native';
 
-/** What is behind a level's page: the system's blur material, nothing, or a fill of the system's. */
 export type PopupBackdrop = Extract<SkMenuBackdrop, 'acrylic' | 'transparent' | 'none'>;
 
-/** One level of a menu: the top one, or a submenu. */
 export interface PopupLevel {
-  /** The top level at that point of the player's window (CSS px), hung from `anchor`'s window. */
+  /** CSS px of the player's window, hung from `anchor`'s window. */
   openAt(anchor: Element, x: number, y: number): void;
-  /** The top level under an element (above it when it does not fit under). */
+  /** Or above it, when it does not fit under. */
   openUnder(anchor: Element): void;
-  /** A submenu beside the row that opens it; `keyboard`: its first row is made the active one. */
+  /** `keyboard`: its first row is made the active one. */
   openBeside(trigger: Element, keyboard: boolean): void;
   close(): void;
-  /** The element Skathi paints as this level, once it is rendered (null when it leaves). */
+  /** The element Skathi paints as this level, null when it leaves. */
   attach(root: HTMLElement | null): void;
 }
 
-/** Why a level closed, in Skathi's words: `close` and `reopen` are the page's doing, the rest the engine's. */
+/** `close` and `reopen` are the page's doing, the rest the engine's. */
 export type PopupCloseReason = SkMenuCloseReason;
 
 let closedAt = -Infinity;
 
-/**
- * A run's view of the levels (dev/menu-drive.ts `trace`): told each step of a level's life as it
- * happens. Null in a viewer's run, where nothing is said.
- */
+/** For a run (dev/menu-drive.ts `trace`): each step of a level's life. Null in a viewer's run. */
 export const popupTrace: { sink: ((line: string) => void) | null } = { sink: null };
 
 /**
- * How a crossed row decides about an open submenu (Skathi's `aim`, argon-chat/skathi#252): `motion` holds it only
- * while the pointer moves toward it, and gives a held pointer that rests on another row that row after 75 ms (what
- * the page did itself through the engine's aim hook before the pin `9d8757e3`: KNOWN-ISSUES 87); `wedge` is the
- * engine's default, a fixed zone with no time in it. A level asks when it opens; a submenu takes its parent's.
+ * How a crossed row decides about an open submenu (KNOWN-ISSUES 87): `motion` holds it only while the pointer
+ * moves toward it, and gives the row under a resting pointer its turn after 75 ms; `wedge` is the engine's
+ * default, a fixed zone with no time in it. A submenu takes its parent's.
  */
 export type PopupAim = Extract<SkMenuAim, 'motion' | 'wedge'>;
 
-/**
- * The submenu's aim, for a run (dev/menu-drive.ts, FPUI_GLASS_MENU_AIM): `trace` has Skathi draw the pointer's path
- * and, under the wedge, the zone it holds a submenu open in, in the owner level; `policy` is the aim above.
- */
+/** For a run (dev/menu-drive.ts, FPUI_GLASS_MENU_AIM): `trace` has Skathi draw the pointer's path and the wedge's zone. */
 export const popupAim: { trace: boolean; policy: PopupAim } = { trace: false, policy: 'motion' };
 
 /**
- * How long ago a level last closed, in ms. Its window is a child of the player's and is taken away
- * after it closes; until it is, a change of the player's window to Skathi's panel or back (always on
- * top over other apps' Spaces, the mini player) holds the main thread for about half a second
- * (macOS, measured: the screen stood still for 400-550 ms after "Mini player" in the menu).
+ * In ms. Until a closed level's window is taken away, a change of the player's window to Skathi's panel or
+ * back (always on top, the mini player) holds the main thread for about half a second (macOS).
  */
 export function popupClosedAgo(): number {
   return performance.now() - closedAt;
 }
 
-/** Whether this host can open a window for a menu at all. */
 export function canPopupMenu(): boolean {
   return typeof (globalThis as Record<string, unknown>).__sk_context_menu_open === 'function';
 }
 
-/**
- * A level. `shown` is told when the level opens (null) and when it closes, with the reason: the page, a
- * press outside every level, Escape, the player's window losing its place in front. The verbose log
- * says it (issue #140).
- */
+/** `shown` is told when the level opens (null) and when it closes, with the reason. */
 export function popupLevel(
   backdrop: () => PopupBackdrop,
   shown: (open: boolean, reason: PopupCloseReason | null) => void,
   name = 'top',
 ): PopupLevel {
   const level = createMenuLevel({
-    // The corner and the shadow stay Skathi's defaults: the system's round corner, a shadow.
+    // The corner and the shadow stay Skathi's defaults.
     appearance: () => ({ backdrop: backdrop() }),
     aim: () => popupAim.policy,
     debugAim: () => popupAim.trace,
@@ -92,8 +74,8 @@ export function popupLevel(
   return {
     openAt(anchor, x, y) {
       count('menu.openAt');
-      // Over an open level the engine takes it down and puts it up at the new point, in this call
-      // (PopupContextMenu's `moving` relies on the same).
+      // Over an open level the engine moves it to the new point, in this call; PopupContextMenu's `moving`
+      // relies on it.
       level.open({ x, y, owner: anchor });
     },
     openUnder(anchor) {
@@ -117,29 +99,23 @@ export function popupLevel(
 }
 
 /**
- * Marks `trigger` as the row that opens a submenu: Skathi then opens it on a hover that rests on the
- * row, on the right arrow and on Enter, and keeps it open while the pointer travels to it. Returns
- * the undoing.
+ * Skathi opens it on a resting hover, on the right arrow and on Enter, and keeps it open while the pointer
+ * travels to it. Returns the undoing.
  */
 export function popupSubmenuTrigger(trigger: HTMLElement, open: (keyboard: boolean) => void): () => void {
   return bindSubmenuTrigger(trigger, ({ keyboard }) => open(keyboard));
 }
 
 /**
- * The system's material behind every open level, shown or hidden. The engine takes a window's backdrop
- * when it makes it and has no call to change it, so the levels that go see-through while a picture
- * slider is dragged ask the host (macOS: the blur view of each popup window; elsewhere nothing
- * happens, and the material stays).
+ * The engine takes a window's backdrop when it makes it, so the levels that go see-through while a picture
+ * slider is dragged ask the host. macOS only; elsewhere the material stays.
  */
 export function popupMaterialShown(shown: boolean): void {
   count('menu.material');
   hostCall(() => optional.popupMaterial?.(shown), undefined);
 }
 
-/**
- * The verbose log's view of the system while a menu is open (macOS: activation changes and the presses the app
- * receives, `menu_watch.m`): `true` as the first level opens, `false` as the last closes. Elsewhere nothing.
- */
+/** For the verbose log (macOS, `menu_watch.m`): `true` as the first level opens, `false` as the last closes. */
 export function popupWatch(open: boolean): void {
   count('menu.watch');
   hostCall(() => optional.menuWatch?.(open), undefined);

@@ -1,7 +1,6 @@
-// A stand-in for `native:mpv` when the payload runs on a stock Skathi workload (no embedder, so no
-// native modules): every call answers what "no mpv, nothing on disk" would. It exists so the same
-// payload can be measured on Windows under the JIT, AOT and the aot-nojit workload, none of which an
-// embedder of the `skathi` crate can select. No video, no events: the start screen and the menus.
+// A stand-in for `native:mpv` when the payload runs on a stock Skathi workload (no embedder, so no native
+// modules): every call answers what "no mpv, nothing on disk" would. No video, no events: the start screen
+// and the menus, for measuring the payload on workloads an embedder cannot select.
 type Value = unknown;
 type State = { verbose: boolean; since: number | null; from_env: boolean };
 

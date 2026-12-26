@@ -1,22 +1,17 @@
-// Files dropped from Finder or Explorer, as the page's `onDragDrop` hears of them: `enter`
-// `{ paths, position }`, `over` `{ position }`, `drop` `{ paths, position }` and `leave`, with
-// `position` in physical px relative to the page. Skathi delivers a native drop as DOM drag events
-// (Skathi's docs/pages/guides/file-drop.md): `preventDefault` on `dragover` accepts it, and
-// `appFiles.getPathForFile` turns a dropped `File`, entry or handle into its absolute path. Nothing
-// here imports Skathi, so the mapping is testable under node.
+// Files dropped from Finder or Explorer, as the page's `onDragDrop` hears of them, `position` in physical px
+// relative to the page. Skathi delivers a native drop as DOM drag events: `preventDefault` on `dragover`
+// accepts it, and `appFiles.getPathForFile` turns a dropped `File` or entry into its path. Nothing here
+// imports Skathi, so the mapping is testable under node.
 
-/** What a dragged file is doing over the window. */
 export type DragDropEvent =
   | { type: 'enter'; paths: string[]; position: { x: number; y: number } }
   | { type: 'over'; position: { x: number; y: number } }
   | { type: 'drop'; paths: string[]; position: { x: number; y: number } }
   | { type: 'leave' };
 
-/** Where the bridge sends them (`dragDrop.emit` of window.ts). */
 export type Emit = (event: DragDropEvent) => unknown;
 export type PathOf = (fileOrEntry: object) => string | null;
 
-/** The part of `DataTransfer` the bridge reads. */
 interface Transfer {
   types: ArrayLike<string> | readonly string[];
   files: ArrayLike<File>;
@@ -25,12 +20,9 @@ interface Transfer {
 }
 
 /**
- * The absolute paths of a drop, in its order. A directory arrives as a zero-length placeholder in
- * `files`; its path is asked of the placeholder first and then of its entry, which Skathi's own
- * tests show answering with the folder's path. The folder goes to the player as it is: v1's
- * `loadFiles` hands any path that is not a subtitle, audio or torrent to mpv's `loadfile`, and mpv
- * opens a folder as a playlist of what is in it — the same as a folder dropped on version 1.
- * Files with no path (made by a script, or the virtual root) are skipped.
+ * The absolute paths of a drop, in its order. A directory arrives as a zero-length placeholder in `files`:
+ * its path is asked of the placeholder, then of its entry. It goes to mpv as it is, which opens a folder as a
+ * playlist. Files with no path (made by a script) are skipped.
  */
 export function dropPaths(dt: Transfer, pathOf: PathOf): string[] {
   const out: string[] = [];
@@ -58,10 +50,7 @@ export function dropPaths(dt: Transfer, pathOf: PathOf): string[] {
 const hasFiles = (dt: Transfer | null | undefined): dt is Transfer =>
   !!dt && Array.from(dt.types as ArrayLike<string>).includes('Files');
 
-/**
- * An element that takes a drop itself: a file input (it accepts drops by default) or a text field.
- * The bridge leaves those to the browser behavior. Nothing in version 1 has one today.
- */
+/** An element that takes a drop itself, left to the browser behavior. */
 function ownsDrop(t: EventTarget | null): boolean {
   const el = t as Element | null;
   if (!el || typeof el.closest !== 'function') return false;
@@ -69,14 +58,12 @@ function ownsDrop(t: EventTarget | null): boolean {
 }
 
 /**
- * Installs the bridge on `target` (the document). Enter, over and leave are watched in the capture
- * phase, before anything in the page: a drag of files is accepted everywhere, as version 1's web
- * view accepted it anywhere in the window. The drop itself is taken in the bubble phase on the same
- * target, so a component that handles a drop and calls `preventDefault` (or stops it) keeps it.
+ * Installs the bridge on `target` (the document); returns the function that removes it. Enter, over and leave
+ * are watched in the capture phase, so a drag of files is accepted everywhere; the drop in the bubble phase,
+ * so a component that handles one and calls `preventDefault` keeps it.
  *
- * Enter and leave fire for every element the pointer crosses; one `enter` is sent on the
- * first, and one `leave` when the count of entered elements is back to zero, so moving over the
- * page's children does not flicker. Returns the function that removes the bridge.
+ * Enter and leave fire for every element the pointer crosses: one `enter` is sent on the first, and one
+ * `leave` when the count is back to zero.
  */
 export function installFileDrop(
   target: EventTarget,
@@ -93,7 +80,7 @@ export function installFileDrop(
     const d = e as DragEvent;
     if (!hasFiles(d.dataTransfer)) return;
     if (depth++ === 0) {
-      // Paths are not readable before the drop on Skathi (its guide), so `enter` carries none.
+      // Skathi gives no paths before the drop.
       void emit({ type: 'enter', paths: [], position: position(d) });
     }
   };
@@ -109,8 +96,8 @@ export function installFileDrop(
     if (!hasFiles(d.dataTransfer) || depth === 0) return;
     if (--depth === 0) void emit({ type: 'leave' });
   };
-  // The count is reset in the capture phase, so a component that stops the drop does not leave
-  // it standing for the next drag.
+  // In the capture phase, so a component that stops the drop does not leave the count standing for the next
+  // drag.
   let had = false;
   const onDropCapture = () => {
     had = depth > 0;
@@ -120,7 +107,6 @@ export function installFileDrop(
     const d = e as DragEvent;
     if (!hasFiles(d.dataTransfer)) return;
     if (d.defaultPrevented || ownsDrop(d.target)) {
-      // Taken by the page: the drag is over all the same.
       if (had) void emit({ type: 'leave' });
       return;
     }

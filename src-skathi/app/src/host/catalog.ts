@@ -1,21 +1,15 @@
-// Feature `catalog`: every call the page's catalog code makes, into the host's `native:catalog`
-// (`src-skathi/src/catalog_module.rs`, over `catalog.rs`): the metadata proxy (trending, search, a
-// title's details), the remote configuration, the release search and a release's `.torrent`. The
-// answers are version 1's commands' results, field for field (snake_case, as version 1's page reads
-// them), and an error is the same short string (`indexer_key`, `indexer_unreachable`, …), so
-// `lib/catalog.svelte.ts` reads them unchanged.
-//
-// How a call is answered: as in `host/torrents.ts`. Each is a request to somebody else's server, so
-// each is *started*: the module's function takes a number and returns at once, and the answer comes
-// as the module's `done` event, `{id, ok, value | error}`; `job` below is that pair as a promise.
+// The page's calls into `native:catalog` (`src-skathi/src/catalog_module.rs`). The answers are version 1's,
+// field for field (snake_case), and an error is a short string (`indexer_key`, `indexer_unreachable`, …).
+// Each is a request to somebody else's server, so it is started and answered by `done`, as in
+// `host/torrents.ts`.
 import { call } from './calls';
 import { catalog } from './native';
 
 type Module = NonNullable<typeof catalog>;
 
 const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (message: string) => void }>();
-// From a random start, not 0: a call the page made before a reload (a release search can wait 45 s)
-// answers into the new page's numbering.
+// From a random start: a call made before a reload (a release search can wait 45 s) answers into the new
+// page's numbering.
 let nextJob = Math.floor(Math.random() * 2 ** 40);
 let listening = false;
 
@@ -31,18 +25,15 @@ function listen(module: Module): void {
   });
 }
 
-/** What a host without the module (a stock workload) refuses a call that has to be answered with. */
+/** A host without the module (a stock workload) refuses with this a call that has to be answered. */
 const ABSENT = 'no catalog in this host';
 
-/**
- * A call the host answers later. `neutral` is what a host without the module answers: a value, or
- * `ABSENT` as a refusal for the calls whose answer the page reads fields of.
- */
+/** A call the host answers later. `neutral` is what a host without the module answers: a value, or `ABSENT` as a refusal. */
 function job<R>(
   id: string,
   start: (module: Module, job: number) => void,
   neutral: unknown = null,
-  /** How long the page waits for `done` before it gives up with `no_answer`; unset, it waits. */
+  /** Then it gives up with `no_answer`; unset, it waits. */
   timeoutMs?: number,
 ): Promise<R> {
   return call(id, () => {
@@ -61,7 +52,6 @@ function job<R>(
         resolve: (value) => settle(() => resolve(value as R)),
         reject: (message) => settle(() => reject(message)),
       });
-      // A late `done` finds nothing waiting and is dropped, as one for a page that reloaded.
       if (timeoutMs !== undefined) timer = setTimeout(() => settle(() => reject(NO_ANSWER)), timeoutMs);
       try {
         start(module, n);
@@ -72,24 +62,20 @@ function job<R>(
   });
 }
 
-/** What a call the host did not answer in time is refused with. */
 export const NO_ANSWER = 'no_answer';
 
 /**
- * The title of a web video from its own site's oEmbed endpoint (YouTube, Vimeo: `oembed.rs`), for the
- * watch history; null for any other site, a failed request, or a host without the module.
+ * The title of a web video from its own site's oEmbed endpoint (`oembed.rs`), for the watch history; null for
+ * any other site or a failed request.
  */
 export function oembedTitle(arg: { url: string }): Promise<string | null> {
   return job<string | null>('catalog.oembedTitle', (m, n) => m.oembedTitle(n, String(arg.url ?? '')));
 }
 
-// ---- Covers (covers.rs) ------------------------------------------------------
-//
-// The start screen's covers: which film or series a file or a torrent is, asked by its name. The host
-// refuses each call itself unless the gate is open (`coverAllow`) and the source may be spoken of
-// (a file or a torrent, not private): the tenth privacy enforcement point.
+// ---- Covers (covers.rs). The host refuses each call itself unless the gate is open (`coverAllow`) and the
+// source may be spoken of (a file or a torrent, not private): the tenth privacy enforcement point.
 
-/** A search result or a title's details, as `catalog.rs` reads a TMDB row. */
+/** As `catalog.rs` reads a TMDB row. */
 export interface CoverItem {
   kind: 'movie' | 'tv';
   id: number;
@@ -112,11 +98,11 @@ export interface CoverDetails extends CoverItem {
   episode_runtime: number | null;
   season: number | null;
   episodes: CoverEpisode[] | null;
-  /** The title's id at IMDb; null when TMDB knows none. */
+  /** Null when TMDB knows none. */
   imdb?: string | null;
 }
 
-/** The gate, as the page combines it: the switch on, the catalog on and not suppressed. */
+/** The switch on, the catalog on and not suppressed. */
 export function coverAllow(arg: { on: boolean }): void {
   void call('catalog.coverAllow', () => catalog?.coverAllow(arg.on)).catch(() => {});
 }
@@ -133,25 +119,25 @@ export function coverDetails(arg: {
 }): Promise<CoverDetails> {
   return job('catalog.coverDetails', (m, n) => m.coverDetails(n, arg), ABSENT);
 }
-/** The TMDB id a `.nfo` beside a local file names; null for none (and on a host without the module). */
+/** Null when none is named. */
 export function coverNfo(arg: { path: string }): Promise<{ kind: 'movie' | 'tv'; id: number } | null> {
   return job('catalog.coverNfo', (m, n) => m.coverNfo(n, arg.path));
 }
 
 // ---- Openings and credits marked by other people (skip_times.rs) -------------
 
-/** One stretch, in seconds of the file, and the database that marked it. */
+/** In seconds of the file. */
 interface SkipMark {
   start: number;
   end: number;
   by: 'introdb' | 'aniskip';
 }
 
-/** Check the open databases when that is due (the host counts the hours): whether a copy here changed. */
+/** Checks the open databases when that is due (the host counts the hours): whether a copy here changed. */
 export function skipTimesRefresh(): Promise<boolean> {
   return job('skipTimes.refresh', (m, n) => m.skipTimesRefresh(n), false);
 }
-/** What they mark for an episode or a film, out of the copies on this machine: nothing is sent. */
+/** Out of the copies on this machine: nothing is sent. */
 export function skipTimesFind(arg: {
   kind: 'movie' | 'tv';
   /** With an anime's entry named, `episode` is counted in that entry and the rest is not read. */
@@ -168,7 +154,6 @@ export function skipTimesFind(arg: {
   return job('skipTimes.find', (m, n) => m.skipTimesFind(n, arg));
 }
 
-/** What the release search is asked. */
 interface ReleaseQuery {
   base: string;
   key: string;
@@ -178,11 +163,10 @@ interface ReleaseQuery {
   season: number | null;
 }
 
-/** `catalog.json` beside the update feed: `{indexer, disabled, notice}`; empty on any failure. */
+/** `catalog.json` beside the update feed; empty on any failure. */
 export function catalogConfig<R>(arg: { url: string }): Promise<R> {
   return job('catalog.config', (m, n) => m.catalogConfig(n, arg.url));
 }
-/** Whether the metadata proxy answers. */
 export function catalogReady<R = boolean>(arg: { proxy: string }): Promise<R> {
   return job('catalog.ready', (m, n) => m.catalogReady(n, arg.proxy), false);
 }
@@ -209,16 +193,14 @@ export function catalogFindUpdate<R>(
   const { knownUrl, knownHash, knownName, knownQuality, ...query } = arg;
   return job('catalog.findUpdate', (m, n) => m.catalogFindUpdate(n, query, { url: knownUrl, hash: knownHash, name: knownName, quality: knownQuality }));
 }
-/** A release's `.torrent` link fetched: `{magnet}`, or `{info_hash, name}` with the metadata cached. */
+/** `{magnet}`, or `{info_hash, name}` with the metadata cached. */
 export function catalogTorrent<R>(arg: { url: string }): Promise<R> {
   return job('catalog.torrent', (m, n) => m.catalogTorrent(n, arg.url), ABSENT);
 }
 
 /**
- * The announcement feed (`announce.rs`, in `native:catalog` with the other requests to a server):
- * `{serial, base, entries, devOrigin, refused}`, the entries for this player out of a verified feed.
- * `version` is the payload's, which the host's own crate does not know. A host without the module
- * answers null: nothing is drawn.
+ * The announcement feed (`announce.rs`): the entries for this player out of a verified feed. `version` is the
+ * payload's, which the host's own crate does not know.
  */
 export interface Announcements {
   serial: number;
@@ -231,63 +213,54 @@ export interface Announcements {
 export function announceCached(arg: { version: string }): Promise<Announcements | null> {
   return job('announce.cached', (m, n) => m.announceCached(n, arg.version));
 }
-/** The feed read from the host; called only while "News and invitations" is on. */
+/** Called only while "News and invitations" is on. */
 export function announceFetch(arg: { version: string }): Promise<Announcements | null> {
   return job('announce.fetch', (m, n) => m.announceFetch(n, arg.version));
 }
-/** An image, a poster or a subtitle file an entry names: its bytes, checked by the host. */
+/** An image, a poster or a subtitle file of an entry, checked by the host. */
 export async function announceMedia(arg: { url: string; sha256: string }): Promise<Uint8Array> {
   const b64 = await job<string>('announce.media', (m, n) => m.announceMedia(n, arg.url, arg.sha256), ABSENT);
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
-/** A daily activity report as it was sent (`activity.rs`): the settings show it whole. */
+/** As it was sent: the settings show it whole. */
 export type ActivityReport = Record<string, string | number | boolean>;
 /**
- * The player is in use: the host reports the day if it has not (`activity.rs`), and answers the last
- * report as it was sent. Called only while the report is on.
+ * The player is in use: the host reports the day if it has not (`activity.rs`), and answers the last report
+ * as it was sent. Called only while the report is on.
  */
 export function activitySeen(arg: { version: string }): Promise<ActivityReport | null> {
   return job('activity.seen', (m, n) => m.activitySeen(n, arg.version));
 }
 /**
- * Whether the daily report may be made, told at the start and at every change: the host holds back a
- * report it was already handed. `fresh`: this installation was first started by a version that counts.
+ * Told at the start and at every change: the host holds back a report it was already handed. `fresh`: this
+ * installation was first started by a version that counts.
  */
 export function activityAllow(arg: { on: boolean; fresh: boolean }): Promise<void> {
   return call('activity.allow', () => catalog?.activityAllow(arg.on, arg.fresh));
 }
-/** The last activity report as it was sent, without a request. */
+/** Without a request. */
 export function activityLast(): Promise<ActivityReport | null> {
   return job('activity.last', (m, n) => m.activityLast(n));
 }
 
-/**
- * Whether crash reports are written and sent (`crash.rs`). The host keeps this switch, not the page: a
- * player that panics as it starts never gets to ask.
- */
+/** The host keeps this switch (`crash.rs`): a player that panics as it starts never gets to ask the page. */
 export function crashEnabled(): Promise<boolean> {
   return call('crash.enabled', () => catalog?.crashEnabled() ?? true);
 }
-/** The switch pressed. Answers what it is now, which is not `on` when it could not be written down. */
+/** Answers what it is now, which is not `on` when it could not be written down. */
 export function crashEnable(on: boolean): Promise<boolean> {
   return call('crash.enable', () => catalog?.crashEnable(on) ?? on);
 }
 
 /**
- * A problem report or a feature request, sent to the player's own intake (`feedback.rs`, in
- * `native:catalog` because that is the module whose calls are requests to a server). `body` is the
- * JSON the dialog built from what the viewer read; the answer is the short id they can quote, and an
- * error one of `too_many`, `too_large`, `refused`, `unreachable`, `unconfirmed`, or `no_answer` when
- * the host said nothing in `FEEDBACK_WAIT_MS`.
+ * A problem report or a feature request, sent to the player's own intake (`feedback.rs`). `body` is the JSON
+ * the dialog built from what the viewer read; the answer is the short id they can quote, and an error one of
+ * `too_many`, `too_large`, `refused`, `unreachable`, `unconfirmed`, or `no_answer`.
  */
 export function feedbackSend(arg: { body: string }): Promise<{ id: string }> {
   return job('feedback.send', (m, n) => m.feedbackSend(n, arg.body), ABSENT, FEEDBACK_WAIT_MS);
 }
 
-/**
- * The host gives a report 45 s (`feedback.rs`, packing and the whole request) and answers with its
- * own word; the page waits a little longer, so that a send is never "Sending…" for ever even when
- * no answer comes at all.
- */
+/** A little over the 45 s the host gives a report, so that a send is never "Sending…" for ever. */
 export const FEEDBACK_WAIT_MS = 60_000;

@@ -1,6 +1,5 @@
-// The window, as the page uses it. Sizes and positions cross in physical pixels, the unit the
-// page's geometry is written in (a size it wants in CSS px is a `LogicalSize`); Skathi's
-// `appWindow` works in CSS px, and the conversion is here.
+// The window, as the page uses it. Sizes and positions cross in physical pixels (a size in CSS px is a
+// `LogicalSize`); Skathi's `appWindow` works in CSS px, and the conversion is here.
 import { call, count } from './calls';
 import { signal } from './events';
 import { installFileDrop, type DragDropEvent } from './file-drop';
@@ -45,7 +44,7 @@ export type ResizeDirection = 'North' | 'NorthEast' | 'East' | 'SouthEast' | 'So
 export const ProgressBarStatus = { None: 'none', Normal: 'normal', Paused: 'paused' } as const;
 export type ProgressBarStatus = (typeof ProgressBarStatus)[keyof typeof ProgressBarStatus];
 
-/** The page's progress (0..100) as Skathi takes it (0..1); a state without one stays without. */
+/** The page's 0..100 as Skathi's 0..1. */
 function progressForSkathi(state: { status?: ProgressBarStatus; progress?: number }): {
   status?: ProgressBarStatus;
   progress?: number;
@@ -59,26 +58,20 @@ const physical = (r: { width: number; height: number }) =>
 const physicalAt = (r: { x: number; y: number }) =>
   new PhysicalPosition(Math.round(r.x * appWindow.scaleFactor), Math.round(r.y * appWindow.scaleFactor));
 /**
- * The player's window's frame in CSS px. On a Mac the host's (`windowFrame`): Skathi's `getBounds()` answers the
- * window whose frame is being committed, and in a click on a menu's row that is the menu's own window, so the
- * mini player kept the menu's frame (an upright 256x395 where the menu stood) as the one to go back to, and the
- * way out by any route went there and then grew past the screen's edge (the owner, beta.73).
+ * The player's window's frame in CSS px. On a Mac the host's (`windowFrame`): Skathi's `getBounds()` answers
+ * the window whose frame is being committed, and in a click on a menu's row that is the menu's (KNOWN-ISSUES
+ * 76).
  */
 function ownBounds(): { x: number; y: number; width: number; height: number } {
   const own = typeof optional.windowFrame === 'function' ? hostCall(() => optional.windowFrame?.() ?? null, null) : null;
   return own ?? appWindow.getBounds();
 }
-/** A size in CSS px. */
 function logical(size: PhysicalSize | LogicalSize): { width: number; height: number } {
   const k = size.unit === 'physical' ? 1 / appWindow.scaleFactor : 1;
   return { width: size.width * k, height: size.height * k };
 }
 
-/**
- * The screen the page is on, as `window.screen` describes it: Skathi has no list of displays.
- * TODO(skathi-api): the display's own name and origin (today `main` at 0,0 whichever it is) once
- * Skathi reports displays (0.10 does not: `screen` is all there is; argon-chat/skathi#189).
- */
+/** As `window.screen` describes it. TODO(skathi-api): the display's own name and origin (`main` at 0,0 whichever it is). */
 export function currentMonitor(): Promise<Monitor | null> {
   return call('window.currentMonitor', () => {
     const k = appWindow.scaleFactor;
@@ -97,30 +90,16 @@ export function currentMonitor(): Promise<Monitor | null> {
 }
 
 /**
- * What the page asks of the window's size waits while fullscreen owns that size on macOS: from the page's
- * request to the end of the way out, either kind.
+ * What the page asks of the window's size waits while fullscreen owns that size on macOS, from the page's
+ * request to the end of the way out (KNOWN-ISSUES 40).
  *
- * The limits (`setMinSize`, `shapeLock`): Skathi fits the window to its limits
- * whenever one of them changes, unless the window is fullscreen by its style mask, and fullscreen without a
- * Space never is (nor is a Space's window once its way out has begun). The page does change them there: its
- * check of whether the picture's shape can be held on this screen (window-prefs `holdShape`) runs 40 ms after
- * the request and reads the window's outer size beside `innerWidth`, which is a page frame older; in the
- * 12-32 ms in which one is fullscreen's and the other the window's (measured), a window under about 813x455
- * leaves no room for the shape's smallest size, the hold is lifted, and it is put back on the way out. Each of
- * the two calls then resized the window to the picture's shape at the width it had: 1728x723 at the top of the
- * screen for a 2.39:1 picture, with the black under it, and 1725x723 again after the window had come back to
- * its own frame (5 of 7 entries from the smallest window by hand in 2.0.0-beta.41; in process, with the
- * request 20 ms late, 10 of 12 round trips from the smallest window and none of 6 from a larger one).
- * So the latest value of each limit waits until the window is its own again, and is applied then only if it is
- * not what the window already has: the pair above cancels out, and a shape that did change in fullscreen
- * reaches the window after it.
+ * Limits (`setMinSize`, `shapeLock`): Skathi fits the window to them whenever one changes, unless it is
+ * fullscreen by its style mask, which fullscreen without a Space never is. The latest value of each is
+ * applied once the window is its own again, and only if it is not what the window already has. A size or a
+ * position waits the same way, in the order asked.
  *
- * A size or a position (`setSize`, `setPosition`: the mini player entered from fullscreen) waits the same
- * way, in the order asked. A glide (`frameGlide`) is not carried out at all: `isFullscreen` answers
- * the state the window is heading to, so a picture that changed shape in fullscreen is fitted the moment the
- * way out begins, to the area of a window that is still the screen's, and the window grew to the screen 80 ms
- * after it was back (measured: 766x320 to 1368x997). The page is told the window is another's to finish, as
- * for a glide a pinch took over; the new shape then reaches the window through its hold, at the width it has.
+ * A glide (`frameGlide`) is not carried out at all: it was worked out from a window that is still the
+ * screen's. The new shape then reaches the window through its hold.
  */
 type LimitKind = 'min' | 'max' | 'aspect';
 const limitsNow: Partial<Record<LimitKind, string>> = {};
@@ -132,11 +111,11 @@ function whenWindowOwn(run: () => void, limit?: LimitKind, value = '') {
     if (limit) limitsNow[limit] = value;
     return run();
   }
-  // The latest value of a limit, at the place of the latest request for it.
+  // At the place of the latest request for it.
   if (limit) for (let i = sizeHeld.length - 1; i >= 0; i--) if (sizeHeld[i].limit === limit) sizeHeld.splice(i, 1);
   sizeHeld.push({ limit, value, run });
   sizeFree = 0;
-  // Two looks 50 ms apart with the window its own: Skathi's viewport is then the window's too.
+  // Skathi's viewport is then the window's too.
   sizeTimer ??= setInterval(() => {
     if (fsOwnsSize()) sizeFree = 0;
     else if (++sizeFree >= 2) {
@@ -162,16 +141,14 @@ function setLimit(kind: LimitKind, value: unknown) {
   );
 }
 
-// FPUI_GLASS_WINLOG=1: every call of the page's that sizes the window or sets its limits, with what the page
-// knew of the window as it made it, on the native clock. The names in the lines are the ones the
-// measurement scripts were written against.
+// FPUI_GLASS_WINLOG=1: every call of the page's that sizes the window or sets its limits, on the native
+// clock. The measurement scripts read these names.
 const winLog = hostCall(() => mpv.glassEnv('FPUI_GLASS_WINLOG') !== '', false);
 function logWin(cmd: string, a: unknown) {
   if (!winLog) return;
   const b = appWindow.getBounds();
   console.log(`[win] ${cmd} ${JSON.stringify(a)} t=${mpv.glassMs().toFixed(1)} inner ${window.innerWidth}x${window.innerHeight} bounds ${b.x},${b.y} ${b.width}x${b.height} avail ${screen.availWidth}x${screen.availHeight} target ${fsTarget()} pending ${macPendingNow()} max ${appWindow.isMaximized()}`);
 }
-/** A size or position in the log as it has always been printed. */
 const logged = (v: PhysicalSize | LogicalSize | PhysicalPosition) => {
   const { unit, ...rest } = v;
   return { [unit === 'physical' ? 'Physical' : 'Logical']: rest };
@@ -182,14 +159,10 @@ const moved = signal<PhysicalPosition>();
 const focusChanged = signal<boolean>();
 const closeRequested = signal<void>();
 
-/** Files dragged over the window; `connectWindowEvents` feeds it (file-drop.ts). */
 export const dragDrop = signal<DragDropEvent>();
 export type { DragDropEvent };
 
-/**
- * Skathi's window events into the page's subscriptions. Once, at start (`shell/start.ts`): from then
- * on a request to close is the page's to carry out (`onCloseRequested`).
- */
+/** Once, at start (`shell/start.ts`): from then on a request to close is the page's to carry out (`onCloseRequested`). */
 export function connectWindowEvents(): void {
   appWindow.addEventListener('resize', () => resized.emit(physical({ width: window.innerWidth, height: window.innerHeight })));
   appWindow.addEventListener('move', () => moved.emit(physicalAt(appWindow.getBounds())));
@@ -204,7 +177,7 @@ export function connectWindowEvents(): void {
 
 export const mainWindow = {
   scaleFactor: () => call('window.scaleFactor', () => appWindow.scaleFactor),
-  // On macOS `getContentBounds()` is the whole frame, title bar included; the viewport is the client.
+  // On macOS `getContentBounds()` is the whole frame, title bar included.
   innerSize: () => call('window.innerSize', () => physical({ width: window.innerWidth, height: window.innerHeight })),
   outerSize: () => call('window.outerSize', () => physical(ownBounds())),
   outerPosition: () => call('window.outerPosition', () => physicalAt(ownBounds())),
@@ -236,22 +209,19 @@ export const mainWindow = {
     }),
   setFullscreen: (on: boolean) => call('window.setFullscreen', () => setFullscreen(!!on) ?? undefined),
   /**
-   * A drag asked for by an in-process pointer event (the `ptr:` step of the test hooks) has no system
-   * event behind it for the system to follow: it is counted and not started. True: the host follows the pointer
-   * itself, so the page gets the release and none of the moves before it.
+   * A drag asked for by an in-process pointer event (the `ptr:` step of the test hooks) has no system event
+   * behind it: it is not started. True: the host follows the pointer itself, and the page gets the release
+   * and none of the moves before it.
    */
   startDragging: () =>
     call('window.startDragging', () => {
       if ((globalThis as Record<string, unknown>).__fpDragDry) return false;
-      // The mini player is moved by the host on a Mac: past the screen's edge the system's drag would tile it.
+      // On a Mac the host moves the mini player: past the screen's edge the system's drag would tile it.
       const ours = hostCall(() => optional.miniDrag?.() ?? 0, 0);
       if (ours === 0) appWindow.startDragging();
       return ours === 2;
     }),
-  /**
-   * The system's sizing loop from the page's 5 px strips inside the edge. macOS draws no strips (AppKit
-   * resizes from the frame); Skathi says once it has no such call.
-   */
+  /** From the page's 5 px strips inside the edge. macOS draws none: AppKit resizes from the frame. */
   startResizeDragging: (direction: ResizeDirection) =>
     call('window.startResizeDragging', () =>
       appWindow.startResizeDragging((String(direction ?? '') || undefined) as Parameters<typeof appWindow.startResizeDragging>[0]),
@@ -269,18 +239,14 @@ export const mainWindow = {
       const v = { x: position.x * k, y: position.y * k };
       whenWindowOwn(() => appWindow.setBounds({ x: v.x, y: v.y }));
     }),
-  /** A run-time limit on the content area; `null` lifts it. */
+  /** `null` lifts it. */
   setMinSize: (size: PhysicalSize | LogicalSize | null) =>
     call('window.setMinSize', () => {
       logWin('set_min_size', size ? logged(size) : size);
       const v = size ? logical(size) : null;
       setLimit('min', v && v.width && v.height ? { width: v.width, height: v.height } : null);
     }),
-  /**
-   * Progress on the taskbar button (and, were it called on a Mac, a bar across the Dock icon): Skathi's
-   * `appWindow.setProgressBar`, behind the Cargo feature `badge` of the `skathi` crate. `progress` is the page's
-   * 0..100; Skathi's is 0..1 and anything above 1 is a full bar.
-   */
+  /** On the taskbar button (the Cargo feature `badge` of the `skathi` crate). */
   setProgressBar: (state: { status?: ProgressBarStatus; progress?: number }) =>
     call('window.setProgressBar', () => {
       appWindow.setProgressBar(progressForSkathi(state));
@@ -288,10 +254,7 @@ export const mainWindow = {
   onResized: (handler: (size: PhysicalSize) => void) => resized.on(handler),
   onMoved: (handler: (position: PhysicalPosition) => void) => moved.on(handler),
   onFocusChanged: (handler: (focused: boolean) => void) => focusChanged.on(handler),
-  /**
-   * The window was asked to close (its button, the system). The handler runs first, and the window
-   * closes when it returns or its promise ends.
-   */
+  /** The handler runs first, and the window closes when its promise ends. */
   onCloseRequested: (handler: () => void | Promise<void>) =>
     closeRequested.on(() => {
       void (async () => {
@@ -299,27 +262,24 @@ export const mainWindow = {
         await mainWindow.destroy();
       })();
     }),
-  /** Files dragged from Finder or Explorer over the window, and dropped on it. */
   onDragDrop: (handler: (event: DragDropEvent) => void) => dragDrop.on(handler),
 };
 export type MainWindow = typeof mainWindow;
 
-/** The last pointer position the page saw, for `windowButtons` (CSS px, viewport). */
+/** For `windowButtons` (CSS px, viewport). */
 const pointer = { x: -1, y: -1 };
 
 /**
- * The pinch, as version 1's native monitor split it (macos_chrome.rs): a plain pinch resizes the
- * window when `pinchMode` says so; ⌥+pinch, and a pinch the player keeps for the zoom, go on
- * to its `wheel` handler. Skathi delivers a trackpad pinch as a cancelable `wheel` with `ctrlKey`, the
- * modifiers kept, `GestureEvent`s first; a physical Ctrl+wheel sets `ctrlKey` too but has no gesture,
- * so the last gesture event tells the two apart. Scale per event = exp(-deltaY / 100).
+ * A plain pinch resizes the window when `pinchMode` says so; ⌥+pinch, and a pinch the player keeps for the
+ * zoom, go on to its `wheel` handler. Skathi delivers a pinch as a cancelable `wheel` with `ctrlKey` after a
+ * `GestureEvent`; a physical Ctrl+wheel has no gesture, which tells the two apart.
  *
- * On macOS this listener is not the path any more: the host takes the gesture (`pinchMode`
- * below), because every step here scales bounds that are a frame or more old (pinch.rs).
+ * On macOS the host takes the gesture instead (`pinchMode` below): every step here scales bounds that are a
+ * frame or more old (pinch.rs).
  */
 const pinch = { resize: false, gestureAt: -1e9 };
 
-/** The page-side listeners the functions below read: the pointer's place, and the pinch. Once, at start. */
+/** Once, at start. */
 export function connectWindowInput(): void {
   addEventListener('pointermove', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; }, { capture: true, passive: true });
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) {
@@ -340,10 +300,7 @@ export function connectWindowInput(): void {
   }, { capture: true, passive: false });
 }
 
-/**
- * The picture's shape held through a drag of any edge or corner (0 by 0 lifts it). Skathi holds it on
- * both systems; the host adds nothing.
- */
+/** Through a drag of any edge or corner (0 by 0 lifts it). */
 export function windowShapeLock(shape: { width: number; height: number }): Promise<void> {
   return call('window.shapeLock', () => {
     logWin('window_shape_lock', shape);
@@ -353,12 +310,9 @@ export function windowShapeLock(shape: { width: number; height: number }): Promi
 }
 
 /**
- * The keyboard across the mini player's way in and out (macOS): `begin` as the way starts notes whether this
- * application has it, `end`, once the window is swapped (Skathi's panel in or out), gives it to the window the
- * player is in now. The panel does not activate the application, and the window it gives the picture back to
- * got no keys while another application was the active one (the owner, beta.74). `begin` answers whether
- * there is anything to give at the end; false where the host has no such call (Windows, where the window is
- * the same one throughout).
+ * The keyboard across the mini player's way in and out (macOS, KNOWN-ISSUES 86): `begin` notes whether this
+ * application has it, `end`, once the window is swapped, gives it to the window the player is in now. `begin`
+ * answers whether there is anything to give at the end.
  */
 export function windowPlayerKeys(what: 'begin' | 'end'): boolean {
   count('window.playerKeys');
@@ -366,38 +320,34 @@ export function windowPlayerKeys(what: 'begin' | 'end'): boolean {
 }
 
 /**
- * The page's idle rule has hidden the cursor (`chrome.cursorHidden`). On macOS AppKit may put the arrow back over
- * `cursor: none` with no move of the mouse (its cursor-rectangle passes), so the host hides it as a key press does,
- * "hidden until the mouse moves", and only where the pointer rests over the player's key
- * window with nothing of ours or another application's above it (fullscreen.m `fpui_cursor_rest`). The next
- * mouse move brings the cursor back, as the setting wants. False where it did not hide it, or the host lacks
- * the call (Windows, where `cursor: none` is enough).
+ * macOS: AppKit may put the arrow back over `cursor: none` with no move of the mouse, so the host hides it
+ * "until the mouse moves", only where the pointer rests over the player's key window with nothing above it
+ * (fullscreen.m `fpui_cursor_rest`, KNOWN-ISSUES 105). False where it did not.
  */
 export function windowCursorRest(): boolean {
   count('window.cursorRest');
   return hostCall(() => optional.cursorRest?.() ?? false, false);
 }
 
-/** With `alwaysOnTop`, which the mini player sets beside it, the window floats over other apps' fullscreen Spaces. */
+/** With `alwaysOnTop`, over other apps' fullscreen Spaces. */
 export function windowFloatOverFullscreen(arg: { on: boolean }): Promise<void> {
   return call('window.floatOverFullscreen', () => {
     appWindow.visibleOnAllWorkspaces = !!arg.on;
   });
 }
 
-// FPUI_GLASS_GLIDE_END=timer: a glide answers when its duration is over, as it did until KNOWN-ISSUES 59, for
-// measuring against: the shape's hold then reaches a window that is still moving.
+// FPUI_GLASS_GLIDE_END=timer: a glide answers when its duration is over, for measuring against (KNOWN-ISSUES
+// 59).
 const glideByTimer = hostCall(() => mpv.glassEnv('FPUI_GLASS_GLIDE_END') === 'timer', false);
 
-// FPUI_GLASS_FIT_EXACT=0: the frame's border read as the outer size less the viewport and a fit's two sides rounded each
-// on its own, as before KNOWN-ISSUES 109, for measuring against.
+// FPUI_GLASS_FIT_EXACT=0: the border read as the outer size less the viewport and a fit's two sides rounded
+// each on its own, for measuring against (KNOWN-ISSUES 109).
 const fitInexact = hostCall(() => mpv.glassEnv('FPUI_GLASS_FIT_EXACT') === '0', false);
 
 /**
- * What the window's frame has outside its client area, physical px, as the host reads it (Windows: the invisible
- * border, `GetWindowRect` less `GetClientRect`), or null where the host has no such call (macOS), the window is
- * minimized or maximized, or `FPUI_GLASS_FIT_EXACT=0`. Read from the page, the outer size less the viewport (`innerSize`)
- * is a pixel off at 150 %: the viewport is the page's root box, in CSS px, rounded back to whole physical ones.
+ * What the window's frame has outside its client area, physical px, as the host reads it (Windows: the
+ * invisible border); null on macOS, or while minimized or maximized. The outer size less the viewport is a
+ * pixel off at 150 %: the viewport is rounded from CSS px.
  */
 export function windowBorder(): { w: number; h: number } | null {
   count('window.border');
@@ -407,18 +357,15 @@ export function windowBorder(): { w: number; h: number } | null {
 }
 
 /**
- * The sides of the window's screen it may stand past out of sight: no Dock or taskbar there and no other screen. A
- * host without the call cannot tell whether a screen is there, so neither side is.
+ * The sides of the window's screen it may stand past out of sight: no Dock, taskbar or other screen there. A
+ * host without the call cannot tell.
  */
 export function windowOpenEdges(): { left: boolean; right: boolean } {
   count('window.openEdges');
   return hostCall(() => optional.screenEdges?.() ?? null, null) ?? { left: false, right: false };
 }
 
-/**
- * The window moved, its size kept, past the screen's edge too. Not `mainWindow.setPosition`: on Windows Skathi's
- * `setBounds` keeps a window inside the work area. Nothing where the host lacks the call.
- */
+/** Past the screen's edge too: on Windows Skathi's `setBounds` keeps a window inside the work area. */
 export function windowPlace(position: PhysicalPosition): void {
   count('window.place');
   const k = appWindow.scaleFactor;
@@ -426,23 +373,22 @@ export function windowPlace(position: PhysicalPosition): void {
 }
 
 /**
- * What the window is now. The mini player is not arranged by a drag to a screen's edge (half the screen) on either
- * system. Its tab past the edge may be narrower than Windows lets a window with its menu be, and has no edges to
- * resize by on a Mac.
+ * The mini player is not arranged by a drag to a screen's edge. Its tab may be narrower than Windows lets a
+ * window with its menu be, and has no edges to resize by on a Mac.
  */
 export function windowRole(role: 'window' | 'mini' | 'tab'): void {
   count('window.role');
   hostCall(() => optional.windowRole?.(role), undefined);
 }
 
-/** A fit's height follows its width as the shape's hold rounds it (KNOWN-ISSUES 109); off under `FPUI_GLASS_FIT_EXACT=0`. */
+/** A fit's height follows its width as the shape's hold rounds it (KNOWN-ISSUES 109). */
 export function windowFitLocked(): boolean {
   return !fitInexact;
 }
 
 /**
- * The end of an animated `setBounds`: the window read every few ms from the end of the duration until it
- * has the size asked for or rests (`glideEnd`). Fullscreen taking the window ends the wait at once.
+ * The window read every few ms from the end of the duration until it has the size asked for or rests
+ * (`glideEnd`). Fullscreen taking the window ends the wait at once.
  */
 function glideLanded(asked: { width: number; height: number }, ms: number): Promise<boolean> {
   const from = performance.now(), due = from + ms;
@@ -451,7 +397,7 @@ function glideLanded(asked: { width: number; height: number }, ms: number): Prom
     const look = () => {
       if (fsOwnsSize()) return done(true);
       const b = appWindow.getBounds();
-      // A rest is read from its first and its last sample: the ones between are not kept.
+      // A rest is read from its first and its last sample.
       const same = (g?: GlideSample) => !!g && g.width === b.width && g.height === b.height;
       if (same(samples[samples.length - 1]) && same(samples[samples.length - 2])) samples[samples.length - 1].at = performance.now();
       else samples.push({ at: performance.now(), width: b.width, height: b.height });
@@ -465,23 +411,19 @@ function glideLanded(asked: { width: number; height: number }, ms: number): Prom
 }
 
 /**
- * The window's frame taken to a rectangle (physical px), over `ms` when that is not 0. Answers `true`
- * once the window is there, as version 1's command did: at the animation's real end, which is later than
- * `ms` (`glideLanded`), and not before, because what the page does next (the shape's hold) is fitted by
- * Skathi to the window as it is at that moment.
+ * The window's frame taken to a rectangle (physical px), over `ms`. Answers at the animation's real end,
+ * later than `ms` (`glideLanded`): the shape's hold that comes next is fitted by Skathi to the window as it
+ * is at that moment.
  */
 export function windowFrameGlide(to: { x: number; y: number; width: number; height: number; ms: number }): Promise<boolean> {
   return call('window.frameGlide', () => {
     logWin('window_frame_glide', to);
-    // Fullscreen has the window (`whenWindowOwn`): the frame asked for was worked out from its size.
+    // The frame asked for was worked out from fullscreen's size (`whenWindowOwn`).
     if (fsOwnsSize()) return true;
-    // The page's frame is the window's, in physical px. Version 1's window has no title bar, and its
-    // fallback is `setSize` (the content) plus `setPosition` (the frame's corner), so the target is
-    // the content size with this window's chrome added back, as that fallback would land.
+    // The target is the content size with this window's chrome added back.
     const k = appWindow.scaleFactor, b = ownBounds();
-    // Windows: the window has no title bar, and `getBounds()` is larger than
-    // the viewport by the invisible resize border, which `setBounds` does not take back: adding
-    // it grew the window by 14.67 px on every file (measured). No chrome is added there.
+    // Windows: no title bar, and `getBounds()` is larger than the viewport by the invisible border, which
+    // `setBounds` does not take back: adding it would grow the window by 14.67 px on every file.
     const mac = !IS_WINDOWS;
     const chromeW = mac ? b.width - window.innerWidth : 0, chromeH = mac ? b.height - window.innerHeight : 0;
     const ms = Number(to.ms) || 0;
@@ -496,20 +438,17 @@ export function windowFrameGlide(to: { x: number; y: number; width: number; heig
 }
 
 /**
- * The mini player's way in or out as one animated change of the window's frame (the host's morph.rs): the window
- * is stepped from its frame to `to` once per display frame over `ms`, with mpv's last picture held and scaled
- * with it and the page's views hidden, so only the picture shows, at its shape, every frame. Physical px as the
- * rest of this module. `corner`: `x` and `y` are not used, the frame goes to the bottom right corner of the
- * visible frame of the screen the window is on, `pad` CSS px in; either way the host keeps it inside its
- * screen's visible frame. `grow`: the picture is drawn at the size the window ends at from the start (the way
- * out). `ease`: `"out"` moves the frame from the first step and lets it settle at the end (the fit to a picture's
- * shape, whose new film already stands beside bars in the old window), `"past"` does too and is not kept inside the
- * screen (the mini player put away past its edge), `"back"` is its way back from there (on a Mac both stretch the held
- * picture over the window, the tab being of another shape), told to the host for this way alone (`morphEase`; a host
- * without it eases in and out, as it does without the word). `started` runs once the picture is held and the page
- * hidden, before the first step: what the page lays out from then on is first seen at the end. Answers the frame the window went to once it is there, or null
- * where the host does not take it (on Windows: a route other than the video layer, a box that is not the whole
- * window, `FPUI_MORPH=0`) or fullscreen has the window: the caller takes the frame in one call.
+ * The mini player's way in or out as one animated change of the frame (morph.rs), with mpv's last picture
+ * held and scaled and the page's views hidden. Physical px. `corner`: to the bottom right corner of the
+ * screen's visible frame, `pad` CSS px in, `x` and `y` unused. `grow`: the picture is drawn at the size the
+ * window ends at from the start (the way out).
+ *
+ * `ease`: `"out"` moves from the first step and settles (the fit to a picture's shape), `"past"` does too and
+ * may end past the screen's edge (the mini player put away), `"back"` is the way back from there.
+ *
+ * `started` runs once the picture is held and the page hidden: what the page lays out from then on is first
+ * seen at the end. Answers the frame, or null where the host does not take it or fullscreen has the window:
+ * the caller takes the frame in one call.
  */
 export function windowMorph(to: {
   x: number;
@@ -537,7 +476,7 @@ export function windowMorph(to: {
     if (!r) return null;
     const at = { x: Math.round(r.x * k), y: Math.round(r.y * k), width: Math.round(r.width * k), height: Math.round(r.height * k) };
     started?.();
-    // Polled on a timer, not on page frames: the page is hidden while the way runs.
+    // On a timer: the page is hidden while the way runs, and has no frames.
     const from = performance.now();
     return new Promise<typeof at>((done) => {
       const look = () => {
@@ -551,34 +490,28 @@ export function windowMorph(to: {
   });
 }
 
-/** The radius of the window's corners, in CSS px; 0 for square ones. macOS only: Windows rounds its windows itself. */
+/** In CSS px; 0 for square ones. macOS only: Windows rounds its windows itself. */
 export function windowCorners(radius: number): Promise<void> {
   return call('window.corners', () => mpv.windowCorners?.(radius));
 }
 
 /**
- * The cursor chosen again for where the pointer rests, after the page changed what a box under it asks for
- * (Onboarding.svelte's shield). Windows only: the host repeats the pointer's last move to the window.
+ * The cursor chosen again after the page changed what a box under a resting pointer asks for
+ * (Onboarding.svelte's shield). Windows only: the host repeats the pointer's last move.
  */
 export function windowPointerRefresh(): Promise<void> {
   return call('window.pointerRefresh', () => optional.pointerRefresh?.());
 }
 
-/**
- * Whether this host says when a picture that is loading is on screen (`windowPictureShown`). Windows;
- * the macOS host has no count, the answer is no and nothing waits.
- */
+/** Whether this host says when a loading picture is on screen (`windowPictureShown`). Not on macOS. */
 export function windowPictureGate(): Promise<boolean> {
   return call('window.pictureGate', () => typeof optional.picturePresents === 'function' && IS_WINDOWS);
 }
 
-/** The start's cover, when a start has one (`shell/start-cover.ts`): `gone` ends when it is off. */
+/** `gone` ends when it is off (`shell/start-cover.ts`). */
 export const startCover: { gone: Promise<void> } = { gone: Promise.resolve() };
 
-/**
- * The moment a loading picture is on screen: the start's cover gone and the first frame of the file
- * presented, or 3 s. The demo's sound waits for it (demo.svelte.ts).
- */
+/** The start's cover gone and the first frame of the file presented, or 3 s. The demo's sound waits for it (demo.svelte.ts). */
 export function windowPictureShown(): Promise<void> {
   return call('window.pictureShown', () => {
     const presents = () => hostCall(() => optional.picturePresents?.() ?? 1, 1);
@@ -595,7 +528,7 @@ export function windowPictureShown(): Promise<void> {
 
 /**
  * The demo's backdrop is laid out in the window, so a fullscreen transition scales its held frame about the
- * middle (macOS, live_resize.rs `similar_hold`). No such call on Windows, whose transition is another.
+ * middle (macOS, live_resize.rs `similar_hold`).
  */
 export function windowPictureLaidOut(arg: { unit: number }): Promise<void> {
   return call('window.pictureLaidOut', () => optional.fsLaidOut?.(Number(arg.unit) || 0));
@@ -603,51 +536,45 @@ export function windowPictureLaidOut(arg: { unit: number }): Promise<void> {
 
 /**
  * Whether the picture may follow the window by itself through a live resize: a film filling the window does
- * (macOS: the video's view is sized by the system in the window's own step, child.rs `live_follow`); the mini
- * player keeps the page's placement. No such call on Windows.
+ * (macOS, child.rs `live_follow`); the mini player keeps the page's placement.
  */
 export function windowPictureFollows(arg: { on: boolean }): Promise<void> {
   return call('window.pictureFollows', () => optional.pictureFollows?.(!!arg.on));
 }
 
 /**
- * While a television plays, no frame of mpv's is shown in the window. The page draws the casting screen's
- * ground over the picture (shell/Root.svelte); macOS also covers the picture natively, because a fullscreen
- * transition there hides the page's view and shows the video layer alone (child.rs `set_covered`), and draws
- * the same ground there: `glow` is the accent (`#rrggbb`) and `strength` its alpha at the glow's middle.
- * The start screen is the other case (`ground`, its base `#rrggbb`): the layer still holds the last film's
- * frame, and a plain cover of the start screen's color stands in for the page through the transition.
- * Windows keeps the page drawn through its transition, so the page's ground is enough there for the casting
- * screen (a call with `ground` empty is ignored); with `ground` the host covers the window in that color
- * through the one-step fullscreen change (`fsPicture`) until the page has presented a frame at the new size,
- * Skathi's last frame at the old size being shown from the window's corner until then (windows/mpv.rs `ground_show`).
+ * A cover over mpv's picture. macOS: a fullscreen transition hides the page's view and shows the video layer
+ * alone (child.rs `set_covered`), so while a television plays the casting screen's ground is drawn there too:
+ * `glow` is the accent (`#rrggbb`), `strength` its alpha at the middle. With `ground`, the start screen's
+ * base color stands over the last film's frame.
+ *
+ * Windows takes only `ground`: through the one-step fullscreen change (`fsPicture`) the host covers the
+ * window in it until the page has presented a frame at the new size (windows/mpv.rs `ground_show`).
  */
 export function windowPictureCovered(arg: { on: boolean; glow: string; strength: number; ground?: string }): Promise<void> {
   return call('window.pictureCovered', () => optional.pictureCovered?.(!!arg.on, arg.glow, arg.strength, arg.ground ?? ''));
 }
 
 /**
- * macOS: what the next `windowPictureCovered` with a `ground` draws over that color, a picture `width` across and
- * stretched over the window: its pixels as `rrggbb` one after another, the audio screen's blurred cover. Empty: the
- * color alone. A host without the call (Windows) has the color.
+ * macOS: what the next `windowPictureCovered` with a `ground` draws over that color: a picture `width`
+ * across, stretched over the window, `rrggbb` after `rrggbb` (the audio screen's blurred cover). Empty: the
+ * color alone.
  */
 export function windowPictureWash(arg: { width: number; pixels: string }): Promise<void> {
   return call('window.pictureWash', () => optional.pictureWash?.(arg.width, arg.pixels));
 }
 
 /**
- * Feature `nativeVideoWindow`: refused, so `Curtain.svelte` draws the dark. That is the right path here
- * rather than a fallback: mpv draws into a box in the page's own tree, so a fill over it lands in the
- * same frame as the window's size, which version 1's web view could not do.
+ * Refused, so `Curtain.svelte` draws the dark. The right path here: mpv draws into the page's own tree, so a
+ * fill over it lands in the same frame as the window's size.
  */
 export function windowVideoFade<R = void>(_fade: { to: number; ms: number }): Promise<R> {
   return notYet('nativeVideoWindow', 'window.videoFade', refuse('no native video view: the curtain draws the dark'));
 }
 
 /**
- * The traffic lights shown or hidden with the idle interface, with the 150 ms fade version 1 has. The answer
- * is whether the pointer is on them now, which the page cannot see itself: the last pointer position
- * the page saw, against the buttons' rectangle read before the change.
+ * The traffic lights with the idle interface, over a 150 ms fade. Answers whether the pointer is on them now:
+ * the last position the page saw, against the rectangle read before the change.
  */
 export function windowButtons(arg: { visible: boolean }): Promise<boolean> {
   return call('window.buttons', () => {
@@ -658,7 +585,7 @@ export function windowButtons(arg: { visible: boolean }): Promise<boolean> {
   });
 }
 
-/** macOS enters fullscreen through here (chrome.svelte.ts); `true` says it is handled. */
+/** `true` says it is handled. */
 export function windowEnterFullscreen(): Promise<boolean> {
   return call('window.enterFullscreen', () => {
     void setFullscreen(true);
@@ -666,17 +593,15 @@ export function windowEnterFullscreen(): Promise<boolean> {
   });
 }
 
-/** Feature `fullscreenMask`. */
 export function windowFullscreenMask<R = void>(): Promise<R> {
   return notYet('fullscreenMask', 'window.fullscreenMask');
 }
 
 /**
- * Whether a plain pinch is the window's size, and the most of the screen's visible area it may grow to
- * each way (`maxShare`, the mini player's; none when left out), and whether the edges of the screen a
- * gesture begins at are kept on the way down too (`holdEdges`, the mini player's corner). macOS: the host takes the gesture itself
- * before Skathi sees it (pinch.rs). Where the host has no such call, or says no (`FPUI_PINCH=page`), the `wheel`
- * listener above resizes the window, and leaves ⌥+pinch and Ctrl+wheel to the page's zoom.
+ * Whether a plain pinch is the window's size; `maxShare`: the most of the screen's visible area it may grow
+ * to each way; `holdEdges`: the edges a gesture begins at are kept on the way down too (both the mini
+ * player's). macOS: the host takes the gesture before Skathi sees it (pinch.rs); where it does not
+ * (`FPUI_PINCH=page`), the `wheel` listener above resizes the window.
  */
 export function windowPinchMode(arg: { resize: boolean; maxShare?: number; holdEdges?: boolean }): Promise<void> {
   return call('window.pinchMode', () => {
@@ -685,7 +610,7 @@ export function windowPinchMode(arg: { resize: boolean; maxShare?: number; holdE
   });
 }
 
-/** What the page does with version 1's veil window. */
+/** Version 1's. */
 export interface Veil {
   setPosition(position: PhysicalPosition): Promise<void>;
   setSize(size: PhysicalSize): Promise<void>;
@@ -694,33 +619,32 @@ export interface Veil {
   hide(): Promise<void>;
 }
 
-/** Feature `veilWindow`: none to find. */
+/** None to find. */
 export function veilWindow<R = Veil | null>(): Promise<R> {
   return notYet('veilWindow', 'window.veil');
 }
 
-/** Feature `veilWindow`: the color it would take. */
 export function setVeilColor(_color: string): Promise<void> {
   return notYet('veilWindow', 'window.veilColor');
 }
 
-/** macOS: the View menu's check marks for the window settings, which the page owns (app_menu.rs); nothing elsewhere. */
+/** macOS: the View menu's check marks, which the page owns (app_menu.rs). */
 export function syncWindowMenu(checks: { remember: boolean; fitToVideo: boolean; videoSize: unknown; alwaysOnTop: boolean; snapMini: boolean }): Promise<void> {
   return call('window.syncMenu', () => {
     optional.appMenuChecks?.(!!checks.remember, !!checks.fitToVideo, !!checks.videoSize, !!checks.alwaysOnTop, !!checks.snapMini);
   });
 }
 
-/** macOS: a live resize by the pointer began (`true`) or ended; the host feeds it (`connectHostEvents`). */
+/** macOS: by the pointer. */
 export const windowResizing = signal<boolean>();
 export function onWindowResizing(handler: (on: boolean) => void): () => void {
   return windowResizing.on(handler);
 }
 
 /**
- * macOS: through a trackpad scroll, whether the fingers are on it (`true`) or lifted (scroll_phase.rs, AppKit's
- * `NSEvent.phase`): no `wheel` arrives while they rest, so a pause cannot be told from the end without it. A
- * mouse wheel and the momentum after lifting report nothing; Windows reports nothing.
+ * macOS: through a trackpad scroll, whether the fingers are on it (scroll_phase.rs): no `wheel` arrives while
+ * they rest, so a pause cannot be told from the end without it. A mouse wheel and the momentum report
+ * nothing.
  */
 export function onScrollPhase(handler: (fingersDown: boolean) => void): () => void {
   count('window.onScrollPhase');

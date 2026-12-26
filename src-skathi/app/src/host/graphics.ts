@@ -1,5 +1,5 @@
-// Windows: which graphics card the player draws and decodes on (`src/windows/gpu_choice.rs`). The host reads the
-// choice before there is a page, so it is kept by the host and holds from the next start. A Mac has no such call.
+// Windows: which graphics card the player draws and decodes on (`src/windows/gpu_choice.rs`). The host reads
+// the choice before there is a page, so it holds from the next start.
 import { call } from './calls';
 import { optional } from './native';
 
@@ -11,15 +11,16 @@ export interface GraphicsCard {
 }
 
 export interface GraphicsCards {
-  /** The cards in the machine, without the software renderers. */
+  /** Without the software renderers. */
   cards: GraphicsCard[];
-  /** The viewer's choice, null for Automatic. One that is not in `cards` is away. */
+  /** Null for Automatic. One that is not in `cards` is away. */
   chosen: GraphicsCard | null;
-  /** The name of the card in use; null for the moment a lost one is replaced. */
+  /** Null for the moment a lost one is replaced. */
   active: string | null;
-  /** Its key among `cards`. */
   activeKey: string | null;
-  /** Why the card in use is not the chosen one: not there at the start, the last start on it failed, a failed start could not be known of (the data folder takes no file), or it could not be used. */
+  /** Why the card in use is not the chosen one: `missing` at the start, the last start on it `crashed`,
+   *  `unguarded` (a failed start could not be known of: the data folder takes no file), or it could not be
+   *  used (`failed`). */
   problem: 'missing' | 'crashed' | 'unguarded' | 'failed' | null;
   /** A restart would draw on another card than the one in use. */
   restart: boolean;
@@ -48,12 +49,12 @@ function clean(raw: unknown): GraphicsCards | null {
   };
 }
 
-/** The cards and the choice; null where the host has none to offer. */
+/** Null where the host has none to offer. */
 export function graphicsCards(): Promise<GraphicsCards | null> {
   return call('graphics.cards', async () => clean(await optional.gpuState?.()));
 }
 
-/** The card of the next start, null for Automatic. What `graphicsCards` says after it. */
+/** Null for Automatic. Answers what `graphicsCards` says after it. */
 export function chooseGraphicsCard(key: string | null): Promise<GraphicsCards | null> {
   return call('graphics.choose', async () => clean(await optional.gpuChoose?.(key ?? '')));
 }
