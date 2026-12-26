@@ -1,22 +1,11 @@
 /**
- * The update, as the title bar's button shows it: "Update 2.0.0-beta.N", then "Downloading update N%"
- * filling as it lands and "Preparing update…", then "Restart to update". A download the player started
- * by itself shows the same badge: the viewer sees an update is on its way long before the restart is
- * offered, instead of a button appearing out of nowhere at the end.
+ * The update, as the title bar's button shows it: "Update 2.0.0-beta.N", then its download, then "Restart to
+ * update". The host does the work (`src-skathi/src/update.rs`, through `$host/updater`) and checks the feed's
+ * signature.
  *
- * The host does the work (`src-skathi/src/update.rs`, through `$host/updater`): an installed copy
- * reads its platform's Velopack feed, checks the feed's ed25519 signature before believing a word of
- * it, downloads the release (a delta when there is one from this version; Velopack checks every
- * package against the feed's SHA-256), and on the restart hands it to Velopack's updater, which waits
- * for the player to close, swaps it in and starts the new version.
- *
- * Version 1 downloaded and installed in one press. Here the download and the restart are two:
- * a film keeps playing while the update downloads, and the viewer chooses when to restart. The
- * resume snapshot is written just before the restart, so the new version opens the same file at the
- * same place.
- *
- * A copy macOS cannot let replace itself (run from the disk image, or translocated by Gatekeeper) is
- * still told that an update exists; pressing the button says to move the player to Applications.
+ * The download and the restart are two: a film keeps playing while the update downloads. The resume snapshot is
+ * written just before the restart. A copy macOS cannot let replace itself (run from the disk image, or translocated
+ * by Gatekeeper) is still told that an update exists, and the button says to move the player to Applications.
  */
 
 import { costlyConnection, onConnectionBetter } from '$host/network';
@@ -33,18 +22,17 @@ export interface Waiting {
   body?: string | null;
 }
 
-/** What the title bar shows for a state of the host's. */
 export interface Shown {
   available: Waiting | null;
   percent: number | null;
-  /** Every byte is in; the host is patching and checking it, with no percent to show. */
+  /** Every byte is in; the host is patching and checking it. */
   preparing: boolean;
   ready: boolean;
 }
 
 /**
- * The host's state as the button shows it. A failed download leaves the release announced, so the
- * button offers it again; a failed check announces nothing.
+ * The host's state as the button shows it. A failed download leaves the release announced; a failed check announces
+ * nothing.
  */
 export function shown(s: UpdateState, before: Waiting | null): Shown {
   const waiting = s.version ? { version: s.version, body: s.notes } : null;
@@ -68,7 +56,7 @@ export function shown(s: UpdateState, before: Waiting | null): Shown {
 export interface Quietly {
   /** Settings → About, "Download updates automatically". */
   auto: boolean;
-  /** macOS: this copy cannot replace itself (the disk image), so a download would wait for nothing. */
+  /** macOS: this copy cannot replace itself. */
   blocked: boolean;
   /** Windows: a portable copy. */
   portable: boolean;
@@ -77,9 +65,7 @@ export interface Quietly {
 }
 
 /**
- * A release found is downloaded in the background, so that only the restart is left to press,
- * unless the viewer turned that off, the connection costs money, or the copy is one that is not
- * updated in place. Then the button offers the release and a press downloads it, as before.
+ * Whether a release found is downloaded in the background. Otherwise the button offers it and a press downloads it.
  */
 export function quietDownload(q: Quietly): boolean {
   return q.auto && !q.blocked && !q.portable && !q.costly;
@@ -96,32 +82,26 @@ function readAuto(): boolean {
 }
 
 class Updater {
-  /// Settings → About: a release found is downloaded without asking. On by default.
+  /// Settings → About.
   auto = $state(readAuto());
-  /// A release is waiting, or null. Shown as the button in the title bar.
   available = $state<Waiting | null>(null);
-  /// Download progress, or null when nothing is downloading.
   percent = $state<number | null>(null);
-  /// The download is in and being prepared (the delta patched, the package checked).
   preparing = $state(false);
-  /// Downloaded: the button restarts the player into it.
   ready = $state(false);
   /// macOS: why this copy cannot replace itself, or null.
   blocked = $state<string | null>(null);
   /// Windows: a portable copy.
   portable = $state(false);
-  /// Settings → About: a check asked for by hand is under way, and what the last one answered.
+  /// Settings → About: a check asked for by hand, and what the last one answered.
   checking = $state(false);
   checked = $state<CheckAnswer | null>(null);
 }
 
-/** What a check asked for by hand says (Settings → About). */
 export type CheckAnswer = 'latest' | 'found' | 'failed';
 
-/** The answer of one check, as the settings row says it: a release found, none, or the feed not read. */
+/** The answer of one check, as the settings row says it. */
 export function checkAnswer(s: UpdateState | null, available: Waiting | null): CheckAnswer {
-  // The feed was not read by this check: the host was asked during another (`waitChecked`) and it
-  // did not end, or the check itself failed. A release found earlier is still offered by its button.
+  // The feed was not read by this check. A release found earlier is still offered by its button.
   if (!s || s.phase === 'checking' || s.phase === 'failed') return 'failed';
   return available ? 'found' : 'latest';
 }
@@ -138,7 +118,6 @@ function take(s: UpdateState) {
   updater.portable = s.portable;
 }
 
-/** The button's release, or null: shown from the moment it is found, its download's progress included. */
 export function offered(): Waiting | null {
   return updater.available;
 }
@@ -153,20 +132,18 @@ export function setAutoDownload(on: boolean) {
   if (on) void checkForUpdate();
 }
 
-/// Ask the feed whether there is a newer release, and download it in the background when
-/// [`quietDownload`] allows. Nothing changes while a download runs or one is waiting for the restart:
-/// the host answers with that state instead of checking again.
+/// Ask the feed whether there is a newer release. While a download runs, or one is waiting for the restart, the
+/// host answers with that state instead.
 export async function checkForUpdate() {
   const s = await check();
   if (s) await downloadQuietly(s);
 }
 
-/// The check under way, shared by whoever asks meanwhile: a press during the check at launch gets
-/// that check's own answer of the feed, not a later state of the host's (a download that failed after
-/// it is a `failed` too).
+/// The check under way, shared by whoever asks meanwhile: a press gets that check's own answer, not a later state
+/// of the host's.
 let inFlight: Promise<UpdateState | null> | null = null;
 
-/// One check of the feed, shown; null when the host could not be asked.
+/// Null when the host could not be asked.
 function check(): Promise<UpdateState | null> {
   inFlight ??= (async () => {
     try {
@@ -183,10 +160,7 @@ function check(): Promise<UpdateState | null> {
   return inFlight;
 }
 
-/**
- * The settings row's button: a check now, answered on the row as soon as the feed is read. A
- * release found is then downloaded as one found by the check at launch would be.
- */
+/** The settings row's button: a check now, answered on the row as soon as the feed is read. */
 export async function checkNow() {
   if (updater.checking) return;
   updater.checking = true;
@@ -204,8 +178,7 @@ export async function checkNow() {
 /// How long a press waits for a check already under way (the one at launch) to end.
 const CHECK_WAIT_MS = 30_000;
 
-/// Should the host still answer `checking` (a check it began otherwise), the press waits for that read
-/// to end, so that the row does not say "latest" before the feed has been read.
+/// Should the host still answer `checking`, the press waits for that read to end.
 async function waitChecked(s: UpdateState | null): Promise<UpdateState | null> {
   const until = Date.now() + CHECK_WAIT_MS;
   while (s?.phase === 'checking' && Date.now() < until) {
@@ -225,8 +198,8 @@ async function downloadQuietly(s: UpdateState) {
   if (!quietDownload({ auto: updater.auto, blocked: !!s.blocked, portable: s.portable, costly: costlyConnection() })) return;
   try {
     const end = await follow(await updateDownload());
-    // Failed: the button offers the release, and the next check (or the network coming back) tries
-    // again. Nothing is said: the viewer asked for nothing.
+    // Failed: the next check, or the network coming back, tries again. The viewer asked for nothing, so nothing is
+    // said.
     if (end.phase !== 'ready') console.warn('background update download failed:', end.error);
   } catch (e) {
     updater.percent = null;
@@ -238,7 +211,7 @@ async function downloadQuietly(s: UpdateState) {
 /** How often the host's state is read while the download runs. */
 const POLL_MS = 250;
 
-/** Reads the host's state until the download ends, showing it as it goes; the state at the end. */
+/** Reads the host's state until the download ends, showing it as it goes. */
 async function follow(s: UpdateState): Promise<UpdateState> {
   while (downloading(s)) {
     take(s);
@@ -249,10 +222,7 @@ async function follow(s: UpdateState): Promise<UpdateState> {
   return s;
 }
 
-/**
- * Checks again when the network comes back or stops being costly (a background download that
- * failed, or one held back on a metered connection). Returns the unsubscribe.
- */
+/** Checks again when the network comes back or stops being costly. Returns the unsubscribe. */
 export function watchConnection(): () => void {
   return onConnectionBetter(() => void checkForUpdate());
 }

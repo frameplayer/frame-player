@@ -1,11 +1,7 @@
 /**
- * Zoom into a region of the video (Ctrl+wheel, or the wheel alone where it is
- * set to zoom) and pan around it (a drag, or two fingers on a trackpad).
- *
- * Mirrors of mpv's video-zoom / video-pan-x / video-pan-y. The three have to
- * land in one frame or the picture jerks near the edges, which is why they go
- * through a Lua handler on mpv's core thread — even back-to-back property sets
- * from outside let the VO redraw in between.
+ * Zoom into a region of the video and pan around it: mirrors of mpv's video-zoom / video-pan-x / video-pan-y. The
+ * three have to land in one frame or the picture jerks near the edges, so they go through a Lua handler on mpv's
+ * core thread: back-to-back property sets let the VO redraw in between.
  */
 
 import { zoomPan } from '$host/mpv';
@@ -27,7 +23,7 @@ export function markZoomLuaLoaded(loaded = true) {
   luaOk = loaded;
 }
 
-/** Is the video magnified? Decides whether a video drag pans or moves the window. */
+/** Decides whether a video drag pans or moves the window. */
 export function isZoomed(): boolean {
   return zoomZ > 0.0001;
 }
@@ -42,9 +38,7 @@ function baseSize(): { w: number; h: number } | null {
 }
 
 /**
- * Pan within the content: the video covers the window on the axis where it is
- * larger and stays centered on the axis where it is smaller, so no black bars
- * appear.
+ * Pan within the content: the video covers the window on the axis where it is larger and stays centered on the other.
  */
 function clampPan() {
   const base = baseSize();
@@ -62,15 +56,11 @@ function applyZoomPan() {
   const x = Math.round(panX * 1e6) / 1e6;
   const y = Math.round(panY * 1e6) / 1e6;
   if (luaOk) {
-    // The zoompan.lua handler applies all three properties on mpv's core thread
-    // — the only genuinely atomic path (no intermediate frame, which is what
-    // made the picture jerk near the edges). Specifically -to (addressed to the
-    // script): a broadcast script-message also reaches the plugin's own client,
-    // whose wrapper crashes serializing client-message (an AV in ucrtbase).
+    // The only atomic path. Addressed to the script, never a broadcast script-message.
     void command('script-message-to', ['zoompan', 'zoompan', String(z), String(x), String(y)]);
     return;
   }
-  // fallback: three property sets in a row from Rust (microsecond gaps)
+  // Fallback: three property sets in a row, not atomic.
   void zoomPan({ z, x, y }).catch(() => {
     void setProperty('video-zoom', z);
     void setProperty('video-pan-x', x);

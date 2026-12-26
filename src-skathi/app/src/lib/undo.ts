@@ -1,11 +1,9 @@
 /**
- * Undo and redo: back to where playback was before the last seek, and back to the film that was
- * playing before another one was opened over it.
+ * Undo and redo: back to where playback was before the last seek, and to the film that was playing before another
+ * one was opened over it (`undo-log.ts`, `undo-stack.ts`).
  *
- * What there is to take back is written down by `undo-log.ts` and ordered by `undo-stack.ts`. Here
- * an entry is carried out the way the viewer would have done it by hand: a seek through `playback`,
- * so that a television, a room and a room's host-only rule have their say, and a film through the
- * ordinary open, so that resuming, tracks, the queue and the privacy rules apply to it.
+ * An entry is carried out as the viewer would have done it by hand: a seek through `playback`, so that a television
+ * and a room have their say, and a film through the ordinary open, so that the queue and the privacy rules apply.
  */
 
 import { setProperty } from '$host/mpv';
@@ -27,22 +25,20 @@ import { sourceId } from './source';
 import { type Film, filmFailures, restoresFilm, undoForgets, undoStack, whereNow } from './undo-log';
 import type { FilmEntry, UndoDir } from './undo-stack';
 
-// What the viewer had forgotten is not to be brought back by a key either: these fire for a card
-// forgotten, a torrent deleted, a folder excluded and a history cleared.
+// What the viewer had forgotten is not to be brought back by a key either.
 onStoresDropped((matches) => forget(matches));
 onRecentCleared(() => forget(null));
 
-/// The film undo is bringing back, until it is up. A press meanwhile does nothing: the place it
-/// would start from is neither film's.
+/// The film undo is bringing back, until it is up. A press meanwhile does nothing.
 let bringing: Attempt | null = null;
-/// How long the keys wait for a film handed to mpv to come up. A stream may take longer.
+/// How long the keys wait for a film handed to mpv to come up.
 const UP_WAIT_MS = 5000;
 const UP_POLL_MS = 50;
 
 /// The place of the film being brought back, until it is up.
 let place: { id: string; drop: () => void } | null = null;
 
-/** A film already on its way still opens, as one picked from a card would, but from its beginning. */
+/** A film already on its way still opens, but from its beginning. */
 function forget(matches: ((id: string) => boolean) | null) {
   undoForgets(matches);
   if (place && (!matches || matches(place.id))) place.drop();
@@ -86,8 +82,7 @@ async function bringBack(dir: UndoDir, entry: FilmEntry<Film>) {
   const failures = filmFailures();
   const run = beginOpen();
   bringing = run;
-  // The entry moves when the film is handed to mpv (`noteFilmOpened`): until then the one playing
-  // plays on, and a newer open leaves everything as it was.
+  // The entry moves when the film is handed to mpv (`noteFilmOpened`): a newer open leaves everything as it was.
   restoresFilm(run, dir, entry);
   if (film.announcement) markAnnouncementSource(film.path, run);
   let pos = film.pos;
@@ -99,12 +94,12 @@ async function bringBack(dir: UndoDir, entry: FilmEntry<Film>) {
     const result = await reopenSource(film, run);
     if (result !== 'opened') {
       letGo?.();
-      // Said already. Out of the way, so that the next press reaches what came before it.
+      // Out of the way, so that the next press reaches what came before it.
       if (result === 'failed') undoStack.remove(entry);
       return;
     }
-    // The loader starts playback once the whole queue is handed over, and a local film is up and
-    // paused by `applyResume` before that.
+    // The loader starts playback once the whole queue is handed over; a local film is up and paused by
+    // `applyResume` before that.
     if (film.paused && !run.stale && player.filePath && isIt(player.filePath)) void setProperty('pause', true);
     const until = Date.now() + UP_WAIT_MS;
     while (!run.stale && filmFailures() === failures && Date.now() < until && whereNow()?.id !== film.id) await new Promise((r) => setTimeout(r, UP_POLL_MS));
@@ -112,7 +107,7 @@ async function bringBack(dir: UndoDir, entry: FilmEntry<Film>) {
     if (bringing === run) bringing = null;
     if (place === mine) place = null;
   }
-  // A film mpv gave up on has been said. The one it replaced is a redo away, where it was left.
+  // A film mpv gave up on has been said.
   if (run.stale || filmFailures() !== failures) return;
   void sayOnceShown(from, isIt, () =>
     showOsd(t(dir === 'undo' ? 'osd.undo_film' : 'osd.redo_film', { title: film.title }), pos === null ? {} : { sub: formatTime(pos) }),
