@@ -6,12 +6,23 @@ permissions:
   contents: read
 jobs:
   loop:
+    name: ${{ matrix.name }}
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        heap: [dump, dump2, live, live2]
+        include:
+          - { name: page-all-1thread, page: 1, args: '--test-threads=1' }
+          - { name: page-every, page: 1, args: 'every_way' }
+          - { name: page-halving, page: 1, args: 'a_halving' }
+          - { name: page-steps, page: 1, args: 'the_steps' }
+          - { name: page-whatcard, page: 1, args: 'what_the_card' }
+          - { name: plain-all-1thread, page: 0, args: '--test-threads=1' }
+          - { name: plain-every, page: 0, args: 'every_way' }
+          - { name: plain-halving, page: 0, args: 'a_halving' }
+          - { name: plain-steps, page: 0, args: 'the_steps' }
+          - { name: plain-all, page: 0, args: '' }
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
@@ -26,38 +37,31 @@ jobs:
           $name = Split-Path $exe -Leaf
           $out = "$env:RUNNER_TEMP\out"; $dumps = "$env:RUNNER_TEMP\dumps"
           mkdir $out, $dumps | Out-Null
-          (Get-Item C:\Windows\System32\DirectML.dll, C:\Windows\System32\d3d10warp.dll, C:\Windows\System32\D3D12Core.dll, C:\Windows\System32\d3d12.dll).VersionInfo | Format-Table FileVersion, FileName | Out-String | Tee-Object "$out\versions.txt"
-          $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$name"
-          New-Item $key -Force | Out-Null
-          Set-ItemProperty $key DumpFolder $dumps
-          Set-ItemProperty $key DumpType 2 -Type DWord
-          Set-ItemProperty $key DumpCount 4 -Type DWord
+          $wer = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          Set-ItemProperty $wer Disabled 0 -Type DWord
+          New-Item "$wer\LocalDumps\$name" -Force | Out-Null
+          Set-ItemProperty "$wer\LocalDumps\$name" DumpFolder $dumps
+          Set-ItemProperty "$wer\LocalDumps\$name" DumpType 2 -Type DWord
+          Set-ItemProperty "$wer\LocalDumps\$name" DumpCount 8 -Type DWord
           $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64"
-          Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting" Disabled 0 -Type DWord
-          Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting" | Out-String
-          Get-Service WerSvc | Out-String
-          & "$kit\gflags.exe" /p /enable $name /full
-          $sym = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$(Split-Path $exe)"
+          if (${{ matrix.page }}) { & "$kit\gflags.exe" /p /enable $name /full }
+          $given = @('${{ matrix.args }}' -split ' ' | Where-Object { $_ })
           $clock = [Diagnostics.Stopwatch]::StartNew(); $runs = 0; $bad = 0
-          while ($runs -lt 60 -and $clock.Elapsed.TotalMinutes -lt 6) {
+          while ($clock.Elapsed.TotalMinutes -lt 6) {
             $runs++
             Remove-Item "$env:LOCALAPPDATA\D3DSCache\*" -Recurse -Force -ErrorAction SilentlyContinue
-            if ("${{ matrix.heap }}" -like "live*") {
-              & "$kit\cdb.exe" -G -y $sym -c "sxd eh;g;.echo STOPPED;.lastevent;r;kn 60;!heap -p -a @rax;!heap -p -a @rcx;!heap -p -a @rbx;.echo ALLTHREADS;~*kn 40;lm;q" $exe *> "$out\run-$runs.log"
-              if (Select-String -Quiet "Access violation - code" "$out\run-$runs.log") { $bad++; "run ${runs}: caught"; if ($bad -ge 4) { break } } else { Remove-Item "$out\run-$runs.log" }
-              continue
-            }
-            & $exe *> "$out\run-$runs.log"
-            if ($LASTEXITCODE -ne 0) { $bad++; "run ${runs}: 0x{0:x8}" -f $LASTEXITCODE } else { Remove-Item "$out\run-$runs.log" }
+            & $exe @given *> "$out\last.log"
+            if ($LASTEXITCODE -ne 0) { $bad++; "run ${runs}: 0x{0:x8}" -f $LASTEXITCODE; Copy-Item "$out\last.log" "$out\run-$runs.log" }
           }
           "$bad of $runs runs failed" | Tee-Object "$out\rate.txt"
-          Start-Sleep 5
+          Start-Sleep 3
+          $sym = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$(Split-Path $exe)"
           foreach ($d in Get-ChildItem $dumps -Filter *.dmp) {
-            & "$kit\cdb.exe" -z $d.FullName -y "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$(Split-Path $exe)" -c '.ecxr;r;kn 60;!address @rip;.echo ALLTHREADS;~*kn 40;lm;q' > "$out\$($d.BaseName).txt" 2>&1
+            & "$kit\cdb.exe" -z $d.FullName -y $sym -c '.ecxr;r;kn 60;!heap -p -a @r9;!heap -p -a @rax;!heap -p -a @rcx;.echo ALLTHREADS;~*kn 40;lm;q' > "$out\$($d.BaseName).txt" 2>&1
           }
           exit 0
       - uses: actions/upload-artifact@v4
         with:
-          name: out-${{ matrix.heap }}
+          name: ${{ matrix.name }}
           path: ${{ runner.temp }}/out
           retention-days: 1
