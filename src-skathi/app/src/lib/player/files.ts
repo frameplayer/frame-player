@@ -62,9 +62,9 @@ export function isSong(path: string | null, duration: number): boolean {
  * second time.
  *
  * Scheme rather than a regex: `://` shows up in file names often enough, and
- * mpv itself dispatches on the scheme.
+ * mpv itself dispatches on the scheme. `queued` is a torrent's file waiting in the queue (queue-ref.ts).
  */
-const NETWORK_SCHEME = /^(?:https?|rtmps?|rtsp|srt|udp|mmsh?|magnet):/i;
+const NETWORK_SCHEME = /^(?:queued|https?|rtmps?|rtsp|srt|udp|mmsh?|magnet):/i;
 
 export function isNetworkSource(path: string | null): boolean {
   return !!path && NETWORK_SCHEME.test(path.trim());

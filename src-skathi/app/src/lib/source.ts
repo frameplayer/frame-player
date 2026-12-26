@@ -20,6 +20,7 @@
 
 import { isShareSource } from './sync/share-source';
 import { isPluginRef, refOf } from './plugins/sources';
+import { isInfoHash, parseQueuedRef } from './queue-ref';
 import { isNetworkSource } from './player.svelte';
 
 /**
@@ -295,6 +296,9 @@ export function sourceId(src: string): string {
   const own = refOf(src);
   if (own) return own;
   if (isPluginRef(src)) return src;
+  // A torrent's file waiting in the queue is the film it will play (queue-ref.ts).
+  const queued = parseQueuedRef(src);
+  if (queued) return queued.file !== null && isInfoHash(queued.key) ? torrentId(queued.key, queued.file) : src;
   const torrent = parseTorrentUrl(src);
   if (torrent) return torrentId(torrent.infoHash, torrent.index);
   if (!isNetworkSource(src)) return src;

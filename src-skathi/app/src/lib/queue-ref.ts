@@ -1,0 +1,108 @@
+/**
+ * An entry of the queue that mpv cannot open: a torrent's file, by which torrent and which file.
+ *
+ * What a torrent's file is played from is an address on a server of this session, and the torrent may not be
+ * in the session at all, so the queue holds `queued://torrent/<key>/<file>` in its place and the player opens it
+ * when its turn comes (`queue-mix.svelte.ts`), as it does a plugin's episode (`plugins/sources.ts`). `<key>` is
+ * the info hash, or a name of this session's own for a `.torrent` file nobody has read yet; `<file>` is the
+ * file's index, or `all` for a torrent whose files are not known: one entry until it is opened.
+ *
+ * **A reference never carries the magnet.** mpv writes every address it is given into its log, and a magnet
+ * may name a tracker with the viewer's own key in it. Where the torrent comes from is kept here, in memory.
+ *
+ * A leaf: `source.ts` and the queue both ask it.
+ */
+
+const REF = /^queued:\/\/torrent\/([0-9a-z]+)\/(\d+|all)$/i;
+
+export interface QueuedTorrent {
+  /** The info hash, or a session name (`f1`) for a `.torrent` not read yet. */
+  key: string;
+  /** The file in it; null for the whole torrent. */
+  file: number | null;
+}
+
+export function queuedRef(key: string, file: number | null): string {
+  return `queued://torrent/${key.toLowerCase()}/${file ?? 'all'}`;
+}
+
+export function parseQueuedRef(path: string | null | undefined): QueuedTorrent | null {
+  const m = path ? REF.exec(path) : null;
+  return m ? { key: m[1].toLowerCase(), file: m[2].toLowerCase() === 'all' ? null : Number(m[2]) } : null;
+}
+
+export function isQueuedRef(path: string | null | undefined): boolean {
+  return parseQueuedRef(path) !== null;
+}
+
+export const isInfoHash = (key: string): boolean => /^[0-9a-f]{40}$/i.test(key);
+
+/** The info hash a magnet names in hex, lower case; null for one that does not. */
+export function hashOfMagnet(magnet: string): string | null {
+  return /[?&]xt=urn:btih:([0-9a-f]{40})(?:&|$)/i.exec(magnet)?.[1].toLowerCase() ?? null;
+}
+
+/** The name a magnet carries, which whoever made it chose. */
+export function nameOfMagnet(magnet: string): string | null {
+  const raw = /[?&]dn=([^&]*)/i.exec(magnet)?.[1];
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, ' ')).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// ---- What stands behind a reference, in this session ----
+
+/** Where each torrent comes from: a magnet, or the path or link of a `.torrent`. */
+const sources = new Map<string, string>();
+const titles = new Map<string, string>();
+let unread = 0;
+
+/** The key a torrent source is queued under: its hash, or a name of this session's for one not read yet. */
+export function keyOfTorrent(source: string): string {
+  const src = source.trim();
+  const hash = hashOfMagnet(src);
+  const known = hash ?? [...sources].find(([, s]) => s === src)?.[0];
+  const key = known ?? `f${++unread}`;
+  noteTorrentSource(key, src);
+  return key;
+}
+
+/** Where the torrent `key` is opened from. The first one said stays: a bare magnet must not replace one with trackers. */
+export function noteTorrentSource(key: string, source: string): void {
+  if (!sources.has(key.toLowerCase())) sources.set(key.toLowerCase(), source);
+}
+
+export function torrentSourceOf(key: string): string | null {
+  return sources.get(key.toLowerCase()) ?? null;
+}
+
+export function noteQueuedName(ref: string, title: string): void {
+  titles.set(ref, title);
+}
+
+export function queuedNameOf(ref: string): string | null {
+  return isQueuedRef(ref) ? (titles.get(ref) ?? null) : null;
+}
+
+// ---- Opening one: `queue-mix.svelte.ts` does it, which imports the queue ----
+
+/** 1 or -1: the way the queue was going; null: this very entry was picked. */
+export type QueueStep = 1 | -1 | null;
+export interface QueuePlace {
+  index: number;
+  path: string;
+}
+type Opener = (entry: QueuePlace, step: QueueStep) => Promise<boolean>;
+let opener: Opener | null = null;
+
+export function setQueueOpener(open: Opener): void {
+  opener = open;
+}
+
+/** Opens the entry and puts the queue around it again. False: nothing was opened (it was said on screen), or something newer was. */
+export function openQueued(entry: QueuePlace, step: QueueStep): Promise<boolean> {
+  return opener ? opener(entry, step) : Promise.resolve(false);
+}
