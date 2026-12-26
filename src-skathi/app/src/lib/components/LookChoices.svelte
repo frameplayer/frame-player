@@ -35,6 +35,7 @@
   import { joinList, t } from '$lib/i18n.svelte';
   import { IS_MAC } from '$lib/platform';
   import { PREVIEW_TEXTS, SEEKBAR_THICKNESS, seekbarLook, setPreviewText, setSeekbarThickness, timeReadout, toggleRemaining } from '$lib/seekbar.svelte';
+  import { TITLE_ALIGNS, setTitleAlign, titleAlign } from '$lib/title-align.svelte';
   import { WINDOW_BUTTONS } from '$lib/window-look';
   import { setWindowButtons, windowLook } from '$lib/window-look.svelte';
 
@@ -221,6 +222,7 @@
     {@render row('density', DENSITIES)}
     {@render row('transport', TRANSPORTS)}
     {@render row('title', TITLES)}
+    {@render plainRow(t('look.title_align'), TITLE_ALIGNS, titleAlign.side, (v) => t(`look.title_align_${v}`), setTitleAlign)}
     {#if !IS_MAC && isles}
       {@render plainRow(t('look.winbuttons'), WINDOW_BUTTONS, windowLook.buttons, (v) => t(`look.winbuttons_${v}`), setWindowButtons)}
     {/if}
@@ -283,6 +285,9 @@
       {#snippet aside()}{@render follow('title')}{/snippet}
       {@render pills('title', TITLES)}
       {#snippet more()}{@render note('title')}{/snippet}
+    </SettingRow>
+    <SettingRow id="look.title_align">
+      {@render plain(t('look.title_align'), TITLE_ALIGNS, titleAlign.side, (v) => t(`look.title_align_${v}`), setTitleAlign)}
     </SettingRow>
     {#if !IS_MAC && isles}
       <SettingRow id="look.winbuttons">

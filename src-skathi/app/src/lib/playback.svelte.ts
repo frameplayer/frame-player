@@ -70,7 +70,7 @@ import { formatTime } from './format';
 import { nextSpeed } from './speed';
 import { t } from './i18n.svelte';
 import type { ActionId } from './keys.svelte';
-import { dismissOsd, osdSeq, showOsd } from './osd.svelte';
+import { showOsd } from './osd.svelte';
 import { showVolumeOsd } from './volume-osd';
 import {
   type Chapter,
@@ -612,9 +612,17 @@ export function setSpeed(value: number) {
 /// What a held key or a held press on the picture plays at.
 const HOLD_SPEED = 2;
 
-/// The speed to go back to when the hold ends, and the popup that says it is on.
-export type SpeedHold = { base: number; fast: number; osd: number };
-let held: SpeedHold | null = null;
+/// The speed to go back to when the hold ends, and the one it plays at.
+export type SpeedHold = { base: number; fast: number };
+let held = $state.raw<SpeedHold | null>(null);
+
+/// The speed a hold plays at, for the pill that says so (SpeedPill.svelte), or null. Asked of what plays
+/// and not only of the hold: a pause, the film's end, a television or a room leaves nothing playing faster
+/// though the key may still be down, and the pill must not say that something is.
+export function heldSpeed(): number | null {
+  if (!held || !player.hasFile || playback.paused || !playback.can.speed || wire.shared) return null;
+  return held.fast;
+}
 
 /// The last hold, for as long as mpv's report of the speed it went back to may still be on its way:
 /// a second hold right after it would take the mirror's old 2× for the viewer's own speed.
@@ -633,8 +641,7 @@ export function holdSpeed(): SpeedHold | null {
   const fast = base < HOLD_SPEED ? HOLD_SPEED : nextSpeed(base, 1);
   if (fast <= base) return null;
   applySpeed(fast);
-  showOsd(t('osd.speed', { value: fast }), { sticky: true });
-  held = { base, fast, osd: osdSeq() };
+  held = { base, fast };
   return held;
 }
 
@@ -642,11 +649,10 @@ export function holdSpeed(): SpeedHold | null {
 /// speed has ended already is nothing to end, whoever holds it now.
 export function releaseSpeed(hold: SpeedHold | null) {
   if (!hold || hold !== held) return;
-  const { base, fast, osd } = hold;
+  const { base, fast } = hold;
   held = null;
   released = { base, fast, at: performance.now() };
   applySpeed(wire.shared ? wire.timeline.speed || 1 : base);
-  dismissOsd(osd);
 }
 
 /// The position, the length and what is left — the last in real time, so at
