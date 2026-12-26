@@ -101,14 +101,22 @@ jobs:
           cargo test --locked
 
   macos:
-    # The release's runner: some lints depend on the SDK's headers.
-    runs-on: macos-26
+    # Not the release's macos-26, which GitHub can be out of for hours; the SDK is the release's.
+    runs-on: macos-15
     env:
       FFMPEG_DIR: ${{ github.workspace }}/src-tauri/ffmpeg-macos
       LIBCLANG_PATH: /Library/Developer/CommandLineTools/usr/lib
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The image's default is Xcode 16, and with it SDK 15; some lints depend on the SDK's headers.
+      - name: Xcode 26
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          sdk="$(xcrun --show-sdk-version)"
+          case "$sdk" in 26.*) ;; *) echo "::error::SDK $sdk, not 26"; exit 1 ;; esac
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -120,7 +128,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-          key: check-macos
+          key: check-macos-15
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # A set that is not published fails here: run the `macOS libs` workflow, the release needs it too.
