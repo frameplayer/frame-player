@@ -19,7 +19,7 @@ import {
   pathUnder,
   readableLink,
   samePath,
-  shotStamp, timeEm } from './format';
+  shotStamp, splitPath, timeEm } from './format';
 
 describe('formatTime', () => {
   it('drops the hour until there is one', () => {
@@ -226,5 +226,20 @@ describe('timeEm', () => {
   it('is the same for every time of a shape', () => {
     expect(timeEm('1:11:11')).toBe(timeEm('0:00:00'));
     expect(timeEm('1:11:11')).toBeGreaterThan(timeEm('11:11'));
+  });
+});
+
+describe('splitPath', () => {
+  it('keeps the last name apart, whichever way the slashes lean', () => {
+    expect(splitPath('/Users/anna/Movies/Films')).toEqual(['/Users/anna/Movies/', 'Films']);
+    expect(splitPath('D:\\Video\\Films')).toEqual(['D:\\Video\\', 'Films']);
+    expect(splitPath('/Volumes/Films/')).toEqual(['/Volumes/', 'Films/']);
+  });
+
+  it('has nothing to cut in a root or a bare name', () => {
+    expect(splitPath('D:\\')).toEqual(['', 'D:\\']);
+    expect(splitPath('/')).toEqual(['', '/']);
+    expect(splitPath('Films')).toEqual(['', 'Films']);
+    expect(splitPath('')).toEqual(['', '']);
   });
 });
