@@ -10,7 +10,7 @@ The UI is **localized (ru/en/zh)** — every user-facing string goes through `t(
 |---|---|---|
 | Where | `src/` (the page), `src-tauri/` (Rust, Tauri) | `src-skathi/`: the host in `src-skathi/src`, the page in `src-skathi/app/src/{lib,routes}`, and between them `app/src/host/` — the typed layer the page reaches the host through |
 | Drawn by | the system web view, mpv in a native window behind it | [Skathi](https://github.com/argon-chat/skathi), mpv through its render API into the page |
-| Released | from `main`, by `release.yml` | betas, from `main`, by `release-v2.yml` (`src-skathi/README.md`) |
+| Released | from `main`, by `release.yml` | betas, from a tag, by `release-v2.yml` (`src-skathi/README.md`) |
 | Gates | `bun run gates` at the root | `bun run gates` in `src-skathi/app`, and the host's clippy and tests |
 | Short form | every chapter of `.claude/rules/` | `v2-*.md`, `ui-*.md`, and a chapter's page rules where it says "Two generations" |
 

@@ -54,4 +54,4 @@ Windows: `src-skathi/scripts/build-windows.sh` from Git Bash (README, "Build and
 | `checks.yml`, job `page-v2` | The page's gates |
 | `rust-v2.yml` | clippy and the tests on `windows-2025` and `macos-15`, `macos-26` too after the merge, with the published library sets and no secret; skips Windows while a set is unpublished |
 | `windows-libs-v2.yml`, `macos-libs-v2.yml` | Build a library set on a `v2-win-ffmpeg*`, `v2-win-libs-*`, `v2-mac-libs-*` or `v2-libs-*` branch, check it and publish it when green; on `main` only one nobody published |
-| `release-v2.yml` | Builds without clippy or tests. It never builds the Windows set; a missing macOS one it builds for itself and does not publish |
+| `release-v2.yml` | Started by a pushed `v<VERSION>` tag on `main` (another `v<VERSION>-…` tag rehearses Windows, publishing nothing). Builds without clippy or tests; signs Windows through argon-chat/sign-action around two `vpk pack` runs (`pack-windows.sh`, `vpk-sign.mjs`). It never builds the Windows set; a missing macOS one it builds for itself and does not publish. `V2_MACOS_RUNNER` picks the macOS runner |

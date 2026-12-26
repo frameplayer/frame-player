@@ -1,44 +1,31 @@
-# Frame Player 2's release: both platforms built, packed by Velopack, the update feed signed and
-# published to its own bucket, and a GitHub pre-release with the installers.
+# Frame Player 2's release: both platforms built, packed by Velopack, the Windows files signed, the
+# update feed signed and published to its own bucket, and a GitHub pre-release with the installers.
+# The plan it follows is docs/v2-beta-release.md ("The release pipeline", "Signing on Windows").
 #
-# It runs on every push to `main`, where version 2 lives beside version 1 since 2026-12-17 (it was
-# developed on the `v2` branch before); version 1's own release (release.yml) has its own gate, so
-# a push releases neither unless its version moved. The plan it follows is docs/v2-beta-release.md
-# ("CI: the workflows on main", "Velopack", "The release pipeline").
+# **A tag starts it.** `v<VERSION>` pushed with the release commit to `main` releases that version
+# (`git push --atomic origin main v<VERSION>`); the Windows signing service (argon-chat/sign-action)
+# signs only for a tag. Any other `v<VERSION>-…` tag, on any branch, is a rehearsal: Windows alone,
+# built, packed and signed, nothing published. That is also how a changed copy of this file gets the
+# service's approval before a release needs it. A version with a GitHub release already does nothing.
 #
-# **The gate is the tag.** `src-skathi/VERSION` is the version; when `v<VERSION>` exists already the
-# push is an ordinary one and only the first job runs (seconds). A release that failed is retried by
-# the commit that fixes it, with no version burned, or with "Re-run failed jobs". Until the owner's
-# configuration exists (the bucket's variables and the feed key), the gate says so and skips.
+# **Nothing is published until both platforms are built and Windows is signed.** The jobs before
+# `publish` only produce artifacts; `publish` signs the two feeds, uploads packages before feeds,
+# creates the release, prunes. A release that failed before `publish` is retried with "Re-run failed
+# jobs" (what succeeded, Windows' signing included, is not run again), or by moving the tag to the
+# commit that fixes it.
 #
-# **Nothing is published until both platforms are built.** The build jobs only produce artifacts;
-# `publish` signs the two feeds, uploads packages before feeds, prunes, and creates the release (and
-# with it the tag) last. A platform that failed leaves the bucket and the tags as they were.
+# **No macos-26 to be had** ("The job was not acquired by Runner"): set the repository variable
+# V2_MACOS_RUNNER to macos-15, and once the run has ended, "Re-run failed jobs".
 name: Release v2
 
 on:
   push:
-    branches: [main]
-    # A catalog entry is not a release of the player (plugins.yml checks it).
-    paths-ignore: ['plugins/**']
-  # The same release on the other macOS machine, for when GitHub has no macos-26 to give ("The job was
-  # not acquired by Runner"): cancel the run that waits, and once it has ended
-  #   gh workflow run release-v2.yml --ref main -f macos_runner=macos-15
-  # The gate is the same tag, so on a released version this does nothing. Windows is built again.
-  workflow_dispatch:
-    inputs:
-      macos_runner:
-        description: The machine the macOS half is built on
-        type: choice
-        options: [macos-26, macos-15]
-        default: macos-26
+    tags: ['v2.*']
 
 # Two v2 releases never run at once (the second would read a feed the first is about to replace);
 # a v2 and a v1 release may, since they publish to different buckets.
-# A start by hand on another branch releases nothing (`check`), and a group of its own keeps it from
-# taking the place of a release that waits in this one.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'release-v2' || format('release-v2-{0}', github.ref) }}
+  group: release-v2
   cancel-in-progress: false
 
 permissions:
@@ -52,15 +39,18 @@ env:
   VPK_VERSION: '1.2.161'
   SENTRY_CLI_VERSION: '4.9.0'
   PACKAGE_ID: FramePlayer2
+  # Windows files vpk leaves unsigned, a .NET regex on the full path: the FFmpeg DLLs, at the signing
+  # service's request. The player, the stub, Update.exe, the installer, libmpv and ffmpeg.exe are signed.
+  SIGN_EXCLUDE: '(^|[\\/])(av(codec|device|filter|format|util)|sw(resample|scale))-[0-9]+\.dll$'
 
 jobs:
   check:
-    # Started by hand, it can be pointed at a branch; only main is released.
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      release: ${{ steps.gate.outputs.release }}
+      # true for a release, false for a rehearsal; empty when nothing runs
+      publish: ${{ steps.gate.outputs.publish }}
       version: ${{ steps.gate.outputs.version }}
+      platforms: ${{ steps.gate.outputs.platforms }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,6 +58,8 @@ jobs:
       - name: Version, tag and configuration
         id: gate
         env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
           BUCKET: ${{ vars.R2_BUCKET_V2 }}
           PUBLIC_URL: ${{ vars.R2_PUBLIC_URL_V2 }}
           HAS_FEED_KEY: ${{ secrets.V2_FEED_SIGNING_KEY != '' }}
@@ -77,17 +69,30 @@ jobs:
           set -euo pipefail
           version="$(tr -d '[:space:]' < src-skathi/VERSION)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "release=false" >> "$GITHUB_OUTPUT"
           # The same rule payload-version.mjs holds a build to: MAJOR.MINOR.PATCH, an optional
           # prerelease, no "v", no build metadata.
           if ! printf '%s' "$version" | grep -Eq '^2\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
             echo "::error::src-skathi/VERSION is '$version', not a version 2 number such as 2.0.0-beta.82"
             exit 1
           fi
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
-            echo "v$version is tagged already: nothing to release"
-            exit 0
-          fi
+          case "$TAG" in
+            "v$version")
+              publish=true
+              # A release is made from main only; a rehearsal from anywhere.
+              status="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)"
+              case "$status" in identical|behind) ;; *)
+                echo "::error::$TAG is on a commit main does not contain ($status): a release is tagged on main"
+                exit 1 ;;
+              esac
+              if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --silent 2>/dev/null; then
+                echo "$TAG is released already: nothing to do"
+                exit 0
+              fi ;;
+            "v$version-"*) publish=false ;;
+            *)
+              echo "::error::the tag $TAG is neither v$version (src-skathi/VERSION at this commit) nor a rehearsal of it (v$version-…)"
+              exit 1 ;;
+          esac
           missing=()
           [ -n "$BUCKET" ] || missing+=("variable R2_BUCKET_V2")
           [ -n "$PUBLIC_URL" ] || missing+=("variable R2_PUBLIC_URL_V2")
@@ -98,12 +103,18 @@ jobs:
             printf '::warning::v%s would be released, but the release is not configured yet: %s\n' "$version" "$(IFS=';'; echo "${missing[*]}")"
             exit 0
           fi
-          echo "release=true" >> "$GITHUB_OUTPUT"
-          echo "### Releasing v$version" >> "$GITHUB_STEP_SUMMARY"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          if [ "$publish" = true ]; then
+            echo 'platforms=["osx-arm64","win-x64"]' >> "$GITHUB_OUTPUT"
+            echo "### Releasing v$version" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'platforms=["win-x64"]' >> "$GITHUB_OUTPUT"
+            echo "### Rehearsing v$version on Windows ($TAG): nothing is published" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   build:
     needs: check
-    if: needs.check.outputs.release == 'true'
+    if: needs.check.outputs.publish != ''
     permissions:
       contents: read
       # The Windows step names the windows-libs-v2.yml run that publishes a missing set.
@@ -112,20 +123,15 @@ jobs:
       # Both are needed for a release; each reports its own failure.
       fail-fast: false
       matrix:
-        include:
-          # The SDK a binary links against decides some of macOS' behavior (version 1 learned it
-          # with the window chrome), so the app is built on the newest runner, as the hand-made
-          # betas were. The library set is built for its floor by its own script whatever the
-          # runner (MACOSX_DEPLOYMENT_TARGET, checked file by file at its end).
-          # macos-15 is the spare, by hand only (above): with Xcode 26 ("Xcode 26" below) it links
-          # an SDK of the same series, where the image's own Xcode 16 would bring the old one back.
-          - rid: osx-arm64
-            runner: ${{ inputs.macos_runner || 'macos-26' }}
-          # Pinned, as Skathi's own CI is. Its Visual Studio 18 STL wants Clang 22 and the image has 20:
-          # CXXFLAGS in "Build environment" lets it through, as Skathi's CI does.
-          - rid: win-x64
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
+        rid: ${{ fromJSON(needs.check.outputs.platforms) }}
+    # The SDK a binary links against decides some of macOS' behavior (version 1 learned it with the
+    # window chrome), so the app is built on the newest runner. The library set is built for its floor
+    # by its own script whatever the runner (MACOSX_DEPLOYMENT_TARGET, checked file by file at its end).
+    # V2_MACOS_RUNNER=macos-15 is the spare (header): with Xcode 26 ("Xcode 26" below) it links an SDK of
+    # the same series. Read here and not in `check`, so a re-run of this job alone sees a new value.
+    # Windows is pinned, as Skathi's own CI is; its Visual Studio 18 STL wants Clang 22 and the image
+    # has 20: CXXFLAGS in "Build environment" lets it through, as Skathi's CI does.
+    runs-on: ${{ matrix.rid == 'osx-arm64' && (vars.V2_MACOS_RUNNER || 'macos-26') || 'windows-2025' }}
     timeout-minutes: 180
     defaults:
       run:
@@ -140,7 +146,7 @@ jobs:
 
       # Before anything compiles. Pinned: the image's default is Xcode 16, and with it SDK 15.
       - name: Xcode 26 (macos-15)
-        if: matrix.runner == 'macos-15'
+        if: runner.os == 'macOS' && vars.V2_MACOS_RUNNER == 'macos-15'
         run: |
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.3.app
@@ -164,7 +170,7 @@ jobs:
         with:
           workspaces: src-skathi
           # What one system and SDK compiled is not the other's.
-          key: v2-${{ matrix.rid }}${{ matrix.runner == 'macos-15' && '-macos-15' || '' }}
+          key: v2-${{ matrix.rid }}${{ matrix.rid == 'osx-arm64' && vars.V2_MACOS_RUNNER == 'macos-15' && '-macos-15' || '' }}
 
       - name: Setup .NET (vpk)
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
@@ -391,26 +397,10 @@ jobs:
           DMGBUILD="$RUNNER_TEMP/dmgvenv/bin/dmgbuild" \
             src-skathi/scripts/dmg-macos.sh feed "installers/Frame Player 2.dmg" "$SIGN_APP" "$NOTARY_PROFILE"
 
-      # --- Windows: lay out and pack, unsigned (docs/v2-beta-release.md, "Windows without a
-      # signature") --------------------------------------------------------------------------------
-      - name: Pack (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          set -euo pipefail
-          MPV_WIN_DIR=src-skathi/lib-win src-skathi/scripts/layout-windows.sh layout "$VERSION"
-          notes=()
-          [ -s "$RUNNER_TEMP/notes.md" ] && notes=(--releaseNotes "$RUNNER_TEMP/notes.md")
-          vpk pack -u "$PACKAGE_ID" -v "$VERSION" -c "$CHANNEL" -r "${{ matrix.rid }}" -e FramePlayer2.exe \
-            --packTitle "Frame Player 2" --packAuthors "Frame Player" --shortcuts Desktop,StartMenuRoot \
-            --icon src-skathi/icons/icon.ico -p layout -o feed \
-            ${notes[@]+"${notes[@]}"}
-          mkdir -p installers
-          cp feed/*-Setup.exe "installers/FramePlayer2-win-Setup.exe"
-          cp feed/*-Portable.zip "installers/FramePlayer2-win-Portable.zip"
-
       # What publish needs: this release's packages, the feed vpk wrote (unsigned), the feed it was
       # built over (for the prune), and the installers.
-      - name: Collect
+      - name: Collect (macOS)
+        if: runner.os == 'macOS'
         run: |
           set -euo pipefail
           out="dist/${{ matrix.rid }}"
@@ -425,10 +415,11 @@ jobs:
           cp installers/* "$out/installers/"
           ls -lR "$out"
 
-      - name: Upload
+      - name: Upload (macOS)
+        if: runner.os == 'macOS'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: v2-${{ matrix.rid }}
+          name: dist-${{ matrix.rid }}
           path: dist
           retention-days: 3
 
@@ -437,8 +428,203 @@ jobs:
         run: |
           if [ -n "${NOTARY_KEYCHAIN:-}" ]; then security delete-keychain "$NOTARY_KEYCHAIN" || true; fi
 
+      # --- Windows: lay out, and a trial pack that only collects what vpk signs ------------------
+      # vpk signs inside `pack`, in two places: the app's files with its own Update.exe and launcher
+      # stub, then the installer around the finished package. The signing service signs files of an
+      # artifact in a job of its own, so the pack runs twice (docs/v2-beta-release.md, "Signing on
+      # Windows"): here its sign command copies each file out, and `pack-windows` puts the signed
+      # copies back, the same files byte for byte or it stops.
+      - name: Trial pack (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          MPV_WIN_DIR=src-skathi/lib-win src-skathi/scripts/layout-windows.sh layout "$VERSION"
+          mkdir -p unsigned
+          VPK_SIGN_LOG="$RUNNER_TEMP/captured.txt" NOTES="$RUNNER_TEMP/notes.md" \
+            src-skathi/scripts/pack-windows.sh layout trial "$VERSION" capture unsigned
+          ls -l unsigned
+          # sign-action's limit for one call.
+          n="$(find unsigned -type f | wc -l)"
+          [ "$n" -ge 1 ] && [ "$n" -le 20 ] || { echo "::error::$n files to sign: one signing call takes 1 to 20"; exit 1; }
+          echo "files to sign: $n" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p handover
+          mv layout feed prev handover/
+          cp "$RUNNER_TEMP/notes.md" handover/notes.md
+
+      - name: Upload the files to sign (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-unsigned
+          path: unsigned
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Upload what the pack needs (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-handover
+          path: handover
+          retention-days: 3
+          if-no-files-found: error
+          # The payload and the DLLs are compressed already.
+          compression-level: 1
+
+  # The first call: the app's files, Update.exe and the launcher stub.
+  sign-app:
+    needs: build
+    permissions:
+      id-token: write
+      contents: read
+      attestations: write
+    uses: argon-chat/sign-action/.github/workflows/sign.yml@v1
+    with:
+      artifact: win-unsigned
+      files: '**/*.exe **/*.dll'
+
+  pack-windows:
+    needs: [check, sign-app]
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      CHANNEL: win-x64-stable
+      PUBLISH: ${{ needs.check.outputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup toolchain
+        uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
+        with:
+          auto-install: true
+
+      - name: Setup .NET (vpk)
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install vpk
+        run: |
+          dotnet tool install -g vpk --version "$VPK_VERSION"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Download what the pack needs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-handover
+          path: handover
+
+      - name: Download the files as they were
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-unsigned
+          path: unsigned
+
+      - name: Download the signed files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.sign-app.outputs.artifact }}
+          path: signed
+
+      # Every file sent came back, and Windows trusts its signature (vpk's own test for "signed").
+      - name: Check the signed files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sent = (Get-ChildItem unsigned -File).Name | Sort-Object
+          $back = (Get-ChildItem signed -File).Name | Sort-Object
+          if (Compare-Object $sent $back) { throw "signed files are not the ones sent: $($back -join ', ')" }
+          foreach ($f in Get-ChildItem signed -File) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            if ($sig.Status -ne 'Valid') { throw "$($f.Name): $($sig.Status) $($sig.StatusMessage)" }
+            "{0}: {1}" -f $f.Name, $sig.SignerCertificate.Subject
+          }
+
+      - name: Pack
+        run: |
+          set -euo pipefail
+          # A rehearsal packs alone: its version is usually released already, and vpk refuses a version
+          # its output folder has (the trial pack's folder is empty for the same reason).
+          if [ "$PUBLISH" = true ]; then
+            mv handover/feed handover/prev .
+          else
+            mkdir -p feed prev
+          fi
+          VPK_SIGN_LOG="$RUNNER_TEMP/applied.txt" NOTES=handover/notes.md \
+            src-skathi/scripts/pack-windows.sh handover/layout feed "$VERSION" apply unsigned signed
+          # The trial pack and this one asked for the same files.
+          find unsigned -type f | sed 's|^unsigned/||' | sort > "$RUNNER_TEMP/sent.txt"
+          sort -u "$RUNNER_TEMP/applied.txt" > "$RUNNER_TEMP/applied-names.txt"
+          diff "$RUNNER_TEMP/sent.txt" "$RUNNER_TEMP/applied-names.txt" ||
+            { echo "::error::this pack signed other files than the trial pack collected"; exit 1; }
+          mkdir -p installers setup
+          cp feed/*-Setup.exe setup/FramePlayer2-win-Setup.exe
+          cp feed/*-Portable.zip installers/FramePlayer2-win-Portable.zip
+
+      # What an installed copy runs, from the portable archive (the same files as the package's),
+      # but the ones left unsigned on purpose.
+      - name: Check the packed files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP portable
+          Expand-Archive installers/FramePlayer2-win-Portable.zip $dir
+          $files = Get-ChildItem $dir -Recurse -File -Include *.exe, *.dll | Where-Object { $_.FullName -notmatch $env:SIGN_EXCLUDE }
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            if ($sig.Status -ne 'Valid') { throw "$($f.FullName.Substring($dir.Length)): $($sig.Status)" }
+          }
+          "{0} files, every one signed; left unsigned: {1}" -f $files.Count, ((Get-ChildItem $dir -Recurse -File | Where-Object { $_.FullName -match $env:SIGN_EXCLUDE }).Name -join ', ')
+
+      - name: Collect
+        run: |
+          set -euo pipefail
+          out=dist/win-x64
+          mkdir -p "$out/packages" "$out/installers"
+          cp "feed/releases.$CHANNEL.json" "$out/"
+          for f in feed/*.nupkg; do
+            case "$(basename "$f")" in
+              *"-$VERSION-"*) cp "$f" "$out/packages/" ;;
+            esac
+          done
+          [ -f "prev/releases.$CHANNEL.json" ] && cp "prev/releases.$CHANNEL.json" "$out/previous.json"
+          cp installers/* "$out/installers/"
+          ls -lR "$out"
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-win-x64
+          path: dist
+          retention-days: 3
+
+      - name: Upload the installer to sign
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-setup
+          path: setup
+          retention-days: 3
+          if-no-files-found: error
+
+  # The second call: the installer, which carries the signed package inside it.
+  sign-setup:
+    needs: pack-windows
+    permissions:
+      id-token: write
+      contents: read
+      attestations: write
+    uses: argon-chat/sign-action/.github/workflows/sign.yml@v1
+    with:
+      artifact: win-setup
+
   publish:
-    needs: [check, build]
+    needs: [check, build, pack-windows, sign-setup]
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -473,8 +659,17 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
-          pattern: v2-*
+          pattern: dist-*
           merge-multiple: true
+
+      - name: Download the signed installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.sign-setup.outputs.artifact }}
+          path: setup
+
+      - name: Signed installer in place
+        run: cp setup/FramePlayer2-win-Setup.exe dist/win-x64/installers/
 
       # Trimmed to the newest versions, then signed: the bytes signed are the bytes uploaded.
       - name: Sign the feeds
@@ -558,7 +753,7 @@ jobs:
             echo "|---|---|"
             echo "| \`Frame.Player.2-$VERSION.dmg\` | macOS (Apple Silicon): drag to Applications |"
             echo "| \`Frame.Player.2-$VERSION.pkg\` | macOS (Apple Silicon): installs for this user |"
-            echo "| \`FramePlayer2-$VERSION-win-x64-Setup.exe\` | Windows 10/11 x64. Not signed yet: SmartScreen asks, More info, then Run anyway |"
+            echo "| \`FramePlayer2-$VERSION-win-x64-Setup.exe\` | Windows 10/11 x64 |"
             echo "| \`FramePlayer2-$VERSION-win-x64-Portable.zip\` | Windows 10/11 x64, portable: unpack anywhere, a USB stick included, and run \`FramePlayer2.exe\`. Settings, history and caches stay in its \`FramePlayer2-data\` folder, and it updates itself |"
             echo "| \`*.nupkg\` | What the installed player downloads to update itself; not for installing by hand |"
             echo
@@ -570,13 +765,11 @@ jobs:
           } >> "$notes"
           cat "$notes"
 
-      # Last: the tag this creates is the gate's, so a release that failed before here is retried
-      # by the next push.
+      # Last of what matters: a release is what `check` takes for "released already".
       - name: GitHub pre-release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: v${{ needs.check.outputs.version }}
-          target_commitish: ${{ github.sha }}
           name: Frame Player 2 v${{ needs.check.outputs.version }}
           prerelease: true
           make_latest: false
@@ -608,5 +801,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref "${GITHUB_REF_NAME:-main}"
+          gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main
           echo "Asked the site workflow to rebuild for $VERSION." | tee -a "$GITHUB_STEP_SUMMARY"
