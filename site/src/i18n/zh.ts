@@ -660,15 +660,15 @@ export const zh: Translation = {
     meta: {
       title: 'Frame Player 2 测试版',
       description:
-        'Frame Player 2 还是那款视频播放器，只是内部不再有浏览器引擎：控制栏是玻璃质感的，没有章节的剧集也能跳过片头。' +
-        '测试版可与第\u00a01\u00a0版并存安装。支持 Windows 和 macOS，免费开源。',
-      imageAlt: 'Frame Player 2 测试版：同一款播放器，每个像素都是新的。内部不再有浏览器引擎。',
+        'Frame Player 2 是一款适用于 Windows 和 macOS 的免费开源视频播放器，如今是原生应用，内部不再有' +
+        '浏览器引擎：玻璃能看见身后的电影，菜单可以伸出窗口，没有章节也能跳过片头。测试版可与第\u00a01\u00a0版并存安装。',
+      imageAlt: 'Frame Player 2 测试版：同一款播放器，每个像素都是新的。如今是原生应用，内部不再有浏览器引擎。',
     },
 
     nav: {
       chip: '测试版',
       sections: '页面导航',
-      lighter: '更轻',
+      native: '原生',
       look: '外观',
       glass: '玻璃',
       window: '窗口',
@@ -684,8 +684,8 @@ export const zh: Translation = {
       headline: '同一款 播放器，|每个像素 都是新的。',
       headlineGap: '',
       lede:
-        'Frame Player 2 还是你熟悉的那款视频播放器，只是内部不再有浏览器引擎。在 Windows 上，暂停时的处理器占用不到原来的' +
-        '十分之一，空闲时内存减半，控制栏在 HDR 画面上也清晰可读。',
+        'Frame Player 2 可在 Windows 和 macOS 上播放文件、链接和种子。如今它是原生应用，内部不再有浏览' +
+        '器引擎：玻璃能看见身后的电影，菜单可以伸出窗口边缘，在 Windows 上暂停时的处理器占用不到原来的十分之一。',
       imac: '暗室里的一台 iMac。Frame Player 2 正在播放太阳的特写，屏幕的光洒在墙上和下方的支架上。',
       under: '还是同一个 mpv，设置和历史记录也都一样。',
     },
@@ -704,8 +704,8 @@ export const zh: Translation = {
     },
 
     bench: {
-      title: '没有浏览器，一身轻松。',
-      lede: '第\u00a01\u00a0版在播放器旁边一直运行着一个浏览器引擎及其辅助进程。第\u00a02\u00a0版自己绘制界面，只有一个进程。',
+      title: '如今是原生应用，内部没有浏览器。',
+      lede: '第\u00a01\u00a0版在播放器旁边一直运行着一个浏览器引擎及其辅助进程。第\u00a02\u00a0版只有一个进程，由它同时绘制电影和界面。它因此更轻，下面展示的这些功能也因此成为可能。',
       measuredOn: '测试平台',
       windows: 'Windows',
       macos: 'macOS',
@@ -738,7 +738,7 @@ export const zh: Translation = {
 
     skip: {
       title: '没有章节，也能跳过片头和片尾。',
-      lede: '第\u00a01\u00a0版只有在文件用章节标出片头时才能找到它。第\u00a02\u00a0版会把一集的声音和相邻的一集对比：重复的片段就是片头和片尾。放心跳过吧，人生苦短。',
+      lede: '播放器会把一集的声音和相邻的一集对比：重复的片段就是片头和片尾。文件里不需要有章节。放心跳过吧，人生苦短。',
       roles: ['编剧', '导演', '摄影指导', '作曲', '剪辑', '美术指导', '音效'],
       /* Invented people, one per role above: Lorem Ipsum and trade jokes. */
       names: ['罗伦·伊普森', '多洛·西塔梅', '甄模糊', '哆来咪', '简一刀', '贾布景', '莫出声'],
@@ -760,17 +760,12 @@ export const zh: Translation = {
 
     escape: {
       title: '菜单终于逃出窗口了。',
-      lede:
-        '在第\u00a01\u00a0版中，菜单必须塞在窗口里，不管窗口有多小。现在菜单和设置可以超出窗口边缘打开，和其他应用一样。' +
-        '有些用户对此的呼声可谓震耳欲聋。',
-      fine: '菜单表现良好，才获准外出。它们总会回来的。',
+      lede: '菜单现在有了自己的窗口：无论播放器多小，它都可以超出边缘打开，和其他原生应用一样，设置也不再拥挤。有些用户对此的呼声可谓震耳欲聋。',
     },
 
     mini: {
-      title: '个头小，脾气不小。',
-      lede:
-        '迷你播放器依然悬浮在你的工作窗口上方。现在可以用双指捏合调整大小，向上拖动就能精确到秒地跳转，' +
-        '设置会在旁边的独立窗口中打开。',
+      title: '迷你播放器，脾气不小。',
+      lede: '它悬浮在你的工作窗口上方。双指捏合即可调整大小，向上拖动就能精确到秒地跳转，设置会在旁边的独立窗口中打开。',
       half: '半个屏幕',
       steps: [
         { where: 'Mac', title: '捏合放大', text: '双指可以把它放大到半个屏幕，而且它会留在原来的角落。' },
@@ -796,12 +791,12 @@ export const zh: Translation = {
     },
 
     upscale: {
-      title: '480p，也要有尊严。',
-      lede: '第\u00a01\u00a0版的超分辨率靠自带的神经网络。第\u00a02\u00a0版加入了 NVIDIA、Intel 和 Apple 的超分辨率，并且只列出你的电脑支持的那些。',
+      title: '超分辨率：480p 也要有尊严。',
+      lede: '让低分辨率视频在大屏幕上更清晰。播放器可以使用 NVIDIA、Intel 和 Apple 的超分辨率，也可以使用自带的神经网络，并且只列出你的电脑支持的那些。',
       points: [
-        '**新增：RTX、Intel、Apple。** Windows 上支持 NVIDIA 和 Intel 显卡。Mac 上支持搭载 macOS 26 的 Apple 芯片，用于标清视频。',
-        '**“视频”，与以前一样。** 用神经网络为电影和剧集去噪、锐化。',
-        '**“动画”，与以前一样。** 让手绘线条保持清晰。',
+        '**RTX、Intel、Apple。** Windows 上支持 NVIDIA 和 Intel 显卡。Mac 上支持搭载 macOS 26 的 Apple 芯片，用于标清视频。',
+        '**“视频”。** 用神经网络为电影和剧集去噪、锐化。',
+        '**“动画”。** 让手绘线条保持清晰。',
       ],
     },
 
@@ -819,7 +814,7 @@ export const zh: Translation = {
 
     glass: {
       title: '这块玻璃，知道身后有什么。',
-      lede: '控制栏和标题是覆盖在电影上的磨砂玻璃：它们模糊的正是后面真实的画面，并随画面变化。',
+      lede: '电影和界面是一起绘制的，所以控制栏和标题是真正的磨砂玻璃：它们模糊的正是身后的那一帧画面，并随画面变化。',
       points: [
         '**顶部不再压暗。** 标题和播放器名称各自待在一小块玻璃上，中间的画面保持原有的亮度。',
         '**只取画面。** 宽银幕电影的黑边永远不会糊进玻璃里。',
@@ -837,14 +832,12 @@ export const zh: Translation = {
 
     motion: {
       title: '窗口跟得上你的手。',
-      lede: '调整大小、切换全屏、双指捏合：窗口立即跟随，电影继续播放。',
+      lede: '调整大小或切换全屏：窗口、画面和控制栏动作一致，电影继续播放。',
       cards: [
         { where: 'Mac 和 Windows', title: '一个流畅动作进入全屏', text: '没有黑屏闪烁，也没有画面冻结。' },
-        { where: 'Mac', title: '像照片一样捏合', text: '双指调整窗口大小，和第\u00a01\u00a0版一样。现在迷你播放器也支持了。' },
         { where: 'Mac', title: '边播放边调整大小', text: '拖动边缘，画面以新尺寸继续播放，不会卡顿。' },
         { where: 'Mac 和 Windows', title: '窗口随画面比例变形', text: '选择 4:3 或 2.35:1，窗口随之变形，拖动时也保持这个比例。' },
       ],
-      cap: '在 Mac 上测得：进入全屏的过程中，两帧之间最长间隔为 75 毫秒，没有丢帧。',
     },
 
     plugins: {
@@ -921,7 +914,6 @@ export const zh: Translation = {
         '已下载的种子暂时保留在第\u00a01\u00a0版中',
         '在你另作选择之前，文件仍然用第\u00a01\u00a0版打开',
         '想回去，退出第\u00a02\u00a0版即可。想移除它，像删除其他应用一样删除即可',
-        '测试版会自动更新',
       ],
     },
 
@@ -953,7 +945,7 @@ export const zh: Translation = {
       nightShiftFile5: 'Night.Shift.S01E05',
       nightSide: 'Night Side 2022 2160p',
       nightWalkers: 'Night Walkers 2024 2160p',
-      nightShore: 'Night Shore 2011 720p',
+      nightShore: 'Night Shore 2011 480p',
       glowingTide: 'Glowing Tide',
     },
 

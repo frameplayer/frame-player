@@ -727,16 +727,17 @@ export const en = {
     meta: {
       title: 'Frame Player 2 beta',
       description:
-        'Frame Player 2 is the same video player, rebuilt without the browser engine inside, with glass controls ' +
-        'and intro skipping for episodes without chapters. The beta installs beside version 1. Windows and macOS, ' +
-        'free and open source.',
-      imageAlt: 'Frame Player 2 beta: the same player, every pixel new. Rebuilt without the browser engine inside.',
+        'Frame Player 2 is a free, open-source video player for Windows and macOS, now native: no browser engine ' +
+        'inside. Glass that sees the film, menus that leave the window, intro skipping without chapters. The beta ' +
+        'installs beside version 1.',
+      imageAlt:
+        'Frame Player 2 beta: the same player, every pixel new. Native now, with no browser engine inside.',
     },
 
     nav: {
       chip: 'beta',
       sections: 'Sections',
-      lighter: 'Lighter',
+      native: 'Native',
       look: 'Look',
       glass: 'Glass',
       window: 'Window',
@@ -752,8 +753,9 @@ export const en = {
       headline: 'The same player,|every pixel new.',
       headlineGap: ' ',
       lede:
-        'Frame Player 2 is the video player you know, rebuilt without the browser engine inside. On Windows it uses ' +
-        'under a tenth of the processor when paused and half the memory at rest, and its controls stay readable over HDR.',
+        'Frame Player 2 plays files, links and torrents on Windows and macOS. It is native now, with no browser ' +
+        'engine inside: its glass sees the film behind it, its menus open past the window’s edge, and paused on ' +
+        'Windows it uses under a tenth of the processor time it used to.',
       imac:
         'An iMac in a dark room. Frame Player 2 is playing a close-up of the sun, and the screen\'s light falls on ' +
         'the wall and the stand below it.',
@@ -778,10 +780,11 @@ export const en = {
     },
 
     bench: {
-      title: 'No browser inside. Room to breathe.',
+      title: 'Native now. No\u00a0browser inside.',
       lede:
-        'Version 1 kept a browser engine running beside the player, with its helper processes. Version 2 draws its ' +
-        'interface itself and is one process.',
+        'Version 1 kept a browser engine running beside the player, with its helper processes. Version 2 is one ' +
+        'process that draws the film and the interface together. That makes it lighter, and it makes possible ' +
+        'what comes next on this page.',
       measuredOn: 'Measured on',
       windows: 'Windows',
       macos: 'macOS',
@@ -821,8 +824,8 @@ export const en = {
     skip: {
       title: 'Skip intros and credits, even without chapters.',
       lede:
-        'Version 1 found an intro only when the file marked it with chapters. Version 2 compares an episode’s sound ' +
-        'with its neighbor’s: the stretches that repeat are the intro and the credits. Skip away: life is short.',
+        'The player compares an episode’s sound with its neighbor’s: the stretches that repeat are the intro and ' +
+        'the credits. The file needs no chapters. Skip away: life is short.',
       /* The roles in the closing credits the window rolls. */
       roles: ['Written by', 'Directed by', 'Director of photography', 'Music by', 'Edited by', 'Production design', 'Sound'],
       /* Invented people, one per role above: Lorem Ipsum and trade jokes. */
@@ -849,16 +852,15 @@ export const en = {
     escape: {
       title: 'The menus have finally escaped.',
       lede:
-        'In version 1 a menu had to fit inside the window, however small the window was. Now menus and the settings ' +
-        'open past its edges, like in any other app. Some of you asked for this in capitals.',
-      fine: 'Menus are allowed outside for good behavior. They always come back.',
+        'A menu is a window of its own now. It opens past the player’s edges, however small the player is, as in any ' +
+        'other native app, and the settings have room too. Some of you asked for this in capitals.',
     },
 
     mini: {
-      title: 'Small, with a big personality.',
+      title: 'A mini player with a big personality.',
       lede:
-        'The mini player still floats over your work. Now a pinch resizes it, a pull upwards seeks to the second, and its ' +
-        'settings open in a window beside it.',
+        'It floats over your work. A pinch resizes it, a pull upwards seeks to the second, and its settings open ' +
+        'in a window beside it.',
       half: 'Half the screen',
       steps: [
         { where: 'Mac', title: 'Pinch it bigger', text: 'Two fingers grow it up to half the screen, and it keeps its corner.' },
@@ -890,15 +892,15 @@ export const en = {
     },
 
     upscale: {
-      title: '480p, with self-respect.',
+      title: 'Upscaling: 480p with self-respect.',
       lede:
-        'Upscaling in version 1 ran on its own neural networks. Version 2 adds the upscalers of NVIDIA, Intel and ' +
-        'Apple, and lists only the ones your computer has.',
+        'Low-resolution video gets sharper on a big screen. The player can use the upscalers of NVIDIA, Intel and ' +
+        'Apple or its own neural networks, and lists only what your computer has.',
       points: [
-        '**New: RTX, Intel, Apple.** NVIDIA and Intel cards on Windows. On a Mac, Apple silicon with macOS 26, for ' +
+        '**RTX, Intel, Apple.** NVIDIA and Intel cards on Windows. On a Mac, Apple silicon with macOS 26, for ' +
           'standard-definition video.',
-        '**Video, as before.** A neural network that cleans and sharpens films and series.',
-        '**Anime, as before.** Keeps drawn lines crisp.',
+        '**Video.** A neural network that cleans and sharpens films and series.',
+        '**Anime.** Keeps drawn lines crisp.',
       ],
     },
 
@@ -919,8 +921,8 @@ export const en = {
     glass: {
       title: 'Glass that knows what’s behind it.',
       lede:
-        'The control bar and the title are frosted glass over the film: they blur the frame that is really behind ' +
-        'them, and change as the picture does.',
+        'The film and the interface are drawn together, so the control bar and the title are real frosted glass: ' +
+        'they blur the very frame behind them, and change as the picture does.',
       points: [
         '**No shade across the top.** The title and the player’s name stand on small islands of glass, and the picture ' +
           'between them stays as bright as it was shot.',
@@ -941,10 +943,11 @@ export const en = {
 
     motion: {
       title: 'A window that keeps up with your hands.',
-      lede: 'Resize it, go fullscreen, pinch it: the window follows at once, and the film keeps playing.',
+      lede:
+        'Resize it or go fullscreen: the window, the picture and the controls move as one, and the film keeps ' +
+        'playing.',
       cards: [
         { where: 'Mac and Windows', title: 'Fullscreen in one smooth motion', text: 'No black flash, no frozen picture.' },
-        { where: 'Mac', title: 'Pinch it like a photo', text: 'Two fingers resize the window, as in version 1. Now the mini player answers too.' },
         { where: 'Mac', title: 'Resize while it plays', text: 'Drag an edge and the picture keeps playing at the new size, without a stutter.' },
         {
           where: 'Mac and Windows',
@@ -952,7 +955,6 @@ export const en = {
           text: 'Choose 4:3 or 2.35:1 and the window reshapes with it, and holds that shape while you drag.',
         },
       ],
-      cap: 'Measured on a Mac: on the way into fullscreen the longest gap between two frames is 75 ms, and none is dropped.',
     },
 
     plugins: {
@@ -1033,7 +1035,6 @@ export const en = {
         'Downloaded torrents stay in version 1 for now',
         'Your files keep opening in version 1 until you choose otherwise',
         'To go back, quit version 2. To remove it, delete it like any app',
-        'The beta updates on its own',
       ],
     },
 
@@ -1065,7 +1066,7 @@ export const en = {
       nightShiftFile5: 'Night.Shift.S01E05',
       nightSide: 'Night Side 2022 2160p',
       nightWalkers: 'Night Walkers 2024 2160p',
-      nightShore: 'Night Shore 2011 720p',
+      nightShore: 'Night Shore 2011 480p',
       glowingTide: 'Glowing Tide',
     },
 
