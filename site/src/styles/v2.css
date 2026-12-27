@@ -1046,16 +1046,12 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
   text-shadow: 0 0 0.12em #000, 0 0.05em 0.1em #000;
 }
 
-/* "Motion": four measured figures, each with its platform. */
-.v2-stats { margin-top: 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 1000px) { .v2-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .v2-stats { grid-template-columns: 1fr; } }
-.v2-stat { border-radius: 18px; padding: 22px 22px 24px; background: var(--s1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px var(--line); display: grid; align-content: start; gap: 10px; }
-.v2-stat .where { font-size: 12.5px; color: rgb(var(--sun-orange)); }
-.v2-stat h3 { margin: 2px 0 0; font-size: 20px; line-height: 1.2; letter-spacing: -0.015em; }
-.v2-stat .n { font-size: clamp(38px, 3.6vw, 50px); font-weight: 600; letter-spacing: -0.04em; line-height: 1; background: linear-gradient(rgb(var(--sun-high)), rgb(var(--sun-orange)) 55%, rgb(var(--sun-red))); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; }
-.v2-stat .n small { font-size: 0.42em; letter-spacing: 0; margin-left: 0.2em; font-weight: 500; }
-.v2-stat p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--fg2); }
+/* "Motion": three moves in a row under one hairline, each with its platform. */
+.v2-moves { list-style: none; margin: 40px 0 0; padding: 28px 0 0; border-top: 1px solid var(--line2); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 40px; }
+@media (max-width: 900px) { .v2-moves { grid-template-columns: 1fr; } }
+.v2-moves h3 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -0.015em; }
+.v2-moves p { margin: 8px 0 0; font-size: 15.5px; line-height: 1.5; color: var(--fg2); }
+.v2-moves .where { display: block; margin-top: 10px; font-size: 13.5px; color: var(--fg3); }
 
 /* "Lighter": one headline figure and four version-against-version bars, each
    scaled to its own version 1 (`--a` is version 2's share of it). */
@@ -1182,7 +1178,6 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .v2-escape { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px 64px; align-items: center; }
 @media (max-width: 900px) { .v2-escape { grid-template-columns: 1fr; } }
 .v2-escape .lede { margin-top: 20px; font-size: 17px; }
-.v2-escape-fine { margin-top: 18px; font-size: 13.5px; line-height: 1.55; color: var(--fg3); }
 
 .v2-escape-stage { position: relative; height: 360px; }
 /* The window is drawn wider than it is, by `--ext`: the room its right edge

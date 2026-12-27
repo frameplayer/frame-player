@@ -23,9 +23,9 @@ const at = (id: string) => (page === 'v2' ? `#${id}` : `${href('/v2')}#${id}`)
   <nav class="v2-pill" aria-label={s.nav.sections}>
     <a class="v2-brand" href={page === 'v2' ? '#top' : href('/v2')}><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#v2-mark"/></svg>Frame Player 2<span class="v2-chip">{s.nav.chip}</span></a>
     <span class="v2-links">
-      <a href={at('native')}>{s.nav.lighter}</a>
-      <a href={at('look')}>{s.nav.look}</a>
+      <a href={at('native')}>{s.nav.native}</a>
       <a href={at('motion')}>{s.nav.window}</a>
+      <a href={at('look')}>{s.nav.look}</a>
       <a href={href('/plugins')} aria-current={page === 'plugins' ? 'page' : undefined}>{s.nav.plugins}</a>
       <a href={at('beside')}>{s.nav.beside}</a>
     </span>

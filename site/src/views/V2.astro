@@ -309,16 +309,12 @@ const CELL_ICONS = ['#i-rss', '#m-cast', '#v2-pointer', '#v2-preview', '#i-moon'
         </div>
       </section>
 
-      <!-- ═══ skipping intros and credits ═══════════════════════════════ -->
-      <SkipSection />
-
       <!-- ═══ menus out of the window ════════════════════════════════════ -->
       <section class="v2-sec" id="escape">
         <div class="wrap v2-escape">
           <div>
             <h2>{s.escape.title}</h2>
             <p class="lede">{s.escape.lede}</p>
-            <p class="v2-escape-fine">{s.escape.fine}</p>
           </div>
           {/* The menu presses against the window's edge from inside, the edge gives
               like a membrane, and the menu breaks through (stage.ts, initEscape). */}
@@ -352,36 +348,6 @@ const CELL_ICONS = ['#i-rss', '#m-cast', '#v2-pointer', '#v2-preview', '#i-moon'
         </div>
       </section>
 
-      <!-- ═══ the mini player ═════════════════════════════════════════════ -->
-      <MiniSection />
-
-      <!-- ═══ the floating control bar ═══════════════════════════════════ -->
-      <FloatSection />
-
-      <!-- ═══ upscaling ═══════════════════════════════════════════════════ -->
-      <UpscaleSection />
-
-      <!-- ═══ your look: the setup, over the player as its own preview ═══ -->
-      <section class="v2-sec" id="look">
-        <div class="wrap">
-          <div class="v2-split">
-            <h2>{s.look.title}</h2>
-            <p class="lede">{s.look.lede}</p>
-          </div>
-          <div class="v2-window">
-            <GlassPlayer id="glass-player" title={s.mock.setup.windowTitle} mode="glass" layout="center" sheet lone preview hover={41} time={['14:05', '1:36:00']} pos={14.7} buf={38} chapters={[12, 33, 61, 84]}>
-              <canvas data-sun="setup"></canvas>
-              <canvas data-lens-canvas></canvas>
-              <span class="gp-fallback"></span>
-            </GlassPlayer>
-          </div>
-          <p class="v2-cap">{s.look.cap}</p>
-          <ul class="v2-points v2-points-row">
-            {s.look.points.map((p) => <li><T s={p} p={{ live: s.mock.settings.live }} /></li>)}
-          </ul>
-        </div>
-      </section>
-
       <!-- ═══ the glass, over the film itself ══════════════════════════════ -->
       <section class="v2-sec" id="glass">
         <div class="wrap v2-glass">
@@ -405,20 +371,50 @@ const CELL_ICONS = ['#i-rss', '#m-cast', '#v2-pointer', '#v2-preview', '#i-moon'
       <HdrSection />
 
       <!-- ═══ the window moves with you ══════════════════════════════════ -->
-      {/* Plain words on the cards; the measurements behind them are in the
-          footnote (KNOWN-ISSUES 35–38). */}
       <section class="v2-sec" id="motion">
         <div class="wrap">
           <div class="v2-split">
             <h2>{s.motion.title}</h2>
             <p class="lede">{s.motion.lede}</p>
           </div>
-          <div class="v2-stats">
-            {s.motion.cards.map((c) => <div class="v2-stat"><span class="where">{c.where}</span><h3>{c.title}</h3><p>{c.text}</p></div>)}
-          </div>
-          <p class="v2-cap">{s.motion.cap}</p>
+          <ul class="v2-moves">
+            {s.motion.cards.map((c) => <li><h3>{c.title}</h3><p>{c.text}</p><span class="where">{c.where}</span></li>)}
+          </ul>
         </div>
       </section>
+
+      <!-- ═══ the mini player ═════════════════════════════════════════════ -->
+      <MiniSection />
+
+      <!-- ═══ the floating control bar ═══════════════════════════════════ -->
+      <FloatSection />
+
+      <!-- ═══ your look: the setup, over the player as its own preview ═══ -->
+      <section class="v2-sec" id="look">
+        <div class="wrap">
+          <div class="v2-split">
+            <h2>{s.look.title}</h2>
+            <p class="lede">{s.look.lede}</p>
+          </div>
+          <div class="v2-window">
+            <GlassPlayer id="glass-player" title={s.mock.setup.windowTitle} mode="glass" layout="center" sheet lone preview hover={41} time={['14:05', '1:36:00']} pos={14.7} buf={38} chapters={[12, 33, 61, 84]}>
+              <canvas data-sun="setup"></canvas>
+              <canvas data-lens-canvas></canvas>
+              <span class="gp-fallback"></span>
+            </GlassPlayer>
+          </div>
+          <p class="v2-cap">{s.look.cap}</p>
+          <ul class="v2-points v2-points-row">
+            {s.look.points.map((p) => <li><T s={p} p={{ live: s.mock.settings.live }} /></li>)}
+          </ul>
+        </div>
+      </section>
+
+      <!-- ═══ upscaling ═══════════════════════════════════════════════════ -->
+      <UpscaleSection />
+
+      <!-- ═══ skipping intros and credits ═══════════════════════════════ -->
+      <SkipSection />
 
       <!-- ═══ plugins ═════════════════════════════════════════════════════ -->
       <PluginSection />
