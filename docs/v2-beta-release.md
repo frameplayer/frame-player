@@ -124,7 +124,7 @@ the signing service's approval before a release waits for it ("Signing on Window
 3. **`sign-app`**, **`pack-windows`**, **`sign-setup`**: Windows signed ("Signing on Windows").
 4. **`publish`**, only for a release, when both are built and Windows is signed: each feed cut to its newest three
    versions and signed; packages uploaded (`immutable`), then the installers and last the feeds (`no-cache`); the
-   public feeds read back and verified; the GitHub pre-release with the installers, this version's `.nupkg` files
+   public feeds read back and verified; the GitHub release with the installers, this version's `.nupkg` files
    and `SHA256SUMS.txt`; the prune; the site asked to rebuild.
 
 Nothing is uploaded until both platforms are built and signed, so a failure before `publish` leaves the bucket as
@@ -225,8 +225,9 @@ host would serve them from the edge; the feeds and signatures must stay uncached
   neither unless its version moved.
 - **Version 2's release starts from its tag**, version 1's from a push that moved its version. Version 1's tags
   are `v1.x.y`, version 2's `v2.0.0-beta.N` and then `v2.0.0`.
-- **Every beta is a GitHub pre-release** with `make_latest: false`: the site's "all releases" link is
-  `/releases/latest`, which must stay version 1's until 2.0.0.
+- **Every release of version 2, a beta too, is a full GitHub release and the latest one** (`prerelease: false`,
+  `make_latest: true`), and version 1's never is (`make_latest: false` in `release.yml`). `/releases/latest` is
+  therefore version 2's: nothing of version 1 may link to it.
 - **The concurrency group is `release-v2`**: a release of each version may run at once, two of version 2 may not,
   because the second would read a feed the first is about to replace. The library workflows are separate, and each
   set has one writer.
@@ -434,7 +435,7 @@ Not checked: what version 1 does with a link that names version 2.
 
 1. **2.0.0 is an ordinary update** on the channel every copy follows. The gate is parity: no `missing` row in
    `unavailable.ts` that a viewer of version 1 would notice, or each remaining one accepted by name.
-2. The word "beta" goes from the version, the site and the feed, and the release stops being a pre-release.
+2. The word "beta" goes from the version, the site and the feed.
 3. Version 1's last releases announce version 2. The last one can download its installer, held to the size and
    SHA-256 in the signed feed. It does not remove itself.
 4. Version 2 offers "Remove Frame Player 1" only after an import that succeeded: version 1's own uninstaller on

@@ -115,13 +115,9 @@ func defaultConfig() Config {
 // otherwise.
 //
 // A page rather than an installer, because which installer is right depends on
-// the platform and a wrong one is worse than a page that offers both. The
-// releases page rather than a site: it is the same address the README hands
-// people, it carries both platforms, and — the point — it exists. A default
-// pointing at a page that has not been built yet would be a dead link on the
-// one screen shown to somebody who does not have the player, which is worse
-// than the release list it replaces.
-const defaultDownloadPage = "https://github.com/frameplayer/frame-player/releases/latest"
+// the platform and a wrong one is worse than a page that offers both. The site
+// rather than GitHub's `/releases/latest`, which is version 2's alone.
+const defaultDownloadPage = "https://frameplayer.app"
 
 type server struct {
 	cfg Config

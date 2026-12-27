@@ -1,5 +1,5 @@
 # Frame Player 2's release: both platforms built, packed by Velopack, the Windows files signed, the
-# update feed signed and published to its own bucket, and a GitHub pre-release with the installers.
+# update feed signed and published to its own bucket, and a GitHub release with the installers.
 # The plan it follows is docs/v2-beta-release.md ("The release pipeline", "Signing on Windows").
 #
 # **A tag starts it.** `v<VERSION>` pushed with the release commit to `main` releases that version
@@ -766,13 +766,15 @@ jobs:
           cat "$notes"
 
       # Last of what matters: a release is what `check` takes for "released already".
-      - name: GitHub pre-release
+      - name: GitHub release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: v${{ needs.check.outputs.version }}
           name: Frame Player 2 v${{ needs.check.outputs.version }}
-          prerelease: true
-          make_latest: false
+          # A beta too: version 2's newest is what `/releases/latest` answers
+          # (docs/v2-beta-release.md, "CI: the workflows on main").
+          prerelease: false
+          make_latest: true
           body_path: ${{ runner.temp }}/notes.md
           files: |
             release/*

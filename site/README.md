@@ -103,12 +103,12 @@ and `/download/v2/macos`, answered by the same worker and `_redirects` from the 
 `/download-targets.json`. `src/release-v2.ts` resolves them at build time from
 `UPDATES_V2_ORIGIN` (the `R2_PUBLIC_URL_V2` variable): the newest version in the
 Velopack feed (`win-x64/releases.win-x64-stable.json`) names the files on its GitHub
-pre-release (checked, falling back to the release's page, then to the releases list),
+release (checked, falling back to the release's page, then to the releases list),
 and the bucket's copies are the stable names `release-v2.yml` uploads uncached
 (`win-x64/FramePlayer2-win-Setup.exe`, `…-Portable.zip`, `osx-arm64/Frame Player 2.dmg`),
-so a bucket-first visitor gets the newest beta even before the site is rebuilt. The betas
-are pre-releases, so `/releases/latest` is version 1's: without the feed every link goes
-to the releases list. `release-v2.yml` asks the site to rebuild at its end, as `release.yml` does.
+so a bucket-first visitor gets the newest beta even before the site is rebuilt. Without the
+feed every link goes to the releases list. `/releases/latest` is version 2's, so version 1's
+fallback (`RELEASES_PAGE` in `src/release.ts`) is a search of the list for its own releases. `release-v2.yml` asks the site to rebuild at its end, as `release.yml` does.
 Clicks are counted as `download_v2` (`src/analytics.ts`), apart from version 1's `download`.
 
 ## Which system the mocks draw

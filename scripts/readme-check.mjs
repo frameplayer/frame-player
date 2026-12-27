@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Holds the three READMEs to one another.
+// Holds the three READMEs to one another: the root's, and version 1's in docs/v1.
 //
 // The README is in English, Russian and Simplified Chinese, and the failure a
 // translation invites is silent drift: a section added to one file and not the
@@ -18,8 +18,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = ['README.md', 'README.ru.md', 'README.zh-CN.md'];
+const SETS = ['.', 'docs/v1'];
 
 let problems = 0;
 const fail = (file, msg) => {
@@ -65,64 +66,71 @@ function headings(text) {
   return out;
 }
 
-const docs = FILES.map((file) => {
-  const path = join(root, file);
-  if (!existsSync(path)) {
-    fail(file, 'missing');
-    return null;
-  }
-  return { file, text: readFileSync(path, 'utf8') };
-}).filter(Boolean);
+/** One set of three, in `dir`: the page of version 2 at the root, version 1's under docs/v1. */
+function checkSet(dir) {
+  const root = join(repo, dir);
+  const where = (file) => join(dir, file);
+  const docs = FILES.map((file) => {
+    const path = join(root, file);
+    if (!existsSync(path)) {
+      fail(where(file), 'missing');
+      return null;
+    }
+    return { file, text: readFileSync(path, 'utf8') };
+  }).filter(Boolean);
 
-for (const { file, text } of docs) {
-  const hs = headings(text);
-  const anchors = new Set();
-  const seen = new Map();
-  for (const h of hs) {
-    const base = slug(h.text);
-    const n = seen.get(base) ?? 0;
-    seen.set(base, n + 1);
-    anchors.add(n ? `${base}-${n}` : base);
+  for (const { file, text } of docs) {
+    const hs = headings(text);
+    const anchors = new Set();
+    const seen = new Map();
+    for (const h of hs) {
+      const base = slug(h.text);
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      anchors.add(n ? `${base}-${n}` : base);
+    }
+
+    const body = prose(text);
+    const links = [
+      ...[...body.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)].map((m) => m[1]),
+      ...[...body.matchAll(/\b(?:href|src)="([^"]+)"/g)].map((m) => m[1]),
+    ];
+    for (const link of links) {
+      if (/^[a-z]+:/i.test(link)) continue;
+      const [path, hash] = link.split('#');
+      if (path && !existsSync(join(root, decodeURI(path)))) fail(where(file), `links to a missing file: ${link}`);
+      if (!path && hash !== undefined && !anchors.has(decodeURIComponent(hash).toLowerCase()))
+        fail(where(file), `links to #${hash}, which no heading here produces`);
+    }
+
+    for (const other of FILES) {
+      if (other !== file && !links.includes(other)) fail(where(file), `the language switcher does not reach ${other}`);
+    }
   }
 
-  const body = prose(text);
-  const links = [
-    ...[...body.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)].map((m) => m[1]),
-    ...[...body.matchAll(/\b(?:href|src)="([^"]+)"/g)].map((m) => m[1]),
-  ];
-  for (const link of links) {
-    if (/^[a-z]+:/i.test(link)) continue;
-    const [path, hash] = link.split('#');
-    if (path && !existsSync(join(root, decodeURI(path)))) fail(file, `links to a missing file: ${link}`);
-    if (!path && hash !== undefined && !anchors.has(decodeURIComponent(hash).toLowerCase()))
-      fail(file, `links to #${hash}, which no heading here produces`);
-  }
-
-  for (const other of FILES) {
-    if (other !== file && !links.includes(other)) fail(file, `the language switcher does not reach ${other}`);
+  if (docs.length === FILES.length) {
+    const shape = (d) => headings(d.text).map((h) => h.level).join(' ');
+    const [first, ...rest] = docs;
+    for (const d of rest) {
+      if (shape(d) === shape(first)) continue;
+      const a = headings(first.text);
+      const b = headings(d.text);
+      const at = a.findIndex((h, i) => b[i]?.level !== h.level);
+      const place = at < 0 ? a.length : at;
+      fail(
+        where(d.file),
+        `headings differ from ${first.file} at #${place + 1}: ` +
+          `${a[place] ? `h${a[place].level} “${a[place].text}”` : 'end'} vs ` +
+          `${b[place] ? `h${b[place].level} “${b[place].text}”` : 'end'}`,
+      );
+    }
   }
 }
 
-if (docs.length === FILES.length) {
-  const shape = (d) => headings(d.text).map((h) => h.level).join(' ');
-  const [first, ...rest] = docs;
-  for (const d of rest) {
-    if (shape(d) === shape(first)) continue;
-    const a = headings(first.text);
-    const b = headings(d.text);
-    const at = a.findIndex((h, i) => b[i]?.level !== h.level);
-    const where = at < 0 ? a.length : at;
-    fail(
-      d.file,
-      `headings differ from ${first.file} at #${where + 1}: ` +
-        `${a[where] ? `h${a[where].level} “${a[where].text}”` : 'end'} vs ` +
-        `${b[where] ? `h${b[where].level} “${b[where].text}”` : 'end'}`,
-    );
-  }
-}
+for (const dir of SETS) checkSet(dir);
 
 if (problems) {
   console.log(`\n${problems} problem(s).`);
   process.exit(1);
 }
-console.log(`readme: ${docs.length} languages, same headings, every link resolves.`);
+console.log(`readme: ${SETS.length} pages in ${FILES.length} languages, same headings, every link resolves.`);

@@ -125,7 +125,7 @@ that a process keeping no state can afford to lose.
 | `RELAY_TRUST_PROXY` | off | whose word to take for the viewer's address: `cloudflare` reads `CF-Connecting-IP`, any other value the **last** `X-Forwarded-For` entry (the one your proxy wrote — the first is the client's own and can be anything) |
 | `RELAY_MIRROR_KEY` | — | the project's own relay only: the secret its mirror (a proxy for networks that cut connections to Cloudflare) sends in `X-Frame-Player-Mirror-Key`; when it matches, `X-Frame-Player-Visitor-IP` is the viewer's address. Leave unset on your own relay |
 | `RELAY_DOWNLOAD_WIN` · `_MAC` | — | direct installer for the visitor's platform, offered on the invitation page |
-| `RELAY_DOWNLOAD_PAGE` | the project's releases page | fallback for any other platform, or when no direct installer is set; set it empty to offer nothing |
+| `RELAY_DOWNLOAD_PAGE` | the project's site | fallback for any other platform, or when no direct installer is set; set it empty to offer nothing |
 | `RELAY_MAX_ROOMS` | 5000 | |
 | `RELAY_MAX_MEMBERS` | 16 | per room |
 | `RELAY_ROOM_TTL` | 5m | how long an empty room waits for somebody to come back |
@@ -155,9 +155,8 @@ to keep in step with the player's.
 `RELAY_DOWNLOAD_PAGE` has a default on purpose. The one visitor this page exists
 for is the one who does **not** have the player, and while every download
 variable was optional they were shown a code and nothing to do with it. It
-points at the releases page rather than a site, because that is the address that
-exists and carries both platforms. Point it at your own once you have one, or
-set it empty to offer nothing.
+points at the project's site, which carries both platforms and both versions of
+the player. Point it at a page of your own, or set it empty to offer nothing.
 
 **`RELAY_ORIGINS` defaults to `*` on purpose.** The room code is the only secret
 here; there are no cookies, no credentials and no ambient authority of any kind,

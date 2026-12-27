@@ -13,7 +13,7 @@ import texts from '../../relay/page.json'
 
 export { favicon }
 
-export const DOWNLOAD_PAGE = 'https://github.com/frameplayer/frame-player/releases/latest'
+export const DOWNLOAD_PAGE = 'https://frameplayer.app'
 
 const escape = (s: string) => s.replace(/[&<>"'+]/g, (c) => `&#${c.charCodeAt(0)};`)
 
