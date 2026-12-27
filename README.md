@@ -30,11 +30,11 @@
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=ST4mPw3EGD8"><img src="docs/intro-v2.webp" width="900"
-       alt="Frame Player 2’s floating control bar over a close-up of the sun: a panel of frosted glass that blurs the part of the picture right behind it, under the words “Glass that knows what’s behind it”"></a>
+       alt="The Frame Player 2 window: a black hole on the screen, the film’s title and the window buttons on top, and a floating glass control bar that blurs the picture behind it; the pointer is on the timeline, with a preview of the chapter “Totality” above it"></a>
 </p>
 
 <p align="center">
-  <sub>A frame from the introduction film. <a href="https://www.youtube.com/watch?v=ST4mPw3EGD8">▶ Watch it on YouTube</a>, 46 seconds.</sub>
+  <sub><a href="https://www.youtube.com/watch?v=ST4mPw3EGD8">▶ Watch the introduction film on YouTube</a>, 46 seconds.</sub>
 </p>
 
 Frame Player 2 plays files, links and torrents. mpv decodes, so formats, hardware

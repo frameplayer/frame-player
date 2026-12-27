@@ -30,11 +30,11 @@
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=ST4mPw3EGD8"><img src="docs/intro-v2-ru.webp" width="900"
-       alt="Плавающая панель управления Frame Player 2 над Солнцем крупным планом: матовое стекло размывает ту часть картинки, что прямо за ним"></a>
+       alt="Окно Frame Player 2: на экране черная дыра, сверху название фильма и кнопки окна, внизу плавающая стеклянная панель, которая размывает картинку за собой; курсор на таймлайне, над ним превью главы «Полное затмение»"></a>
 </p>
 
 <p align="center">
-  <sub>Кадр из ролика о версии 2. <a href="https://www.youtube.com/watch?v=ST4mPw3EGD8">▶ Смотреть на YouTube</a>, 46 секунд.</sub>
+  <sub><a href="https://www.youtube.com/watch?v=ST4mPw3EGD8">▶ Ролик о версии 2 на YouTube</a>, 46 секунд.</sub>
 </p>
 
 Frame Player 2 открывает файлы, ссылки и торренты. Декодирует mpv, поэтому форматы,
