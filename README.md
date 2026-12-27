@@ -191,9 +191,9 @@ signed with an Apple Developer ID and notarized.
 
 ### Coming from version 1
 
-Version 2 is a separate app with its own settings. On first launch it offers to
-copy your watch history, settings, hotkeys and subtitle fonts from version 1.
-Nothing there is changed or removed, and your files keep opening in version 1
+Version 2 is a separate app with its own settings. Its first-launch setup offers to
+copy your watch history, settings, hotkeys and subtitle fonts from version 1; later
+the same is in *Settings → General → Import from Frame Player 1*. Nothing there is changed or removed, and your files keep opening in version 1
 until you choose otherwise. Downloaded torrents stay in version 1 for now.
 
 ## Plugins
@@ -251,7 +251,7 @@ changed in the settings. There are presets close to other players' keys as well.
 
 ## Privacy
 
-No account, no ads. What you watch is not reported to anybody. Two things are sent
+No account, no ads, and no report of what you watch. Two things are sent by default
 to frameplayer.app, both without an identifier, and each has a switch in
 *Settings → About*:
 
@@ -261,8 +261,10 @@ to frameplayer.app, both without an identifier, and each has a switch in
   and no log.
 
 The player also checks for updates and for the project's
-[news](shared/announce/README.md), and asks the services behind the features you
-use, such as OpenSubtitles when you search for subtitles.
+[news](shared/announce/README.md). The features that need a service ask it for what
+you are looking at: a subtitle search sends OpenSubtitles the file's hash, or its
+title and episode, and the catalog sends your search to TMDB and to your own release
+server.
 
 ## Building
 
