@@ -30,11 +30,11 @@
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=ST4mPw3EGD8"><img src="docs/intro-v2-zh.webp" width="900"
-       alt="Frame Player 2 的悬浮控制栏浮在太阳特写之上：磨砂玻璃模糊的正是它身后的那部分画面"></a>
+       alt="Frame Player 2 的窗口：画面中是一个黑洞，顶部是影片标题和窗口按钮，底部是悬浮的玻璃控制栏，模糊着它身后的画面；指针停在进度条上，上方显示“日全食”章节的预览"></a>
 </p>
 
 <p align="center">
-  <sub>第 2 版介绍短片中的一帧。<a href="https://www.youtube.com/watch?v=ST4mPw3EGD8">▶ 在 YouTube 上观看</a>，46 秒，有中文字幕。</sub>
+  <sub><a href="https://www.youtube.com/watch?v=ST4mPw3EGD8">▶ 在 YouTube 上观看第 2 版介绍短片</a>，46 秒，有中文字幕。</sub>
 </p>
 
 Frame Player 2 可播放文件、链接和种子。解码由 mpv 完成，因此格式支持、硬件加速和 HDR 都与 mpv 相同；mpv 直接把画面绘制到界面中，而界面由 [Skathi](https://github.com/argon-chat/skathi) 在显卡上渲染。第 1 版为此在播放器旁边运行着一个 webview，第 2 版则完全没有。
