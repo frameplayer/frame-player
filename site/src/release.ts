@@ -37,13 +37,13 @@ import { resolve } from 'node:path'
  * the end of a release for the same reason.
  *
  * Without `UPDATES_ORIGIN` — a local build, a fork, a preview — the buttons
- * fall back to the GitHub release page, which is always correct and never
- * stale. The version then comes from the application's own manifest, so the
- * page never invents a number.
+ * fall back to version 1's list of GitHub releases, which is never stale. The
+ * version then comes from the application's own manifest, so the page never
+ * invents a number.
  */
 export const GITHUB = 'https://github.com/frameplayer/frame-player'
-/** Where a download falls back to: always correct, never stale. */
-export const RELEASES_PAGE = `${GITHUB}/releases/latest`
+/** Where a download falls back to: version 1's releases. `/releases/latest` is version 2's. */
+export const RELEASES_PAGE = `${GITHUB}/releases?q=Frame+Player+v1`
 
 export interface Release {
   version: string

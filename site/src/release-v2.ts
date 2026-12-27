@@ -4,7 +4,7 @@ import { GITHUB, reachable } from './release.ts'
  * Where version 2's download links point, resolved once at build time — the
  * counterpart of `release.ts` for the beta (`release-v2.yml` publishes it).
  *
- * Every beta is in two places. The GitHub pre-release carries the version in
+ * Every beta is in two places. The GitHub release carries the version in
  * each name:
  *
  *     Frame.Player.2-<version>.dmg                   macOS (Apple Silicon)
@@ -17,9 +17,8 @@ import { GITHUB, reachable } from './release.ts'
  * newest is the Velopack feed's to say (`win-x64/releases.win-x64-stable.json`),
  * which the release uploads after the files it names.
  *
- * The betas are pre-releases, so `/releases/latest` is version 1's and cannot
- * stand in for them: without the feed (a local build, a preview, a fork) every
- * link goes to the releases list, where the newest beta is on top. A release
+ * Without the feed (a local build, a preview, a fork) every link goes to the
+ * releases list, where the newest beta is on top. A release
  * file that does not answer falls back to its release's page, then to the list.
  *
  * The bucket's names hold whichever beta is newest, so a visitor the bucket

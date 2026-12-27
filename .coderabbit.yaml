@@ -140,9 +140,10 @@ reviews:
         is recorded under a `plugin://` reference, never its address; network
         access to private addresses only where the viewer allowed it. Treat a
         change here as security-sensitive.
-    - path: "README*.md"
+    - path: "{README,docs/v1/README}*.md"
       instructions: |
-        `README.md`, `README.ru.md` and `README.zh-CN.md` are one document: a
+        `README.md`, `README.ru.md` and `README.zh-CN.md` are one document (and
+        so are version 1's three in `docs/v1/`): a
         change to one must appear in all three in the same pull request.
     - path: "{services,shared}/**"
       instructions: |

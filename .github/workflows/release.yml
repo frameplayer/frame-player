@@ -703,6 +703,8 @@ jobs:
         with:
           tag_name: v${{ needs.check-version.outputs.version }}
           name: Frame Player v${{ needs.check-version.outputs.version }}
+          # `/releases/latest` is version 2's (docs/v2-beta-release.md).
+          make_latest: false
           # Adds only the "Full Changelog" compare link below the notes: there
           # are no pull requests for it to list.
           generate_release_notes: true
