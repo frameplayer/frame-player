@@ -226,7 +226,7 @@
     position: relative;
     height: 18px;
     overflow: hidden;
-    color: rgba(255, 255, 255, 0.86);
+    color: #fff;
     font-size: 12px;
     line-height: 14px;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);

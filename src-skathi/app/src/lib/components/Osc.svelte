@@ -175,7 +175,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    /* As much higher as the filmstrip is, whose times stand at the bar's top: 62 % there. */
+    /* As much higher as the filmstrip is: at least 54 % behind its times, which stand at the bar's top, 4.6:1 for their white. */
     top: calc(-64px - var(--strip-h, 0px));
     /* Held for its first 30 %, then one S-curve up to nothing, in 16 steps: with few stops every change of slope reads
        as an edge. 52 % at the line of times, about 4.2:1 over a white picture. */
