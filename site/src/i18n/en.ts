@@ -325,6 +325,8 @@ export const en = {
     ],
     /* `{github}` is a link to the repository, its text the word "GitHub". */
     free: 'Can’t donate? A star on {github} and telling a friend help too.',
+    /* `{links}` is the author's accounts: X, and Threads as well on the Russian page. */
+    news: 'The author writes about the player on {links}.',
     ask: 'How would you like to pay?',
     tabs: { card: 'Card from any country', ru: 'Russian bank card', crypto: 'Crypto' },
     rec: 'Recommended',
@@ -1055,6 +1057,7 @@ export const en = {
       project: 'Project',
       source: 'Source code',
       report: 'Report a problem',
+      discord: 'Discord community',
       free: 'Free and open source',
       builtOn: 'Built on mpv and Skathi',
     },

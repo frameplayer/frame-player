@@ -111,6 +111,10 @@ feed every link goes to the releases list. `/releases/latest` is version 2's, so
 fallback (`RELEASES_PAGE` in `src/release.ts`) is a search of the list for its own releases. `release-v2.yml` asks the site to rebuild at its end, as `release.yml` does.
 Clicks are counted as `download_v2` (`src/analytics.ts`), apart from version 1's `download`.
 
+`/discord` redirects to the Discord invitation, from `src/social.ts`, which also holds the
+author's accounts. Link to that address, never to the invitation: released players and the
+READMEs outlive a change of it.
+
 ## Which system the mocks draw
 
 Every mock is a window, and a window has its system's chrome: the Mac's traffic
@@ -429,7 +433,7 @@ worker's address.
 Clicks are counted as events, through `data-rybbit-event` attributes:
 `download` (with the `platform` of the installer and the `place` of the button),
 `download_v2` (the same for the beta page), `open_v2` (the home page's ways to
-that page: `hero`, `banner`, `footer`), `open_github` (the star count and the requests
+that page: `hero`, `banner`, `footer`), `open_discord` (the links to `/discord`), `open_github` (the star count and the requests
 for a star: `nav`, `final`, `sky`, `download`) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
 so a new download button carries the same attributes, and renaming one means
 changing them there too — `src/analytics.ts` says why they exist.

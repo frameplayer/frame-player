@@ -4,6 +4,7 @@ import Langs from './Langs.astro'
 import ThemeSwitch from './ThemeSwitch.astro'
 import { html, rich, useLocale } from '../i18n/index.ts'
 import { pagesIn } from '../i18n/pages.ts'
+import { DISCORD } from '../social.ts'
 
 /* The same rule as the header: `#top` only exists on the page it belongs to. */
 const { lang, s, home, href } = useLocale(Astro)
@@ -40,6 +41,7 @@ const author = html('<a href="https://risen.dev" target="_blank">Risen</a>')
     </div>
     <nav class="links" aria-label={s.footer.elsewhere}>
       <a href="https://github.com/frameplayer/frame-player"><T s={s.footer.source} /></a>
+      <a href={DISCORD} data-rybbit-event="open_discord" data-rybbit-prop-place="footer">Discord</a>
       <a href={href('/updates')}><T s={s.footer.updates} /></a>
       <a href={href('/v2')} data-rybbit-event="open_v2" data-rybbit-prop-place="footer">{s.v2.meta.title}</a>
       <a href={href('/plugins')}><T s={s.footer.plugins} /></a>

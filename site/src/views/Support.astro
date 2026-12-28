@@ -24,6 +24,7 @@ import Nav from '../components/Nav.astro'
 import Footer from '../components/Footer.astro'
 import T from '../i18n/T.astro'
 import { html, rich, useLocale } from '../i18n/index.ts'
+import { THREADS, X } from '../social.ts'
 
 const { lang, s, href } = useLocale(Astro)
 const t = s.support
@@ -79,6 +80,9 @@ const tabs: Tab[] = lang === 'ru' ? ['ru', 'card', 'crypto'] : ['card', 'crypto'
 const open = tabs[0]
 
 const github = html(`<a href="https://github.com/frameplayer/frame-player">GitHub</a>`)
+const accounts = [`<a href="${X}">X</a>`]
+if (lang === 'ru') accounts.push(`<a href="${THREADS}">Threads</a>`)
+const links = html(new Intl.ListFormat(lang).format(accounts))
 
 const url = new URL(href('/support'), Astro.site).href
 const home = new URL(href('/'), Astro.site).href
@@ -168,7 +172,7 @@ const schema = [
             <li><b><T s={w.t} /></b><span><T s={w.d} /></span></li>
           ))}
         </ul>
-        <p class="sup-free" set:html={rich(t.free, { github })} />
+        <p class="sup-free"><Fragment set:html={rich(t.free, { github })} /><br /><Fragment set:html={rich(t.news, { links })} /></p>
       </section>
     </div>
   </main>

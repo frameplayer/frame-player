@@ -21,6 +21,7 @@
   <a href="#установка"><b>Скачать Beta</b></a> ·
   <a href="https://frameplayer.app/ru/plugins">Плагины</a> ·
   <a href="#версия-1">Версия 1</a> ·
+  <a href="https://frameplayer.app/discord">Discord</a> ·
   <a href="https://frameplayer.app/ru/support">♥ Поддержать</a>
 </p>
 
@@ -345,6 +346,8 @@ Frame Player бесплатный и останется бесплатным: б
 [akbr](https://github.com/ikcv)
 
 Если плеер вам пригодился, [поддержите его](https://frameplayer.app/ru/support), и ваше имя тоже появится здесь.
+
+Вопросы и идеи можно обсудить в [Discord](https://frameplayer.app/discord). Автор пишет о плеере в [X](https://x.com/risen_xx) и [Threads](https://www.threads.com/@risen_xx).
 
 ## Лицензия
 
