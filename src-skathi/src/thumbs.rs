@@ -662,7 +662,7 @@ impl StripSession {
         if self.session.cur_pts.is_some_and(|at| at < pos - PTS_EPS) {
             // The end, or a keyframe too far back for `MAX_FORWARD_FRAMES`: decoding on from there would be the
             // whole way again for each piece.
-            return if self.session.decode_next()? { Err("the piece is too far from its keyframe".into()) } else { Ok(None) };
+            return if self.session.decode_next()? { Err("the piece is too far from its keyframe".into()) } else { self.ended() };
         }
         self.read().map(Some)
     }
@@ -670,9 +670,17 @@ impl StripSession {
     /// The frame after it; `None` at the film's end.
     pub(crate) fn next(&mut self) -> Result<Option<(f64, Tiny)>, String> {
         if !self.session.decode_next()? {
-            return Ok(None);
+            return self.ended();
         }
         self.read().map(Some)
+    }
+
+    /// No more frames: the film's end, unless its reads were stopped or failed.
+    fn ended<T>(&mut self) -> Result<Option<T>, String> {
+        if self.spent() {
+            return Err("the film's reads ran out of budget".into());
+        }
+        self.session.read_error.take().map_or(Ok(None), |e| Err(format!("read: {e}")))
     }
 
     fn read(&mut self) -> Result<(f64, Tiny), String> {

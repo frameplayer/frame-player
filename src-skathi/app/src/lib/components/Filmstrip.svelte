@@ -24,8 +24,8 @@
   $effect(() => () => void (strip.under = false));
 
   const x = (at: number) => ((at - strip.view.from) / strip.view.span) * strip.width;
-  /// The same at every zoom.
-  const picW = $derived(strip.ideal);
+  /// The same at every zoom, but for a clip of a few frames, whose cells are wider than a picture.
+  const picW = $derived(Math.max(strip.ideal, ((strip.stride / strip.fps / strip.view.span) * strip.width) / (1 - CUT_LEFT)));
 
   const labels = $derived(labelsIn(strip.view, strip.stride, strip.width, strip.fps, player.duration, 84));
   /// Closer than a second apart, with its hundredths.
@@ -94,6 +94,9 @@
   function markUp(e: PointerEvent) {
     if (e.pointerId !== held) return;
     e.stopPropagation();
+    letGo();
+  }
+  function letGo() {
     held = -1;
     pressed = 0;
     dropMark();
@@ -125,6 +128,9 @@
     nudgeMark(mark, by);
   }
 </script>
+
+<!-- A window that loses the focus may never hear of the release. -->
+<svelte:window onblur={letGo} />
 
 <!-- The pointer's own ways about the strip have twins on the seekbar and the keys; the marks are sliders. -->
 <div
@@ -193,6 +199,7 @@
       onpointermove={markMove}
       onpointerup={markUp}
       onpointercancel={markUp}
+      onlostpointercapture={markUp}
       onkeydown={(e) => key(e, mark)}
     >
       <span class="stripflag">{mark === 'a' ? 'A' : 'B'}</span>

@@ -23,6 +23,7 @@ import { player } from './player.svelte';
 import { thumbs } from './thumbs.svelte';
 import { spanBuffered, torrent } from './torrent.svelte';
 import { undoStack } from './undo-log';
+import { wire } from './sync/wire.svelte';
 
 const seeks = () => commands.filter(([name]) => name === 'seek').map(([, to]) => Number(to));
 const settled = () => new Promise((done) => setTimeout(done, 0));
@@ -132,4 +133,12 @@ it('undo goes back to where playback was before the drag', async () => {
   dropMark();
   expect(note.mock.calls.at(-1)?.[0].pos).toBe(30);
   expect(note.mock.calls.at(-1)?.[1]).toBe(22.5);
+});
+
+it('a press that moves nothing seeks nowhere, in a room too', async () => {
+  const shared = vi.spyOn(wire, 'shared', 'get').mockReturnValue(true);
+  grabMark('a');
+  dropMark();
+  expect(seeks()).toEqual([]);
+  shared.mockRestore();
 });

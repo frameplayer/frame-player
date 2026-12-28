@@ -66,6 +66,8 @@ let touched = false;
 /// The marks the view has been fitted to.
 let fitted: 'a' | 'both' | null = null;
 let source: string | null = null;
+/// The film the strip opened over.
+let film: string | null = null;
 /// A link's cells appear as playback loads it, and nothing says so.
 const LINK_MS = 2000;
 let linkTimer: ReturnType<typeof setInterval> | undefined;
@@ -77,6 +79,8 @@ const refused = new Set<string>();
 
 /// The film's changes by the piece they were read in, `CUT_PIECE` s each.
 const CUT_PIECE = 4;
+/// The host reads this much before a piece (filmstrip.rs `LEAD_IN`), s.
+const LEAD_IN = 0.25;
 /// A closer view than this has its cuts looked for, s.
 const CUT_SPAN = 45;
 /// Slower than this many times the film's own pace, and a file has no cuts looked for: 4K60 in software would keep
@@ -94,8 +98,12 @@ let stillTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function initFilmstrip() {
   $effect(() => {
-    if (!strip.open) return;
-    untrack(begin);
+    const path = player.filePath;
+    if (!strip.open) {
+      film = null;
+      return;
+    }
+    untrack(() => begin(path));
     return close;
   });
   // The loop as it is set by a key or the menu: its ends in view.
@@ -129,7 +137,10 @@ export function initFilmstrip() {
   });
 }
 
-function begin() {
+function begin(path: string | null) {
+  // The next film is loading, and the loop is still the last one's: nothing to show until it is cleared.
+  if (film !== null && film !== path) return;
+  film = path;
   touched = false;
   source = stripSource();
   if (thumbs.stream) linkTimer = setInterval(pump, LINK_MS);
@@ -248,7 +259,7 @@ function next(): (() => Promise<void>) | null {
   }
   if (cutsOff || view.span > CUT_SPAN) return null;
   for (let p = Math.floor(view.from / CUT_PIECE); p * CUT_PIECE < Math.min(player.duration, view.from + view.span); p++) {
-    if (pieces.has(p) || !whole(p * CUT_PIECE, (p + 1) * CUT_PIECE)) continue;
+    if (pieces.has(p) || !whole(Math.max(0, p * CUT_PIECE - LEAD_IN), (p + 1) * CUT_PIECE)) continue;
     return () => readPiece(path, p);
   }
   return null;
@@ -341,6 +352,8 @@ let release: (() => void) | null = null;
 /// Where playback was before the drag, for undo: by its end the film stands at the mark.
 let before: ReturnType<typeof whereNow> | undefined;
 let shown: number | null = null;
+/// The held mark has been put somewhere else.
+let moved = false;
 let showing = false;
 
 /// The film follows the mark while it is dragged: a room's film is not this viewer's alone, and stays.
@@ -352,6 +365,7 @@ export function grabMark(mark: 'a' | 'b') {
   release = holdBarsUntilReleased();
   before = whereNow();
   shown = null;
+  moved = false;
   resume = false;
   if (!follows()) return;
   // Asked of mpv: the mirror goes stale after an event queue overflow.
@@ -371,6 +385,7 @@ export function dragMark(at: number) {
   const reach = (HOLD_PX / Math.max(1, strip.width)) * strip.view.span;
   const other = mark === 'a' ? player.loopB : player.loopA;
   const to = bounded(mark, snapped(at, strip.cuts, reach, strip.fps), other, player.duration, strip.fps);
+  if (to !== (mark === 'a' ? player.loopA : player.loopB)) moved = true;
   place(mark, to);
   if (follows()) follow(to);
 }
@@ -399,7 +414,6 @@ export function dropMark() {
   strip.dragging = null;
   release?.();
   release = null;
-  const moved = shown !== null || !follows();
   shown = null;
   if (moved) goFrom(mark, before);
   if (!resume) return;

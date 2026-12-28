@@ -27,8 +27,14 @@ struct Open {
 }
 
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
-/// The film `OPEN` was last opened for, to be read while a run holds it.
-static SOURCE: Mutex<String> = Mutex::new(String::new());
+/// The films a release has to know of while a run holds `OPEN`: the one it was last opened for, and the one asked
+/// for last, whose call may still wait for the lock.
+struct Films {
+    open: String,
+    asked: String,
+}
+
+static FILMS: Mutex<Films> = Mutex::new(Films { open: String::new(), asked: String::new() });
 /// How many times a strip has closed or had its film released: a run for the cuts stops at its next frame.
 static CLOSED: AtomicU64 = AtomicU64::new(0);
 
@@ -36,13 +42,18 @@ fn lock() -> MutexGuard<'static, Option<Open>> {
     OPEN.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn source() -> MutexGuard<'static, String> {
-    SOURCE.lock().unwrap_or_else(|p| p.into_inner())
+fn films() -> MutexGuard<'static, Films> {
+    FILMS.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// The strip's lock for one call, unless the strip closed while it was waited for.
-fn turn() -> Result<(u64, MutexGuard<'static, Option<Open>>), String> {
-    let closed = CLOSED.load(Ordering::SeqCst);
+fn turn(path: &str) -> Result<(u64, MutexGuard<'static, Option<Open>>), String> {
+    let closed = {
+        // Together, as `release` reads the one and moves the other.
+        let mut films = films();
+        films.asked = path.to_string();
+        CLOSED.load(Ordering::SeqCst)
+    };
     let slot = lock();
     still(closed)?;
     Ok((closed, slot))
@@ -62,7 +73,7 @@ fn session<'a>(slot: &'a mut Option<Open>, path: &str, strip: u64) -> Result<&'a
     }
     if slot.is_none() {
         thumbs::init();
-        *source() = path.to_string();
+        films().open = path.to_string();
         *slot = Some(Open { path: path.to_string(), session: StripSession::open(path)?, last: None, strip });
     }
     let open = slot.as_mut().ok_or("no session")?;
@@ -72,7 +83,7 @@ fn session<'a>(slot: &'a mut Option<Open>, path: &str, strip: u64) -> Result<&'a
 
 /// The first frame at or past `pos`: `[f64 its time LE][JPEG]`.
 pub fn frame(path: &str, pos: f64) -> Result<Vec<u8>, String> {
-    let (closed, mut slot) = turn()?;
+    let (closed, mut slot) = turn(path)?;
     session(&mut slot, path, closed)?.session.frame(pos)
 }
 
@@ -80,7 +91,7 @@ pub fn frame(path: &str, pos: f64) -> Result<Vec<u8>, String> {
 /// An error when the strip closes meanwhile. The piece after this one continues where it ended.
 pub fn changes(path: &str, from: f64, to: f64) -> Result<Vec<f64>, String> {
     let _qos = thumbs::background_qos_scoped();
-    let (closed, mut slot) = turn()?;
+    let (closed, mut slot) = turn(path)?;
     let open = session(&mut slot, path, closed)?;
     let to = to.min(from + MAX_SPAN);
     let mut out = Vec::new();
@@ -143,10 +154,13 @@ pub fn release_under(dir: &Path) {
 
 /// Another film's release leaves the strip's work alone.
 fn release(gone: impl Fn(&str) -> bool) {
-    if !gone(&source()) {
-        return;
+    {
+        let films = films();
+        if !gone(&films.open) && !gone(&films.asked) {
+            return;
+        }
+        CLOSED.fetch_add(1, Ordering::SeqCst);
     }
-    CLOSED.fetch_add(1, Ordering::SeqCst);
     let mut slot = lock();
     if slot.as_ref().is_some_and(|o| gone(&o.path)) {
         *slot = None;
@@ -156,6 +170,9 @@ fn release(gone: impl Fn(&str) -> bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The tests that take the one strip there is, one at a time.
+    static ONE: Mutex<()> = Mutex::new(());
 
     #[test]
     fn a_change_is_of_what_is_where_and_not_of_the_light_alone() {
@@ -167,10 +184,29 @@ mod tests {
         assert!(change(&dark, &other) > 60.0);
     }
 
+    #[test]
+    fn a_release_stops_a_call_that_waits_for_the_lock() {
+        let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
+        let held = lock();
+        let waiting = std::thread::spawn(|| turn("/films/a.mkv").map(|_| ()));
+        while films().asked != "/films/a.mkv" {
+            std::thread::yield_now();
+        }
+        let closed = CLOSED.load(Ordering::SeqCst);
+        let release = std::thread::spawn(|| release_file("/films/a.mkv"));
+        while CLOSED.load(Ordering::SeqCst) == closed {
+            std::thread::yield_now();
+        }
+        drop(held);
+        release.join().unwrap();
+        assert!(waiting.join().unwrap().is_err());
+    }
+
     /// Needs FP_TEST_VIDEO; FP_TEST_POS=from,to, `MAX_SPAN` apart at most.
     #[test]
     fn strip_smoke() {
         let Ok(path) = std::env::var("FP_TEST_VIDEO") else { return };
+        let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
         let at: Vec<f64> = std::env::var("FP_TEST_POS").unwrap_or("10,20".into()).split(',').filter_map(|v| v.parse().ok()).collect();
         let started = std::time::Instant::now();
         let whole = changes(&path, at[0], at[1]).unwrap();
