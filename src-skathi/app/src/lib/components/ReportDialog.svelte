@@ -4,6 +4,7 @@
   /// The text in the box is the text the buttons act on, already redacted: what the viewer reads is exactly what is
   /// sent, copied or saved. Send posts it with the viewer's words and an optional email to the player's own intake; an
   /// idea carries no report. The GitHub row sends none of it: it opens a new issue with the version and the OS.
+  /// The Discord row only opens the server.
   ///
   /// Opening the dialog *is* collecting: with the verbose switch on, the viewer closes this, reproduces the problem and
   /// opens it again.
@@ -14,6 +15,7 @@
   import Dialog from '$lib/components/Dialog.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { t } from '$lib/i18n.svelte';
+  import { DISCORD_URL } from '$lib/links';
   import { showOsd } from '$lib/osd.svelte';
   import {
     buildReport,
@@ -195,6 +197,10 @@
     void openUrl(issueUrl(report)).catch((e) => console.warn('open issue failed:', e));
   }
 
+  function openDiscord() {
+    void openUrl(DISCORD_URL).catch((e) => console.warn('open Discord failed:', e));
+  }
+
   function openLogs() {
     if (!report?.logFile) return;
     void revealItemInDir(report.logFile).catch((e) => console.warn('open log folder failed:', e));
@@ -314,6 +320,13 @@
   {#if draft.savedAs}
     <p class="report-note">{t('report.attach', { file: draft.savedAs })}</p>
   {/if}
+  <div class="row-toggle report-logs">
+    <div class="row-text">
+      <div class="setting-label">{t('report.discord')}</div>
+      <div class="setting-hint">{t('report.discord_hint')}</div>
+    </div>
+    <button class="btn-outline btn-sm" onclick={openDiscord}>{t('report.discord_open')}</button>
+  </div>
 
   {#if problem}
   <p class="report-intro report-text-intro">{t('report.intro')}</p>
