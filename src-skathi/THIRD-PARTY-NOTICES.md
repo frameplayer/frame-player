@@ -75,7 +75,7 @@ from somebody else's shader: skathi-shader-collections, below.
 
 - [Native components](#native-components) (50)
 - [Windows](#windows)
-- [Rust crates](#rust-crates) (709)
+- [Rust crates](#rust-crates) (657)
 - [JavaScript packages](#javascript-packages) (2)
 - [Source of the MPL-2.0 components](#source-of-the-mpl-20-components)
 - [License texts](#license-texts)
@@ -215,19 +215,15 @@ lists every change and why it was made.
 | aes-kw | 0.3.1 | MIT OR Apache-2.0 |
 | ahash | 0.8.12 | MIT OR Apache-2.0 |
 | aho-corasick | 1.1.5 | Unlicense OR MIT |
-| aligned | 0.4.3 | MIT OR Apache-2.0 |
-| aligned-vec | 0.6.4 | MIT |
 | alloc-no-stdlib | 3.0.0 | BSD-3-Clause |
 | alloc-stdlib | 0.3.0 | BSD-3-Clause |
 | allocator-api2 | 0.2.21 | MIT OR Apache-2.0 |
 | anyhow | 1.0.105 | MIT OR Apache-2.0 |
 | ar_archive_writer | 0.5.5 | Apache-2.0 WITH LLVM-exception |
 | arc-swap | 1.9.5 | MIT OR Apache-2.0 |
-| arg_enum_proc_macro | 0.3.4 | MIT |
 | arraydeque | 0.5.1 | MIT/Apache-2.0 |
 | arrayref | 0.3.9 | BSD-2-Clause |
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 |
-| as-slice | 0.2.1 | MIT OR Apache-2.0 |
 | ash (macOS only) | 0.38.0+1.3.281 | MIT OR Apache-2.0 |
 | asn1-rs | 0.7.2 | MIT OR Apache-2.0 |
 | asn1-rs-derive | 0.6.0 | MIT OR Apache-2.0 |
@@ -242,9 +238,6 @@ lists every change and why it was made.
 | atoi | 3.1.1 | MIT |
 | atomic-waker | 1.1.2 | Apache-2.0 OR MIT |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
-| av-scenechange | 0.14.1 | MIT |
-| av1-grain | 0.2.5 | BSD-2-Clause |
-| avif-serialize | 0.8.9 | BSD-3-Clause |
 | aws-lc-rs | 1.19.0 | ISC AND (Apache-2.0 OR ISC) |
 | aws-lc-sys | 0.47.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) |
 | axum | 0.8.9 | MIT |
@@ -256,12 +249,9 @@ lists every change and why it was made.
 | base64 | 0.23.1 | MIT OR Apache-2.0 |
 | base64ct | 1.8.3 | Apache-2.0 OR MIT |
 | bindgen | 0.72.1 | BSD-3-Clause |
-| bit_field | 0.10.4 | MIT OR Apache-2.0 |
 | bit-vec | 0.9.1 | Apache-2.0 OR MIT |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
-| bitstream-io | 4.10.0 | MIT/Apache-2.0 |
 | bitvec | 1.1.1 | MIT |
-| block-buffer | 0.10.4 | MIT OR Apache-2.0 |
 | block-buffer | 0.12.1 | MIT OR Apache-2.0 |
 | block-padding | 0.4.2 | MIT OR Apache-2.0 |
 | block2 (macOS only) | 0.5.1 | MIT |
@@ -269,7 +259,6 @@ lists every change and why it was made.
 | brotli-decompressor | 6.3.2 | BSD-3-Clause/MIT |
 | bs58 | 0.5.1 | MIT/Apache-2.0 |
 | bstr | 1.14.0 | MIT OR Apache-2.0 |
-| built | 0.8.1 | MIT |
 | bumpalo | 3.20.4 | MIT OR Apache-2.0 |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT |
 | bytemuck_derive | 1.12.1 | Zlib OR Apache-2.0 OR MIT |
@@ -306,18 +295,13 @@ lists every change and why it was made.
 | core-graphics-types (macOS only) | 0.2.0 | MIT OR Apache-2.0 |
 | core-text (macOS only) | 21.0.0 | MIT OR Apache-2.0 |
 | cpubits | 0.1.1 | MIT OR Apache-2.0 |
-| cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 |
 | crc32c (Windows only) | 0.6.9 | MIT OR Apache-2.0 |
 | crc32fast | 1.5.5 | MIT OR Apache-2.0 |
-| crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 |
-| crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0 |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 |
 | crypto-bigint | 0.7.11 | Apache-2.0 OR MIT |
-| crypto-common | 0.1.7 | MIT OR Apache-2.0 |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 |
 | cssparser | 0.37.0 | MPL-2.0 |
-| cssparser | 0.38.0 | MPL-2.0 |
 | cssparser-color | 0.5.0 | MPL-2.0 |
 | cssparser-macros | 0.7.1 | MPL-2.0 |
 | ctor (macOS only) | 1.0.14 | Apache-2.0 OR MIT |
@@ -333,7 +317,6 @@ lists every change and why it was made.
 | der-parser | 10.0.0 | MIT OR Apache-2.0 |
 | deranged | 0.5.9 | MIT OR Apache-2.0 |
 | derivative | 2.2.0 | MIT/Apache-2.0 |
-| digest | 0.10.7 | MIT OR Apache-2.0 |
 | digest | 0.11.3 | MIT OR Apache-2.0 |
 | directories | 6.0.0 | MIT OR Apache-2.0 |
 | dirs (macOS only) | 5.0.1 | MIT OR Apache-2.0 |
@@ -350,16 +333,14 @@ lists every change and why it was made.
 | embed-resource | 3.0.12 | MIT |
 | encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | enumn | 0.1.14 | MIT OR Apache-2.0 |
-| equator | 0.4.2 | MIT |
-| equator-macro | 0.4.2 | MIT |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT |
+| erased-serde | 0.4.12 | MIT OR Apache-2.0 |
 | errno (Windows only) | 0.2.8 | MIT/Apache-2.0 |
 | errno (macOS only) | 0.3.15 | MIT OR Apache-2.0 |
 | etagere | 0.2.15 | MIT/Apache-2.0 |
 | euclid | 0.22.14 | MIT OR Apache-2.0 |
 | event-listener | 5.4.2 | Apache-2.0 OR MIT |
 | event-listener-strategy | 0.5.4 | Apache-2.0 OR MIT |
-| exr | 1.74.3 | BSD-3-Clause |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT |
 | fax | 0.2.7 | MIT |
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 |
@@ -394,7 +375,6 @@ lists every change and why it was made.
 | futures-timer | 3.0.4 | MIT/Apache-2.0 |
 | futures-util | 0.3.34 | MIT OR Apache-2.0 |
 | generic-array | 0.12.4 | MIT |
-| generic-array | 0.14.7 | MIT |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
 | getrandom | 0.4.3 | MIT OR Apache-2.0 |
@@ -408,12 +388,10 @@ lists every change and why it was made.
 | h2 | 0.4.20 | MIT |
 | half | 2.7.1 | MIT OR Apache-2.0 |
 | harfrust | 0.12.0 | MIT |
-| hash32 | 0.3.1 | MIT OR Apache-2.0 |
 | hashbrown | 0.12.3 | MIT OR Apache-2.0 |
 | hashbrown | 0.14.5 | MIT OR Apache-2.0 |
 | hashbrown | 0.16.1 | MIT OR Apache-2.0 |
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 |
-| heapless | 0.9.4 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | hex | 0.4.3 | MIT OR Apache-2.0 |
 | hkdf | 0.13.0 | MIT OR Apache-2.0 |
@@ -447,7 +425,6 @@ lists every change and why it was made.
 | image | 0.25.10 | MIT OR Apache-2.0 |
 | image-webp | 0.2.4 | MIT OR Apache-2.0 |
 | imagesize | 0.15.0 | MIT |
-| imgref | 1.12.3 | CC0-1.0 OR Apache-2.0 |
 | indexmap | 1.9.3 | Apache-2.0 OR MIT |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT |
 | inout | 0.2.6 | MIT OR Apache-2.0 |
@@ -475,7 +452,6 @@ lists every change and why it was made.
 | kurbo | 0.13.1 | Apache-2.0 OR MIT |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 |
 | leaky-bucket | 1.1.3 | MIT OR Apache-2.0 |
-| lebe | 0.5.3 | BSD-3-Clause |
 | libc | 0.2.191 | MIT OR Apache-2.0 |
 | libloading | 0.8.9 | ISC |
 | libm | 0.2.16 | MIT |
@@ -501,14 +477,12 @@ lists every change and why it was made.
 | lock_api | 0.4.14 | MIT OR Apache-2.0 |
 | lock_api | 0.5.0 | MIT OR Apache-2.0 |
 | log | 0.4.35 | MIT OR Apache-2.0 |
-| loop9 | 0.1.5 | MIT |
 | lru-slab | 0.1.3 | MIT OR Apache-2.0 OR Zlib |
 | lyon_geom | 1.0.20 | MIT OR Apache-2.0 |
 | lyon_path | 1.0.19 | MIT OR Apache-2.0 |
 | mach2 (macOS only) | 0.6.0 | BSD-2-Clause OR MIT OR Apache-2.0 |
 | mach2 (macOS only) | 0.7.0 | BSD-2-Clause OR MIT OR Apache-2.0 |
 | matchit | 0.8.4 | MIT AND BSD-3-Clause |
-| maybe-rayon | 0.1.1 | MIT |
 | mdns-sd | 0.20.3 | Apache-2.0 OR MIT |
 | memchr | 2.8.3 | Unlicense OR MIT |
 | memmap2 | 0.9.12 | MIT OR Apache-2.0 |
@@ -520,18 +494,12 @@ lists every change and why it was made.
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
 | mio | 1.2.5 | MIT |
 | moxcms | 0.8.1 | BSD-3-Clause OR Apache-2.0 |
-| multiversion (Windows only) | 0.8.1 | MIT OR Apache-2.0 |
 | multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT |
-| multiversion-macros (Windows only) | 0.8.1 | MIT OR Apache-2.0 |
 | native-tls | 0.2.18 | MIT OR Apache-2.0 |
 | network-interface | 2.0.5 | MIT OR Apache-2.0 |
-| new_debug_unreachable | 1.0.6 | MIT |
 | nix | 0.30.1 | MIT |
-| no_std_io2 | 0.9.4 | Apache-2.0 OR MIT |
 | nom | 7.1.3 | MIT |
-| nom | 8.0.0 | MIT |
 | nonzero_ext | 0.3.0 | Apache-2.0 |
-| noop_proc_macro | 0.3.0 | MIT |
 | normpath | 1.5.2 | MIT OR Apache-2.0 |
 | num | 0.2.1 | MIT/Apache-2.0 |
 | num_cpus | 1.17.0 | MIT OR Apache-2.0 |
@@ -539,11 +507,9 @@ lists every change and why it was made.
 | num-complex | 0.2.4 | MIT/Apache-2.0 |
 | num-complex | 0.4.6 | MIT OR Apache-2.0 |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 |
-| num-derive | 0.4.2 | MIT OR Apache-2.0 |
 | num-integer | 0.1.47 | MIT OR Apache-2.0 |
 | num-iter | 0.1.46 | MIT OR Apache-2.0 |
 | num-rational | 0.2.4 | MIT/Apache-2.0 |
-| num-rational | 0.4.2 | MIT OR Apache-2.0 |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
 | objc-sys (macOS only) | 0.3.5 | MIT |
 | objc2 (macOS only) | 0.5.3 | MIT |
@@ -581,7 +547,6 @@ lists every change and why it was made.
 | parking_lot | 0.13.0 | MIT OR Apache-2.0 |
 | parking_lot_core | 0.10.0 | MIT OR Apache-2.0 |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
-| paste | 1.0.15 | MIT OR Apache-2.0 |
 | pastey | 0.1.1 | MIT OR Apache-2.0 |
 | pathdiff | 0.2.3 | MIT/Apache-2.0 |
 | pathfinder_geometry (macOS only) | 0.5.1 | MIT/Apache-2.0 |
@@ -592,16 +557,12 @@ lists every change and why it was made.
 | percent-encoding | 2.3.2 | MIT OR Apache-2.0 |
 | phf | 0.11.3 | MIT |
 | phf | 0.13.1 | MIT |
-| phf | 0.14.0 | MIT |
 | phf_codegen | 0.11.3 | MIT |
 | phf_generator | 0.11.3 | MIT |
 | phf_generator | 0.13.1 | MIT |
-| phf_generator | 0.14.0 | MIT |
 | phf_macros | 0.13.1 | MIT |
-| phf_macros | 0.14.0 | MIT |
 | phf_shared | 0.11.3 | MIT |
 | phf_shared | 0.13.1 | MIT |
-| phf_shared | 0.14.0 | MIT |
 | pico-args | 0.5.0 | MIT |
 | pin-project-lite | 0.2.18 | Apache-2.0 OR MIT |
 | pkg-config | 0.3.34 | MIT OR Apache-2.0 |
@@ -640,18 +601,14 @@ lists every change and why it was made.
 | rand_core | 0.9.5 | MIT OR Apache-2.0 |
 | rand_pcg | 0.10.3 | MIT OR Apache-2.0 |
 | rapidhash | 4.5.1 | MIT OR Apache-2.0 |
-| rav1e | 0.8.1 | BSD-2-Clause |
-| ravif | 0.13.0 | BSD-3-Clause |
 | raw-cpuid (Windows only) | 11.6.0 | MIT |
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib |
-| rayon | 1.12.0 | MIT OR Apache-2.0 |
-| rayon-core | 1.13.0 | MIT OR Apache-2.0 |
 | rc4 | 0.2.0 | MIT OR Apache-2.0 |
 | rcgen | 0.14.12 | MIT OR Apache-2.0 |
 | read-fonts | 0.41.0 | MIT OR Apache-2.0 |
 | realfft | 3.5.1 | MIT |
-| redjs | 0.15.0 | MIT OR Apache-2.0 |
-| redjs-macros | 0.15.0 | MIT OR Apache-2.0 |
+| redjs | 0.16.0 | MIT OR Apache-2.0 |
+| redjs-macros | 0.16.0 | MIT OR Apache-2.0 |
 | ref-cast | 1.0.27 | MIT OR Apache-2.0 |
 | ref-cast-impl | 1.0.27 | MIT OR Apache-2.0 |
 | regex | 1.13.2 | MIT OR Apache-2.0 |
@@ -701,47 +658,45 @@ lists every change and why it was made.
 | serde_with_macros | 3.25.0 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
 | sha1_smol | 1.0.1 | BSD-3-Clause |
-| sha2 | 0.10.9 | MIT OR Apache-2.0 |
 | sha2 | 0.11.3 | MIT OR Apache-2.0 |
 | shlex | 1.3.0 | MIT OR Apache-2.0 |
 | shlex | 2.0.1 | MIT OR Apache-2.0 |
-| simd_helpers | 0.1.0 | MIT |
 | simd-adler32 | 0.3.10 | MIT |
 | simdutf8 | 0.1.5 | MIT OR Apache-2.0 |
 | simplecss | 0.2.2 | Apache-2.0 OR MIT |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | size_format | 1.0.2 | MIT OR Apache-2.0 |
-| sk-app | 0.15.0 | MIT OR Apache-2.0 |
-| sk-clipboard | 0.15.0 | MIT OR Apache-2.0 |
-| sk-crash | 0.15.0 | MIT OR Apache-2.0 |
-| sk-css | 0.15.0 | MIT OR Apache-2.0 |
-| sk-desktop | 0.15.0 | MIT OR Apache-2.0 |
-| sk-devtools-client | 0.15.0 | MIT OR Apache-2.0 |
-| sk-devtools-proto | 0.15.0 | MIT OR Apache-2.0 |
-| sk-devtools-ui | 0.15.0 | MIT OR Apache-2.0 |
-| sk-editor | 0.15.0 | MIT OR Apache-2.0 |
-| sk-effects | 0.15.0 | MIT OR Apache-2.0 |
-| sk-elements | 0.15.0 | MIT OR Apache-2.0 |
-| sk-ffi | 0.15.0 | MIT OR Apache-2.0 |
-| sk-intrinsics | 0.15.0 | MIT OR Apache-2.0 |
-| sk-isolate | 0.15.0 | MIT OR Apache-2.0 |
-| sk-locale | 0.15.0 | MIT OR Apache-2.0 |
-| sk-payload | 0.15.0 | MIT OR Apache-2.0 |
-| sk-permissions | 0.15.0 | MIT OR Apache-2.0 |
-| sk-render-shaders | 0.15.0 | MIT OR Apache-2.0 |
-| sk-resample | 0.15.0 | MIT OR Apache-2.0 |
-| sk-runtime | 0.15.0 | MIT OR Apache-2.0 |
-| sk-storage | 0.15.0 | MIT OR Apache-2.0 |
-| sk-tree | 0.15.0 | MIT OR Apache-2.0 |
-| sk-windows (Windows only) | 0.15.0 | MIT OR Apache-2.0 |
-| skathi | 0.15.0 | MIT OR Apache-2.0 |
-| skathi-gpui | 0.15.0 | Apache-2.0 |
-| skathi-gpui-apple (macOS only) | 0.15.0 | Apache-2.0 |
-| skathi-gpui-macos (macOS only) | 0.15.0 | Apache-2.0 |
-| skathi-gpui-macros | 0.15.0 | Apache-2.0 |
-| skathi-gpui-platform | 0.15.0 | Apache-2.0 |
-| skathi-gpui-windows (Windows only) | 0.15.0 | Apache-2.0 |
-| skathi-macros | 0.15.0 | MIT OR Apache-2.0 |
+| sk-app | 0.16.0 | MIT OR Apache-2.0 |
+| sk-clipboard | 0.16.0 | MIT OR Apache-2.0 |
+| sk-crash | 0.16.0 | MIT OR Apache-2.0 |
+| sk-css | 0.16.0 | MIT OR Apache-2.0 |
+| sk-desktop | 0.16.0 | MIT OR Apache-2.0 |
+| sk-devtools-client | 0.16.0 | MIT OR Apache-2.0 |
+| sk-devtools-proto | 0.16.0 | MIT OR Apache-2.0 |
+| sk-devtools-ui | 0.16.0 | MIT OR Apache-2.0 |
+| sk-editor | 0.16.0 | MIT OR Apache-2.0 |
+| sk-effects | 0.16.0 | MIT OR Apache-2.0 |
+| sk-elements | 0.16.0 | MIT OR Apache-2.0 |
+| sk-ffi | 0.16.0 | MIT OR Apache-2.0 |
+| sk-intrinsics | 0.16.0 | MIT OR Apache-2.0 |
+| sk-isolate | 0.16.0 | MIT OR Apache-2.0 |
+| sk-locale | 0.16.0 | MIT OR Apache-2.0 |
+| sk-payload | 0.16.0 | MIT OR Apache-2.0 |
+| sk-permissions | 0.16.0 | MIT OR Apache-2.0 |
+| sk-render-shaders | 0.16.0 | MIT OR Apache-2.0 |
+| sk-resample | 0.16.0 | MIT OR Apache-2.0 |
+| sk-runtime | 0.16.0 | MIT OR Apache-2.0 |
+| sk-storage | 0.16.0 | MIT OR Apache-2.0 |
+| sk-tree | 0.16.0 | MIT OR Apache-2.0 |
+| sk-windows (Windows only) | 0.16.0 | MIT OR Apache-2.0 |
+| skathi | 0.16.0 | MIT OR Apache-2.0 |
+| skathi-gpui | 0.16.0 | Apache-2.0 |
+| skathi-gpui-apple (macOS only) | 0.16.0 | Apache-2.0 |
+| skathi-gpui-macos (macOS only) | 0.16.0 | Apache-2.0 |
+| skathi-gpui-macros | 0.16.0 | Apache-2.0 |
+| skathi-gpui-platform | 0.16.0 | Apache-2.0 |
+| skathi-gpui-windows (Windows only) | 0.16.0 | Apache-2.0 |
+| skathi-macros | 0.16.0 | MIT OR Apache-2.0 |
 | skathi-taffy | 0.17.1 | MIT |
 | skrifa | 0.44.0 | MIT OR Apache-2.0 |
 | slab | 0.4.12 | MIT |
@@ -775,7 +730,6 @@ lists every change and why it was made.
 | synstructure | 0.14.0 | MIT |
 | tap | 1.0.1 | MIT |
 | tar | 0.4.46 | MIT OR Apache-2.0 |
-| target-features (Windows only) | 0.1.6 | MIT OR Apache-2.0 |
 | tempfile (macOS only) | 3.27.0 | MIT OR Apache-2.0 |
 | thiserror | 1.0.69 | MIT OR Apache-2.0 |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 |
@@ -811,6 +765,7 @@ lists every change and why it was made.
 | try-lock | 0.2.5 | MIT |
 | typed-path | 0.12.4 | MIT OR Apache-2.0 |
 | typed-path | 0.13.0 | MIT OR Apache-2.0 |
+| typeid | 1.0.3 | MIT OR Apache-2.0 |
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
 | typewit | 1.15.2 | Zlib |
 | unicase | 2.10.0 | MIT OR Apache-2.0 |
@@ -832,7 +787,6 @@ lists every change and why it was made.
 | utf8_iter | 1.1.0 | Apache-2.0 OR MIT |
 | utf8-zero | 0.8.1 | MIT OR Apache-2.0 |
 | uuid | 1.29.3 | Apache-2.0 OR MIT |
-| v_frame | 0.3.9 | BSD-2-Clause |
 | vcpkg (Windows only) | 0.2.15 | MIT/Apache-2.0 |
 | vello_common | 0.3.0 | Apache-2.0 OR MIT |
 | vello_cpu | 0.3.0 | Apache-2.0 OR MIT |
@@ -845,10 +799,6 @@ lists every change and why it was made.
 | waker-fn | 1.2.0 | Apache-2.0 OR MIT |
 | walkdir | 2.5.1 | Unlicense/MIT |
 | want | 0.3.2 | MIT |
-| wasm-bindgen | 0.2.130 | MIT OR Apache-2.0 |
-| wasm-bindgen-macro | 0.2.130 | MIT OR Apache-2.0 |
-| wasm-bindgen-macro-support | 0.2.130 | MIT OR Apache-2.0 |
-| wasm-bindgen-shared | 0.2.130 | MIT OR Apache-2.0 |
 | web-time | 1.1.0 | MIT OR Apache-2.0 |
 | webpki-roots | 1.0.12 | CDLA-Permissive-2.0 |
 | weezl | 0.1.12 | MIT OR Apache-2.0 |
@@ -889,7 +839,6 @@ lists every change and why it was made.
 | x509-parser | 0.18.1 | MIT OR Apache-2.0 |
 | xml | 1.4.0 | MIT |
 | xmlwriter | 0.1.0 | MIT |
-| y4m | 0.8.0 | MIT |
 | yasna | 0.6.0 | MIT OR Apache-2.0 |
 | yoke | 0.8.4 | Unicode-3.0 |
 | yoke-derive | 0.8.4 | Unicode-3.0 |
@@ -912,7 +861,6 @@ lists every change and why it was made.
 | zstd-safe | 7.4.1 | BSD-3-Clause |
 | zstd-sys | 2.1.3+zstd.1.5.7 | BSD-3-Clause AND BSD-2-Clause |
 | zune-core | 0.5.3 | MIT OR Apache-2.0 OR Zlib |
-| zune-inflate | 0.2.54 | MIT OR Apache-2.0 OR Zlib |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib |
 
 ---
@@ -923,7 +871,7 @@ Bundled into the interface (`app.skpk`).
 
 | Package | Version | License |
 |---|---|---|
-| @skathi-native/runtime | 0.15.0 | MIT OR Apache-2.0 |
+| @skathi-native/runtime | 0.16.0 | MIT OR Apache-2.0 |
 | svelte | 5.59.0 | MIT |
 
 ---
@@ -935,7 +883,6 @@ unmodified. Their Source Code Form is available from the repositories below, and
 for the crates also from crates.io at the version listed above.
 
 - cssparser 0.37.0 — <https://github.com/servo/rust-cssparser>
-- cssparser 0.38.0 — <https://github.com/servo/rust-cssparser>
 - cssparser-color 0.5.0 — <https://github.com/servo/rust-cssparser>
 - cssparser-macros 0.7.1 — <https://github.com/servo/rust-cssparser>
 - dtoa-short 0.3.5 — <https://github.com/upsuper/dtoa-short>

@@ -54,8 +54,8 @@ under `../scripts`, `../scripts/dmg-settings.py`, and `../.prototools`.
 
 ## Skathi
 
-Skathi 0.15.0 from the registries: `skathi = "0.15"` on the `skathi` line of `Cargo.toml` and
-`@skathi-native/runtime` and `@skathi-native/cli` at `0.15.0` in `app/package.json`. The host refuses a payload another
+Skathi 0.16.0 from the registries: `skathi = "0.16"` on the `skathi` line of `Cargo.toml` and
+`@skathi-native/runtime` and `@skathi-native/cli` at `0.16.0` in `app/package.json`. The host refuses a payload another
 Skathi version built, so the numbers move together, and the build scripts hold them to each other
 (`skathi-version.mjs`, `check-payload.mjs`). To move: both numbers, `cargo update -p skathi` (and, for each locked
 crate the new Skathi asks newer, `cargo update <crate>@<locked version>`), `bun install` in `app/`, `bunx sk check`
