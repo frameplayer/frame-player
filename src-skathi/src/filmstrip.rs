@@ -54,8 +54,14 @@ fn turn(path: &str) -> Result<(u64, MutexGuard<'static, Option<Open>>), String> 
         films.asked = path.to_string();
         CLOSED.load(Ordering::SeqCst)
     };
-    let slot = lock();
+    let mut slot = lock();
+    if slot.as_ref().is_some_and(|o| o.path != path) {
+        *slot = None;
+    }
+    // Named as open before it is: a call for another film may take `asked` from here on.
+    let mut films = films();
     still(closed)?;
+    films.open = path.to_string();
     Ok((closed, slot))
 }
 
@@ -68,12 +74,11 @@ fn session<'a>(slot: &'a mut Option<Open>, path: &str, strip: u64) -> Result<&'a
     if crate::preview_link::is_link(path) {
         return Err("a link is not opened for a frame".into());
     }
-    if slot.as_ref().is_some_and(|o| o.path != path || o.session.spent()) {
+    if slot.as_ref().is_some_and(|o| o.session.spent()) {
         *slot = None;
     }
     if slot.is_none() {
         thumbs::init();
-        films().open = path.to_string();
         *slot = Some(Open { path: path.to_string(), session: StripSession::open(path)?, last: None, strip });
     }
     let open = slot.as_mut().ok_or("no session")?;
@@ -202,6 +207,21 @@ mod tests {
         drop(held);
         release.join().unwrap();
         assert!(waiting.join().unwrap().is_err());
+    }
+
+    #[test]
+    fn a_release_stops_a_call_that_has_the_lock_and_has_opened_nothing_yet() {
+        let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
+        let (closed, slot) = turn("/films/a.mkv").unwrap();
+        films().asked = "/films/b.mkv".into();
+        let release = std::thread::spawn(|| release_file("/films/a.mkv"));
+        while still(closed).is_ok() {
+            assert!(!release.is_finished(), "the release passed the call by");
+            std::thread::yield_now();
+        }
+        assert!(!release.is_finished());
+        drop(slot);
+        release.join().unwrap();
     }
 
     /// Needs FP_TEST_VIDEO; FP_TEST_POS=from,to, `MAX_SPAN` apart at most.
