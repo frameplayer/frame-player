@@ -1,0 +1,34 @@
+---
+/*
+  What the player does about the problem a guide is on, with its download:
+  near the answer, where the reader decides, rather than at the end of the
+  page only. `only` names a system when the guide is about one of them.
+*/
+import { downloads } from '../../release.ts'
+import { useLocale } from '../../i18n/index.ts'
+import T from '../../i18n/T.astro'
+
+interface Props {
+  only?: 'windows' | 'macos'
+}
+
+const { only } = Astro.props
+const { windows, windowsArm, macos } = await downloads()
+const { s } = useLocale(Astro)
+---
+
+<aside class="try">
+  <div class="try-say"><slot /></div>
+  <div class="cta">
+    {only !== 'macos' && (
+      <a class="btn btn-primary dl-windows" href={windows} data-arm={windowsArm} data-rybbit-event="download" data-rybbit-prop-platform="windows" data-rybbit-prop-place="guide">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-windows"/></svg><T s={s.download.windows} />
+      </a>
+    )}
+    {only !== 'windows' && (
+      <a class={`btn ${only ? 'btn-primary' : 'btn-ghost'} dl-macos`} href={macos} data-rybbit-event="download" data-rybbit-prop-platform="macos" data-rybbit-prop-place="guide">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-apple"/></svg><T s={s.download.macos} />
+      </a>
+    )}
+  </div>
+</aside>

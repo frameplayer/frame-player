@@ -23,6 +23,7 @@ faq:
 ---
 
 import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
 
 A film will not open and Windows says *This item was encoded in a format that’s not
 supported, 0xc00d5212*. Or it opens, and there is no sound. Both have the same cause:
@@ -37,6 +38,12 @@ Media Player can only play what Windows has a decoder for.
 | **A picture and no sound** | A decoder for the soundtrack: Dolby Digital, Dolby Digital Plus, DTS or TrueHD |
 
 The last one is the confusing one, because nothing is reported as wrong.
+
+<Try only="windows">
+  **Frame Player opens these files as they are.** Its decoders for HEVC, AC-3, DTS and
+  TrueHD are inside the app, so there is no extension to buy and no codec pack to install.
+  It is free and open source.
+</Try>
 
 ## What we measured
 

@@ -222,6 +222,17 @@
 
 .note > * + * { margin-top: 10px; }
 
+/* What the player does about the guide's problem, with its download (prose/Try.astro). */
+.try {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--s1);
+}
+.try-say > * + * { margin-top: 10px; }
+
 /* ── questions ────────────────────────────────────────────────────────────── */
 
 .faq { margin-top: 64px; }

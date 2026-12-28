@@ -25,8 +25,9 @@ faq:
 
 import Mock from '../../../../components/prose/Mock.astro'
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
-2005 年前后，人们下载的很多视频都是 `.rm` 和 `.rmvb`。文件还躺在旧硬盘里，当年播放它们的软件却几乎消失了。去搜索怎么打开，看到的都是转换工具，还有说 Apple Silicon Mac 或 Windows 11 上没法播放的页面。其实可以。
+2005 年前后，人们下载的很多视频都是 `.rm` 和 `.rmvb`。文件还躺在旧硬盘里，当年播放它们的软件却几乎消失了。去搜索怎么打开，看到的都是转换工具，还有说 [Apple Silicon Mac](/zh/mac) 或 [Windows 11](/zh/windows) 上没法播放的页面。其实可以。
 
 ## 我们测试了什么
 
@@ -45,6 +46,10 @@ FFmpeg 的测试文件库里有各个年代的 RealMedia。我们每种取一个
 | RealAudio 1 和 2（14.4、28.8） | 能 | 能 | 能 |
 
 <p class="table-note">十三个文件，2026 年 11 月，macOS 26.5。“能”表示播放器找到了解码器并解码了开头几秒。Frame Player 通过应用内的库检查，VLC 通过日志检查。在 Windows 上两者使用相同的解码器，但我们没有在那里重复测试。RealVideo 6（RMHD，2015 年）不在文件库中，这里不涉及。</p>
+
+<Try>
+  **Frame Player 可以直接打开 `.rm` 和 `.rmvb`**，自动把文件夹里的其他文件排进队列，还能让小画面更清晰。免费开源。
+</Try>
 
 ## 怎样打开
 

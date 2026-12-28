@@ -29,6 +29,7 @@ faq:
 
 import Mock from '../../../components/prose/Mock.astro'
 import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
 
 You open a film, make it full screen, and there is black above and below it — or,
 on a wide monitor, a black frame all the way round. Changing the aspect ratio
@@ -55,6 +56,12 @@ letterboxed 16:9 frame has them on all four sides. To the player, those strips a
 picture: black picture, but part of the frame it was given. That is also why two
 copies of one film can differ — one stored at the full 16:9 with the bars, one
 already cropped to the film's own shape.
+
+<Try>
+  **Frame Player finds the bars by itself.** Press **C** and choose **Auto**: it measures
+  the file and crops exactly what is black, without re-encoding. It is free and open
+  source.
+</Try>
 
 ## Why they show up on all four sides
 

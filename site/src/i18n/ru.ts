@@ -218,6 +218,10 @@ export const ru: Translation = {
         q: 'Работает ли Frame Player на Linux или Mac с Intel?',
         a: 'Пока нет. Frame Player собирается для Windows 10 и 11 — на x64 и на ARM — и для Mac с Apple Silicon.',
       },
+      {
+        q: 'Frame Player и FramePlayerX — это одно и то же?',
+        a: 'Нет. FramePlayerX — отдельный видеоплеер для шлема Steam Frame, похожи только названия. Frame Player — плеер для компьютеров с Windows и macOS, и его единственный сайт — frameplayer.app.',
+      },
     ],
   },
 
@@ -340,6 +344,7 @@ export const ru: Translation = {
     platforms: 'Windows 10 и 11 (x64 и ARM64), macOS на Apple Silicon. Без аккаунта и слежки; один анонимный отчёт о первом запуске, а в Frame Player 2 — анонимный отчёт раз в день, который можно выключить.',
     start: 'С чего начать',
     home: '[Главная]({url}): что это за плеер, все возможности коротко.',
+    v2: '[Frame Player 2 Beta]({url}): следующая версия, нативное приложение, ставится рядом с первой. Ссылки на скачивание ниже ведут на первую версию.',
     updates: '[Обновления]({url}): что меняла каждая версия, начиная с новой (на английском).',
     plugins: '[Плагины]({url}): проверенные плагины для Frame Player 2 и как сделать и добавить свой.',
     pluginDocs: 'Как написать плагин (на английском)',
@@ -665,6 +670,7 @@ export const ru: Translation = {
   v2: {
     meta: {
       title: 'Frame Player 2 Beta',
+      searchTitle: 'Frame Player 2 Beta — нативный видеоплеер для Windows и Mac',
       description:
         'Frame Player 2 — бесплатный видеоплеер с\u00a0открытым кодом для\u00a0Windows и\u00a0macOS, теперь нативный: ' +
         'без\u00a0браузерного движка внутри. Стекло видит сам фильм, меню выходят за\u00a0край окна, заставки пропускаются ' +

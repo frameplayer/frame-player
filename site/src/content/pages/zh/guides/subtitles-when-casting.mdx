@@ -25,6 +25,7 @@ faq:
 
 import Mock from '../../../../components/prose/Mock.astro'
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
 你找到了合适的字幕，电脑上能显示，把电影发送到电视，字幕却没了。路上什么也没丢：电脑本来就不会去画它们。[投屏](/zh/cast-to-tv)时，电视取走文件自己播放，字幕就由电视负责了。
 
@@ -42,6 +43,10 @@ import Note from '../../../../components/prose/Note.astro'
 **DLNA** 没有标准的办法给正在播放的电影添加字幕。现有的办法都是厂商自己做的：三星有自己的扩展，视频的描述信息里也可以写上第二个文件，电视读不读就不一定了。文件内部的字幕轨简单一些，电视看到它们就像从 U 盘上看到一样。
 
 **AirPlay** 显示 HLS 流中的字幕，在 Apple TV 或支持 AirPlay 的电视上必须是 WebVTT。封装在 MP4 里的字幕轨是另一回事：在我们测试的 LG 电视上一条也没有出现，标为默认的也不行。
+
+<Try>
+  **Frame Player 会把字幕一起发送**：通过 DLNA 随整个文件发送，通过 AirPlay 则作为可在播放器里切换的轨道。投到 Chromecast 时暂时没有字幕。免费开源。
+</Try>
 
 ## 电视厂商说自己能读什么
 

@@ -12,7 +12,7 @@
  * attributes in the markup, which the script reads on a click, so there is no
  * code of ours to keep: `download` with the installer's `platform` (`windows`,
  * `windows-arm64`, `macos`) and the `place` of the button (`nav`, `hero`,
- * `final`), `download_v2` the same for version 2's beta page (`platform`:
+ * `guide` for the block inside a guide, `final`), `download_v2` the same for version 2's beta page (`platform`:
  * `windows`, `windows-portable`, `macos`; `place`: `hero`, `final`, `get` for
  * the phone's line of links), `brew_copy`, `donate` with the service's `method` (`github`,
  * `patreon`, `tribute`, `cloudtips`, `crypto`) and its `place` on the support

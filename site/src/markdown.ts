@@ -2,10 +2,10 @@
  * A guide as Markdown, for something that reads rather than renders.
  *
  * The source is already Markdown — an MDX file — so this is mostly subtraction:
- * the imports go, and the three components the pages use become the plain text
+ * the imports go, and the components the pages use become the plain text
  * they stand for: a mock of an interface and a diagram become their captions,
- * because a caption is what the picture was saying, and a note becomes a
- * quote. Everything else in an MDX body is ordinary Markdown and travels as it
+ * because a caption is what the picture was saying, a note becomes a quote, and
+ * the download block its words and the addresses. Everything else in an MDX body is ordinary Markdown and travels as it
  * is — except a link, which is made absolute, since this text is read away
  * from the page it came from.
  *
@@ -17,6 +17,7 @@
 import type { CollectionEntry } from 'astro:content'
 import { fill, strings } from './i18n/index.ts'
 import { entryLang } from './i18n/pages.ts'
+import { DOWNLOAD_PATHS } from './release.ts'
 
 /** `<Tag …>body</Tag>` → whatever `render` makes of the body. */
 function component(text: string, tag: string, render: (body: string, attrs: string) => string): string {
@@ -28,13 +29,20 @@ export function pageMarkdown(entry: CollectionEntry<'pages'>, site: URL): string
   const d = entry.data
   const url = new URL(`/${entry.id}`, site).href
   /* The words around the page's own text, in the page's language. */
-  const s = strings(entryLang(entry)).markdown
+  const { markdown: s, download } = strings(entryLang(entry))
 
   let body = entry.body ?? ''
   body = body.replace(/^import .*$/gm, '')
   body = component(body, 'Mock', (caption) => `*${fill(s.figure, { caption })}*`)
   body = component(body, 'PieceMap', (caption) => `*${fill(s.diagram, { caption })}*`)
   body = component(body, 'Note', (note) => `> **${s.note}** ${note}`)
+  body = component(body, 'Try', (say, attrs) => {
+    const links = [
+      ...(attrs.includes('"macos"') ? [] : [`[${download.windows}](${DOWNLOAD_PATHS.windows})`]),
+      ...(attrs.includes('"windows"') ? [] : [`[${download.macos}](${DOWNLOAD_PATHS.macos})`]),
+    ]
+    return `${say}\n\n${links.join(' · ')}`
+  })
   body = body.replace(/<p class="table-note">([\s\S]*?)<\/p>/g, '$1')
   // Whatever markup is left is the page's own HTML, which Markdown carries.
   body = body.replace(/\]\((\/[^)]*)\)/g, (_, path: string) => `](${new URL(path, site).href})`)

@@ -24,6 +24,7 @@ faq:
 ---
 
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
 Фильм не открывается, а Windows сообщает, что формат не поддерживается, и показывает
 код 0xc00d5212. Или фильм открывается, но звука нет. Причина одна: Media Player играет
@@ -38,6 +39,12 @@ import Note from '../../../../components/prose/Note.astro'
 | **Картинка есть, звука нет** | Декодера дорожки: Dolby Digital, Dolby Digital Plus, DTS или TrueHD |
 
 Сбивает с толку последнее, потому что об ошибке ничего не говорится.
+
+<Try only="windows">
+  **Frame Player открывает такие файлы как есть.** Декодеры HEVC, AC-3, DTS и TrueHD
+  встроены в плеер: не нужны ни расширение из магазина, ни набор кодеков. Он бесплатный, с
+  открытым кодом.
+</Try>
 
 ## Что мы измерили
 

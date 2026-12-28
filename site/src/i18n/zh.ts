@@ -214,6 +214,10 @@ export const zh: Translation = {
         q: 'Frame Player 能在 Linux 或 Intel Mac 上运行吗？',
         a: '暂时不能。Frame Player 目前适用于 Windows 10 和 11（x64 和 ARM 处理器均可）以及 Apple Silicon Mac。',
       },
+      {
+        q: 'Frame Player 和 FramePlayerX 是同一个应用吗？',
+        a: '不是。FramePlayerX 是另一款面向 Steam Frame 头显的视频播放器，只是名字相似。Frame Player 是适用于 Windows 和 macOS 的桌面播放器，唯一的官网是 frameplayer.app。',
+      },
     ],
   },
 
@@ -334,6 +338,7 @@ export const zh: Translation = {
     platforms: 'Windows 10 和 11（x64 和 ARM64），Apple Silicon 上的 macOS。无需账号，没有跟踪；首次启动时发送一次匿名报告；Frame Player 2 每天发送一次匿名报告，可以关闭。',
     start: '从这里开始',
     home: '[首页]({url})：这款播放器是什么，以及所有功能的简介。',
+    v2: '[Frame Player 2 测试版]({url})：下一个版本，原生应用，可与第 1 版并存安装。下面的下载链接是第 1 版。',
     updates: '[更新记录]({url})：每个版本的变化，从最新开始（英文）。',
     plugins: '[插件]({url})：经过审核的 Frame Player 2 插件，以及如何制作和申请收录。',
     pluginDocs: '编写插件（英文）',
@@ -660,6 +665,7 @@ export const zh: Translation = {
   v2: {
     meta: {
       title: 'Frame Player 2 测试版',
+      searchTitle: 'Frame Player 2 测试版 · Windows 和 Mac 原生视频播放器',
       description:
         'Frame Player 2 是一款适用于 Windows 和 macOS 的免费开源视频播放器，如今是原生应用，内部不再有' +
         '浏览器引擎：玻璃能看见身后的电影，菜单可以伸出窗口，没有章节也能跳过片头。测试版可与第\u00a01\u00a0版并存安装。',

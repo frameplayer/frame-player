@@ -27,6 +27,7 @@ faq:
 ---
 
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
 在 Mac 上把同一部电影分别放进 QuickTime 和 IINA、mpv 或 Frame Player，基于 mpv 的那几个看起来更暗：昏暗房间里的人脸失去轮廓，夜景变成一片漆黑中的几点灯光。常见的解释是 mpv“把暗部压死了”，或者文件没有色彩信息，mpv 猜错了。我们测量了一下，发现两种说法都不太对。
 
@@ -63,6 +64,10 @@ import Note from '../../../../components/prose/Note.astro'
 - **QuickTime** 用约 **1.96** 的曲线解码 BT.709，再为显示器对结果进行编码。在中灰处，这就是 140 而不是 129。这是 Apple 由来已久的选择，视频剪辑师称之为“QuickTime gamma shift”，而且与我们的测量结果非常吻合：该模型预测 64 那一条为 63.6，中灰为 141；QuickTime 显示的是 63.3 和 140。
 
 所以按标准，mpv 较暗的画面更接近。按习惯，在 Mac 上，QuickTime 较亮的画面才是大家熟悉的：系统自带播放器显示的就是它，而且根据促成这次测试的那些反馈，其他基于 Apple 视频框架的播放器显示的也是它；在 Mac 上剪辑和检查的视频，往往就是按这种样子审定的。两者都不是 bug，也都不是在任何情况下都正确。
+
+<Try only="macos">
+  **两种画面 Frame Player 都能给你。**默认使用 mpv 的曲线，**设置 › 视频 › SDR 视频色彩 › 与 macOS 一致**则切换成 QuickTime 的效果，立即生效，只影响 SDR 视频。
+</Try>
 
 ## “文件没有色彩信息”
 
