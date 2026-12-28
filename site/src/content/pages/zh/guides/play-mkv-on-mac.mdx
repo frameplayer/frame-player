@@ -1,12 +1,12 @@
 ---
 title: "Mac 怎么播放 MKV，QuickTime 为什么打不开 · Frame Player"
-description: "QuickTime 打不开任何 MKV，不管里面是什么。我们的实测：哪些播放器能打开，转封装成 MP4 会怎样，什么时候会没有声音。"
+description: "QuickTime 打不开任何 MKV，AVI、WMV、FLV 和 WebM 也不行。我们的实测：哪些播放器能打开，转封装成 MP4 会怎样，什么时候会没有声音。"
 heading: "在 Mac 上播放 MKV"
 lede: "macOS 不支持 MKV，所以即使里面是普通的 H.264，QuickTime 也会拒绝。自带解码器的播放器都能打开。转封装成 MP4 也可行，但不是每个文件都行：有些文件的声音会悄悄消失。"
 eyebrow: 指南
 short: "Mac 播放 MKV"
-updated: 2026-11-30
-translated: 2026-11-30
+updated: 2026-12-29
+translated: 2026-12-29
 order: 61
 related:
   - compare/iina
@@ -22,10 +22,13 @@ faq:
     a: "能，用转封装：视频和声音原样复制，不重新编码，几秒钟就好。只有里面的内容是 macOS 能解码的才有用。DTS 和 TrueHD 声音不行。"
   - q: "为什么转好的 MP4 没有声音？"
     a: "声音多半是 DTS 或 TrueHD。在我们的测试中，macOS 说这两个文件都可以播放：DTS 轨它根本没看到，TrueHD 轨它无法解码。"
+  - q: "在 Mac 上怎么播放 AVI、WMV 或 FLV？"
+    a: "用自带解码器的播放器，例如 Frame Player、IINA 或 VLC。我们给 macOS 的 AVI、WMV 和 FLV 全部被拒绝，MPG 和 TS 文件则能打开。"
 ---
 
 import Mock from '../../../../components/prose/Mock.astro'
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
 双击一部电影，QuickTime 却说无法打开：文件与 QuickTime Player 不兼容。电影没有问题。MKV 是一个盒子，几乎可以装任何视频、声音和字幕，而 macOS 不打开这个盒子。
 
@@ -65,6 +68,36 @@ import Note from '../../../../components/prose/Note.astro'
 <Mock kind="audio">
   MKV 电影常带有多条音轨。Frame Player 会记住你选的那条，并在下一集找到它。
 </Mock>
+
+<Try only="macos">
+  **Frame Player 可以直接打开 MKV**，音轨、字幕和章节都在，不必先转换。免费开源，适用于 Apple Silicon Mac。
+</Try>
+
+## AVI、WMV、FLV 和 WebM 同样被拒绝
+
+不只是 MKV。我们为每种格式各做了一个文件，问了 macOS 同样的问题：
+
+| 文件 | macOS，原样 | 转封装成 MP4 后 |
+|---|---|---|
+| AVI，Xvid + MP3 | 拒绝 | **有画面没声音** |
+| AVI，H.264 + AC-3 | 拒绝 | 能播放 |
+| WMV，Windows Media Video 8 + WMA | 拒绝 | MP4 装不下 |
+| FLV，Sorenson Spark + MP3 | 拒绝 | MP4 装不下 |
+| FLV，H.264 + AAC | 拒绝 | 能播放 |
+| WebM，VP9 或 AV1 + Opus | 拒绝 | 同第一张表 |
+| MPG，MPEG-2 + MP2 | 能播放 | — |
+| TS 和 M2TS，H.264 | 能播放 | — |
+
+<p class="table-note">用 ffmpeg 制作的十秒钟文件，通过 AVFoundation 查询，macOS 26.5，2026 年 12 月。“能播放”指画面和声音都成功解码。Frame Player 1.54 应用内的库全部解码成功。</p>
+
+老的 AVI 可以原样复制画面，只转换声音。WMV 和早期的 FLV 必须重新编码，会损失一些画质，所以更好的办法是用能直接打开它们的播放器：
+
+```bash
+ffmpeg -i old.avi -c:v copy -c:a aac old.mp4
+ffmpeg -i old.wmv -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac old.mp4
+```
+
+[RMVB](/zh/guides/play-rmvb) 另有一页说明。
 
 ## 改为转封装成 MP4
 

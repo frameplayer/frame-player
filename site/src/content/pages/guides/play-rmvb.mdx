@@ -24,11 +24,12 @@ faq:
 
 import Mock from '../../../components/prose/Mock.astro'
 import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
 
 In the years around 2005 a lot of what people downloaded came as `.rm` and `.rmvb`.
 The files are still on old drives; the program they were made for is mostly gone.
 Search for a way to open one and you find converters, and pages saying it cannot be
-done on a Mac with Apple Silicon or on Windows 11. It can.
+done [on a Mac](/mac) with Apple Silicon or [on Windows 11](/windows). It can.
 
 ## What we tested
 
@@ -48,6 +49,11 @@ more of each kind and opened them on an M3 Max.
 | RealAudio 1 and 2 (14.4, 28.8) | Yes | Yes | Yes |
 
 <p class="table-note">Thirteen files, November 2026, macOS 26.5. “Yes” means the player found a decoder and decoded the first seconds. Frame Player was checked through the library inside the app and VLC through its log. The two are built on the same decoders on Windows, where we have not repeated the test. RealVideo 6 (RMHD, 2015) was not in the archive and is not covered.</p>
+
+<Try>
+  **Frame Player opens `.rm` and `.rmvb` as they are**, queues the rest of the folder and
+  can sharpen the small picture. It is free and open source.
+</Try>
 
 ## Opening one
 

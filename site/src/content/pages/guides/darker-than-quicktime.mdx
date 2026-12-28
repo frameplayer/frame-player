@@ -26,6 +26,7 @@ faq:
 ---
 
 import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
 
 Put the same film in QuickTime and in IINA, mpv or Frame Player on a Mac, and the
 mpv-based ones look darker: faces in a dim room lose their shape, a night scene
@@ -93,6 +94,12 @@ QuickTime's lighter one is the familiar one: it is what the system's own player
 shows — and, by the reports that prompted this test, what other players built
 on Apple's video framework show too — and a video edited and checked on a Mac
 was often signed off looking like that. Neither is a bug, and neither is universally right.
+
+<Try only="macos">
+  **Frame Player can show either picture.** It keeps mpv’s curve by default, and
+  **Settings › Video › SDR video color › As in macOS** gives QuickTime’s, at once and for
+  SDR video only.
+</Try>
 
 ## "The file has no color information"
 

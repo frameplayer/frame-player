@@ -49,7 +49,7 @@ import '../styles/v2.css'
 /* Once per build: every mock's labels are version 2's (i18n/app-v2.ts). */
 checkV2MockStrings()
 
-const { lang, s: site } = useLocale(Astro)
+const { lang, s: site, href } = useLocale(Astro)
 const s = site.v2
 const { num } = v2Format(lang, s.fmt)
 
@@ -169,7 +169,7 @@ const peerMax = (sys: System) => Math.max(...sys.peers.map((p) => p.cpu))
 const CELL_ICONS = ['#i-rss', '#m-cast', '#v2-pointer', '#v2-preview', '#i-moon', '#m-refresh', '#i-shield', '#m-queue']
 ---
 
-<Page title={s.meta.title} description={s.meta.description} image={card} imageAlt={s.meta.imageAlt} dark="#040407" icon="/v2/favicon.svg" noindex={alt}>
+<Page title={alt ? s.meta.title : s.meta.searchTitle} description={s.meta.description} image={card} imageAlt={s.meta.imageAlt} dark="#040407" icon="/v2/favicon.svg" noindex={alt} markdown={alt ? undefined : `${href('/v2')}.md`}>
   <Icons />
   <Mark />
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -218,7 +218,7 @@ const CELL_ICONS = ['#i-rss', '#m-cast', '#v2-pointer', '#v2-preview', '#i-moon'
             <h1 aria-label={headlineSaid}>
               {HEADLINE.map((line) => (
                 <span class="v2-line" aria-hidden="true">
-                  {line.map((w) => <span class="v2-word" style={`--i:${wordIndex++}`}>{w}</span>)}
+                  {line.map((w) => <span class="v2-word" style={`--i:${wordIndex++}`}>{w + s.hero.headlineGap}</span>)}
                 </span>
               ))}
             </h1>

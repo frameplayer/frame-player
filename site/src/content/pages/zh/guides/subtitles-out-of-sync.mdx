@@ -26,6 +26,7 @@ faq:
 
 import Mock from '../../../../components/prose/Mock.astro'
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
 字幕不同步有两种情况，修复方法正好相反。一种是固定的差距：从第一个场景到最后一个场景，每一行都晚半秒。另一种会越来越大：开头几行没问题，到电影中段偏了好几秒，到结尾描述的已经是另一个场景了。第一种是延迟。第二种是速度不同，而它是下载来的字幕最常见的问题，远比第一种多。
 
@@ -51,6 +52,10 @@ import Note from '../../../../components/prose/Note.astro'
 | [Frame Player](/zh) | Z 提前，Shift+Z 延后，每按一次 0.1 秒 | 字幕菜单 |
 
 字幕来自同一部电影的另一个版本、片头不同时，差一两秒的延迟很常见。如果开头对齐了，结尾却又错开了，光调延迟还不够：接下来看看偏差是不是在逐渐增大。
+
+<Try>
+  **Frame Player 会按你手中的文件查找字幕**，下载前就标出帧率不同的字幕，还能把逐渐偏差的字幕拉伸到合适。免费开源。
+</Try>
 
 ## 逐渐偏差从何而来
 

@@ -45,6 +45,7 @@ export async function llmsText(lang: Locale, site: URL): Promise<string> {
     `## ${s.start}`,
     '',
     `- ${fill(s.home, { url: at(localePath(lang, '/')) })}`,
+    `- ${fill(s.v2, { url: at(`${localePath(lang, '/v2')}.md`) })}`,
     `- ${fill(s.updates, { url: at('/updates.md') })}`,
     `- ${fill(s.plugins, { url: at('/plugins.md') })}`,
     `- ${fill(s.downloads, { windows: at('/download/windows'), windowsArm: at('/download/windows-arm64'), macos: at('/download/macos') })}`,

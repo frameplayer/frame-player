@@ -26,6 +26,7 @@ faq:
 ---
 
 import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
 
 You open a film marked *DV* or *Dolby Vision* and everything is green and
 magenta, like a photograph through the wrong filter. Another Dolby Vision file
@@ -87,6 +88,11 @@ One spot of the same frame, measured as red, green and blue out of 255: mpv with
 `gpu-next` gave 91, 131, 242, which is blue. With `--vo=gpu` it gave
 85, 145, 105, which is green. Same player, same file, and the only difference is
 the renderer.
+
+<Try>
+  **Frame Player shows profile 5 in its own colors.** It processes Dolby Vision itself,
+  with nothing to set up. It is free and open source.
+</Try>
 
 ## Why two players on the same engine differ
 

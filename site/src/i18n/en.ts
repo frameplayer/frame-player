@@ -238,6 +238,10 @@ export const en = {
         q: 'Does Frame Player run on Linux or Intel Macs?',
         a: 'Not yet. Frame Player is built for Windows 10 and 11, on x64 and on ARM, and for Macs with Apple Silicon.',
       },
+      {
+        q: 'Is Frame Player the same app as FramePlayerX?',
+        a: 'No. FramePlayerX is a separate video player for the Steam Frame headset, and only the names are alike. Frame Player is a desktop player for Windows and macOS, and its only site is frameplayer.app.',
+      },
     ] as { q: string; a: string; more?: { href: string; label: string } }[],
   },
 
@@ -377,6 +381,7 @@ export const en = {
     platforms: 'Windows 10 and 11 (x64 and ARM64), macOS on Apple Silicon. No account, no tracking; one anonymous report of the first launch, and in Frame Player 2 an anonymous daily one that can be turned off.',
     start: 'Start here',
     home: '[Home]({url}): what the player is, with every feature in short.',
+    v2: '[Frame Player 2 beta]({url}): the next version, a native app that installs beside version 1. The download links below are version 1.',
     updates: '[Updates]({url}): what every release changed, newest first.',
     plugins: '[Plugins]({url}): reviewed plugins for Frame Player 2, and how to make and list one.',
     pluginDocs: 'Writing a plugin',
@@ -728,6 +733,8 @@ export const en = {
   v2: {
     meta: {
       title: 'Frame Player 2 beta',
+      /* The page's own title in a search result; `title` is its short name, on the home page too. */
+      searchTitle: 'Frame Player 2 beta — a native video player for Windows and Mac',
       description:
         'Frame Player 2 is a free, open-source video player for Windows and macOS, now native: no browser engine ' +
         'inside. Glass that sees the film, menus that leave the window, intro skipping without chapters. The beta ' +

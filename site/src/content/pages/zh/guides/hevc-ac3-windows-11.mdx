@@ -24,6 +24,7 @@ faq:
 ---
 
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
 电影打不开，Windows 提示编码格式不受支持，并显示 0xc00d5212。或者能打开，但没有声音。原因是同一个：媒体播放器只能播放 Windows 有解码器的内容。
 
@@ -36,6 +37,10 @@ import Note from '../../../../components/prose/Note.astro'
 | **有画面没声音** | 音轨的解码器：杜比数字、杜比数字 Plus、DTS 或 TrueHD |
 
 最让人困惑的是最后一种，因为没有任何错误提示。
+
+<Try only="windows">
+  **Frame Player 可以直接打开这些文件**。HEVC、AC-3、DTS 和 TrueHD 解码器都在应用内，不用购买扩展，也不用安装解码包。免费开源。
+</Try>
 
 ## 实测结果
 

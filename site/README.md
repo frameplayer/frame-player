@@ -398,7 +398,7 @@ Content collections are cached in `.astro/`: after a change to the rehype plugin
 
 Every guide is also built as Markdown, at its own address plus `.md`
 (`src/pages/[...slug].md.ts` with `src/markdown.ts`): the MDX body with the
-imports dropped and its three components turned into the text they stand for,
+imports dropped and its components turned into the text they stand for,
 under the heading, the lede, the source address and the date the page was last
 checked. `/llms.txt` is the index of those — the llms.txt convention, generated
 like the sitemap, so a new page appears in it by existing.
@@ -431,7 +431,7 @@ need **First-Party Proxy** switched on, or every visitor is counted from the
 worker's address.
 
 Clicks are counted as events, through `data-rybbit-event` attributes:
-`download` (with the `platform` of the installer and the `place` of the button),
+`download` (with the `platform` of the installer and the `place` of the button: `nav`, `hero`, `guide`, `final`),
 `download_v2` (the same for the beta page), `open_v2` (the home page's ways to
 that page: `hero`, `banner`, `footer`), `open_discord` (the links to `/discord`), `open_github` (the star count and the requests
 for a star: `nav`, `final`, `sky`, `download`) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
@@ -443,6 +443,12 @@ curl -H 'Accept: text/markdown' https://frameplayer.app/torrent-streaming
 curl https://frameplayer.app/torrent-streaming.md   # the same bytes
 curl https://frameplayer.app/llms.txt
 ```
+
+After a deploy the workflow tells IndexNow (Bing, Yandex and others) which pages
+changed: the ones whose `lastmod` differs from the sitemap that was live before
+it (`tools/indexnow.ts`; the key is the text file in `public/`, public by
+design). So a page's date is what gets it read again: a guide's `updated`, and
+`V2_UPDATED` in `src/v2-md.ts` for `/v2`.
 
 Titles are capped at 70 characters and descriptions at 170 by the collection
 schema, because past that a search result, a link preview and a quote all cut

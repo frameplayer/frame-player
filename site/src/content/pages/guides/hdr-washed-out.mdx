@@ -23,6 +23,7 @@ faq:
 ---
 
 import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
 
 An HDR video carries brightness as absolute numbers, up to a thousand nits and more. An
 ordinary screen shows about 200 to 400. Something has to translate, and when that
@@ -37,6 +38,11 @@ tinted.
 | The **desktop and other video** are washed out, HDR is right | Windows in HDR mode showing ordinary content | SDR content brightness |
 | Colors are **green or purple** | [Dolby Vision profile 5](/guides/dolby-vision-green-purple), not HDR | A player that processes it |
 | Everything is right but **dark** | The film, the room, or the screen’s own HDR mode | Compare players first |
+
+<Try>
+  **Frame Player tone-maps HDR on an ordinary screen** and sends HDR out when Windows has
+  it on. Its settings say which of the two it is doing. It is free and open source.
+</Try>
 
 ## On an ordinary picture: three players, the same patches
 

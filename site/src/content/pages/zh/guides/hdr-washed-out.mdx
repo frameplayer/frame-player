@@ -24,6 +24,7 @@ faq:
 ---
 
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
 HDR 视频用绝对数值记录亮度，可达一千尼特以上。普通屏幕大约只能显示 200 到 400。中间必须有人翻译；没有翻译、翻译了两次或翻译方式不同，画面就会发灰、变暗或偏色。
 
@@ -35,6 +36,10 @@ HDR 视频用绝对数值记录亮度，可达一千尼特以上。普通屏幕�
 | **桌面和普通视频**发灰，HDR 正常 | HDR 模式下的 Windows 在显示普通内容 | SDR 内容亮度 |
 | 颜色**发绿或发紫** | [杜比视界 Profile 5](/zh/guides/dolby-vision-green-purple)，不是 HDR | 能处理它的播放器 |
 | 都对，但是**暗** | 电影本身、环境，或屏幕自己的 HDR 模式 | 先比较播放器 |
+
+<Try>
+  **Frame Player 会在普通屏幕上对 HDR 做色调映射**，Windows 开启 HDR 时则直接输出 HDR，设置里会写明当前是哪一种。免费开源。
+</Try>
 
 ## 普通画面：三个播放器，同一组灰块
 

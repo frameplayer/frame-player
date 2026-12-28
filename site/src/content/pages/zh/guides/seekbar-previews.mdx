@@ -26,6 +26,7 @@ faq:
 
 import Mock from '../../../../components/prose/Mock.astro'
 import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
 
 进度条上的预览听起来是件小事：从视频里取一张图，显示在指针上方。实际上，这意味着在播放的同时把文件再解码一遍，而且是在还没有人要看的位置。所以有的播放器自带预览，有的靠脚本，还有一个非常流行的播放器从 2007 年起就有人请求这个功能。
 
@@ -48,6 +49,10 @@ import Note from '../../../../components/prose/Note.astro'
 | VLC 3.0.24 | 没有 |
 
 <p class="table-note">依据各项目的源代码、发布说明或产品页面，2026 年 11 月。据说 PotPlayer 也有，但我们没有找到可以引用的官方页面。</p>
+
+<Try>
+  **Frame Player 内置预览**，Windows 和 Mac 都有；光标停下后，画面会换成精确的那一帧。免费开源。
+</Try>
 
 ## VLC 为什么没有
 

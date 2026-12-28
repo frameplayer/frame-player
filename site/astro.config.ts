@@ -91,7 +91,7 @@ function headers(): AstroIntegration {
  */
 const WITHOUT_TWIN = [
   '404', 'ru/404', 'zh/404', 'embed', 'support', 'ru/support', 'zh/support', 'ru/updates', 'zh/updates',
-  'v2', 'ru/v2', 'zh/v2', 'v2-alt', 'ru/v2-alt', 'zh/v2-alt',
+  'v2-alt', 'ru/v2-alt', 'zh/v2-alt',
 ]
 
 /** Fails the build on a page with neither a twin nor a line in {@link WITHOUT_TWIN}. */

@@ -1,11 +1,11 @@
 ---
 title: "How to play MKV on a Mac, and why QuickTime cannot — Frame Player"
-description: "QuickTime refuses every MKV, whatever is inside. What we tested: which players open them, what happens when you remux to MP4, and when the sound disappears."
+description: "QuickTime refuses every MKV, and AVI, WMV, FLV and WebM too. What we tested: which players open them, what remuxing to MP4 does, and when the sound disappears."
 heading: "How to play an MKV on a Mac"
 lede: "macOS has no support for MKV, so QuickTime refuses the file even when the video inside is ordinary H.264. Any player with its own decoders opens it. Repacking it to MP4 also works, for some files: on others the sound silently disappears."
 eyebrow: Guide
 short: "Play MKV on a Mac"
-updated: 2026-11-30
+updated: 2026-12-29
 order: 61
 related:
   - compare/iina
@@ -21,10 +21,13 @@ faq:
     a: "Yes, by remuxing: the video and sound are copied, not encoded again, and it takes seconds. It helps only when what is inside is something macOS decodes. DTS and TrueHD sound does not survive it."
   - q: "Why does my converted MP4 have no sound?"
     a: "The sound is probably DTS or TrueHD. In our test macOS called both files playable: the DTS track was not seen at all, and the TrueHD one could not be decoded."
+  - q: "How do I play AVI, WMV or FLV on a Mac?"
+    a: "With a player that has its own decoders, such as Frame Player, IINA or VLC. macOS refused every AVI, WMV and FLV we gave it. MPG and TS files opened."
 ---
 
 import Mock from '../../../components/prose/Mock.astro'
 import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
 
 You double-click a film and QuickTime says: *The document could not be opened. The
 file isn’t compatible with QuickTime Player.* Nothing is wrong with the film. An MKV
@@ -74,6 +77,40 @@ picture itself differs.
   Films in MKV often carry several soundtracks. Frame Player remembers the one you
   chose and finds it again in the next episode.
 </Mock>
+
+<Try only="macos">
+  **Frame Player opens MKV as it is**, with its soundtracks, subtitles and chapters, and
+  nothing to convert first. It is free and open source, for Macs with Apple Silicon.
+</Try>
+
+## AVI, WMV, FLV and WebM are refused too
+
+MKV is not the only one. We made one file of each kind and asked macOS the same
+question:
+
+| File | macOS, as it is | After repacking to MP4 |
+|---|---|---|
+| AVI, Xvid + MP3 | Refused | **Picture without sound** |
+| AVI, H.264 + AC-3 | Refused | Plays |
+| WMV, Windows Media Video 8 + WMA | Refused | An MP4 cannot hold it |
+| FLV, Sorenson Spark + MP3 | Refused | An MP4 cannot hold it |
+| FLV, H.264 + AAC | Refused | Plays |
+| WebM, VP9 or AV1 + Opus | Refused | As in the first table |
+| MPG, MPEG-2 + MP2 | Plays | — |
+| TS and M2TS, H.264 | Plays | — |
+
+<p class="table-note">Ten-second files made with ffmpeg, asked through AVFoundation on macOS 26.5, December 2026. “Plays” means both the picture and the sound were decoded. The library inside Frame Player 1.54 decoded all of them.</p>
+
+For an old AVI, copy the picture and convert the sound. A WMV or an early FLV has to
+be encoded again, which costs some quality, so a player that opens it is the better
+way:
+
+```bash
+ffmpeg -i old.avi -c:v copy -c:a aac old.mp4
+ffmpeg -i old.wmv -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac old.mp4
+```
+
+[RMVB](/guides/play-rmvb) is a case of its own.
 
 ## Repacking it to MP4 instead
 
