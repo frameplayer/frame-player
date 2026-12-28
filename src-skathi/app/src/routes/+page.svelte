@@ -123,7 +123,7 @@
     overlays,
   } from '$lib/overlays.svelte';
   import { boot, shutdown } from '$lib/boot';
-  import { initFilmstrip } from '$lib/filmstrip.svelte';
+  import { initFilmstrip, strip } from '$lib/filmstrip.svelte';
   import { initThumbAspect } from '$lib/seekbar.svelte';
   import { tips } from '$lib/tooltip.svelte';
   import { initCastFollow } from '$lib/bridge.svelte';
@@ -242,8 +242,9 @@
     // For the pinch: "maximized" is any window at the zoomed frame on macOS, and a pinch has to be able to
     // bring one back.
     fullscreen: () => chrome.fullscreen,
-    // A dialog or the casting screen fills the window and would be drawn twice under a pinch.
-    covered: () => chrome.sheetOpen || chrome.fileDialogOpen || cast.remote,
+    // A dialog or the casting screen fills the window and would be drawn twice under a pinch; over the filmstrip
+    // the pinch is its zoom.
+    covered: () => chrome.sheetOpen || chrome.fileDialogOpen || cast.remote || strip.pinched,
   });
   // The dark between two pictures. A load under way is the one case where staying down past its cap is right.
   initCurtain({ loading: () => opening.busy });

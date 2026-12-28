@@ -21,6 +21,7 @@
   });
   // Taken off the page under a held mark: no release comes then.
   $effect(() => dropMark);
+  $effect(() => () => void (strip.under = false));
 
   const x = (at: number) => ((at - strip.view.from) / strip.view.span) * strip.width;
   const cellW = $derived((strip.stride / strip.fps / strip.view.span) * strip.width);
@@ -137,6 +138,8 @@
   onpointermove={move}
   onpointerup={up}
   onpointercancel={up}
+  onpointerenter={() => (strip.under = true)}
+  onpointerleave={() => (strip.under = false)}
   onwheel={wheel}
 >
   <div class="striptimes" aria-hidden="true">

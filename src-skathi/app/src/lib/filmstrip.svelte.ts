@@ -37,10 +37,14 @@ class Filmstrip {
   /// The first frames of the shots found so far, s.
   cuts = $state.raw<number[]>([]);
   dragging = $state<'a' | 'b' | null>(null);
+  /// The pointer is over it, written by the component.
+  under = $state(false);
 
   open = $derived(
     player.loopA !== null && player.hasFile && player.duration > 0 && thumbs.available && !mini.on && !cast.remote && bars.windowPx >= LEAST_WINDOW_H,
   );
+  /// A pinch is the strip's zoom now, and not the window's size.
+  pinched = $derived(this.under && this.open && !chrome.idle && !chrome.oscAway);
   /// What the strip takes from the bar's height, CSS px.
   px = $derived(this.open ? STRIP_PX : 0);
   aspect = $derived(player.videoW > 0 && player.videoH > 0 ? player.videoW / player.videoH : 16 / 9);

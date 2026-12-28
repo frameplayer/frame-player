@@ -16,9 +16,11 @@ vi.mock('$host/mpv', async (orig) => ({
   }),
 }));
 
+import { bars } from './bars.svelte';
 import { chrome } from './chrome.svelte';
 import { dragMark, dropMark, grabMark, nudgeMark, strip } from './filmstrip.svelte';
 import { player } from './player.svelte';
+import { thumbs } from './thumbs.svelte';
 
 const seeks = () => commands.filter(([name]) => name === 'seek').map(([, to]) => Number(to));
 const settled = () => new Promise((done) => setTimeout(done, 0));
@@ -29,6 +31,23 @@ beforeEach(() => {
   paused = false;
   Object.assign(player, { filename: 'film.mkv', duration: 100, timePos: 30, loopA: 20, loopB: 40 });
   Object.assign(strip, { view: { from: 10, span: 40 }, width: 1000, fps: 24, cuts: [22.5] });
+});
+
+describe('a pinch', () => {
+  it('is the strip’s under the pointer, and the window’s once the strip is hidden or gone', () => {
+    Object.assign(thumbs, { available: true });
+    Object.assign(bars, { windowPx: 700 });
+    Object.assign(chrome, { idle: false });
+    expect(strip.pinched).toBe(false);
+    strip.under = true;
+    expect(strip.pinched).toBe(true);
+    chrome.idle = true;
+    expect(strip.pinched).toBe(false);
+    chrome.idle = false;
+    player.loopA = null;
+    expect(strip.pinched).toBe(false);
+    strip.under = false;
+  });
 });
 
 describe('a dragged mark', () => {
