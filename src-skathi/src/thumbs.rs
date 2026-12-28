@@ -656,10 +656,15 @@ impl StripSession {
         Ok(respond(pts, &jpeg))
     }
 
-    /// The first frame at or past `pos`, to compare the next ones with.
-    pub(crate) fn start(&mut self, pos: f64) -> Result<(f64, Tiny), String> {
+    /// The first frame at or past `pos`, to compare the next ones with; `None` past the film's last.
+    pub(crate) fn start(&mut self, pos: f64) -> Result<Option<(f64, Tiny)>, String> {
         self.session.land_exact(pos)?;
-        self.read()
+        if self.session.cur_pts.is_some_and(|at| at < pos - PTS_EPS) {
+            // The end, or a keyframe too far back for `MAX_FORWARD_FRAMES`: decoding on from there would be the
+            // whole way again for each piece.
+            return if self.session.decode_next()? { Err("the piece is too far from its keyframe".into()) } else { Ok(None) };
+        }
+        self.read().map(Some)
     }
 
     /// The frame after it; `None` at the film's end.

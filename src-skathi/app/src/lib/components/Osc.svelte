@@ -175,7 +175,8 @@
     left: 0;
     right: 0;
     bottom: 0;
-    top: -64px;
+    /* As much higher as the filmstrip is, whose times stand at the bar's top: 62 % there. */
+    top: calc(-64px - var(--strip-h, 0px));
     /* Held for its first 30 %, then one S-curve up to nothing, in 16 steps: with few stops every change of slope reads
        as an edge. 52 % at the line of times, about 4.2:1 over a white picture. */
     background: linear-gradient(

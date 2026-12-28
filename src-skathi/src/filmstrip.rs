@@ -14,24 +14,46 @@ use crate::thumbs::{self, StripSession, Tiny};
 /// The most of a film one call goes through for its cuts, s: the page asks piece by piece, so leaving the strip
 /// stops the run.
 const MAX_SPAN: f64 = 10.0;
+/// A frame before a piece is looked for this far ahead of it, s.
+const LEAD_IN: f64 = 0.25;
 
 struct Open {
     path: String,
     session: StripSession,
     /// The last frame `changes` read, so that the next piece begins with a comparison.
     last: Option<(f64, Tiny)>,
+    /// `CLOSED` at the last call that used it: which strip it is open for.
+    strip: u64,
 }
 
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
-/// Moved by `end` and by a release: a run for the cuts stops at its next frame.
-static STOPS: AtomicU64 = AtomicU64::new(0);
+/// The film `OPEN` was last opened for, to be read while a run holds it.
+static SOURCE: Mutex<String> = Mutex::new(String::new());
+/// How many times a strip has closed or had its film released: a run for the cuts stops at its next frame.
+static CLOSED: AtomicU64 = AtomicU64::new(0);
 
 fn lock() -> MutexGuard<'static, Option<Open>> {
     OPEN.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+fn source() -> MutexGuard<'static, String> {
+    SOURCE.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The strip's lock for one call, unless the strip closed while it was waited for.
+fn turn() -> Result<(u64, MutexGuard<'static, Option<Open>>), String> {
+    let closed = CLOSED.load(Ordering::SeqCst);
+    let slot = lock();
+    still(closed)?;
+    Ok((closed, slot))
+}
+
+fn still(closed: u64) -> Result<(), String> {
+    if CLOSED.load(Ordering::SeqCst) == closed { Ok(()) } else { Err("the strip was closed".into()) }
+}
+
 /// The film's session, opened on first use and again after its reads ran out of budget.
-fn session<'a>(slot: &'a mut Option<Open>, path: &str) -> Result<&'a mut Open, String> {
+fn session<'a>(slot: &'a mut Option<Open>, path: &str, strip: u64) -> Result<&'a mut Open, String> {
     if crate::preview_link::is_link(path) {
         return Err("a link is not opened for a frame".into());
     }
@@ -40,39 +62,36 @@ fn session<'a>(slot: &'a mut Option<Open>, path: &str) -> Result<&'a mut Open, S
     }
     if slot.is_none() {
         thumbs::init();
-        *slot = Some(Open { path: path.to_string(), session: StripSession::open(path)?, last: None });
+        *source() = path.to_string();
+        *slot = Some(Open { path: path.to_string(), session: StripSession::open(path)?, last: None, strip });
     }
-    slot.as_mut().ok_or_else(|| "no session".into())
+    let open = slot.as_mut().ok_or("no session")?;
+    open.strip = strip;
+    Ok(open)
 }
 
 /// The first frame at or past `pos`: `[f64 its time LE][JPEG]`.
 pub fn frame(path: &str, pos: f64) -> Result<Vec<u8>, String> {
-    let stops = STOPS.load(Ordering::SeqCst);
-    let mut slot = lock();
-    if STOPS.load(Ordering::SeqCst) != stops {
-        return Err("the strip was closed".into());
-    }
-    session(&mut slot, path)?.session.frame(pos)
+    let (closed, mut slot) = turn()?;
+    session(&mut slot, path, closed)?.session.frame(pos)
 }
 
 /// The frames of `from..to`, each as `time, change`: how far its picture is from the frame's before it, 0..255.
-/// Fewer when the strip closes meanwhile. The piece after this one continues where it ended.
+/// An error when the strip closes meanwhile. The piece after this one continues where it ended.
 pub fn changes(path: &str, from: f64, to: f64) -> Result<Vec<f64>, String> {
     let _qos = thumbs::background_qos_scoped();
-    let stops = STOPS.load(Ordering::SeqCst);
-    let mut slot = lock();
-    if STOPS.load(Ordering::SeqCst) != stops {
-        return Err("the strip was closed".into());
-    }
-    let open = session(&mut slot, path)?;
+    let (closed, mut slot) = turn()?;
+    let open = session(&mut slot, path, closed)?;
     let to = to.min(from + MAX_SPAN);
     let mut out = Vec::new();
     let mut last = open.last.take().filter(|(at, _)| open.session.at() == Some(*at) && (*at - from).abs() < 0.5);
-    if last.is_none() {
-        let first = open.session.start(from)?;
-        last = Some(first);
+    let carried = last.is_some();
+    if !carried {
+        // From before the piece, or a cut at its first frame has nothing to be compared with.
+        last = open.session.start((from - LEAD_IN).max(0.0))?;
     }
-    while STOPS.load(Ordering::SeqCst) == stops {
+    loop {
+        still(closed)?;
         let Some((before, was)) = last.take() else { break };
         if before >= to {
             last = Some((before, was));
@@ -83,8 +102,10 @@ pub fn changes(path: &str, from: f64, to: f64) -> Result<Vec<f64>, String> {
         if at <= before {
             break;
         }
-        out.push(at);
-        out.push(change(&was, &now));
+        if at >= from || carried {
+            out.push(at);
+            out.push(change(&was, &now));
+        }
         last = Some((at, now));
     }
     open.last = last;
@@ -101,12 +122,11 @@ fn change(a: &Tiny, b: &Tiny) -> f64 {
 
 /// The strip closed: the film is let go of. Waits for no decoder: a frame under way ends on its own thread.
 pub fn end() {
-    STOPS.fetch_add(1, Ordering::SeqCst);
-    std::thread::spawn(|| {
-        // Opened again meanwhile: that strip closes it by its own path.
-        let stops = STOPS.load(Ordering::SeqCst);
+    let closed = CLOSED.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
         let mut slot = lock();
-        if STOPS.load(Ordering::SeqCst) == stops {
+        // Not one that a strip opened since has used.
+        if slot.as_ref().is_some_and(|o| o.strip < closed) {
             *slot = None;
         }
     });
@@ -121,8 +141,12 @@ pub fn release_under(dir: &Path) {
     release(|open| Path::new(open).starts_with(dir));
 }
 
+/// Another film's release leaves the strip's work alone.
 fn release(gone: impl Fn(&str) -> bool) {
-    STOPS.fetch_add(1, Ordering::SeqCst);
+    if !gone(&source()) {
+        return;
+    }
+    CLOSED.fetch_add(1, Ordering::SeqCst);
     let mut slot = lock();
     if slot.as_ref().is_some_and(|o| gone(&o.path)) {
         *slot = None;
@@ -163,6 +187,15 @@ mod tests {
         let mut pieces = changes(&path, at[0], half).unwrap();
         pieces.extend(changes(&path, half, end_at).unwrap());
         assert!(pieces == whole, "{} frames in two pieces, {} in one", pieces.len() / 2, whole.len() / 2);
+        // Another film's release stops nothing, and leaves the carried frame.
+        release_under(Path::new("/no/such/folder"));
+        assert!(lock().as_ref().is_some_and(|o| o.last.is_some()));
+        // A piece begun cold compares its first frame too: at any frame it may be a cut.
+        let k = 2 * (whole.len() / 4);
+        end();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let cold = changes(&path, whole[k] - 0.001, end_at).unwrap();
+        assert!(cold[..2] == whole[k..k + 2], "{:?} cold, {:?} in the run", &cold[..2], &whole[k..k + 2]);
         // A frame asked for by its own time is that frame.
         let t = whole[2 * (whole.len() / 4)];
         let answer = frame(&path, t - 0.005).unwrap();

@@ -13,6 +13,7 @@ export {
   type TorrentInfo,
   type TorrentStatus,
   positionBuffered,
+  spanBuffered,
   torrent,
 } from './torrent/state.svelte';
 export {

@@ -20,7 +20,8 @@ import { landAt, previewAt } from './seek.svelte';
 import { snapFps } from './sub-speed';
 import { wire } from './sync/wire.svelte';
 import { gridAnswers, stripSource, thumbs } from './thumbs.svelte';
-import { positionBuffered } from './torrent.svelte';
+import { positionBuffered, spanBuffered, torrent } from './torrent.svelte';
+import { whereNow } from './undo-log';
 import { mini } from './window-prefs.svelte';
 
 /// Lower than this the strip would leave no picture over itself.
@@ -123,7 +124,7 @@ export function initFilmstrip() {
     for (const n of held.keys()) if (!on.has(n)) held.delete(n);
   });
   $effect(() => {
-    void [strip.cells, chrome.idle, chrome.oscAway, thumbs.stream, thumbs.partial];
+    void [strip.cells, chrome.idle, chrome.oscAway, thumbs.stream, thumbs.partial, thumbs.partial && torrent.buffered];
     if (strip.open) untrack(pump);
   });
 }
@@ -215,6 +216,8 @@ export function picturesOf(n: number): Picture[] {
 }
 
 const there = (pos: number) => !thumbs.partial || positionBuffered(pos / Math.max(1e-9, player.duration));
+/// A piece is decoded through: a hole inside it would be waited for.
+const whole = (from: number, to: number) => !thumbs.partial || spanBuffered(from / Math.max(1e-9, player.duration), to / Math.max(1e-9, player.duration));
 
 /// The next thing to ask for, the middle of the strip first: the storyboard's cells, then the exact frames, then the
 /// cuts, which are read in the film's order.
@@ -245,7 +248,7 @@ function next(): (() => Promise<void>) | null {
   }
   if (cutsOff || view.span > CUT_SPAN) return null;
   for (let p = Math.floor(view.from / CUT_PIECE); p * CUT_PIECE < Math.min(player.duration, view.from + view.span); p++) {
-    if (pieces.has(p) || !there(p * CUT_PIECE) || !there((p + 1) * CUT_PIECE)) continue;
+    if (pieces.has(p) || !whole(p * CUT_PIECE, (p + 1) * CUT_PIECE)) continue;
     return () => readPiece(path, p);
   }
   return null;
@@ -335,6 +338,8 @@ const BEFORE_B = 1.5;
 
 let resume = false;
 let release: (() => void) | null = null;
+/// Where playback was before the drag, for undo: by its end the film stands at the mark.
+let before: ReturnType<typeof whereNow> | undefined;
 let shown: number | null = null;
 let showing = false;
 
@@ -345,6 +350,7 @@ export function grabMark(mark: 'a' | 'b') {
   if (strip.dragging) return;
   strip.dragging = mark;
   release = holdBarsUntilReleased();
+  before = whereNow();
   shown = null;
   resume = false;
   if (!follows()) return;
@@ -395,16 +401,16 @@ export function dropMark() {
   release = null;
   const moved = shown !== null || !follows();
   shown = null;
-  if (moved) goFrom(mark);
+  if (moved) goFrom(mark, before);
   if (!resume) return;
   resume = false;
   void setProperty('pause', false).catch(() => {});
 }
 
-function goFrom(mark: 'a' | 'b') {
+function goFrom(mark: 'a' | 'b', origin = whereNow()) {
   const { loopA, loopB } = player;
   if (loopA === null) return;
-  landAt(mark === 'a' || loopB === null ? loopA : Math.max(loopA, loopB - BEFORE_B));
+  landAt(mark === 'a' || loopB === null ? loopA : Math.max(loopA, loopB - BEFORE_B), origin);
 }
 
 /// The arrows on a mark: `frames` on or back.
@@ -412,6 +418,9 @@ export function nudgeMark(mark: 'a' | 'b', frames: number) {
   const at = mark === 'a' ? player.loopA : player.loopB;
   if (at === null) return;
   const other = mark === 'a' ? player.loopB : player.loopA;
-  place(mark, bounded(mark, Math.round(at * strip.fps + frames) / strip.fps, other, player.duration, strip.fps));
+  const to = bounded(mark, Math.round(at * strip.fps + frames) / strip.fps, other, player.duration, strip.fps);
+  // Against the other mark: a loop set shorter than the strip allows would have it pushed back the other way.
+  if ((to - at) * frames <= 0) return;
+  place(mark, to);
   goFrom(mark);
 }

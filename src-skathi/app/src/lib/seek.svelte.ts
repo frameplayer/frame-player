@@ -709,12 +709,12 @@ export function previewAt(target: number): Promise<unknown> {
 }
 
 /// To this very position on a click's word: the knob waits there, undo knows the way back and a room hears of it.
-export function landAt(target: number) {
+/// `origin`: where that way back leads, for a gesture that has moved the film already.
+export function landAt(target: number, origin = whereNow()) {
   if (!player.hasFile || player.duration <= 0 || roomRefuses()) return;
   if (hooks.stepMode()) hooks.flushStepThenCancel();
   scrubTarget = null;
   const to = Math.min(player.duration, Math.max(0, target));
-  const origin = whereNow();
   seek.value = to;
   shareSeek(to);
   noteSeek(origin, to);

@@ -93,3 +93,8 @@ export function positionBuffered(fraction: number): boolean {
     ([a, b]) => fraction >= a + BUFFER_MARGIN && fraction <= b - BUFFER_MARGIN,
   );
 }
+
+/// Everything from one fraction to the other, with no hole between them.
+export function spanBuffered(from: number, to: number): boolean {
+  return torrent.buffered.some(([a, b]) => from >= a + BUFFER_MARGIN && to <= b - BUFFER_MARGIN);
+}

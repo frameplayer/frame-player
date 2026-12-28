@@ -36,8 +36,9 @@
 
   const a = $derived(player.loopA);
   const b = $derived(player.loopB);
+  /// The held one stays, wherever it is: taken off the page it would lose the pointer, and the drag its end.
   const marks = $derived(
-    ([['a', a], ['b', b]] as const).flatMap(([mark, at]) => (at !== null && x(at) >= -1 && x(at) <= strip.width + 1 ? [{ mark, at }] : [])),
+    ([['a', a], ['b', b]] as const).flatMap(([mark, at]) => (at !== null && (strip.dragging === mark || (x(at) >= -1 && x(at) <= strip.width + 1)) ? [{ mark, at }] : [])),
   );
   const shadeA = $derived(a === null ? 0 : Math.min(strip.width, Math.max(0, x(a))));
   const shadeB = $derived(b === null ? 0 : Math.min(strip.width, Math.max(0, strip.width - x(b))));
@@ -88,7 +89,7 @@
     e.stopPropagation();
     // A press that has not moved leaves the mark on its frame.
     pressed += Math.abs(e.movementX);
-    if (pressed >= 1) dragMark(timeAt(e) - grip);
+    if (pressed >= 1) dragMark(Math.max(strip.view.from, Math.min(strip.view.from + strip.view.span, timeAt(e) - grip)));
   }
   function markUp(e: PointerEvent) {
     if (e.pointerId !== held) return;
@@ -187,7 +188,7 @@
       aria-valuemax={player.duration}
       aria-valuenow={at}
       aria-valuetext={formatTime(at)}
-      style:transform="translateX({x(at)}px)"
+      style:transform="translateX({Math.max(0, Math.min(strip.width, x(at)))}px)"
       onpointerdown={(e) => markDown(e, mark, at)}
       onpointermove={markMove}
       onpointerup={markUp}

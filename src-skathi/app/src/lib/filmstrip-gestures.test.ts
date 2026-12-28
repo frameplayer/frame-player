@@ -21,6 +21,8 @@ import { chrome } from './chrome.svelte';
 import { dragMark, dropMark, grabMark, nudgeMark, picturesOf, strip } from './filmstrip.svelte';
 import { player } from './player.svelte';
 import { thumbs } from './thumbs.svelte';
+import { spanBuffered, torrent } from './torrent.svelte';
+import { undoStack } from './undo-log';
 
 const seeks = () => commands.filter(([name]) => name === 'seek').map(([, to]) => Number(to));
 const settled = () => new Promise((done) => setTimeout(done, 0));
@@ -103,4 +105,31 @@ describe('a dragged mark', () => {
 it('an arrow moves a mark by a frame', () => {
   nudgeMark('b', -1);
   expect(player.loopB).toBeCloseTo(40 - 1 / 24);
+});
+
+it('an arrow against the other mark does nothing, rather than move it back the other way', () => {
+  Object.assign(player, { loopA: 20, loopB: 20 + 1 / 24 });
+  nudgeMark('b', -1);
+  expect(player.loopB).toBe(20 + 1 / 24);
+  nudgeMark('b', 1);
+  expect(player.loopB).toBeCloseTo(20 + 2 / 24, 6);
+});
+
+it('a hole inside a span is not covered by the ranges at its ends', () => {
+  torrent.buffered = [[0.19, 0.21], [0.23, 0.25]];
+  expect(spanBuffered(0.2, 0.24)).toBe(false);
+  expect(spanBuffered(0.235, 0.245)).toBe(true);
+  torrent.buffered = [];
+});
+
+it('undo goes back to where playback was before the drag', async () => {
+  Object.assign(player, { filePath: '/film.mkv' });
+  const note = vi.spyOn(undoStack, 'seek');
+  grabMark('a');
+  dragMark(22.4);
+  player.timePos = 22.5;
+  await settled();
+  dropMark();
+  expect(note.mock.calls.at(-1)?.[0].pos).toBe(30);
+  expect(note.mock.calls.at(-1)?.[1]).toBe(22.5);
 });
