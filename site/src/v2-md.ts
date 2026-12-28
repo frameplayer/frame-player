@@ -39,6 +39,7 @@ export async function v2Markdown(lang: Locale, site: URL): Promise<Response> {
       list([s.bench.bigWindows, s.bench.bigMacos].map((b, i) => `${i === 0 ? s.bench.windows : s.bench.macos}: ${b.n}${b.unit} ${b.text}`)),
       s.bench.noteWindows,
       s.bench.noteMacos,
+      fill(s.bench.note, { system: '' }).trim(),
     ),
     ...part(s.skip, list(s.skip.points), s.skip.cap),
     ...part(s.escape),
