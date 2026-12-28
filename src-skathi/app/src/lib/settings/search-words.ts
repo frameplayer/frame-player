@@ -161,7 +161,7 @@ export const SEARCH_WORDS: Partial<Record<MessageKey, SearchWords>> = {
   'set.crash': { en: 'telemetry sentry errors diagnostics privacy dump', ru: 'телеметрия ошибки вылеты краши диагностика падения дамп', zh: '遥测 错误 诊断 隐私 闪退' },
   'lic.title': { en: 'license licence gpl lgpl open source oss copyright third-party', ru: 'открытый исходный код опенсорс копирайт', zh: '开源 许可证 版权 第三方' },
   'report.verbose': { en: 'logs logging debug trace diagnostics', ru: 'логи лог отладка дебаг диагностика', zh: '调试 诊断 排错' },
-  'report.row': { en: 'bug feedback support github logs diagnostics', ru: 'баг ошибка поддержка логи багрепорт фидбек проблема', zh: '反馈 错误 支持 故障 报错' },
+  'report.row': { en: 'bug feedback support github discord logs diagnostics', ru: 'баг ошибка поддержка логи багрепорт фидбек проблема дискорд', zh: '反馈 错误 支持 故障 报错' },
 
   // Plugins
   'set.plugins_install': { en: 'extensions addons add-ons sources', ru: 'расширения дополнения аддоны модули источники', zh: '扩展 附加组件 视频源' },

@@ -317,6 +317,9 @@
     </div>
     <button class="btn-outline btn-sm" disabled={!report || busy} onclick={openIssue}>{t('report.issue')}</button>
   </div>
+  {#if draft.savedAs}
+    <p class="report-note">{t('report.attach', { file: draft.savedAs })}</p>
+  {/if}
   <div class="row-toggle report-logs">
     <div class="row-text">
       <div class="setting-label">{t('report.discord')}</div>
@@ -324,9 +327,6 @@
     </div>
     <button class="btn-outline btn-sm" onclick={openDiscord}>{t('report.discord_open')}</button>
   </div>
-  {#if draft.savedAs}
-    <p class="report-note">{t('report.attach', { file: draft.savedAs })}</p>
-  {/if}
 
   {#if problem}
   <p class="report-intro report-text-intro">{t('report.intro')}</p>
