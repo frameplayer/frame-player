@@ -92,7 +92,7 @@ export function resetBarPlace() {
 
 function onBackground(e: Event): boolean {
   const t = e.target as Element | null;
-  return !t?.closest('button, input, a, [role="slider"], .seekwrap, .menu, .volpop, .moremenu, .speedplate');
+  return !t?.closest('button, input, a, [role="slider"], .seekwrap, .abstrip, .menu, .volpop, .moremenu, .speedplate');
 }
 
 let drag: {

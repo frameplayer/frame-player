@@ -123,6 +123,7 @@
     overlays,
   } from '$lib/overlays.svelte';
   import { boot, shutdown } from '$lib/boot';
+  import { initFilmstrip } from '$lib/filmstrip.svelte';
   import { initThumbAspect } from '$lib/seekbar.svelte';
   import { tips } from '$lib/tooltip.svelte';
   import { initCastFollow } from '$lib/bridge.svelte';
@@ -195,6 +196,7 @@
   });
   // The hover preview's shape, kept at the last real one.
   initThumbAspect();
+  initFilmstrip();
 
   const osdState = $derived(osdPlate());
 

@@ -901,6 +901,29 @@ export function installSeq(): void {
             await p.command('set', ['ab-loop-a', a]);
             await p.command('set', ['ab-loop-b', b]);
           });
+          // The A–B filmstrip. strip:wheel:<deltaY>:<times>:<share of its width>; strip:drag:<a|b|pan>:<px>, held and
+          // moved over 600 ms; strip:state logs what it shows.
+          else if (act.startsWith('strip:')) {
+            const [, what, one, two, three] = act.split(':');
+            const el = document.querySelector<HTMLElement>('.abstrip');
+            if (what === 'state' || !el) void Promise.all([import('$lib/filmstrip.svelte'), import('$lib/player.svelte')]).then(([{ strip }, pl]) => console.log(
+              `[strip] open ${strip.open} marks ${pl.player.loopA?.toFixed(3)} ${pl.player.loopB?.toFixed(3)} at ${pl.player.timePos.toFixed(3)} paused ${pl.player.paused} view ${strip.view.from.toFixed(3)}+${strip.view.span.toFixed(3)} width ${strip.width} fps ${strip.fps} stride ${strip.stride} cells ${strip.cells.length} ` +
+              `grid ${strip.grid.size} exact ${strip.cells.filter((n) => strip.exact.has(n)).length}/${strip.exact.size} cuts ${strip.cuts.map((c) => c.toFixed(3)).join(' ')}`));
+            else if (what === 'wheel') {
+              const r = el.getBoundingClientRect();
+              for (let i = 0; i < Number(two); i++) setTimeout(() => el.dispatchEvent(new WheelEvent('wheel', { deltaY: Number(one), clientX: r.left + r.width * Number(three), clientY: r.top + 40, bubbles: true, cancelable: true })), i * 16);
+            } else if (what === 'drag') {
+              const on = one === 'pan' ? el : el.querySelector<HTMLElement>(`.stripmark.${one}`);
+              if (!on) return console.log(`[strip] no mark ${one}`);
+              const r = on.getBoundingClientRect();
+              const from = r.left + r.width / 2;
+              const at = (x: number, by: number) => ({ pointerId: 1, button: 0, clientX: x, movementX: by, clientY: r.top + 30, bubbles: true, pointerType: 'mouse' });
+              on.dispatchEvent(new PointerEvent('pointerdown', at(from, 0)));
+              const steps = 36;
+              for (let i = 1; i <= steps; i++) setTimeout(() => on.dispatchEvent(new PointerEvent('pointermove', at(from + (Number(two) * i) / steps, Number(two) / steps))), i * 16);
+              setTimeout(() => on.dispatchEvent(new PointerEvent('pointerup', at(from + Number(two), 0))), 620);
+            }
+          }
           else if (act.startsWith('load:')) void import('$host/mpv').then((p) => p.command('loadfile', [`${mpv.glassEnv('FPUI_GLASS_SEQ_DIR')}/${act.slice(5)}`]));
           // unload / unload:context: mpv ended now (`unloadPlayer`), and how long the call held the page.
           else if (act === 'unload' || act === 'unload:context') void import('$lib/player.svelte').then((m) => {

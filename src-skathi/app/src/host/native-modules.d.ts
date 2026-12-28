@@ -91,6 +91,11 @@ declare module 'native:mpv' {
   export function streamCells(path: string, duration: number, opening: number): number[];
   export function streamCellsEnd(opening: number): void;
   export function thumbGet(path: string, pos: number, exact: boolean): Promise<Uint8Array>;
+  /** The A–B filmstrip's own decoder (src/filmstrip.rs): an exact frame as `thumbGet`'s bytes, keyed by its time. */
+  export function stripFrame(path: string, pos: number): Promise<Uint8Array>;
+  /** `[time, change, time, change, ...]` of the frames in `from..to`, 10 s at most. */
+  export function stripChanges(path: string, from: number, to: number): Promise<number[]>;
+  export function stripEnd(): void;
   export function setPrivatePaths(paths: string[], all: boolean, allowed: string[], links: boolean, torrentRoot: string): void;
   export function forgetThumbs(path: string): Promise<void>;
   export function forgetThumbsUnder(folder: string): Promise<number>;

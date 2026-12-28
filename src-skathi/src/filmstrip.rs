@@ -1,0 +1,171 @@
+//! The A–B filmstrip's frames (`app/src/lib/filmstrip.svelte.ts`): exact frames, and how much each frame
+//! differs from the one before it, by which the page finds the scene cuts.
+//!
+//! A decoder of its own, beside the storyboard's (thumbs.rs): a run through the film for the cuts would keep a
+//! hover waiting. Nothing goes to disk. The film is open only while the strip is (`end`), and is let go of
+//! before it leaves the disk (`release_*`).
+
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+
+use crate::thumbs::{self, StripSession, Tiny};
+
+/// The most of a film one call goes through for its cuts, s: the page asks piece by piece, so leaving the strip
+/// stops the run.
+const MAX_SPAN: f64 = 10.0;
+
+struct Open {
+    path: String,
+    session: StripSession,
+    /// The last frame `changes` read, so that the next piece begins with a comparison.
+    last: Option<(f64, Tiny)>,
+}
+
+static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+/// Moved by `end` and by a release: a run for the cuts stops at its next frame.
+static STOPS: AtomicU64 = AtomicU64::new(0);
+
+fn lock() -> MutexGuard<'static, Option<Open>> {
+    OPEN.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The film's session, opened on first use and again after its reads ran out of budget.
+fn session<'a>(slot: &'a mut Option<Open>, path: &str) -> Result<&'a mut Open, String> {
+    if crate::preview_link::is_link(path) {
+        return Err("a link is not opened for a frame".into());
+    }
+    if slot.as_ref().is_some_and(|o| o.path != path || o.session.spent()) {
+        *slot = None;
+    }
+    if slot.is_none() {
+        thumbs::init();
+        *slot = Some(Open { path: path.to_string(), session: StripSession::open(path)?, last: None });
+    }
+    slot.as_mut().ok_or_else(|| "no session".into())
+}
+
+/// The first frame at or past `pos`: `[f64 its time LE][JPEG]`.
+pub fn frame(path: &str, pos: f64) -> Result<Vec<u8>, String> {
+    let stops = STOPS.load(Ordering::SeqCst);
+    let mut slot = lock();
+    if STOPS.load(Ordering::SeqCst) != stops {
+        return Err("the strip was closed".into());
+    }
+    session(&mut slot, path)?.session.frame(pos)
+}
+
+/// The frames of `from..to`, each as `time, change`: how far its picture is from the frame's before it, 0..255.
+/// Fewer when the strip closes meanwhile. The piece after this one continues where it ended.
+pub fn changes(path: &str, from: f64, to: f64) -> Result<Vec<f64>, String> {
+    let _qos = thumbs::background_qos_scoped();
+    let stops = STOPS.load(Ordering::SeqCst);
+    let mut slot = lock();
+    if STOPS.load(Ordering::SeqCst) != stops {
+        return Err("the strip was closed".into());
+    }
+    let open = session(&mut slot, path)?;
+    let to = to.min(from + MAX_SPAN);
+    let mut out = Vec::new();
+    let mut last = open.last.take().filter(|(at, _)| open.session.at() == Some(*at) && (*at - from).abs() < 0.5);
+    if last.is_none() {
+        let first = open.session.start(from)?;
+        last = Some(first);
+    }
+    while STOPS.load(Ordering::SeqCst) == stops {
+        let Some((before, was)) = last.take() else { break };
+        if before >= to {
+            last = Some((before, was));
+            break;
+        }
+        let Some((at, now)) = open.session.next()? else { break };
+        // A stream whose times stand still would never reach `to`.
+        if at <= before {
+            break;
+        }
+        out.push(at);
+        out.push(change(&was, &now));
+        last = Some((at, now));
+    }
+    open.last = last;
+    Ok(out)
+}
+
+/// The mean distance between two pictures' brightness, 0..255, blind to a change of the whole picture's level (a
+/// flash, a fade) up to a half: what is left is a change of what is where.
+fn change(a: &Tiny, b: &Tiny) -> f64 {
+    let n = a.len().min(b.len()).max(1) as f64;
+    let shift = a.iter().zip(b).map(|(a, b)| f64::from(*b) - f64::from(*a)).sum::<f64>() / n;
+    a.iter().zip(b).map(|(a, b)| (f64::from(*b) - f64::from(*a) - shift / 2.0).abs()).sum::<f64>() / n
+}
+
+/// The strip closed: the film is let go of. Waits for no decoder: a frame under way ends on its own thread.
+pub fn end() {
+    STOPS.fetch_add(1, Ordering::SeqCst);
+    std::thread::spawn(|| {
+        // Opened again meanwhile: that strip closes it by its own path.
+        let stops = STOPS.load(Ordering::SeqCst);
+        let mut slot = lock();
+        if STOPS.load(Ordering::SeqCst) == stops {
+            *slot = None;
+        }
+    });
+}
+
+/// The film is about to leave the disk: closed when this returns.
+pub fn release_file(path: &str) {
+    release(|open| open == path);
+}
+
+pub fn release_under(dir: &Path) {
+    release(|open| Path::new(open).starts_with(dir));
+}
+
+fn release(gone: impl Fn(&str) -> bool) {
+    STOPS.fetch_add(1, Ordering::SeqCst);
+    let mut slot = lock();
+    if slot.as_ref().is_some_and(|o| gone(&o.path)) {
+        *slot = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_is_of_what_is_where_and_not_of_the_light_alone() {
+        let dark: Tiny = (0..100).map(|i| if i < 50 { 20 } else { 60 }).collect();
+        let lit: Tiny = dark.iter().map(|v| v + 40).collect();
+        let other: Tiny = (0..100).map(|i| if i < 50 { 120 } else { 20 }).collect();
+        assert_eq!(change(&dark, &dark), 0.0);
+        assert_eq!(change(&dark, &lit), 20.0);
+        assert!(change(&dark, &other) > 60.0);
+    }
+
+    /// Needs FP_TEST_VIDEO; FP_TEST_POS=from,to, `MAX_SPAN` apart at most.
+    #[test]
+    fn strip_smoke() {
+        let Ok(path) = std::env::var("FP_TEST_VIDEO") else { return };
+        let at: Vec<f64> = std::env::var("FP_TEST_POS").unwrap_or("10,20".into()).split(',').filter_map(|v| v.parse().ok()).collect();
+        let started = std::time::Instant::now();
+        let whole = changes(&path, at[0], at[1]).unwrap();
+        eprintln!("{} frames in {:?}", whole.len() / 2, started.elapsed());
+        for c in whole.chunks(2).filter(|c| c[1] > 12.0) {
+            eprintln!("  {:.3} {:.1}", c[0], c[1]);
+        }
+        assert!(whole.len() > 10 && whole.chunks(2).all(|c| c[0] > at[0] - 1.0 && c[0] < at[1] + 1.0));
+        // In two pieces the same frames, none of them twice or missing.
+        end();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let end_at = at[1].min(at[0] + MAX_SPAN);
+        let half = (at[0] + end_at) / 2.0;
+        let mut pieces = changes(&path, at[0], half).unwrap();
+        pieces.extend(changes(&path, half, end_at).unwrap());
+        assert!(pieces == whole, "{} frames in two pieces, {} in one", pieces.len() / 2, whole.len() / 2);
+        // A frame asked for by its own time is that frame.
+        let t = whole[2 * (whole.len() / 4)];
+        let answer = frame(&path, t - 0.005).unwrap();
+        assert!((f64::from_le_bytes(answer[..8].try_into().unwrap()) - t).abs() < 1e-6);
+    }
+}

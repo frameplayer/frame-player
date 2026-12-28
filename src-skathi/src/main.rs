@@ -46,6 +46,7 @@ mod dlna;
 mod feed;
 mod feedback;
 mod file_types;
+mod filmstrip;
 mod frame_step;
 mod guest;
 mod guest_ask;

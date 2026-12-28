@@ -12,6 +12,7 @@
   import { spin } from '$lib/loop';
   import { playback } from '$lib/playback.svelte';
   import { THICKNESS_PX, barIsPanel, hoverRest, previewShown, remainingSeconds, seekbarLook, timeReadout, toggleRemaining } from '$lib/seekbar.svelte';
+  import { strip } from '$lib/filmstrip.svelte';
   import { hoverEngaged } from '$lib/hover-rest';
   import { tick, untrack } from 'svelte';
   import { chrome } from '$lib/chrome.svelte';
@@ -80,7 +81,9 @@
 
   /// Where the preview sits against a bar that is a panel (`PREVIEW_PLACES`). The mini player has a place
   /// of its own, the frame by the track over one line: three lines would cover most of its picture.
-  const place = $derived(mini ? 'mini' : barIsPanel() ? seekbarLook.previewPlace : null);
+  /// With the A–B filmstrip over the seekbar it stands clear of both: over the frames it would hide them, and
+  /// they its native layer, which is under the page.
+  const place = $derived(mini ? 'mini' : barIsPanel() ? (strip.open ? 'above' : seekbarLook.previewPlace) : null);
   /// The time and the chapter side by side rather than one over the other. The mini player has its row anyway.
   const textRow = $derived(!mini && seekbarLook.previewText === 'row');
 
@@ -756,8 +759,9 @@
   .hovertip {
     position: absolute;
     /* Clear of the knob, whatever its size: from the wrapper's bottom edge to the track's middle, then the
-       knob's radius at its 1.3 hover scale, and 8px of air. */
-    bottom: calc(var(--hit-pad, 6px) + var(--track-h, 4px) / 2 + var(--knob, 12px) * 0.65 + 8px);
+       knob's radius at its 1.3 hover scale, and 8px of air. With the A–B filmstrip up, clear of that too and of
+       the times between the two (Osc.svelte). */
+    bottom: calc(var(--hit-pad, 6px) + var(--track-h, 4px) / 2 + var(--knob, 12px) * 0.65 + 8px + var(--strip-lift, 0px));
     transform: translateX(-50%);
     display: flex;
     flex-direction: column;

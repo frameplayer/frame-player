@@ -701,6 +701,26 @@ export function seekExactly(target: number) {
   void issueSeek(Math.min(player.duration, Math.max(0, target)), true);
 }
 
+/// The film's picture at `target` while a mark is dragged over the filmstrip: resolves once it is there. Not a
+/// gesture's last word: `landAt` is.
+export function previewAt(target: number): Promise<unknown> {
+  const exact = wantExact(true);
+  return issueSeek(target, exact).then(() => waitPlaybackSettled(landWithin(exact)));
+}
+
+/// To this very position on a click's word: the knob waits there, undo knows the way back and a room hears of it.
+export function landAt(target: number) {
+  if (!player.hasFile || player.duration <= 0 || roomRefuses()) return;
+  if (hooks.stepMode()) hooks.flushStepThenCancel();
+  scrubTarget = null;
+  const to = Math.min(player.duration, Math.max(0, target));
+  const origin = whereNow();
+  seek.value = to;
+  shareSeek(to);
+  noteSeek(origin, to);
+  holdKnob(to, issueSeek(to, true));
+}
+
 // ---- Horizontal-gesture scrub -------------------------------------------
 // One seek in flight, as the seekbar's drag, and its seek mode (`wantExact`).
 let scrubTarget: number | null = null;

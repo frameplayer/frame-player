@@ -124,6 +124,28 @@ export function thumbGet(arg: { path: string; pos: number; exact: boolean }): Pr
   return call('thumbs.get', () => mpv.thumbGet(String(arg.path ?? ''), Number(arg.pos) || 0, !!arg.exact).then(arrayBuffer));
 }
 
+/** The A–B filmstrip's exact frame: the first at or past `pos`, in `thumbGet`'s bytes, the key its time. */
+export function stripFrame(arg: { path: string; pos: number }): Promise<ArrayBuffer> {
+  return call('thumbs.stripFrame', () => mpv.stripFrame(String(arg.path ?? ''), Number(arg.pos) || 0).then(arrayBuffer));
+}
+
+/** How far each frame of `from..to` (10 s at most) is from the one before it, 0..255: a cut stands out. */
+export function stripChanges(arg: { path: string; from: number; to: number }): Promise<{ at: number; change: number }[]> {
+  return call('thumbs.stripChanges', () =>
+    mpv.stripChanges(String(arg.path ?? ''), Number(arg.from) || 0, Number(arg.to) || 0).then((flat) => {
+      const out: { at: number; change: number }[] = [];
+      for (let i = 0; i + 1 < flat.length; i += 2) out.push({ at: flat[i], change: flat[i + 1] });
+      return out;
+    }),
+  );
+}
+
+/** The host lets the film go. */
+export function stripEnd(): void {
+  count('thumbs.stripEnd');
+  mpv.stripEnd();
+}
+
 export function forgetThumbs(arg: { path: string }): Promise<void> {
   return call('thumbs.forget', () => mpv.forgetThumbs(String(arg.path ?? '')));
 }
