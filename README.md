@@ -21,6 +21,7 @@
   <a href="#install"><b>Download the beta</b></a> ·
   <a href="https://frameplayer.app/plugins">Plugins</a> ·
   <a href="#version-1">Version 1</a> ·
+  <a href="https://frameplayer.app/discord">Discord</a> ·
   <a href="https://frameplayer.app/support">♥ Support</a>
 </p>
 
@@ -346,6 +347,8 @@ Frame Player is free and will stay free: no paid tier, no ads. These people help
 [akbr](https://github.com/ikcv)
 
 If the player saves you time, [supporting it](https://frameplayer.app/support) puts your name here too.
+
+Questions and ideas are welcome on [Discord](https://frameplayer.app/discord). The author writes about the player on [X](https://x.com/risen_xx).
 
 ## License
 

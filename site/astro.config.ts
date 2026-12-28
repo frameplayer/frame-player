@@ -5,6 +5,7 @@ import mdx from '@astrojs/mdx'
 import { unified } from '@astrojs/markdown-remark'
 import { DOWNLOAD_PATHS, RELEASES_PAGE, release } from './src/release'
 import { DOWNLOAD_PATHS_V2, releaseV2, type V2File } from './src/release-v2'
+import { DISCORD, DISCORD_INVITE } from './src/social.ts'
 import { rehypePluginDocs } from './src/plugin-docs-rehype'
 import { DOWNLOAD_TARGETS, type DownloadTargets } from './src/update-source'
 
@@ -129,6 +130,12 @@ function downloads(): AstroIntegration {
   return {
     name: 'site-downloads',
     hooks: {
+      // `_redirects` is read by Cloudflare alone, so the dev server answers this one itself.
+      'astro:server:setup': ({ server }) => {
+        server.middlewares.use(DISCORD, (_, res) => {
+          res.writeHead(302, { location: DISCORD_INVITE }).end()
+        })
+      },
       'astro:build:done': async ({ dir }) => {
         const { windows, windowsArm, macos, bucket } = await release()
         const github: Record<string, string> = {
@@ -157,6 +164,7 @@ function downloads(): AstroIntegration {
           `${DOWNLOAD_PATHS.windowsArm} ${windowsArm ?? RELEASES_PAGE} 302`,
           `${DOWNLOAD_PATHS.macos} ${macos} 302`,
           `/download/mac ${macos} 302`,
+          `${DISCORD} ${DISCORD_INVITE} 302`,
           ...(Object.keys(DOWNLOAD_PATHS_V2) as V2File[]).map((k) => `${DOWNLOAD_PATHS_V2[k]} ${v2.github[k]} 302`),
         ]
         await writeFile(new URL('_redirects', dir), `${lines.join('\n')}\n`)

@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: A question about the player
+    url: https://frameplayer.app/discord
+    about: Ask on Discord. Something broken is best reported here, as an issue.
   - name: A complaint about a listed plugin
     url: https://github.com/frameplayer/frame-player/blob/main/plugins/README.md#removal-and-takedown
     about: Rights holders and anyone who thinks a listed plugin should not be listed write to plugins@frameplayer.app.

@@ -21,6 +21,7 @@
   <a href="#安装"><b>下载测试版</b></a> ·
   <a href="https://frameplayer.app/zh/plugins">插件</a> ·
   <a href="#第-1-版">第 1 版</a> ·
+  <a href="https://frameplayer.app/discord">Discord</a> ·
   <a href="https://frameplayer.app/zh/support">♥ 支持</a>
 </p>
 
@@ -269,6 +270,8 @@ Frame Player 是免费的，并将一直免费：没有付费版，没有广告�
 [akbr](https://github.com/ikcv)
 
 如果这个播放器帮到了你，欢迎[支持它](https://frameplayer.app/zh/support)，你的名字也会出现在这里。
+
+有问题或想法，欢迎来 [Discord](https://frameplayer.app/discord) 交流。作者在 [X](https://x.com/risen_xx) 上分享播放器的动态。
 
 ## 许可证
 
