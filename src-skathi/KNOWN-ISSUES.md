@@ -1142,5 +1142,5 @@ for it to be back first (`outOfMinimized`, `host/fullscreen.ts`; skathi#770, fix
 method was put on Skathi's window class with `class_addMethod`, which does nothing when the class has the name already,
 and Skathi 0.15 brought its own `constrainFrameRect:toScreen:`: 1728x972 of 1728x1084. Every method of ours on that
 class goes through `fp_override`, which replaces, hands back what was there and calls on to it. The four hooks of the
-custom fullscreen animation call on to nothing, as Skathi 0.15 has none: **at every update of Skathi look whether it
+custom fullscreen animation call on to nothing, as Skathi 0.16 has none: **at every update of Skathi look whether it
 has gained a method by a name used here.**
