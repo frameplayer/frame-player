@@ -35,12 +35,12 @@ describe('the view', () => {
 });
 
 describe('the cells', () => {
-  it('are near the picture’s own width at every zoom, and never less than a frame', () => {
+  it('are filled by their picture at every zoom, and never less than a frame', () => {
     for (let span = 1; span < 3000; span *= 1.3) {
       const stride = strideFor(span, 1200, 114, FPS);
       const px = (stride / FPS / span) * 1200;
-      if (stride > 1) expect(px).toBeGreaterThan(114 * 0.7);
-      expect(px).toBeLessThan(114 * 1.42);
+      if (stride > 1) expect(px).toBeGreaterThan(114 * 0.437);
+      expect(px).toBeLessThan(114 * 0.876);
     }
     expect(strideFor(leastSpan(1200, 114, FPS), 1200, 114, FPS)).toBe(1);
   });

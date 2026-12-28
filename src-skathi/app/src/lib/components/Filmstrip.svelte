@@ -3,8 +3,8 @@
   /// the pointer, a click goes there, and the two marks are dragged onto their frames.
   import { crop } from '$lib/crop.svelte';
   import { observedSize } from '$lib/dom';
-  import { FRAME_H, labelsIn } from '$lib/filmstrip';
-  import { dragMark, dropMark, grabMark, moveStrip, nudgeMark, pickOnStrip, standIn, strip, zoomStrip } from '$lib/filmstrip.svelte';
+  import { CUT_LEFT, FRAME_H, labelsIn } from '$lib/filmstrip';
+  import { dragMark, dropMark, grabMark, moveStrip, nudgeMark, picturesOf, pickOnStrip, strip, zoomStrip } from '$lib/filmstrip.svelte';
   import { formatTime } from '$lib/format';
   import { t } from '$lib/i18n.svelte';
   import { player } from '$lib/player.svelte';
@@ -24,10 +24,8 @@
   $effect(() => () => void (strip.under = false));
 
   const x = (at: number) => ((at - strip.view.from) / strip.view.span) * strip.width;
-  const cellW = $derived((strip.stride / strip.fps / strip.view.span) * strip.width);
-  /// The picture in a cell: never narrower than its own shape, so a crop's black bars stay outside.
-  const picW = $derived(Math.max(cellW, FRAME_H * strip.aspect));
-  const picH = $derived(picW / strip.aspect);
+  /// The same at every zoom.
+  const picW = $derived(strip.ideal);
 
   const labels = $derived(labelsIn(strip.view, strip.stride, strip.width, strip.fps, player.duration, 84));
   /// Closer than a second apart, with its hundredths.
@@ -151,20 +149,19 @@
   </div>
   <div class="stripframes" style:height="{FRAME_H}px">
     {#each strip.cells as n (n)}
-      {@const over = strip.exact.get(n)}
-      <!-- It stays under the frame's own: an <img> paints nothing until its source has decoded. -->
-      {@const under = standIn(n)}
-      <div class="stripcell" style:width="{cellW}px" style:transform="translateX({x(n / strip.fps)}px)">
-        {#each [under?.url, over] as url, i (i)}
-          {#if url}
-            <img
-              src={url}
-              class:far={i === 0 && under?.far}
-              alt=""
-              draggable="false"
-              style="width: {picW}px; height: {picH}px; object-position: {crop.objectPosition}"
-            />
-          {/if}
+      <!-- As wide as its picture, with the next cell over its right: a cell that comes or goes uncovers a picture, never
+           the ground. -->
+      {@const pictures = picturesOf(n)}
+      <div class="stripcell" class:dark={pictures[0]?.far} style:width="{picW * (1 - CUT_LEFT)}px" style:transform="translateX({x(n / strip.fps)}px)">
+        {#each pictures as { url, far }, i (url)}
+          <img
+            src={url}
+            class:far
+            class:late={i > 0}
+            alt=""
+            draggable="false"
+            style="left: {-picW * CUT_LEFT}px; width: {picW}px; height: {picW / strip.aspect}px; object-position: {crop.objectPosition}"
+          />
         {/each}
       </div>
     {/each}
@@ -257,16 +254,27 @@
   }
   .stripcell img {
     position: absolute;
-    left: 50%;
     top: 50%;
     max-width: none;
     object-fit: cover;
-    transform: translate(-50%, -50%);
+    transform: translateY(-50%);
     pointer-events: none;
   }
 
   .stripcell img.far {
     opacity: 0.35;
+  }
+  /* A dimmed picture is not mixed with the one the cell lies over. */
+  .stripcell.dark {
+    background: #000;
+  }
+  .stripcell,
+  .stripcell img.late {
+    animation: strip-in 0.14s ease both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stripcell,
+    .stripcell img.late { animation: none; }
   }
 
   .stripshade {

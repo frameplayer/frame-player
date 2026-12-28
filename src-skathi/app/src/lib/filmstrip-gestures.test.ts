@@ -18,7 +18,7 @@ vi.mock('$host/mpv', async (orig) => ({
 
 import { bars } from './bars.svelte';
 import { chrome } from './chrome.svelte';
-import { dragMark, dropMark, grabMark, nudgeMark, strip } from './filmstrip.svelte';
+import { dragMark, dropMark, grabMark, nudgeMark, picturesOf, strip } from './filmstrip.svelte';
 import { player } from './player.svelte';
 import { thumbs } from './thumbs.svelte';
 
@@ -48,6 +48,21 @@ describe('a pinch', () => {
     expect(strip.pinched).toBe(false);
     strip.under = false;
   });
+});
+
+it('a cell keeps the picture it was first drawn with, under the frame’s own', () => {
+  Object.assign(strip, { view: { from: 20, span: 4 } });
+  const n = strip.cells[2];
+  strip.exact.set(n - strip.stride, 'before');
+  expect(picturesOf(n)).toEqual([{ url: 'before', far: false }]);
+  strip.exact.set(n + 1, 'nearer');
+  expect(picturesOf(n)).toEqual([{ url: 'before', far: false }]);
+  strip.exact.set(n, 'own');
+  expect(picturesOf(n)).toEqual([{ url: 'before', far: false }, { url: 'own', far: false }]);
+  const whole = strip.cells[4];
+  strip.exact.set(whole, 'there already');
+  expect(picturesOf(whole)).toEqual([{ url: 'there already', far: false }]);
+  strip.exact.clear();
 });
 
 describe('a dragged mark', () => {

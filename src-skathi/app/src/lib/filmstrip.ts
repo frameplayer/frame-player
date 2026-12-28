@@ -43,17 +43,22 @@ export function zoomed(v: View, times: number, share: number, duration: number, 
   return clampView({ span, from: v.from + (v.span - span) * share }, duration, least);
 }
 
+/// A picture keeps its size and its place against its cell's left edge at every zoom, so nothing in it moves where
+/// the cells split or join. This share of it is cut off on the left; the next cell lies over its right.
+export const CUT_LEFT = 1 / 8;
+/// The widest cell the rest of the picture fills, as a share of the picture. The narrowest is half of that.
+const WIDEST = 1 - CUT_LEFT;
+
 /// Frames between two pictures: a power of two, so that every picture of one zoom is also one of the next closer.
-/// A picture `ideal` px wide gets a cell from 0.71 to 1.41 of that.
 export function strideFor(span: number, width: number, ideal: number, fps: number): number {
   if (width <= 0 || span <= 0) return 1;
-  const frames = ((ideal / width) * span) * fps;
-  return 2 ** Math.max(0, Math.round(Math.log2(Math.max(1e-6, frames))));
+  const widest = ((WIDEST * ideal) / width) * span * fps;
+  return 2 ** Math.max(0, Math.floor(Math.log2(Math.max(1e-6, widest)) + 1e-6));
 }
 
 /// The least span: every cell one frame.
 export function leastSpan(width: number, ideal: number, fps: number): number {
-  return Math.max(2, width / Math.max(1, ideal)) / fps;
+  return Math.max(2, width / Math.max(1, WIDEST * ideal)) / fps;
 }
 
 /// The cells `v` touches, by the number of the frame each begins with.

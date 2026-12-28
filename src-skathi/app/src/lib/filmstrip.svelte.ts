@@ -119,6 +119,10 @@ export function initFilmstrip() {
     });
   });
   $effect(() => {
+    const on = new Set(strip.cells);
+    for (const n of held.keys()) if (!on.has(n)) held.delete(n);
+  });
+  $effect(() => {
     void [strip.cells, chrome.idle, chrome.oscAway, thumbs.stream, thumbs.partial];
     if (strip.open) untrack(pump);
   });
@@ -136,6 +140,7 @@ function begin() {
       // Numbered by the rate that was assumed.
       drop([...strip.exact.values()]);
       strip.exact.clear();
+      held.clear();
       refused.clear();
     })
     .catch(() => {});
@@ -152,6 +157,7 @@ function close() {
   const gone = [...strip.grid.values(), ...strip.exact.values()];
   strip.grid.clear();
   strip.exact.clear();
+  held.clear();
   strip.cuts = [];
   strip.fps = 24;
   pieces.clear();
@@ -172,20 +178,40 @@ function show(v: View) {
 
 // ---- The pictures ------------------------------------------------------------
 
-/// The picture standing in for the frame `n` until its own is there: the nearest there is. `far`: from outside its
-/// cell, so perhaps of another shot, and drawn as such.
-export function standIn(n: number): { url: string; far: boolean } | null {
+/// `far`: from outside its cell, so perhaps of another shot, and drawn as such.
+export interface Picture {
+  url: string;
+  far: boolean;
+}
+
+/// What each cell on the strip was first drawn with. It stays under the frame's own: chosen anew with every frame
+/// that arrives, a cell would change its picture several times over.
+const held = new Map<number, Picture>();
+
+/// The nearest picture there is to the frame `n`.
+function nearest(n: number, cell: number, step: number): Picture | null {
   const { fps, stride } = strip;
-  const step = gridStep(player.duration);
-  const cell = gridCell(n / fps, step, player.duration);
   const drawn = strip.grid.get(cell);
   let best = drawn ? { url: drawn, off: Math.abs(cell * step - n / fps) } : null;
   for (const [k, url] of strip.exact) {
-    if (k === n) continue;
     const off = Math.abs(k - n) / fps;
     if (!best || off < best.off) best = { url, off };
   }
   return best && { url: best.url, far: best.off > stride / fps && stride / fps < step };
+}
+
+/// The cell's pictures, the lower first: the one it was first drawn with, and the frame's own once it is there.
+export function picturesOf(n: number): Picture[] {
+  const step = gridStep(player.duration);
+  const cell = gridCell(n / strip.fps, step, player.duration);
+  const own = strip.exact.get(n) ?? (strip.stride / strip.fps >= step ? strip.grid.get(cell) : undefined);
+  let under = held.get(n) ?? null;
+  if (!under || (under.far && !own)) {
+    const found = own ? { url: own, far: false } : nearest(n, cell, step);
+    if (found && (!under || !found.far)) held.set(n, (under = found));
+  }
+  if (!under) return [];
+  return own && own !== under.url ? [under, { url: own, far: false }] : [under];
 }
 
 const there = (pos: number) => !thumbs.partial || positionBuffered(pos / Math.max(1e-9, player.duration));
@@ -257,9 +283,10 @@ async function fetchInto(into: SvelteMap<number, string>, key: number, name: str
 function prune() {
   if (strip.exact.size <= EXACT_MAX) return;
   const seen = new Set(strip.cells);
+  const drawn = new Set([...held.values()].map((p) => p.url));
   for (const [n, url] of strip.exact) {
     if (strip.exact.size <= EXACT_MAX) return;
-    if (seen.has(n)) continue;
+    if (seen.has(n) || drawn.has(url)) continue;
     strip.exact.delete(n);
     URL.revokeObjectURL(url);
   }
