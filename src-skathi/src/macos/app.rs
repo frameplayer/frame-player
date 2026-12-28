@@ -709,6 +709,23 @@ impl MpvModule {
         crate::stream_cells::end(opening.max(0.0) as u64)
     }
 
+    /// The A–B filmstrip's exact frame, `[f64 its time LE][JPEG]` (filmstrip.rs).
+    #[task]
+    pub fn strip_frame(&self, path: String, pos: f64) -> Result<Vec<u8>, String> {
+        crate::filmstrip::frame(&path, pos)
+    }
+
+    /// The frames of `from..to` as `time, change, ...`, for the page to find the scene cuts by.
+    #[task]
+    pub fn strip_changes(&self, path: String, from: f64, to: f64) -> Result<Vec<f64>, String> {
+        crate::filmstrip::changes(&path, from, to)
+    }
+
+    /// The strip closed: its film is let go of.
+    pub fn strip_end(&self) {
+        crate::filmstrip::end()
+    }
+
     #[task]
     pub fn thumb_get(&self, path: String, pos: f64, exact: bool) -> Result<Vec<u8>, String> {
         thumbs::thumb_get(path, pos, exact)

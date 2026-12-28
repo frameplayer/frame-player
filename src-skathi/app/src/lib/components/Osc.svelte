@@ -6,6 +6,7 @@
   import CastMenu from '$lib/components/CastMenu.svelte';
   import ChapterMenu from '$lib/components/ChapterMenu.svelte';
   import Controls from '$lib/components/Controls.svelte';
+  import Filmstrip from '$lib/components/Filmstrip.svelte';
   import QueueMenu from '$lib/components/QueueMenu.svelte';
   import SeekBar from '$lib/components/SeekBar.svelte';
   import TrackMenu from '$lib/components/TrackMenu.svelte';
@@ -16,6 +17,7 @@
   import { bars } from '$lib/bars.svelte';
   import { chrome, toggleFullscreen } from '$lib/chrome.svelte';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
+  import { strip } from '$lib/filmstrip.svelte';
   import { overlays, toggleMenu } from '$lib/overlays.svelte';
   import { cycleLoop } from '$lib/player.svelte';
   import { removeFromQueue } from '$lib/playlist.svelte';
@@ -56,6 +58,8 @@
   style:right={placed ? 'auto' : null}
   style:bottom={placed ? `${placed.bottom}px` : null}
   style:width={placed ? `${placed.width}px` : null}
+  style:--strip-h="{strip.px}px"
+  style:--strip-lift="{strip.px ? strip.px + 24 : 0}px"
   bind:this={bars.oscEl}
   role="toolbar"
   tabindex="-1"
@@ -109,6 +113,9 @@
   <!-- The panel while it travels to another layout (bar-motion.ts); nothing at rest. -->
   <div class="oscplate" aria-hidden="true"></div>
   <div class="oscscrim" class:hdr={hdrPicture.on} aria-hidden="true"></div>
+  {#if strip.open}
+    <Filmstrip />
+  {/if}
   <SeekBar
     barDuration={resume.barDuration}
     chapterMarks={seekbar.chapterMarks}
@@ -168,7 +175,8 @@
     left: 0;
     right: 0;
     bottom: 0;
-    top: -64px;
+    /* As much higher as the filmstrip is: at least 54 % behind its times, which stand at the bar's top, 4.6:1 for their white. */
+    top: calc(-64px - var(--strip-h, 0px));
     /* Held for its first 30 %, then one S-curve up to nothing, in 16 steps: with few stops every change of slope reads
        as an edge. 52 % at the line of times, about 4.2:1 over a white picture. */
     background: linear-gradient(

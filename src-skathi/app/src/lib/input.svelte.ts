@@ -395,7 +395,7 @@ const WHEEL_AXIS_RESET_MS = 400;
 
 /// Surfaces that own their wheel: over them it is neither the volume nor a scrub. One list here
 /// rather than a stopPropagation on each.
-const WHEEL_SURFACES = '.skiprow, .neural-hint, .ctxmenu, .popmenu, .cardmenu, .menu, .settings, .settings-backdrop, .roompanel, .looklive, .overlay, .choose-pop, .pn';
+const WHEEL_SURFACES = '.skiprow, .neural-hint, .ctxmenu, .popmenu, .cardmenu, .menu, .settings, .settings-backdrop, .roompanel, .looklive, .overlay, .choose-pop, .pn, .abstrip';
 
 /**
  * Fingers lifted off the trackpad, which macOS reports and Windows does not. The swipe keeps its

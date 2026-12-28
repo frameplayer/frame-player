@@ -248,7 +248,6 @@ sk-resample.opt-level = 3
 image.opt-level = 3
 png.opt-level = 3
 zune-jpeg.opt-level = 3
-zune-inflate.opt-level = 3
 image-webp.opt-level = 3
 fdeflate.opt-level = 3
 miniz_oxide.opt-level = 3

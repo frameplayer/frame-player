@@ -495,6 +495,13 @@ impl ThumbSession {
     /// and often of another scene (docs/rules/thumbnails.md). It must not touch `refine_mode`, or a
     /// hover would push the whole background pass into linear decoding.
     fn frame_exact_at(&mut self, pos: f64) -> Result<(f64, Vec<u8>), String> {
+        self.land_exact(pos)?;
+        let jpeg = self.encode_current()?;
+        Ok((self.cur_pts.unwrap_or(0.0), jpeg))
+    }
+
+    /// Decodes up to the first frame at or past `pos`, and no further.
+    fn land_exact(&mut self, pos: f64) -> Result<(), String> {
         let pos = pos.max(0.0);
         let can_continue = self
             .cur_pts
@@ -512,8 +519,7 @@ impl ThumbSession {
                 break;
             }
         }
-        let jpeg = self.encode_current()?;
-        Ok((self.cur_pts.unwrap_or(0.0), jpeg))
+        Ok(())
     }
 
     /// The current frame at the thumbnail size, packed tight (the scaler's rows are padded).
@@ -612,6 +618,87 @@ impl ThumbSession {
             None => None,
         };
         Ok(jpeg)
+    }
+}
+
+/// A frame's brightness at `TINY_W` × `TINY_H`.
+pub(crate) type Tiny = Vec<u8>;
+const TINY_W: u32 = 48;
+const TINY_H: u32 = 27;
+
+/// The filmstrip's own session (filmstrip.rs).
+pub(crate) struct StripSession {
+    session: ThumbSession,
+    tiny: Option<(ffmpeg::format::Pixel, u32, u32, scaling::Context)>,
+}
+
+// SAFETY: as for `ThumbSession`: a raw pointer FFmpeg ties to no thread (the scaler's), used only through the
+// `Mutex` in filmstrip.rs.
+unsafe impl Send for StripSession {}
+
+impl StripSession {
+    pub(crate) fn open(path: &str) -> Result<Self, String> {
+        Ok(StripSession { session: ThumbSession::open(path)?, tiny: None })
+    }
+
+    /// Its reads ran out of budget: the input refuses every read from then on.
+    pub(crate) fn spent(&self) -> bool {
+        self.session.guard.tripped() != Trip::No
+    }
+
+    /// The time of the frame decoded last.
+    pub(crate) fn at(&self) -> Option<f64> {
+        self.session.cur_pts
+    }
+
+    pub(crate) fn frame(&mut self, pos: f64) -> Result<Vec<u8>, String> {
+        let (pts, jpeg) = self.session.frame_exact_at(pos)?;
+        Ok(respond(pts, &jpeg))
+    }
+
+    /// The first frame at or past `pos`, to compare the next ones with; `None` past the film's last.
+    pub(crate) fn start(&mut self, pos: f64) -> Result<Option<(f64, Tiny)>, String> {
+        self.session.land_exact(pos)?;
+        if self.session.cur_pts.is_some_and(|at| at < pos - PTS_EPS) {
+            // The end, or a keyframe too far back for `MAX_FORWARD_FRAMES`: decoding on from there would be the
+            // whole way again for each piece.
+            return if self.session.decode_next()? { Err("the piece is too far from its keyframe".into()) } else { self.ended() };
+        }
+        self.read().map(Some)
+    }
+
+    /// The frame after it; `None` at the film's end.
+    pub(crate) fn next(&mut self) -> Result<Option<(f64, Tiny)>, String> {
+        if !self.session.decode_next()? {
+            return self.ended();
+        }
+        self.read().map(Some)
+    }
+
+    /// No more frames: the film's end, unless its reads were stopped or failed.
+    fn ended<T>(&mut self) -> Result<Option<T>, String> {
+        if self.spent() {
+            return Err("the film's reads ran out of budget".into());
+        }
+        self.session.read_error.take().map_or(Ok(None), |e| Err(format!("read: {e}")))
+    }
+
+    fn read(&mut self) -> Result<(f64, Tiny), String> {
+        let at = self.session.cur_pts.ok_or("a frame with no time")?;
+        let frame = &self.session.frame;
+        let (fmt, w, h) = (frame.format(), frame.width(), frame.height());
+        if !self.tiny.as_ref().is_some_and(|(f, tw, th, _)| *f == fmt && *tw == w && *th == h) {
+            let ctx = scaling::Context::get(fmt, w, h, ffmpeg::format::Pixel::GRAY8, TINY_W, TINY_H, scaling::Flags::FAST_BILINEAR)
+                .map_err(|e| format!("scaler: {e}"))?;
+            self.tiny = Some((fmt, w, h, ctx));
+        }
+        let mut out = Video::empty();
+        let (_, _, _, ctx) = self.tiny.as_mut().ok_or("no scaler")?;
+        ctx.run(frame, &mut out).map_err(|e| format!("scale: {e}"))?;
+        let (stride, row) = (out.stride(0), TINY_W as usize);
+        let data = out.data(0);
+        let tiny = (0..TINY_H as usize).flat_map(|y| data[y * stride..y * stride + row].iter().copied()).collect();
+        Ok((at, tiny))
     }
 }
 
@@ -1951,6 +2038,7 @@ fn ensure_path(inner: &mut ThumbInner, path: &str) {
 /// background pass would write its storyboard back. The new generation stops the pass at its next
 /// cell.
 pub fn release_file(state: &ThumbState, path: &str) {
+    crate::filmstrip::release_file(path);
     state.generation.fetch_add(1, Ordering::SeqCst);
     let mut inner = lock(&state.inner);
     if inner.path == path {
@@ -1963,6 +2051,7 @@ pub fn release_file(state: &ThumbState, path: &str) {
 /// outlives the film, fails the deletion with os error 32. Taking the lock waits out a cell being
 /// decoded; the handle is closed before this returns.
 pub fn release_under(state: &ThumbState, dir: &Path) {
+    crate::filmstrip::release_under(dir);
     let mut inner = lock(&state.inner);
     if !inner.path.is_empty() && Path::new(&inner.path).starts_with(dir) {
         state.generation.fetch_add(1, Ordering::SeqCst);

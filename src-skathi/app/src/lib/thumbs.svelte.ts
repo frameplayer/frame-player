@@ -340,6 +340,17 @@ function startStoryboard(path: string, duration: number) {
   });
 }
 
+/// The file the A–B filmstrip takes its frames from (`filmstrip.svelte.ts`): the one the previews are of.
+export function stripSource(): string | null {
+  return thumbPath;
+}
+
+/// Whether the storyboard has, or can make, its cell for `pos`.
+export function gridAnswers(pos: number): boolean {
+  if (thumbs.partial) return false;
+  return !thumbs.stream || streamCovered(pos);
+}
+
 export function requestThumb(pos: number, hoverTime: () => number | null) {
   if (!thumbPath) return;
   hoverAt = hoverTime;

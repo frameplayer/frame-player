@@ -163,7 +163,7 @@
     line-height: 17px;
   }
   :global(html[data-glass][data-bar^='v1'] .osc .hovertip) {
-    bottom: calc(100% + var(--bar-head) + 8px);
+    bottom: calc(100% + var(--bar-head) + var(--strip-h, 0px) + 8px);
     /* Over the picture, not over the glass, where the bar's own text has no shadow. */
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 6px rgba(0, 0, 0, 0.45);
     /* An open preview moves to a new place (bar-motion.ts `glideTip`), and the plate of `near` comes or
