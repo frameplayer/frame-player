@@ -120,6 +120,8 @@ pub fn changes(path: &str, from: f64, to: f64) -> Result<Vec<f64>, String> {
         last = Some((at, now));
     }
     open.last = last;
+    // Stopped at the very frame that was the last.
+    still(closed)?;
     Ok(out)
 }
 
