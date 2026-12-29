@@ -77,6 +77,7 @@ git -C $src apply --whitespace=nowarn (Join-Path $patches 'mpv-d3d11-overlay.dif
 git -C $src apply --whitespace=nowarn (Join-Path $patches 'mpv-seek-resync.diff')
 git -C $src apply --whitespace=nowarn (Join-Path $patches 'mpv-filter-start-pts.diff')
 git -C $src apply --whitespace=nowarn (Join-Path $patches 'mpv-fphost.diff')
+git -C $src apply --whitespace=nowarn (Join-Path $patches 'mpv-perf-on-demand.diff')
 # Reproducible: lld-link stamps the PE header and SPIRV-Cross its sources with this, not the clock.
 $env:SOURCE_DATE_EPOCH = (git -C $src log -1 --format=%ct).Trim()
 
@@ -86,7 +87,7 @@ $pkgFiles = Join-Path $sub 'packagefiles'
 New-Item -ItemType Directory -Path $pkgFiles | Out-Null
 Copy-Item -Recurse (Join-Path $patches 'windows/ffnvcodec') $pkgFiles
 Copy-Item -Recurse (Join-Path $patches 'windows/vpl') $pkgFiles
-foreach ($d in @('ffmpeg-meson-amf.diff', 'ffmpeg-meson-libvpl.diff', 'ffmpeg-meson-static-deps.diff', 'ffmpeg-libdav1d-skip-frame.diff')) { Copy-Item (Join-Path $patches $d) $pkgFiles }
+foreach ($d in @('ffmpeg-meson-amf.diff', 'ffmpeg-meson-libvpl.diff', 'ffmpeg-meson-static-deps.diff', 'ffmpeg-libdav1d-skip-frame.diff', 'ffmpeg-hevc-hwaccel-no-mvf.diff', 'libplacebo-timers-on-demand.diff')) { Copy-Item (Join-Path $patches $d) $pkgFiles }
 
 # AMF's headers, outside subprojects/ (they are no meson project) and checked against the recipe.
 $amfArchive = Join-Path $Work 'amf-headers.tar.gz'
@@ -110,7 +111,7 @@ url = $ffUrl
 revision = $ffCommit
 depth = 1
 clone-recursive = true
-diff_files = ffmpeg-meson-amf.diff, ffmpeg-meson-libvpl.diff, ffmpeg-meson-static-deps.diff, ffmpeg-libdav1d-skip-frame.diff
+diff_files = ffmpeg-meson-amf.diff, ffmpeg-meson-libvpl.diff, ffmpeg-meson-static-deps.diff, ffmpeg-libdav1d-skip-frame.diff, ffmpeg-hevc-hwaccel-no-mvf.diff
 [provide]
 dependency_names = libavcodec, libavdevice, libavfilter, libavformat, libavutil, libswresample, libswscale
 program_names = ffmpeg
@@ -121,6 +122,7 @@ url = $plUrl
 revision = $plCommit
 depth = 1
 clone-recursive = true
+diff_files = libplacebo-timers-on-demand.diff
 "@
 Write-Wrap 'ffnvcodec' @"
 [wrap-git]

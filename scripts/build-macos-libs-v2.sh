@@ -45,12 +45,12 @@ set -euo pipefail
 
 # ---------------------------------------------------------------------------
 # Pins. Changing any line here changes what the set is.
-MPV_COMMIT="412645e6e2cec228d6f3360e0e88f1f6bcdeddb1"   # master after PR #18845, v0.42.0-281
-MPV_SHA256="d06fbd0721ab5ce7b2375a685f5cfbc2e9d94870244e2028423c060e8199e690"
+MPV_COMMIT="58b912f0c0eeb94e29d81883a1859aa8f42feeaf"   # master, v0.42.0-319
+MPV_SHA256="898fb20f75d65048d2649e388c344e4a2422c36cca86f97c22dfc34668f2af0e"
 # A commit, not a release: the overlay target needs `pl_render_image(NULL, …)`
-# behavior and the shaders of 7.398, which no tag carries yet. Fetched with git
+# behavior and mpv's motion interpolation API 7.418, which no tag carries yet. Fetched with git
 # because its build needs four submodules; the commit hash is the checksum.
-LIBPLACEBO_COMMIT="f2e04cb1840ef1f1586b71050bff40b04cbd8d91" # v7.387.0-132, API 398
+LIBPLACEBO_COMMIT="8c3c0579afd1fdc42dddc7fc403de715e0b8da68" # v7.387.0-379
 FFMPEG_VERSION="9.1"     # version 1's flags (version 1 stays on 8.1)
 FFMPEG_SHA256="1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
 VULKAN_SDK="1.4.357.0"   # Vulkan-Headers, Vulkan-Loader and glslang move together
@@ -98,14 +98,17 @@ mpv_patches=(
   "$repo_root"/src-skathi/patches/mpv-filter-start-pts.diff
   "$repo_root"/src-skathi/patches/mpv-fphost.diff
   "$repo_root"/src-skathi/patches/mpv-vtsuperres.diff
+  "$repo_root"/src-skathi/patches/mpv-perf-on-demand.diff
 )
 # Applied to libplacebo after its checkout, against LIBPLACEBO_COMMIT.
 libplacebo_patches=(
-  "$repo_root"/src-skathi/patches/libplacebo-import-driver-props.diff
+  "$repo_root"/src-skathi/patches/libplacebo-timers-on-demand.diff
+  "$repo_root"/src-skathi/patches/libplacebo-vulkan-frame-batch.diff
 )
 # Applied to FFmpeg after its tarball is unpacked, against FFMPEG_VERSION.
 ffmpeg_patches=(
   "$repo_root"/src-skathi/patches/ffmpeg-libdav1d-skip-frame.diff
+  "$repo_root"/src-skathi/patches/ffmpeg-hevc-hwaccel-no-mvf.diff
 )
 
 case "$(uname -m)" in
@@ -329,15 +332,22 @@ if step ffmpeg "$ffmpeg_stamp"; then
     echo "    applying $(basename "$patch_file")"
     run ffmpeg patch -d "$src/ffmpeg" -p1 -i "$patch_file"
   done
-  # Version 1's configure line, word for word (scripts/build-macos-libs.sh):
-  # the same decoders, encoders and license. Only the dav1d it finds differs —
-  # ours, through the fence.
+  # libxml2, for the DASH demuxer, is the system's own (/usr/lib): the SDK has its
+  # headers and no .pc file, and FFmpeg finds it by nothing else.
+  sdk="$(xcrun --show-sdk-path)"
+  xml2_version="$(awk -F'"' '/define LIBXML_DOTTED_VERSION/ { print $2 }' "$sdk/usr/include/libxml2/libxml/xmlversion.h")"
+  [ -n "$xml2_version" ] || { echo "FATAL: the SDK has no libxml2" >&2; exit 1; }
+  printf 'Name: libXML\nDescription: the system libxml2\nVersion: %s\nLibs: -lxml2\nCflags: -I%s/usr/include/libxml2\n' \
+    "$xml2_version" "$sdk" > "$prefix/lib/pkgconfig/libxml-2.0.pc"
+  # Version 1's configure line (scripts/build-macos-libs.sh) and libxml2: the same
+  # decoders, encoders and license. The dav1d is ours, through the fence.
   ( cd "$src/ffmpeg" && run ffmpeg ./configure \
       --prefix="$prefix" \
       --enable-shared --disable-static \
       --disable-gpl --disable-nonfree --disable-version3 \
       --disable-doc --disable-programs --enable-ffmpeg \
       --enable-libdav1d \
+      --enable-libxml2 \
       --enable-videotoolbox \
       --disable-debug )
   run ffmpeg make -C "$src/ffmpeg" -j"$jobs"
@@ -350,6 +360,11 @@ ff_version="$(DYLD_LIBRARY_PATH="$prefix/lib" "$prefix/bin/ffmpeg" -hide_banner 
 case "$ff_version" in
   *--enable-gpl*|*--enable-nonfree*|*--enable-version3*)
     echo "FATAL: the built ffmpeg is not LGPL" >&2; exit 1 ;;
+esac
+ff_demuxers="$(DYLD_LIBRARY_PATH="$prefix/lib" "$prefix/bin/ffmpeg" -hide_banner -demuxers)"
+case "$ff_demuxers" in
+  *" dash "*) ;;
+  *) echo "FATAL: the built ffmpeg has no DASH demuxer" >&2; exit 1 ;;
 esac
 
 if step freetype "$FREETYPE_VERSION"; then

@@ -163,7 +163,8 @@ A set is published once, under a hash of what decides it, in the libraries' buck
 - **macOS**: `macos-libs-v2.yml`, on a push that changes the inputs, on `main` or a `v2-mac-libs-*` / `v2-libs-*`
   branch: `scripts/build-macos-libs-v2.sh`, then `libmpv-smoke.py`, then the publish. A release that finds its set
   missing builds it for itself and does not publish it, so there is one writer.
-- **Windows**: `windows-libs-v2.yml`, on `main` or a `v2-win-ffmpeg*` / `v2-win-libs-*` branch:
+- **Windows**: `windows-libs-v2.yml`, on `main` or a `v2-win-ffmpeg*` / `v2-win-libs-*` / `v2-libs-*`
+  branch:
   `build-windows-libs.ps1` over `src-skathi/patches/windows-libmpv.txt` and `patches/windows/libs.lock`. It takes
   hours: libmpv, FFmpeg as DLLs with `ffmpeg.exe`, and the FFmpeg SDK the thumbnails compile against; casting's
   and playback's checks; the host's clippy and tests; the package's size against the set it replaces. When all of

@@ -1,5 +1,5 @@
 diff --git a/filters/user_filters.c b/filters/user_filters.c
-index ea7b69c..b635eb9 100644
+index ea7b69c99..b635eb917 100644
 --- a/filters/user_filters.c
 +++ b/filters/user_filters.c
 @@ -83,6 +83,8 @@ const struct m_obj_list af_obj_list = {
@@ -12,7 +12,7 @@ index ea7b69c..b635eb9 100644
      &vf_lavfi_bridge,
      &vf_sub,
 diff --git a/filters/user_filters.h b/filters/user_filters.h
-index f2c31ef..f454d1b 100644
+index f2c31ef66..f454d1b57 100644
 --- a/filters/user_filters.h
 +++ b/filters/user_filters.h
 @@ -33,6 +33,8 @@ extern const struct mp_user_filter_entry vf_lavfi_bridge;
@@ -25,7 +25,7 @@ index f2c31ef..f454d1b 100644
  extern const struct mp_user_filter_entry vf_vavpp;
  extern const struct mp_user_filter_entry vf_d3d11vpp;
 diff --git a/meson.build b/meson.build
-index 7467d82..b5f8015 100644
+index 7467d82b7..b5f80156f 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -224,6 +224,7 @@ sources = files(
@@ -38,7 +38,7 @@ index 7467d82..b5f8015 100644
      'video/hwdec.c',
 diff --git a/video/filter/vf_fphost.c b/video/filter/vf_fphost.c
 new file mode 100644
-index 0000000..e6d01ba
+index 000000000..29214c564
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
 @@ -0,0 +1,903 @@

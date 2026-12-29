@@ -4302,10 +4302,10 @@ impl Core {
                             set("target-peak", &format!("{peak:.0}"));
                             peak_set = peak;
                         }
-                        // Whether mpv blends frames now: the viewer's `interpolation` takes effect only while
+                        // Whether mpv blends frames now: the viewer's `interpolation` (`yes`, or `motion`) takes effect only while
                         // `video-sync` is a display mode (not the onboarding demo's `audio`). The render thread
                         // then draws every refresh.
-                        let blending = resample() && flag("interpolation", false) && text("video-sync").is_some_and(|s| s.starts_with("display-"));
+                        let blending = resample() && text("interpolation").is_some_and(|v| v != "no") && text("video-sync").is_some_and(|s| s.starts_with("display-"));
                         if vsync_pace::BLENDING.swap(blending, Ordering::Relaxed) != blending {
                             eprintln!("[frameplayer mpv] frame blending {}", if blending { "on" } else { "off" });
                         }

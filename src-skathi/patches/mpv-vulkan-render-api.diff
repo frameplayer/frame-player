@@ -295,10 +295,10 @@ index 000000000..bb4691dfa
 +
 +#endif
 diff --git a/meson.build b/meson.build
-index 74644ca6d..cbe7881a7 100644
+index 656d156d0..7467d82b7 100644
 --- a/meson.build
 +++ b/meson.build
-@@ -1359,6 +1359,7 @@ if features['vulkan']
+@@ -1360,6 +1360,7 @@ if features['vulkan']
                       'video/out/vulkan/context.c',
                       'video/out/vulkan/utils.c',
                       'video/filter/vf_gpu_vulkan.c')
@@ -306,7 +306,7 @@ index 74644ca6d..cbe7881a7 100644
  endif
  
  if features['vulkan'] and features['android']
-@@ -1854,6 +1855,7 @@ if get_option('libmpv')
+@@ -1857,6 +1858,7 @@ if get_option('libmpv')
  
      headers = ['include/mpv/client.h', 'include/mpv/render.h',
                 'include/mpv/render_d3d11.h', 'include/mpv/render_gl.h',
@@ -397,7 +397,7 @@ index dafe6f0d6..e46dbedd0 100644
  extern const struct libmpv_gpu_context_fns libmpv_gpu_context_d3d11;
 +extern const struct libmpv_gpu_context_fns libmpv_gpu_context_vulkan;
 diff --git a/video/out/gpu_next/context.c b/video/out/gpu_next/context.c
-index 1232b4885..fcd2d4b53 100644
+index 69af8a14b..9ca351317 100644
 --- a/video/out/gpu_next/context.c
 +++ b/video/out/gpu_next/context.c
 @@ -66,6 +66,14 @@ static bool create_gpu(struct gpu_ctx *ctx, bool probing)
@@ -520,7 +520,7 @@ index 6914278bd..b6dedfc86 100644
  
  static struct mp_image *get_image(struct render_backend *ctx, int imgfmt,
 diff --git a/video/out/gpu_next/video.c b/video/out/gpu_next/video.c
-index 9d3826f62..caab1a5f3 100644
+index 95527812c..81813b641 100644
 --- a/video/out/gpu_next/video.c
 +++ b/video/out/gpu_next/video.c
 @@ -125,6 +125,11 @@ struct mppl_video {
@@ -535,7 +535,7 @@ index 9d3826f62..caab1a5f3 100644
      pl_queue queue;
      pl_fmt osd_fmt[SUBBITMAP_COUNT];
      pl_tex *sub_tex;
-@@ -1567,32 +1572,20 @@ void mppl_video_skip_frame(struct mppl_video *p, struct vo_frame *frame)
+@@ -1712,32 +1717,20 @@ void mppl_video_skip_frame(struct mppl_video *p, struct vo_frame *frame)
      }
  }
  
@@ -575,16 +575,10 @@ index 9d3826f62..caab1a5f3 100644
      bool strict_sw_params = hint && p->next_opts->target_hint_strict;
      apply_target_options(p, &target, hint ? hint->hdr.min_luma : target_csp.hdr.min_luma,
                           strict_sw_params, target_ref_luma, &target_csp);
-@@ -1642,13 +1635,67 @@ bool mppl_video_render_frame(struct mppl_video *p, struct vo_frame *frame,
+@@ -1790,7 +1783,61 @@ bool mppl_video_render_frame(struct mppl_video *p, struct vo_frame *frame,
              target.color.transfer = PL_COLOR_TRC_SRGB;
  #endif
      }
--    stats_time_start(p->stats, "osd-update");
--    update_overlays(p, p->osd_res,
--                    (frame->current && opts->blend_subs) ? OSD_DRAW_OSD_ONLY : 0,
--                    PL_OVERLAY_COORDS_DST_FRAME, &p->osd_state, &target, frame->current,
--                    frame->current ? frame->current->params.stereo3d : 0, get_ref_luma(p));
--    stats_time_end(p->stats, "osd-update");
 -    apply_crop(&target, p->dst, swframe->fbo->params.w, swframe->fbo->params.h);
 +    *out = target;
 +}
@@ -639,18 +633,37 @@ index 9d3826f62..caab1a5f3 100644
 +            apply_crop(&target, all, fw, fh);
 +        }
 +    } else {
-+        stats_time_start(p->stats, "osd-update");
-+        update_overlays(p, p->osd_res,
-+                        (frame->current && opts->blend_subs) ? OSD_DRAW_OSD_ONLY : 0,
-+                        PL_OVERLAY_COORDS_DST_FRAME, &p->osd_state, &target, frame->current,
-+                        frame->current ? frame->current->params.stereo3d : 0, get_ref_luma(p));
-+        stats_time_end(p->stats, "osd-update");
 +        apply_crop(&target, p->dst, swframe->fbo->params.w, swframe->fbo->params.h);
 +    }
      update_tm_viz(&pars->color_map_params, &target);
  
      struct pl_frame_mix mix = {0};
-@@ -1781,6 +1828,68 @@ done:
+@@ -1890,14 +1937,16 @@ bool mppl_video_render_frame(struct mppl_video *p, struct vo_frame *frame,
+             update_hook_opts_dynamic(p, p->hooks[i], frame->current);
+     }
+ 
+-    // The overlays of the target are rendered with the nearest frame as reference.
+-    stats_time_start(p->stats, "osd-update");
+-    update_overlays(p, p->osd_res,
+-                    (frame->current && opts->blend_subs) ? OSD_DRAW_OSD_ONLY : 0,
+-                    PL_OVERLAY_COORDS_DST_FRAME, &p->osd_state, &target, frame->current,
+-                    pl_frame_mix_nearest(&mix),
+-                    frame->current ? frame->current->params.stereo3d : 0, get_ref_luma(p));
+-    stats_time_end(p->stats, "osd-update");
++    if (!p->overlay_mode) {
++        // The overlays of the target are rendered with the nearest frame as reference.
++        stats_time_start(p->stats, "osd-update");
++        update_overlays(p, p->osd_res,
++                        (frame->current && opts->blend_subs) ? OSD_DRAW_OSD_ONLY : 0,
++                        PL_OVERLAY_COORDS_DST_FRAME, &p->osd_state, &target, frame->current,
++                        pl_frame_mix_nearest(&mix),
++                        frame->current ? frame->current->params.stereo3d : 0, get_ref_luma(p));
++        stats_time_end(p->stats, "osd-update");
++    }
+ 
+     // Render frame
+     stats_time_start(p->stats, "render");
+@@ -1933,6 +1982,77 @@ done:
      return valid;
  }
  
@@ -673,10 +686,19 @@ index 9d3826f62..caab1a5f3 100644
 +{
 +    const struct gl_video_opts *opts = p->opts_cache->opts;
 +    struct pl_frame dummy = {0};
++    // The color space the picture is rendered with, as for overlays in it.
++    struct pl_frame image = {0};
++    if (frame->current) {
++        image.color = frame->current->params.color;
++        image.profile = get_image_profile(p, frame->current);
++        if (image.color.transfer == PL_COLOR_TRC_SRGB)
++            image.color.transfer = p->srgb_input_trc;
++    }
 +    stats_time_start(p->stats, "osd-update");
 +    update_overlays(p, p->osd_res,
 +                    (frame->current && opts->blend_subs) ? OSD_DRAW_OSD_ONLY : 0,
 +                    PL_OVERLAY_COORDS_DST_FRAME, &p->osd_state, &dummy, frame->current,
++                    frame->current ? &image : NULL,
 +                    frame->current ? frame->current->params.stereo3d : 0, get_ref_luma(p));
 +    stats_time_end(p->stats, "osd-update");
 +    return dummy.num_overlays;
@@ -719,9 +741,9 @@ index 9d3826f62..caab1a5f3 100644
  bool mppl_video_check_format(struct mppl_video *p, int format)
  {
      if (ra_hwdec_get(&p->hwdec_ctx, format))
-@@ -2386,6 +2495,7 @@ void mppl_video_uninit(struct mppl_video *p)
- 
+@@ -2545,6 +2665,7 @@ void mppl_video_uninit(struct mppl_video *p)
      pl_icc_close(&p->icc_profile);
+     pl_icc_close(&p->image_icc);
      pl_renderer_destroy(&p->rr);
 +    pl_renderer_destroy(&p->rr_overlay);
  

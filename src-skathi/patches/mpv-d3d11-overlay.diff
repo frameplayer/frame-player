@@ -1,5 +1,5 @@
 diff --git a/include/mpv/render.h b/include/mpv/render.h
-index d55135a2c6..806ed97661 100644
+index d55135a2c..806ed9766 100644
 --- a/include/mpv/render.h
 +++ b/include/mpv/render.h
 @@ -463,6 +463,15 @@ typedef enum mpv_render_param_type {
@@ -19,7 +19,7 @@ index d55135a2c6..806ed97661 100644
  
  /**
 diff --git a/include/mpv/render_d3d11.h b/include/mpv/render_d3d11.h
-index 7fa4c12ce4..84784ede58 100644
+index 7fa4c12ce..84784ede5 100644
 --- a/include/mpv/render_d3d11.h
 +++ b/include/mpv/render_d3d11.h
 @@ -111,6 +111,63 @@ typedef struct mpv_d3d11_fbo {
@@ -87,7 +87,7 @@ index 7fa4c12ce4..84784ede58 100644
  }
  #endif
 diff --git a/video/out/d3d11/libmpv_d3d11.c b/video/out/d3d11/libmpv_d3d11.c
-index fb539e5b63..154e1c9322 100644
+index fb539e5b6..154e1c932 100644
 --- a/video/out/d3d11/libmpv_d3d11.c
 +++ b/video/out/d3d11/libmpv_d3d11.c
 @@ -23,6 +23,7 @@
@@ -162,7 +162,7 @@ index fb539e5b63..154e1c9322 100644
      .destroy    = destroy,
  };
 diff --git a/video/out/gpu/libmpv_gpu.h b/video/out/gpu/libmpv_gpu.h
-index dafe6f0d6b..3063198d95 100644
+index dafe6f0d6..3063198d9 100644
 --- a/video/out/gpu/libmpv_gpu.h
 +++ b/video/out/gpu/libmpv_gpu.h
 @@ -29,6 +29,11 @@ struct libmpv_gpu_context_fns {
@@ -178,7 +178,7 @@ index dafe6f0d6b..3063198d95 100644
      // For certain backends, this might also be used to signal the end of
      // rendering (like OpenGL doing weird crap).
 diff --git a/video/out/gpu_next/libmpv_gpu_next.c b/video/out/gpu_next/libmpv_gpu_next.c
-index 6914278bd4..4dc43c4126 100644
+index 6914278bd..4dc43c412 100644
 --- a/video/out/gpu_next/libmpv_gpu_next.c
 +++ b/video/out/gpu_next/libmpv_gpu_next.c
 @@ -15,8 +15,12 @@
@@ -252,7 +252,7 @@ index 6914278bd4..4dc43c4126 100644
      p->context->fns->done_frame(p->context, frame->display_synced);
  
 diff --git a/video/out/gpu_next/video.c b/video/out/gpu_next/video.c
-index 6a9238cb04..f703d49fd7 100644
+index 95527812c..d343606b1 100644
 --- a/video/out/gpu_next/video.c
 +++ b/video/out/gpu_next/video.c
 @@ -63,6 +63,7 @@ struct overlay_state {
@@ -272,13 +272,15 @@ index 6a9238cb04..f703d49fd7 100644
  
      uint64_t last_id;
      double queue_pts[VO_MAX_REQ_FRAMES];
-@@ -531,11 +534,15 @@ static void update_overlays(struct mppl_video *p, struct mp_osd_res res,
+@@ -575,6 +578,7 @@ static void update_overlays(struct mppl_video *p, struct mp_osd_res res,
      struct sub_bitmap_list *subs = osd_render(p->osd, res, pts, flags, mp_draw_sub_formats);
  
      state->num_overlays = 0;
 +    state->signature = 0xcbf29ce484222325ull;
  
-     for (int n = 0; n < subs->num_items; n++) {
+     // Overlays in the color space of the video need the one it is rendered
+     // with, which is not always the one of its tags.
+@@ -589,6 +593,9 @@ static void update_overlays(struct mppl_video *p, struct mp_osd_res res,
          const struct sub_bitmaps *item = subs->items[n];
          if (!item->num_parts || !item->packed)
              continue;
@@ -288,7 +290,7 @@ index 6a9238cb04..f703d49fd7 100644
          struct osd_entry *entry = &state->entries[item->render_index];
          if (!upload_overlay_tex(p, entry, item))
              break;
-@@ -1579,6 +1586,97 @@ bool mppl_video_get_hdr_metadata(struct mppl_video *p, struct pl_hdr_metadata *o
+@@ -1697,6 +1704,98 @@ bool mppl_video_get_hdr_metadata(struct mppl_video *p, struct pl_hdr_metadata *o
      return pl_renderer_get_hdr_metadata(p->rr, out);
  }
  
@@ -303,6 +305,7 @@ index 6a9238cb04..f703d49fd7 100644
 +// the texture's corner is the origin. Fills in bbox, and rendered with 0
 +// (nothing to draw), 2 (what the texture already holds) or 1 (to be drawn).
 +static void update_overlay_target(struct mppl_video *p, struct vo_frame *frame,
++                                  const struct pl_frame *image,
 +                                  const struct pl_swapchain_frame *swframe,
 +                                  int flags, struct pl_frame *out)
 +{
@@ -336,7 +339,7 @@ index 6a9238cb04..f703d49fd7 100644
 +    }
 +
 +    update_overlays(p, res, flags, PL_OVERLAY_COORDS_DST_FRAME, &p->osd_state,
-+                    out, frame->current,
++                    out, frame->current, image,
 +                    frame->current ? frame->current->params.stereo3d : 0, ref_luma);
 +
 +    int bbox[4] = { INT_MAX, INT_MAX, INT_MIN, INT_MIN };
@@ -386,27 +389,31 @@ index 6a9238cb04..f703d49fd7 100644
  void mppl_video_skip_frame(struct mppl_video *p, struct vo_frame *frame)
  {
      struct frame_params fpar = get_frame_params(p, frame);
-@@ -1670,10 +1768,15 @@ bool mppl_video_render_frame(struct mppl_video *p, struct vo_frame *frame,
- #endif
+@@ -1891,12 +1990,18 @@ bool mppl_video_render_frame(struct mppl_video *p, struct vo_frame *frame,
      }
+ 
+     // The overlays of the target are rendered with the nearest frame as reference.
++    const struct pl_frame *osd_image = pl_frame_mix_nearest(&mix);
++    int osd_flags = (frame->current && opts->blend_subs) ? OSD_DRAW_OSD_ONLY : 0;
++    struct pl_frame overlay_frame = {0};
      stats_time_start(p->stats, "osd-update");
 -    update_overlays(p, p->osd_res,
 -                    (frame->current && opts->blend_subs) ? OSD_DRAW_OSD_ONLY : 0,
 -                    PL_OVERLAY_COORDS_DST_FRAME, &p->osd_state, &target, frame->current,
+-                    pl_frame_mix_nearest(&mix),
 -                    frame->current ? frame->current->params.stereo3d : 0, get_ref_luma(p));
-+    int osd_flags = (frame->current && opts->blend_subs) ? OSD_DRAW_OSD_ONLY : 0;
-+    struct pl_frame overlay_frame = {0};
 +    if (p->overlay_target) {
-+        update_overlay_target(p, frame, swframe, osd_flags, &overlay_frame);
++        update_overlay_target(p, frame, osd_image, swframe, osd_flags, &overlay_frame);
 +    } else {
 +        update_overlays(p, p->osd_res, osd_flags,
 +                        PL_OVERLAY_COORDS_DST_FRAME, &p->osd_state, &target, frame->current,
++                        osd_image,
 +                        frame->current ? frame->current->params.stereo3d : 0, get_ref_luma(p));
 +    }
      stats_time_end(p->stats, "osd-update");
-     apply_crop(&target, p->dst, swframe->fbo->params.w, swframe->fbo->params.h);
-     update_tm_viz(&pars->color_map_params, &target);
-@@ -1784,6 +1887,18 @@ bool mppl_video_render_frame(struct mppl_video *p, struct vo_frame *frame,
+ 
+     // Render frame
+@@ -1908,6 +2013,18 @@ bool mppl_video_render_frame(struct mppl_video *p, struct vo_frame *frame,
          goto done;
      }
  
@@ -426,7 +433,7 @@ index 6a9238cb04..f703d49fd7 100644
      pl_frames_infer_mix(p->rr, &mix, &target, &ref_frame);
  
 diff --git a/video/out/gpu_next/video.h b/video/out/gpu_next/video.h
-index 2dd9b4135a..edd9660e35 100644
+index 2dd9b4135..edd9660e3 100644
 --- a/video/out/gpu_next/video.h
 +++ b/video/out/gpu_next/video.h
 @@ -70,6 +70,22 @@ void mppl_video_begin_frame(struct mppl_video *p, struct vo_frame *frame,
