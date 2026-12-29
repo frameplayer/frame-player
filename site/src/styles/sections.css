@@ -141,9 +141,9 @@
 .foot-theme { display: none; }
 
 /* The widest layout only (every narrower one begins at 1200px): the guides
-   run edge to edge — see `spread` in Footer.astro for when they may. */
+   run edge to edge, one line of them in every language. */
 @media (min-width: 1201px) {
-  .foot .guides.spread { justify-content: space-between; }
+  .foot .guides { justify-content: space-between; }
 }
 
 /* The signature takes the bottom-right corner, opposite the facts, and ends on

@@ -14,7 +14,7 @@
  * `windows-arm64`, `macos`) and the `place` of the button (`nav`, `hero`,
  * `guide` for the block inside a guide, `final`), `download_v2` the same for version 2's beta page (`platform`:
  * `windows`, `windows-portable`, `macos`; `place`: `hero`, `final`, `get` for
- * the phone's line of links), `brew_copy`, `donate` with the service's `method` (`github`,
+ * the phone's line of links, `nav` and `guide` on a guide about version 2), `brew_copy`, `donate` with the service's `method` (`github`,
  * `patreon`, `tribute`, `cloudtips`, `crypto`) and its `place` on the support
  * page (`main`, `app` for Tribute's Telegram mini app, `alt`), `support`
  * for the links leading to that page (`place`: `hero`, `footer`),

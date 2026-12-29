@@ -2,6 +2,7 @@ import { defineCollection } from 'astro:content'
 import { z } from 'astro/zod'
 import { glob } from 'astro/loaders'
 import { DOCS } from './plugin-docs.ts'
+import { TOPICS } from './topics.ts'
 
 /*
   The pages beyond the landing page: guides, comparisons, a page per feature.
@@ -33,7 +34,7 @@ const pages = defineCollection({
     /** The kicker on the page's link card (`bun run og`). Not printed on the
         page itself, where the breadcrumbs already say the same thing. */
     eyebrow: z.string(),
-    /** What the page is called wherever it is a link: the footer, "Read next". */
+    /** What the page is called wherever it is a link: `/guides`, "Read next". */
     short: z.string(),
     /** When the page first went up. Optional: a page that has never been
         revised is published and updated on the same day. */
@@ -42,8 +43,12 @@ const pages = defineCollection({
     /** A translation only (`ru/…`, `zh/…`): the English page's `updated` date
         it was made from. The build says when the English page has moved on. */
     translated: z.coerce.date().optional(),
-    /** Order in the footer and in lists of pages. */
+    /** Order in lists of pages. */
     order: z.number().default(100),
+    /** The group on `/guides` (views/Guides.astro). The English page says it for its translations. */
+    topic: z.enum(TOPICS).optional(),
+    /** The page is about version 2: its downloads are the beta's, and `/guides` marks it. */
+    v2: z.boolean().default(false),
     /** Other pages worth reading after this one, by their id (`compare/iina`). */
     related: z.array(z.string()).default([]),
     faq: z.array(z.object({ q: z.string(), a: z.string() })).default([]),

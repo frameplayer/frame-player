@@ -293,6 +293,21 @@
   .upd-meta { flex-direction: row; align-items: baseline; gap: 14px; }
 }
 
+/* ── /guides ─────────────────────────────────────────────────────────────── */
+
+/* The same two columns as a release: the topic on the left, its pages on the right. */
+.gd-topic h2 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -0.02em; }
+.gd-list { display: flex; flex-direction: column; gap: 4px; margin: -12px -14px; list-style: none; }
+.gd-list a { display: block; padding: 12px 14px; border-radius: 12px; transition: background-color 0.15s; }
+.gd-list a:hover { background: var(--s1); }
+.gd-t { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: -0.015em; color: var(--fg); }
+.gd-d { display: block; margin-top: 4px; font-size: 14.5px; line-height: 1.55; color: var(--fg2); }
+.gd-v2 { padding: 1px 8px; border: 1px solid var(--line2); border-radius: 999px; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--acc); }
+
+@media (max-width: 760px) {
+  .gd-topic { gap: 24px; }
+}
+
 /* ── read next ────────────────────────────────────────────────────────────── */
 
 /* As wide as a wide figure, so the cards line up with the text above them. */
@@ -354,6 +369,7 @@
 }
 
 .foot .guides a:hover { color: var(--fg); }
+.foot .guides .all { color: var(--fg); }
 
 @media (max-width: 620px) {
   .art-head { padding-top: 108px; }

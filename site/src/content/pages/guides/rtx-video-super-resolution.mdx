@@ -1,0 +1,126 @@
+---
+title: "RTX Video Super Resolution for local files: VLC, mpv, MPC"
+description: "How to turn on RTX Video Super Resolution for films on your own disk: the switch in the NVIDIA app, then VLC, mpv, MPC-BE or Frame Player 2, and why it may do nothing."
+heading: "RTX Video Super Resolution for your own video files"
+lede: "The switch in the NVIDIA app is only half of it. The driver enlarges a video when the player asks for it, and most players do not ask until you tell them to. Here is where the setting is in VLC, mpv, MPC-BE and Frame Player 2, and what the driver refuses to touch."
+eyebrow: Guide
+short: "RTX Video Super Resolution"
+updated: 2026-12-29
+order: 26
+topic: picture
+v2: true
+related:
+  - upscaling
+  - guides/hdr-washed-out
+  - guides/hevc-ac3-windows-11
+faq:
+  - q: "Which graphics cards have RTX Video Super Resolution?"
+    a: "NVIDIA's RTX cards from the 20 series on. It came with the 30 and 40 series in February 2023, and the 20 series was added that October. GTX cards do not have it."
+  - q: "Does it work in VLC?"
+    a: "Yes, on Windows, from VLC 3.0.19. In all settings open Video, Output modules, Direct3D11 and set Video Upscaling Mode to Super Resolution. Super Resolution has to be on in the NVIDIA app as well."
+  - q: "Why does nothing change when I turn it on?"
+    a: "Usually one of four things: the player does not ask for it, the switch in the NVIDIA app is off, the picture is not being enlarged (1080p on a 1080p screen), or the source is outside what the driver takes, such as 4K."
+  - q: "Can a 1080p film be upscaled to 4K?"
+    a: "Yes, that is the case it suits best. On an RTX 5080, 1080p at 24 frames a second to 4K took 16 % of the card's 3D engine and 27 W."
+  - q: "Is RTX Video HDR the same thing?"
+    a: "No. It turns an ordinary SDR picture into a brighter one for an HDR display. It has a switch of its own, and the two can work together."
+---
+
+import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
+
+You need three things: an RTX card, the feature switched on in the NVIDIA app, and **a
+player that asks the driver for it**. Chrome and Edge ask by themselves, which is why it seems to
+work only on YouTube. For a file on your disk the player has to be set up.
+
+## 1. Switch it on in the driver
+
+Open the NVIDIA app and go to **System → Video → RTX Video Enhancements**, then turn on
+**Super Resolution**. Leave the level on automatic to begin with; a higher level costs more of the card. With the older NVIDIA Control Panel it is
+**Adjust video image settings**.
+
+It is one switch for every program.
+
+## 2. Switch it on in the player
+
+| Player | Where |
+|---|---|
+| **VLC** 3.0.19 or later | Tools → Preferences, show **All** settings → Video → Output modules → Direct3D11 → **Video Upscaling Mode**: Super Resolution |
+| **mpv** | `vf=d3d11vpp=scaling-mode=nvidia:scale=2` in mpv.conf |
+| **MPC-BE** with MPC Video Renderer | The renderer's properties → **Request Super Resolution** |
+| **Frame Player 2** | Right-click the picture → **Picture** → Upscaling → **RTX** |
+| **Chrome, Edge** | Nothing to set |
+
+<p class="table-note">December 2026. VLC by its 3.0 source and release notes, mpv by the 0.42 manual, MPC Video Renderer by its source.</p>
+
+**VLC** uses it only through its Direct3D 11 output. If you have chosen another one in Video → Output, set it back
+to automatic or to Direct3D11, and restart VLC.
+
+**mpv** needs its Direct3D 11 context, and works best with hardware decoding:
+
+```ini
+gpu-api=d3d11
+hwdec=d3d11va
+vf=d3d11vpp=scaling-mode=nvidia:scale=2
+```
+
+`scale` is a fixed factor, so `2` suits 1080p on a 4K screen; for 720p it would be `3`. These lines apply to
+every file, a 4K film included, so put them in a profile if you watch both.
+
+**Frame Player 2** works the factor out for each file and shows the choice only on a computer that
+has the feature. If it is off in the NVIDIA app, the menu says so and has a **Turn on** button: it flips the same switch, at once, for every program. The
+button is not offered on a computer with two NVIDIA cards.
+
+<Try only="windows" v2>
+  **Frame Player 2 has RTX in its Picture menu**, kept for one file or the whole playlist, and says when the driver is not
+  applying it. Free and open source, for Windows 10 and 11, in beta.
+</Try>
+
+## When the driver does nothing
+
+What we found on an RTX 5080 with driver 621.47, passing it sources of different sizes:
+
+- **Height from about 310 to 1440 lines, and no wider than 2560.** Outside that the
+  picture comes back as it was. A 4K film is left alone, and so is a 240p clip.
+- **Only when the picture is enlarged.** A 1080p film on a 1080p screen, or in a small window on a large
+  one, gives it nothing to enlarge.
+- **SDR.** Frame Player 2 asks for it for SDR video only: in our tests HDR10 through the same path gave wrong colors. Other players differ; MPC
+  Video Renderer allows it with HDR from driver 572.
+
+The driver also answers "success" when the feature is switched off, so a player that reports it as on may simply be
+repeating that. Frame Player 2 puts a test picture through and looks at what comes out.
+
+**To check any player yourself**, play a 720p or 1080p film in full screen on a larger display and watch the graphics
+card in Task Manager while you turn Super Resolution off and on in the NVIDIA app. The load should
+change. If it does not, the player is not asking for it.
+
+## What it costs
+
+Going from 1080p at 24 frames a second to 4K took **16 % of an RTX 5080's 3D engine and 27 W**. That is one card, a fast one; we
+have not measured the others. On a laptop those watts come out of the battery.
+
+Super Resolution also sharpens what you would rather not see: film grain, and the blocks of a badly
+compressed file. If that is distracting, try a lower level in the NVIDIA app.
+
+## RTX Video HDR is another switch
+
+RTX Video HDR makes an SDR film brighter and more vivid for an HDR display. It is the driver's guess and not the
+film's own HDR: in our measurements the picture came out about 1.6 stops brighter with its shadows lifted. It needs Windows HDR to be on; sent to an ordinary SDR output, it
+makes whites darker.
+
+In Frame Player 2 it is **SDR to HDR (RTX)** in the same menu, and the two can run together. If your HDR films look pale instead, that is a different
+problem: [HDR looks washed out](/guides/hdr-washed-out).
+
+## RTX or a shader?
+
+<Note>
+  We have no blind test that says one looks better than the other. Try both on your own film.
+</Note>
+
+- **RTX** suits films and series at 720p or 1080p, and needs no setting per film beyond switching it on.
+- **[ArtCNN and Anime4K](/upscaling)** are small neural networks that run on any graphics card, on a Mac as well, and
+  take sources too small for the driver.
+- **For anime** there is also [AnimeJaNai](/upscaling#animejanai-the-heavier-network-for-anime), a heavier network made for line drawing.
+
+Without an RTX card, VLC's Super Resolution also works with Intel graphics from 3.0.19 and with AMD's from 3.0.21, and Frame
+Player 2 offers Intel's upscaler where the driver has it. We have not been able to check that one on Intel hardware.

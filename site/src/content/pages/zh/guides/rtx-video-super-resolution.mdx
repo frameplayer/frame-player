@@ -1,0 +1,104 @@
+---
+title: "本地视频开启 RTX 视频超分辨率：VLC、mpv、MPC 设置"
+description: "如何让硬盘上的影片用上 RTX Video Super Resolution：先在 NVIDIA App 中开启，再设置 VLC、mpv、MPC-BE 或 Frame Player 2，以及为什么开了却没有变化。"
+heading: "为自己的视频文件开启 RTX Video Super Resolution"
+lede: "NVIDIA App 里的开关只是一半。只有播放器提出请求，驱动才会放大视频，而多数播放器在你设置之前不会请求。本文说明 VLC、mpv、MPC-BE 和 Frame Player 2 中这项设置在哪里，以及哪些视频驱动不会处理。"
+eyebrow: 指南
+short: "RTX 视频超分辨率"
+updated: 2026-12-29
+translated: 2026-12-29
+order: 26
+v2: true
+related:
+  - upscaling
+  - guides/hdr-washed-out
+  - guides/hevc-ac3-windows-11
+faq:
+  - q: "哪些显卡支持 RTX Video Super Resolution？"
+    a: "20 系列及以后的 NVIDIA RTX 显卡。2023 年 2 月先支持 30 和 40 系列，同年 10 月加入 20 系列。GTX 显卡不支持。"
+  - q: "VLC 能用吗？"
+    a: "能，在 Windows 上，VLC 3.0.19 及以上版本。显示全部设置，依次打开“视频”→“输出模块”→ Direct3D11，把 Video Upscaling Mode 设为 Super Resolution。NVIDIA App 中的 Super Resolution 也必须开启。"
+  - q: "为什么开启后没有变化？"
+    a: "通常是四种原因之一：播放器没有请求；NVIDIA App 中的开关没开；画面没有被放大（1080p 视频放在 1080p 屏幕上）；或者片源不在驱动处理的范围内，例如 4K。"
+  - q: "能把 1080p 电影放大到 4K 吗？"
+    a: "能，这正是它最合适的用途。在 RTX 5080 上，把每秒 24 帧的 1080p 放大到 4K，占用显卡 3D 引擎的 16%，功耗 27 W。"
+  - q: "RTX Video HDR 是同一个功能吗？"
+    a: "不是。它把普通 SDR 画面变得更亮，用于 HDR 显示器。它有自己的开关，两者可以同时使用。"
+---
+
+import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
+
+需要三样东西：一块 RTX 显卡，在 NVIDIA App 中开启该功能，以及**一个会向驱动提出请求的播放器**。Chrome 和 Edge 会自动请求，所以看起来好像只有 YouTube 能用。要用于硬盘上的文件，得先设置播放器。
+
+## 1. 在驱动中开启
+
+打开 NVIDIA App，进入 **System → Video → RTX Video Enhancements**，开启 **Super Resolution**。强度可以先保持自动，级别越高，显卡负担越重。在旧版 NVIDIA 控制面板中，对应的是**调整视频图像设置**。
+
+这个开关对所有程序生效。
+
+## 2. 在播放器中开启
+
+| 播放器 | 位置 |
+|---|---|
+| **VLC** 3.0.19 及以上 | “工具”→“偏好设置”，显示**全部**设置 →“视频”→“输出模块”→ Direct3D11 → **Video Upscaling Mode**：Super Resolution |
+| **mpv** | 在 mpv.conf 中加入 `vf=d3d11vpp=scaling-mode=nvidia:scale=2` |
+| **MPC-BE** 搭配 MPC Video Renderer | 渲染器属性 → **Request Super Resolution** |
+| **Frame Player 2** | 右键点击画面 → **画面** → 超分辨率 → **RTX** |
+| **Chrome、Edge** | 无需设置 |
+
+<p class="table-note">2026 年 12 月。VLC 依据 3.0 分支源代码和更新日志，mpv 依据 0.42 手册，MPC Video Renderer 依据其源代码。</p>
+
+**VLC** 只有通过 Direct3D 11 输出时才会使用它。如果你在“视频”→“输出”中选了别的输出方式，请改回自动或 Direct3D11，然后重启 VLC。
+
+**mpv** 需要使用 Direct3D 11，配合硬件解码效果最好：
+
+```ini
+gpu-api=d3d11
+hwdec=d3d11va
+vf=d3d11vpp=scaling-mode=nvidia:scale=2
+```
+
+`scale` 是固定倍数：`2` 适合在 4K 屏幕上看 1080p，720p 则用 `3`。这几行对每个文件都生效，包括 4K 影片，所以如果两种都看，请把它们放进配置方案（profile）。
+
+**Frame Player 2** 会为每个文件算出合适的倍数，并且只在支持该功能的电脑上显示这个选项。如果它在 NVIDIA App 中处于关闭状态，菜单会说明，并提供**开启**按钮：它切换的是同一个开关，立即生效，对所有程序有效。装有两块 NVIDIA 显卡的电脑上没有这个按钮。
+
+<Try only="windows" v2>
+  **Frame Player 2 的“画面”菜单里就有 RTX**，可按单个文件或整个播放列表记住，驱动没有生效时也会告诉你。免费开源，适用于 Windows 10 和 11，目前是测试版。
+</Try>
+
+## 驱动什么时候不起作用
+
+我们在一块 RTX 5080（驱动 621.47）上用不同尺寸的视频测试，结果如下：
+
+- **高度约 310 到 1440 行，宽度不超过 2560**。超出这个范围，画面原样返回。4K 影片不处理，240p 短片也不处理。
+- **只在画面被放大时**。1080p 影片放在 1080p 屏幕上，或者在大屏幕的小窗口里播放，都没有可放大的余地。
+- **SDR**。Frame Player 2 只为 SDR 视频请求它：在我们的测试中，HDR10 走同一条路径时颜色不正确。其他播放器做法不同：MPC Video Renderer 从驱动 572 起允许与 HDR 一起使用。
+
+另外，即使功能处于关闭状态，驱动也会回答“成功”，所以播放器显示已开启，可能只是在转述驱动的话。Frame Player 2 会让一张测试画面经过驱动，再检查输出的结果。
+
+**检查任何播放器的方法：**在更大的显示器上全屏播放 720p 或 1080p 影片，打开任务管理器观察显卡，同时在 NVIDIA App 中反复关闭和开启 Super Resolution。占用率应该随之变化。如果没有变化，就说明播放器没有请求它。
+
+## 开销有多大
+
+把每秒 24 帧的 1080p 放大到 4K，**占用 RTX 5080 3D 引擎的 16%，功耗 27 W**。这只是一块显卡，而且是高性能的；其他显卡我们没有测过。在笔记本电脑上，这些功耗来自电池。
+
+Super Resolution 也会锐化你不想看到的东西：胶片颗粒，以及压缩严重的文件里的方块。如果觉得碍眼，可以在 NVIDIA App 中调低级别。
+
+## RTX Video HDR 是另一个开关
+
+RTX Video HDR 让 SDR 影片在 HDR 显示器上更亮、更鲜艳。这是驱动的推测，并非影片自带的 HDR：在我们的测量中，画面亮了约 1.6 档，暗部也被提亮。它需要开启 Windows HDR；如果输出的是普通 SDR，白色反而会变暗。
+
+在 Frame Player 2 中，它是同一菜单里的 **SDR 转 HDR（RTX）**，两者可以同时使用。如果是 HDR 影片本身显得发灰，那是另一个问题：[HDR 发灰](/zh/guides/hdr-washed-out)。
+
+## 用 RTX 还是着色器？
+
+<Note>
+  我们没有做过盲测，不能说哪一个更好看。请用自己的影片都试一试。
+</Note>
+
+- **RTX** 适合 720p 或 1080p 的电影和剧集，开启之后不需要逐片设置。
+- **[ArtCNN 和 Anime4K](/zh/upscaling)** 是小型神经网络，可在任何显卡上运行，Mac 也可以，还能处理对驱动来说太小的片源。
+- **看动漫**还可以用 [AnimeJaNai](/zh/upscaling#animejanai更重的动漫网络)，这是一个专为手绘线条制作、更重的网络。
+
+没有 RTX 显卡时：VLC 的 Super Resolution 从 3.0.19 起支持 Intel 显卡，从 3.0.21 起支持 AMD 显卡；Frame Player 2 在驱动支持时提供 Intel 的超分辨率，但我们还没能在 Intel 显卡上验证它。

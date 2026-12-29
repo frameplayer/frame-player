@@ -2,32 +2,37 @@
 /*
   What the player does about the problem a guide is on, with its download:
   near the answer, where the reader decides, rather than at the end of the
-  page only. `only` names a system when the guide is about one of them.
+  page only. `only` names a system when the guide is about one of them; `v2`
+  offers version 2's beta, for what version 1 does not do.
 */
 import { downloads } from '../../release.ts'
+import { downloadsV2 } from '../../release-v2.ts'
 import { useLocale } from '../../i18n/index.ts'
 import T from '../../i18n/T.astro'
 
 interface Props {
   only?: 'windows' | 'macos'
+  v2?: boolean
 }
 
-const { only } = Astro.props
-const { windows, windowsArm, macos } = await downloads()
+const { only, v2 = false } = Astro.props
+const { windows, windowsArm, macos } = v2 ? { ...(await downloadsV2()), windowsArm: null } : await downloads()
 const { s } = useLocale(Astro)
+const label = v2 ? s.v2.download : s.download
+const event = v2 ? 'download_v2' : 'download'
 ---
 
 <aside class="try">
   <div class="try-say"><slot /></div>
   <div class="cta">
     {only !== 'macos' && (
-      <a class="btn btn-primary dl-windows" href={windows} data-arm={windowsArm} data-rybbit-event="download" data-rybbit-prop-platform="windows" data-rybbit-prop-place="guide">
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-windows"/></svg><T s={s.download.windows} />
+      <a class="btn btn-primary dl-windows" href={windows} data-arm={windowsArm} data-rybbit-event={event} data-rybbit-prop-platform="windows" data-rybbit-prop-place="guide">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-windows"/></svg><T s={label.windows} />
       </a>
     )}
     {only !== 'windows' && (
-      <a class={`btn ${only ? 'btn-primary' : 'btn-ghost'} dl-macos`} href={macos} data-rybbit-event="download" data-rybbit-prop-platform="macos" data-rybbit-prop-place="guide">
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-apple"/></svg><T s={s.download.macos} />
+      <a class={`btn ${only ? 'btn-primary' : 'btn-ghost'} dl-macos`} href={macos} data-rybbit-event={event} data-rybbit-prop-platform="macos" data-rybbit-prop-place="guide">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-apple"/></svg><T s={label.macos} />
       </a>
     )}
   </div>

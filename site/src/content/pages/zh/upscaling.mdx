@@ -5,10 +5,11 @@ heading: 神经网络超分辨率，不用写配置文件
 lede: 老的 480p 剧集或 720p 动画放到大屏幕上会显得发虚，因为普通缩放只能把已有的像素摊开。Frame Player 可以改用神经网络来放大：实拍视频用 ArtCNN，动画用 Anime4K。从菜单中选择，作用于单个文件或整季，而且只在画面确实被放大时才运行。
 eyebrow: 超分辨率
 short: 超分辨率
-updated: 2026-11-30
-translated: 2026-11-30
+updated: 2026-12-29
+translated: 2026-12-29
 order: 25
 related:
+  - guides/rtx-video-super-resolution
   - guides/remove-black-bars
   - guides/darker-than-quicktime
   - compare/iina
@@ -30,6 +31,7 @@ faq:
 
 import Mock from '../../../components/prose/Mock.astro'
 import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
 
 普通缩放无论多好，都只能插值：根据周围的像素决定两个像素之间应该是什么，所以放大后的 480p 画面看起来是发虚，而不是满屏方块。用成对的小图和大图训练出来的神经网络可以做得更好：它学会了边缘、水墨线条或墙面纹理通常是什么样子，并把它们补回来。在 mpv 中，借助 Anime4K 这样的着色器早就能做到，代价是要自己下载、写进配置文件，再绑定按键来切换。[Frame Player](/zh) 附带了其中三个，并把它们放进了菜单。
 
@@ -133,6 +135,22 @@ Frame Player 没有 A、B、C。它的**动画**模式是一个不带修复的 A
 尺寸按屏幕的实际像素计算，所以在视网膜显示屏上，一个窗口在每个方向上容纳的像素是看上去的两倍。裁掉黑边或放大画面不算放大：着色器比较的是完整的解码帧与窗口内的那部分画面。
 
 开关开着却什么都不做，看起来会像坏了，所以面板会说明是哪种情况：“**已启用：画面放大到原尺寸的 1.6 倍**”、“**当前未启用：画面放大不足**”，或者“**无需启用：视频不小于屏幕**”。
+
+## AnimeJaNai：更重的动漫网络
+
+[Frame Player 2](/zh/v2)（目前是测试版）还多了一个用于动画的网络。在它的超分辨率列表中，它叫**动漫，最佳**；轻量的 Anime4K 模型叫**动漫，快速**，本页所说的“强化”则是**动漫，细节**。
+
+[AnimeJaNai](https://github.com/the-database/mpv-AnimeJaNai) 会重绘每一帧的线条，并把画面放大 2 倍。我们在电视动画上比较了十个网络，最后凭肉眼选了它：按与原画的相似度测量，它们之间的差距不到一分贝，无法据此取舍。
+
+- **需要单独下载**，约 4 MB；如果你的 Windows 还需要 Microsoft 的 DirectML，则为 13 MB。它的许可证只允许非商业用途，因此不包含在播放器中：“画面”菜单会显示作者和许可证，在你要求时才下载。
+- **支持 1080p 及以下的 SDR 视频**。HDR 和更大的视频使用快速模型。
+- **对电脑的负担比上面的着色器重得多**。播放器会测量这台电脑的性能，选用它跟得上的版本；如果都跟不上，就退回快速模型并告诉你。
+
+它不是着色器，所以不能写进普通 mpv 的 `glsl-shaders`。作者为 Windows 和 Linux 提供了自带所需组件的 mpv 版本。
+
+<Try v2>
+  **Frame Player 2 把 ArtCNN、Anime4K 和 AnimeJaNai 放在同一个菜单里**，在装有 RTX 显卡的电脑上还有 [RTX Video Super Resolution](/zh/guides/rtx-video-super-resolution)。它与第 1 版并存安装。
+</Try>
 
 ## 单个文件，还是整季
 

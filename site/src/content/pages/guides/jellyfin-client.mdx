@@ -1,0 +1,120 @@
+---
+title: "Jellyfin client for Windows and Mac: browser, app or player"
+description: "Three ways to watch your Jellyfin server on a computer: the browser, Jellyfin Desktop and a plugin for Frame Player 2. What each one plays without converting. Plex too."
+heading: "A Jellyfin client for Windows and Mac"
+lede: "On a computer the browser is the easiest way into a Jellyfin server and the one that makes the server convert the most. A client with its own decoders takes the file as it is. There is the project's own, Jellyfin Desktop, and there is a plugin that opens your server inside Frame Player 2."
+eyebrow: Guide
+short: "Jellyfin client for Windows and Mac"
+updated: 2026-12-29
+order: 36
+topic: features
+v2: true
+related:
+  - compare/plex-jellyfin
+  - watch-together
+  - guides/play-mkv-on-mac
+faq:
+  - q: "Is Jellyfin Media Player the same as Jellyfin Desktop?"
+    a: "Yes. The project renamed it in version 2.0. Settings do not carry over from Jellyfin Media Player: the server has to be added again."
+  - q: "Do I still need a Jellyfin server?"
+    a: "Yes. Every client here, the plugin included, shows the library of a server that already runs. If the films are simply on this computer, no server is needed: open the file."
+  - q: "Does the plugin work with Frame Player 1?"
+    a: "No, plugins need Frame Player 2, which is in beta. It installs beside version 1 and does not replace it."
+  - q: "Will what I watch show up on my other devices?"
+    a: "Yes. The plugin reports progress to the server while the film plays, so the television or the phone goes on from the same place, and marks as watched are the server's own."
+  - q: "Is there a Plex client as well?"
+    a: "Yes, a separate plugin called Frame Player for Plex. It signs in with a code at plex.tv/link, so it never sees your password. It is unofficial, as the Jellyfin one is."
+---
+
+import Note from '../../../components/prose/Note.astro'
+import Try from '../../../components/prose/Try.astro'
+
+**In short:** the browser if you watch now and then and the server is strong enough to
+convert; Jellyfin Desktop if you want the whole Jellyfin interface, the music, the live TV and the server's settings included; the
+[Jellyfin plugin](/plugins/frameplayer.jellyfin) for [Frame Player 2](/v2) if you want
+your films and series in a video player that also opens everything else.
+
+## Three ways, side by side
+
+| | Browser | Jellyfin Desktop | Frame Player 2 with the plugin |
+|---|---|---|---|
+| What plays the film | The browser | mpv, inside the app | mpv, inside the player |
+| MKV, DTS, ASS and PGS subtitles | Depends on the browser; often converted by the server | As they are | As they are |
+| Films and series | Yes | Yes | Yes |
+| Music, live TV, server settings | Yes | Yes | No |
+| Files outside the library, links, torrents | No | No | Yes |
+| Windows and Mac builds | Nothing to install | See below | Windows 10 and 11, Mac with Apple silicon |
+| Made by | The Jellyfin project | The Jellyfin project | Us; not affiliated with Jellyfin |
+
+<p class="table-note">December 2026: Jellyfin plugin 0.5.0, tested on Jellyfin 12.4.</p>
+
+## Why the browser makes the server work
+
+A browser plays only what it has decoders for. By
+[Jellyfin's own codec table](https://jellyfin.org/docs/general/clients/codec-support/)
+no browser plays DTS, Firefox and Safari do not open MKV, and ASS and PGS subtitles often
+have to be burned into the picture. The server then converts the film while you watch: its processor or graphics card is busy,
+and a small NAS may not keep up with 4K.
+
+A client built on mpv decodes all of that itself, so the server only has to read the file from its disk
+and send it. Conversion is then left for one case: a connection too slow for the original.
+
+## Jellyfin Desktop, the project's own
+
+It was called Jellyfin Media Player until version 2.0. It is Jellyfin's web interface in a window of its own with mpv
+underneath, so everything the server can do is there. Its settings are separate from the
+old app's, and the server has to be added again.
+
+<Note>
+  Check which build you are getting. On the project's
+  [releases page](https://github.com/jellyfin/jellyfin-desktop/releases) the last version for Windows and Mac not
+  marked as a pre-release is still 1.12.0, from March 2025, under the old name. The 2.1.0
+  builds for Windows and Apple silicon are pre-releases (December 2026).
+</Note>
+
+## Jellyfin in Frame Player 2
+
+1. Install [Frame Player 2](/v2) and open [the plugin's install page](/plugins/frameplayer.jellyfin/install).
+   The player asks before it installs anything: choose **Install and switch on**.
+2. Press the plugin's button on the start screen and type the server's address, by its name on
+   your network (`http://nas:8096`) or in digits (`192.168.1.20:8096`). The player asks whether the plugin may connect to it.
+3. Sign in with your Jellyfin name and password, or choose **Use Quick Connect** and enter the code
+   where you are signed in already. The password is not kept; the access token goes to the system’s own credential store.
+
+You get Continue watching and Next up, the libraries with sorting and filters, favorites, collections and search. A film's page lets
+you choose the version, the soundtrack and the subtitles before it starts.
+
+- **The file plays as it is** whenever the player can decode it. The plugin's **Quality** setting is for a slow
+  connection: a film heavier than the limit is converted by the server.
+- **A whole series is the queue**, and the next episode starts by itself.
+- **Openings and credits can be skipped** where the server has them marked, which needs Jellyfin 10.10 and a plugin on the server that
+  finds them. Where it does not, the player looks in the open AniSkip and IntroDB databases, on your
+  computer.
+- **Watching together** works for people with an account on the same server: each opens the film through their own copy of the plugin, and
+  the room is never told the server's address.
+
+<Try v2>
+  **Frame Player 2 opens your Jellyfin server beside your own files**, links and torrents. It is free and open source, for
+  Windows 10 and 11 and for Macs with Apple silicon, and is in beta.
+</Try>
+
+### What the plugin does not do
+
+It has no music, no live TV and no server settings, and it does not download a film to keep: for those
+use the browser or Jellyfin Desktop. It connects only to the address you typed and allowed.
+
+## And Plex?
+
+[Frame Player for Plex](/plugins/frameplayer.plex) does the same for a Plex Media Server: Continue watching, libraries,
+playlists, the file as it is, progress kept on the server. You sign in with a code at plex.tv/link and choose one of the
+account's servers.
+
+It leaves out music, photos, live TV and Plex's own free films, and it cannot switch between the profiles of a Plex Home.
+Playing away from home may need a paid plan of Plex's: when the server refuses, the plugin
+shows the server's answer and does not look for a way around it. Plex has a desktop app of its own, which also plays through mpv, and it is the one to use for all of that.
+
+## If you do not have a server yet
+
+A server earns its place when several people or several screens share one library. For films on this computer, or on a network folder it can
+open, a player alone is enough: [Plex, Jellyfin, or just a player?](/compare/plex-jellyfin) goes
+through that choice.

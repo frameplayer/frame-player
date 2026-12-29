@@ -260,6 +260,7 @@ export const zh: Translation = {
     docs: '文档',
     license: '许可证',
     guides: '指南',
+    allGuides: '全部指南',
     built: '基于 libmpv、FFmpeg 和 librqbit',
     made: '{author} 用 {heart} 制作',
     love: '爱',
@@ -271,6 +272,22 @@ export const zh: Translation = {
     questions: '常见问题',
     readNext: '继续阅读',
     kind: { feature: '功能', guide: '指南', comparison: '对比' },
+  },
+
+  guides: {
+    title: '指南：视频格式、画面、字幕与投屏 · Frame Player',
+    description:
+      'Frame Player 的 Windows 和 Mac 使用指南：打不开的文件、HDR 与超分辨率、字幕、投屏到电视、边下边播，以及与其他播放器的对比。',
+    h: '指南',
+    lede: '播放器能做什么，以及影片播放出问题时怎么解决。每个页面都标有最后一次核对的日期。',
+    v2: '第\u00a02\u00a0版',
+    topics: {
+      features: '功能',
+      files: '格式与编解码器',
+      picture: '画面',
+      subtitles: '字幕与电视',
+      compare: '对比',
+    },
   },
 
   updates: {
@@ -340,6 +357,7 @@ export const zh: Translation = {
     home: '[首页]({url})：这款播放器是什么，以及所有功能的简介。',
     v2: '[Frame Player 2 测试版]({url})：下一个版本，原生应用，可与第 1 版并存安装。下面的下载链接是第 1 版。',
     updates: '[更新记录]({url})：每个版本的变化，从最新开始（英文）。',
+    guidesPage: '[指南]({url})：全部指南、对比和功能页面，按主题排列。',
     plugins: '[插件]({url})：经过审核的 Frame Player 2 插件，以及如何制作和申请收录。',
     pluginDocs: '编写插件（英文）',
     pluginDocsAll: '[全部插件文档合为一个文件]({url})（英文）',
