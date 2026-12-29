@@ -1,0 +1,16 @@
+diff --git a/src/vulkan/gpu_pass.c b/src/vulkan/gpu_pass.c
+index 99188020..0bacfb21 100644
+--- a/src/vulkan/gpu_pass.c
++++ b/src/vulkan/gpu_pass.c
+@@ -981,8 +981,9 @@ void vk_pass_run(pl_gpu gpu, const struct pl_pass_run_params *params)
+     for (int i = 0; i < pass->params.num_descriptors; i++)
+         vk_release_descriptor(gpu, cmd, pass, params->desc_bindings[i], i);
+ 
+-    // submit this command buffer for better intra-frame granularity
+-    CMD_SUBMIT(&cmd);
++    // Left open: the passes of a frame share a command buffer until something
++    // needs it submitted (another queue, a poll, pl_gpu_flush).
++    CMD_FINISH(&cmd);
+ 
+ error:
+     return;

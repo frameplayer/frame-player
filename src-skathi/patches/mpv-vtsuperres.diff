@@ -1,8 +1,8 @@
 diff --git a/filters/user_filters.c b/filters/user_filters.c
-index f7895cd..25246da 100644
+index b635eb917..a81e15dc2 100644
 --- a/filters/user_filters.c
 +++ b/filters/user_filters.c
-@@ -105,6 +105,9 @@ const struct mp_user_filter_entry *vf_list[] = {
+@@ -106,6 +106,9 @@ const struct mp_user_filter_entry *vf_list[] = {
  #if HAVE_AMF
      &vf_amf_frc,
  #endif
@@ -13,10 +13,10 @@ index f7895cd..25246da 100644
      &vf_gpu,
  #endif
 diff --git a/filters/user_filters.h b/filters/user_filters.h
-index e151cec..1239ffa 100644
+index f454d1b57..853897677 100644
 --- a/filters/user_filters.h
 +++ b/filters/user_filters.h
-@@ -38,5 +38,6 @@ extern const struct mp_user_filter_entry vf_vdpaupp;
+@@ -39,5 +39,6 @@ extern const struct mp_user_filter_entry vf_vdpaupp;
  extern const struct mp_user_filter_entry vf_vavpp;
  extern const struct mp_user_filter_entry vf_d3d11vpp;
  extern const struct mp_user_filter_entry vf_amf_frc;
@@ -24,10 +24,10 @@ index e151cec..1239ffa 100644
  extern const struct mp_user_filter_entry vf_fingerprint;
  extern const struct mp_user_filter_entry vf_gpu;
 diff --git a/meson.build b/meson.build
-index 9a4b2fb..ad8c58a 100644
+index b5f80156f..1e9c90df9 100644
 --- a/meson.build
 +++ b/meson.build
-@@ -1578,6 +1578,23 @@ if features['videotoolbox-pl']
+@@ -1579,6 +1579,23 @@ if features['videotoolbox-pl']
      sources += files('video/out/hwdec/hwdec_vt_pl.m')
  endif
  
@@ -52,7 +52,7 @@ index 9a4b2fb..ad8c58a 100644
  # macOS features
  macos_sdk_version_py = ''
 diff --git a/meson.options b/meson.options
-index 3211082..98be4f5 100644
+index 32110828f..98be4f52a 100644
 --- a/meson.options
 +++ b/meson.options
 @@ -107,6 +107,7 @@ option('gl-dxinterop-d3d9', type: 'feature', value: 'auto', description: 'OpenGL
@@ -65,7 +65,7 @@ index 3211082..98be4f5 100644
  option('macos-10-15-4-features', type: 'feature', value: 'auto', description: 'macOS 10.15.4 SDK Features')
 diff --git a/video/filter/vf_vtsuperres.m b/video/filter/vf_vtsuperres.m
 new file mode 100644
-index 0000000..d2d8f40
+index 000000000..d2d8f40d3
 --- /dev/null
 +++ b/video/filter/vf_vtsuperres.m
 @@ -0,0 +1,1014 @@

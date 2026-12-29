@@ -5,10 +5,10 @@ renderer half since PR #18845 ("libmpv: use the gpu-next renderer by default in 
 render API", merged 2026-11-22) and not the target half, so the libmpv version 2 loads
 is built from:
 
-1. **mpv master** at one commit for both platforms, `412645e6e` (`v0.42.0-281-g412645e6e`,
-   2026-12-14; until then the PR's head, `aade20e8c` on macOS and `a98335f5` on Windows).
-   It is `MPV_COMMIT` in `scripts/build-macos-libs-v2.sh` and `mpv` in `windows-libmpv.txt`;
-   the two move together.
+1. **mpv master** at one commit for both platforms, `58b912f0c` (`v0.42.0-319-g58b912f0c`,
+   2026-12-25). It is `MPV_COMMIT` in `scripts/build-macos-libs-v2.sh` and `mpv` in
+   `windows-libmpv.txt`; the two move together, and with them libplacebo, `8c3c0579`
+   (`v7.387.0-379`) on both.
 2. Patches of ours, applied in this order:
 
 | Patch | Platform | What it adds |
@@ -19,6 +19,7 @@ is built from:
 | `mpv-vtsuperres.diff` | macOS | The `vtsuperres` video filter (`video/filter/vf_vtsuperres.m`): VideoToolbox's low-latency super resolution (macOS 26, Apple silicon), x2, for 8-bit and 10-bit SDR 4:2:0 sources up to 960×960; VideoToolbox frames out, which the renderer maps without a copy. A frame it cannot take passes through, the reason in `vf-metadata/<label>`. Exports `mpv_fp_vtsuperres_support` for the host. A session starts on a queue of its own, in a reference-counted state, so removing the filter never waits for it. Built only with the macOS 26 SDK; the library loads on macOS 15, where the filter passes everything through. 5 files |
 | `mpv-d3d11-overlay.diff` | Windows | `MPV_RENDER_PARAM_D3D11_OVERLAY_FBO` (`render_d3d11.h`): subtitles and OSD drawn for a size the caller names into a second texture, left out of the picture. 7 files |
 | `mpv-seek-resync.diff` | Windows | The first display-synced frame after a seek or a resume waits for its target time **before** it is drawn, not after: the frame a seek lands on stays until then instead of the next frame being held for about twice its time. 1 file: `video/out/vo.c` |
+| `mpv-perf-on-demand.diff` | both | The renderer asks libplacebo for the times of its passes only for 10 s after something read `vo-passes`. The first read after a pause answers with the last times known, or none. 1 file: `video/out/gpu_next/video.c` |
 
 And three patches to a dependency of the Windows build, applied in this order:
 
@@ -32,11 +33,12 @@ Without the patch a route still runs: macOS `FPUI_ROUTE=gl` uses version 1's
 libmpv; on Windows the host sees that the overlay target is missing and draws
 subtitles into the picture.
 
-And one patch to libplacebo, on macOS, applied right after its checkout:
+And two patches to libplacebo, applied right after its checkout:
 
 | Patch | Platform | What it changes |
 |---|---|---|
-| `libplacebo-import-driver-props.diff` | macOS | `pl_vulkan_import` reads the device's `VkPhysicalDeviceDriverProperties` into `vk->driver_props`, as `pl_vulkan_create` does. 1 file: `src/vulkan/context.c` |
+| `libplacebo-timers-on-demand.diff` | both | A render pass gets a GPU timer only while something listens to the times (`pl_render_params.info_callback`). 2 files: `src/dispatch.c`, `src/renderer.c` |
+| `libplacebo-vulkan-frame-batch.diff` | macOS | The passes of one frame share a command buffer; libplacebo submits one per pass. 1 file: `src/vulkan/gpu_pass.c` |
 
 ### `mpv-seek-resync.diff`, why
 
@@ -63,34 +65,47 @@ display, standalone mpv (whose first frame after a seek would show a few ms late
 macOS needs no such patch: its host runs `video-sync=audio`, where no frame is display-synced.
 Drop it when mpv orders the wait before the draw for render-API callers that do not block.
 
-### `libplacebo-import-driver-props.diff`, why
+### `libplacebo-timers-on-demand.diff`, `mpv-perf-on-demand.diff` and `libplacebo-vulkan-frame-batch.diff`, why
 
-mpv's Vulkan render API gives libplacebo the host's VkDevice through `pl_vulkan_import`,
-which never filled `vk->driver_props`, so `driverID` was 0 on an imported device and every
-workaround keyed on the driver was off. The one that matters here is MoltenVK's: libplacebo
-waits on a VkFence per command rather than on the queue's timeline semaphore, because
-MoltenVK reports timeline values reached too early (KhronosGroup/MoltenVK#2697, libplacebo
-33b5dfa). Without it a pass's command looked finished while the GPU had not run it yet; the
-pass's one-shot vertex buffer (`pl_pass_run_vbo`) was freed, and the next pass of the same
-frame (each pass is submitted on its own) wrote its vertices into the same memory. The
-earlier pass was then drawn with another pass's vertices: for one frame, triangles along
-the diagonals of the picture and of its quarters, stairs of 64×32-source-pixel blocks, a
-sheared gray or green copy of the frame. Fullscreen made it frequent, a window rare: the
-upscaling chain behind a 3× enlargement is many more passes.
+libplacebo reads two timestamps per render pass whether or not anyone asks, and submits a
+command buffer per pass "for better intra-frame granularity". On MoltenVK a timestamp is a blit
+encoder of its own and a submission a Metal commit: a 4K film at 30 fps cost 510 blit encoders and
+150 commits a second beside its 150 render encoders. Nothing reads the times but the statistics
+overlay and the developer runs, so they are taken on request (mpv always passes a callback, hence
+its half of the change), and the passes of a frame go in one command buffer, submitted by the
+`pl_gpu_flush` mpv ends a frame with, by a pass for another queue or by whoever waits: 90 blit
+encoders and 60 commits.
 
-Measured on an M5 (MoltenVK 1.4.2, libplacebo at the pin), with an offscreen harness that
-drives libmpv's Vulkan render API into 5120×2880 IOSurfaces at 30 fps and inspects every
-frame: 24 corrupted frames in 18,000 without the patch, none with it; and in the app,
-fullscreen, 5 in 10 minutes without it and none in 40 minutes with it.
+Measured on an M3 Max (macOS 26.5), an offscreen harness that drives the Vulkan render API at
+2800×1600, instructions of the whole process per frame drawn, the set before and with both:
 
-Drop it when libplacebo reads the driver properties on import itself (not in its master
-at the time of writing).
+| Clip | Before | With |
+|---|---|---|
+| 4K 30 fps HEVC, HDR10 | 4.84–4.95 M | 3.31–3.32 M |
+| 1080p 30 fps H.264 | 4.08–4.11 M | 2.67–2.68 M |
 
-And one patch to FFmpeg itself, in both sets:
+In the player itself, a 4K HDR10 film with subtitles in a 1136×639 window, the whole process: 272–275
+million instructions a second before, 200–208 with both. Memory does not change.
+
+Each pass has its vertices in a buffer that is given back when its command has finished, so a buffer
+given back early draws one pass with another's vertices. Checked with a still 1080p picture enlarged to
+5120×2880 with a line of text over it, every eighth row of each frame compared with the first: none of
+18,000 frames at 30 fps differed. The same check with vertex buffers given back at once, on purpose,
+found 297 frames of 300. On Windows only the timers go (the batch is Vulkan's), and what that saves
+there is not measured.
+
+`libplacebo-vulkan-frame-batch.diff` depends on libplacebo reading the driver of an imported
+device (its `317e7fd1`, in the pin): that is what makes it wait on a fence per command on MoltenVK,
+whose timeline semaphores are reported reached too early (KhronosGroup/MoltenVK#2697).
+
+Drop the first two when libplacebo times passes on request; the third when it batches them.
+
+And two patches to FFmpeg itself, in both sets:
 
 | Patch | Platform | What it changes |
 |---|---|---|
 | `ffmpeg-libdav1d-skip-frame.diff` | both | The libdav1d wrapper obeys `skip_frame` as it changes during decoding, not only as it was at `avcodec_open2`. 1 file: `libavcodec/libdav1d.c` |
+| `ffmpeg-hevc-hwaccel-no-mvf.diff` | both | The HEVC decoder allocates a frame's table of motion vectors only when it decodes in software. 2 files: `libavcodec/hevc/refs.c`, `libavcodec/hevc/hevcdec.c` |
 
 ### `ffmpeg-libdav1d-skip-frame.diff`, why
 
@@ -137,16 +152,29 @@ reserved OBU put in front of every packet. A file the graphics hardware decodes 
 
 Drop it when FFmpeg's own wrapper follows `skip_frame` (not in its master at the time of writing).
 
-The macOS build links libplacebo (7.398) and MoltenVK. `scripts/build-macos-libs-v2.sh`
-(`scripts/build-macos-libs-v2.sh`) builds this libmpv and its whole closure from pinned
-sources into `src-skathi/lib`, applying `mpv-vulkan-render-api.diff` to the mpv commit
-above, then `mpv-filter-start-pts.diff`, `mpv-fphost.diff` and `mpv-vtsuperres.diff`, `libplacebo-import-driver-props.diff` to
-libplacebo and `ffmpeg-libdav1d-skip-frame.diff` to FFmpeg; a development build points `MPV_LIB_DIR` at that directory.
+### `ffmpeg-hevc-hwaccel-no-mvf.diff`, why
+
+Each frame of an HEVC film carries a table of motion vectors, up to 6 MB at 4K, which only
+FFmpeg's own decoder fills and reads. With hardware decoding it was allocated all the same, for
+every frame the decoder holds. A frame decoded in software after a hardware
+one finds no table there and predicts without it, as it does for a missing reference.
+
+Measured on an M3 Max, a 4K HDR10 film in the harness above: the process takes 695 MB against
+758 MB. The decoded pictures are the same (MD5 of the frames, VideoToolbox and software). A film
+that is not HEVC, or that is decoded in software, gains nothing.
+
+Drop it when FFmpeg does the same.
+
+The macOS build links libplacebo and MoltenVK. `scripts/build-macos-libs-v2.sh` builds this
+libmpv and its whole closure from pinned sources into `src-skathi/lib`, applying the macOS
+patches of the tables above in the order of its `mpv_patches`, `libplacebo_patches` and
+`ffmpeg_patches`; a development build points `MPV_LIB_DIR` at that directory. Its FFmpeg reads
+DASH manifests with the system's own libxml2.
 
 The Windows set is built by `scripts/build-windows-libs.ps1`, in CI by
 `.github/workflows/windows-libs-v2.yml`: mpv's own Windows CI recipe at that commit with
-`mpv-d3d11-overlay.diff`, `mpv-seek-resync.diff`, `mpv-filter-start-pts.diff` and
-`mpv-fphost.diff` applied, every dependency a meson subproject, and FFmpeg built as
+`mpv-d3d11-overlay.diff`, `mpv-seek-resync.diff`, `mpv-filter-start-pts.diff`, `mpv-fphost.diff`
+and `mpv-perf-on-demand.diff` applied, every dependency a meson subproject, and FFmpeg built as
 DLLs beside `libmpv-2.dll` with `ffmpeg.exe`. Its pins are `windows-libmpv.txt` and
 `windows/libs.lock`; `windows/ffnvcodec` and `windows/vpl` are the meson files laid over
 two sources that have none (NVIDIA's codec headers, Intel's libvpl dispatcher). Measurements and the

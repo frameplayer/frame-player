@@ -1,13 +1,15 @@
 # Version 2's Windows library set: what decides it. scripts/libs-v2.mjs hashes this file with every
 # other input of the build (scripts/build-windows-libs.ps1, windows/libs.lock, windows/*/meson.build,
-# mpv-d3d11-overlay.diff, mpv-seek-resync.diff, mpv-filter-start-pts.diff, mpv-fphost.diff, ffmpeg-*.diff) into the name of the set CI fetches
+# mpv-d3d11-overlay.diff, mpv-seek-resync.diff, mpv-filter-start-pts.diff, mpv-fphost.diff,
+# mpv-perf-on-demand.diff, libplacebo-timers-on-demand.diff, ffmpeg-*.diff) into the name of the set CI fetches
 # (`v2-win-x64-<hash>`), so changing a line here asks for a new set. The set is built by
 # .github/workflows/windows-libs-v2.yml and published by hand (docs/v2-beta-release.md, "The libraries").
 #
 # Recipe: mpv's own Windows CI build at the commit below (ci/build-win32.ps1: clang and meson, every
 # dependency a meson subproject), without Vulkan, subrandr, libarchive, JPEG XL, AV1 encoding and
 # VapourSynth, Fontconfig without json-c (optional to it, and it does not build here), with
-# mpv-d3d11-overlay.diff, mpv-seek-resync.diff, mpv-filter-start-pts.diff and mpv-fphost.diff applied and the GPL parts off (-Dgpl=false,
+# mpv-d3d11-overlay.diff, mpv-seek-resync.diff, mpv-filter-start-pts.diff, mpv-fphost.diff and
+# mpv-perf-on-demand.diff applied, libplacebo with libplacebo-timers-on-demand.diff, and the GPL parts off (-Dgpl=false,
 # -Dffmpeg:gpl=disabled). Every dependency is linked statically except FFmpeg, which is built as
 # DLLs from the same meson subproject and ships beside libmpv-2.dll with ffmpeg.exe, so the thumbnail
 # decoder, the tool and playback share one FFmpeg. Its configuration (the encoders, muxers and
@@ -21,12 +23,13 @@
 #   ffmpeg/    the FFmpeg SDK the thumbnail decoder is compiled against (include/, lib/*.lib; FFMPEG_DIR)
 #
 # name     source                                                      pin
-# mpv master after PR #18845 (gpu-next in the render API) was merged, v0.42.0-281; the macOS set's commit.
-mpv        https://github.com/mpv-player/mpv                           412645e6e2cec228d6f3360e0e88f1f6bcdeddb1
+# mpv master, v0.42.0-319; the macOS set's commit.
+mpv        https://github.com/mpv-player/mpv                           58b912f0c0eeb94e29d81883a1859aa8f42feeaf
 # FFmpeg 9.1, the version of the macOS set and of the thumbnail decoder's bindings
 # (ffmpeg-sys-the-third 6.0.0+ffmpeg-9.0; 9.1 keeps 9.0's ABI), from the meson port's meson-9.1 branch.
 ffmpeg     https://gitlab.freedesktop.org/gstreamer/meson-ports/ffmpeg.git  0f32b058b638ce246b564becd3cf8d04aad53572
-libplacebo https://code.videolan.org/videolan/libplacebo.git           89b04663135b7ee309ef58d1f8997550e98fd9bf
+# v7.387.0-379, the macOS set's commit.
+libplacebo https://code.videolan.org/videolan/libplacebo.git           8c3c0579afd1fdc42dddc7fc403de715e0b8da68
 # n12.0.16.1: the oldest FFmpeg 9.1 accepts, so NVENC works with the oldest driver it can (522.25).
 ffnvcodec  https://github.com/FFmpeg/nv-codec-headers                  451da99614412a7f9526ef301a5ee0c7a6f9ad76
 # v2.16.0, Intel's oneVPL dispatcher for the QSV encoder.

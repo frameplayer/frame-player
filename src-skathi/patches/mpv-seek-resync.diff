@@ -1,5 +1,5 @@
 diff --git a/video/out/vo.c b/video/out/vo.c
-index 5ca16ce0e7..84ef9cb32b 100644
+index 5ca16ce0e..84ef9cb32 100644
 --- a/video/out/vo.c
 +++ b/video/out/vo.c
 @@ -1332,13 +1332,22 @@ static bool render_frame(struct vo *vo)

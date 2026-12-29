@@ -28,7 +28,7 @@ name: Windows libraries v2
 
 on:
   push:
-    branches: ['main', 'v2-win-ffmpeg', 'v2-win-ffmpeg-*', 'v2-win-libs-*']
+    branches: ['main', 'v2-win-ffmpeg', 'v2-win-ffmpeg-*', 'v2-win-libs-*', 'v2-libs-*']
     paths:
       - 'src-skathi/patches/windows-libmpv.txt'
       - 'src-skathi/patches/windows/**'
@@ -36,6 +36,8 @@ on:
       - 'src-skathi/patches/mpv-seek-resync.diff'
       - 'src-skathi/patches/mpv-filter-start-pts.diff'
       - 'src-skathi/patches/mpv-fphost.diff'
+      - 'src-skathi/patches/mpv-perf-on-demand.diff'
+      - 'src-skathi/patches/libplacebo-timers-on-demand.diff'
       - 'src-skathi/patches/ffmpeg-*.diff'
       - 'src-skathi/scripts/build-windows-libs.ps1'
       - 'src-skathi/scripts/libmpv-smoke.py'

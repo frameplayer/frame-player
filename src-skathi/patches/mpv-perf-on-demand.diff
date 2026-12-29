@@ -1,0 +1,32 @@
+diff --git a/video/out/gpu_next/video.c b/video/out/gpu_next/video.c
+index 81813b641..7d3444dbd 100644
+--- a/video/out/gpu_next/video.c
++++ b/video/out/gpu_next/video.c
+@@ -178,6 +178,7 @@ struct mppl_video {
+     struct frame_info perf_fresh;
+     struct frame_info perf_redraw;
+     struct frame_info perf_motion;
++    int64_t perf_read; // when it was last asked for, 0 if never
+ 
+     struct mp_image_params image_params;
+ 
+@@ -1417,7 +1418,10 @@ static struct frame_params get_frame_params(struct mppl_video *p, struct vo_fram
+     bool can_interpolate = opts->interpolation && frame->display_synced &&
+                            !frame->still && frame->num_frames > 1 && !p->paused;
+     double pts_offset = can_interpolate ? frame->ideal_frame_vsync : 0;
+-    params.info_callback = info_callback;
++    // The GPU times every pass while there is a callback: only when somebody
++    // has read the results lately.
++    bool timed = p->perf_read && mp_time_ns() - p->perf_read < MP_TIME_S_TO_NS(10);
++    params.info_callback = timed ? info_callback : NULL;
+     params.info_priv = p;
+     params.skip_caching_single_frame = !cache_frame;
+     params.preserve_mixing_cache = p->next_opts->inter_preserve && !frame->still;
+@@ -2433,6 +2437,7 @@ void mppl_video_flush(struct mppl_video *p)
+ 
+ void mppl_video_perfdata(struct mppl_video *p, struct voctrl_performance_data *perf)
+ {
++    p->perf_read = mp_time_ns();
+     copy_frame_info_to_mp(&p->perf_fresh, &perf->fresh, &p->hwdec.perf, &p->sw_upload_perf);
+     copy_frame_info_to_mp(&p->perf_redraw, &perf->redraw, NULL, NULL);
+     copy_frame_info_to_mp(&p->perf_motion, &perf->motion, NULL, NULL);

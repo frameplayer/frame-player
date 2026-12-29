@@ -46,8 +46,11 @@ const SETS = {
       readFileSync(join(skathi, 'patches/mpv-filter-start-pts.diff')),
       readFileSync(join(skathi, 'patches/mpv-fphost.diff')),
       readFileSync(join(skathi, 'patches/mpv-vtsuperres.diff')),
-      readFileSync(join(skathi, 'patches/libplacebo-import-driver-props.diff')),
+      readFileSync(join(skathi, 'patches/mpv-perf-on-demand.diff')),
+      readFileSync(join(skathi, 'patches/libplacebo-timers-on-demand.diff')),
+      readFileSync(join(skathi, 'patches/libplacebo-vulkan-frame-batch.diff')),
       readFileSync(join(skathi, 'patches/ffmpeg-libdav1d-skip-frame.diff')),
+      readFileSync(join(skathi, 'patches/ffmpeg-hevc-hwaccel-no-mvf.diff')),
     ],
     dirs: ['lib', 'ffmpeg-macos'],
     marker: 'lib/libmpv.dylib',
@@ -62,7 +65,7 @@ const SETS = {
       ),
       // Verbatim, as a diff's lines are content; line ends normalized, so a checkout with CRLF
       // computes the same name.
-      ...['mpv-d3d11-overlay.diff', 'mpv-seek-resync.diff', 'mpv-filter-start-pts.diff', 'mpv-fphost.diff', 'ffmpeg-meson-amf.diff', 'ffmpeg-meson-libvpl.diff', 'ffmpeg-meson-static-deps.diff', 'ffmpeg-libdav1d-skip-frame.diff'].map((f) =>
+      ...['mpv-d3d11-overlay.diff', 'mpv-seek-resync.diff', 'mpv-filter-start-pts.diff', 'mpv-fphost.diff', 'mpv-perf-on-demand.diff', 'libplacebo-timers-on-demand.diff', 'ffmpeg-meson-amf.diff', 'ffmpeg-meson-libvpl.diff', 'ffmpeg-meson-static-deps.diff', 'ffmpeg-libdav1d-skip-frame.diff', 'ffmpeg-hevc-hwaccel-no-mvf.diff'].map((f) =>
         readFileSync(join(skathi, 'patches', f), 'utf8').replace(/\r\n/g, '\n'),
       ),
     ],

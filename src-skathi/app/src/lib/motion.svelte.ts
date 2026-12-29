@@ -40,7 +40,7 @@ let sent: boolean | undefined;
 /// mpv would not take it: not asked again before the next file or choice.
 let refused = false;
 /// `interpolation` was on and is off while the filter is in.
-let blended = false;
+let blended: string | null = null;
 /// The film has played with the filter since mpv's queue was last emptied, so frames that are not
 /// the film's own may be waiting in it.
 let mixed = false;
@@ -57,7 +57,7 @@ let bad = 0;
 export function initMotion() {
   sent = undefined;
   refused = false;
-  blended = false;
+  blended = null;
   mixed = false;
   motion.engine = null;
   motion.supported = false;
@@ -123,22 +123,23 @@ export async function watchMotion(load: string) {
 /// mpv's own blending of neighboring frames would smear the frames drawn.
 async function holdBlending(on: boolean) {
   if (on) {
-    if ((await getProperty('interpolation', 'flag').catch(() => false)) !== true) return;
-    await setProperty('interpolation', false).catch(() => {});
-    blended = true;
+    const now = await getProperty('interpolation', 'string').catch(() => null);
+    if (typeof now !== 'string' || now === 'no') return;
+    await setProperty('interpolation', 'no').catch(() => {});
+    blended = now;
   } else if (blended) {
-    await setProperty('interpolation', true).then(() => (blended = false), () => {});
+    await setProperty('interpolation', blended).then(() => (blended = null), () => {});
   }
 }
 
 export function motionBlendingChosen(on: boolean) {
   if (!sent) {
     // Set as chosen already: a restore still owed would bring an older choice back.
-    blended = false;
+    blended = null;
     return;
   }
-  blended = on;
-  if (on) void setProperty('interpolation', false).catch(() => {});
+  blended = on ? 'yes' : null;
+  if (on) void setProperty('interpolation', 'no').catch(() => {});
 }
 
 /// Another filter is about to be appended, or the files it runs on deleted: ours leaves, to come

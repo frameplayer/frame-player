@@ -4,11 +4,11 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const host = { drops: 0, blend: false, refuses: false, told: [] as boolean[], say: (_: unknown) => {} };
+const host = { drops: 0, blend: 'no', refuses: false, told: [] as boolean[], say: (_: unknown) => {} };
 vi.mock('$host/mpv', async (orig) => ({
   ...(await orig<typeof import('$host/mpv')>()),
   command: vi.fn(async () => {}),
-  setProperty: vi.fn(async (_: string, v: boolean) => {
+  setProperty: vi.fn(async (_: string, v: string) => {
     if (host.refuses) throw new Error('no');
     host.blend = v;
   }),
@@ -145,28 +145,28 @@ describe('smooth motion on a busy graphics card', () => {
 describe('mpv’s own blending', () => {
   it('is not brought back over a choice made after mpv refused to', async () => {
     await applyMotion(true);
-    host.blend = true;
+    host.blend = 'yes';
     await applyMotion(false);
     host.refuses = true;
     await applyMotion(true);
     host.refuses = false;
     motionBlendingChosen(false);
     await applyMotion(true);
-    expect(host.blend).toBe(false);
+    expect(host.blend).toBe('no');
   });
 
   it('comes back even when mpv refused it once, or the filter had stepped aside', async () => {
     await motionStepAside();
-    host.blend = true;
+    host.blend = 'motion';
     await applyMotion(false);
-    expect(host.blend).toBe(false);
+    expect(host.blend).toBe('no');
     await motionStepAside();
     keepMotion(false);
     host.refuses = true;
     await applyMotion(false);
-    expect(host.blend).toBe(false);
+    expect(host.blend).toBe('no');
     host.refuses = false;
     await applyMotion(false);
-    expect(host.blend).toBe(true);
+    expect(host.blend).toBe('motion');
   });
 });
