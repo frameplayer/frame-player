@@ -17,7 +17,7 @@ faq:
   - q: "哪些显卡支持 RTX Video Super Resolution？"
     a: "20 系列及以后的 NVIDIA RTX 显卡。2023 年 2 月先支持 30 和 40 系列，同年 10 月加入 20 系列。GTX 显卡不支持。"
   - q: "VLC 能用吗？"
-    a: "能，在 Windows 上，VLC 3.0.19 及以上版本。显示全部设置，依次打开“视频”→“输出模块”→ Direct3D11，把 Video Upscaling Mode 设为 Super Resolution。NVIDIA App 中的 Super Resolution 也必须开启。"
+    a: "能，在 Windows 上，VLC 3.0.19 及以上版本。显示全部设置，依次打开“视频”→“输出模块”→ Direct3D11，把“视频超分辨率模式”设为“超分辨率”（3.0.23 及更早版本显示为英文 Video Upscaling Mode 和 Super Resolution）。NVIDIA App 中的 Super Resolution 也必须开启。"
   - q: "为什么开启后没有变化？"
     a: "通常是四种原因之一：播放器没有请求；NVIDIA App 中的开关没开；没有可放大的余地（1080p 视频放在 1080p 屏幕上，这时驱动最多只能减轻压缩痕迹）；或者片源不在驱动处理的范围内，例如 4K。"
   - q: "能把 1080p 电影放大到 4K 吗？"
@@ -41,9 +41,9 @@ import Try from '../../../../components/prose/Try.astro'
 
 | 播放器 | 位置 |
 |---|---|
-| **VLC** 3.0.19 及以上 | “工具”→“偏好设置”，显示**全部**设置 →“视频”→“输出模块”→ Direct3D11 → **Video Upscaling Mode**：Super Resolution |
+| **VLC** 3.0.19 及以上 | “工具”→“偏好设置”，显示**全部**设置 →“视频”→“输出模块”→ Direct3D11 → **视频超分辨率模式**（旧版显示为 Video Upscaling Mode）：超分辨率 |
 | **mpv** | 在 mpv.conf 中加入 `vf=d3d11vpp=scaling-mode=nvidia:scale=2` |
-| **MPC-BE** 搭配 MPC Video Renderer（x64） | 渲染器属性：启用 Direct3D 11 和 **Use for resizing**，再将 **Request Super Resolution** 设为 1440p 及以下 |
+| **MPC-BE** 搭配 MPC Video Renderer（x64） | 渲染器属性：启用 **Use Direct3D 11** 和 **Use for resizing**，再将 **Request Super Resolution** 设为 **for ≤ 1440p** |
 | **Frame Player 2** | 右键点击画面 → **画面** → 超分辨率 → **RTX** |
 | **Chrome、Edge** | 通常无需设置。如果 Edge 中微软自己的视频增强抢先生效，请将它关闭 |
 
@@ -77,7 +77,7 @@ vf=d3d11vpp=scaling-mode=nvidia:scale=2
 
 另外，即使功能处于关闭状态，驱动也会回答“成功”，所以播放器显示已开启，可能只是在转述驱动的话。Frame Player 2 会让一张测试画面经过驱动，再检查输出的结果。
 
-**检查任何播放器的方法：**在更大的显示器上全屏播放 720p 或 1080p 影片，然后在 NVIDIA App 的 **System → Video** 中查看状态，那里会显示该功能当前是否生效。切换开关后请重新播放影片，因为播放器可能一直沿用旧设置。在双显卡笔记本电脑上，请确认播放器运行在 NVIDIA 显卡上。
+**检查任何播放器的方法**：在更大的显示器上全屏播放 720p 或 1080p 影片，然后在 NVIDIA App 的 **System → Video** 中查看状态，那里会显示该功能当前是否生效。切换开关后请重新播放影片，因为播放器可能一直沿用旧设置。在双显卡笔记本电脑上，请确认播放器运行在 NVIDIA 显卡上。
 
 ## 开销有多大
 
@@ -99,6 +99,6 @@ RTX Video HDR 让 SDR 影片在 HDR 显示器上更亮、更鲜艳。这是驱�
 
 - **RTX** 适合 720p 或 1080p 的电影和剧集，开启之后不需要逐片设置。
 - **[ArtCNN 和 Anime4K](/zh/upscaling)** 是小型神经网络，可在任何显卡上运行，Mac 也可以，还能处理对驱动来说太小的片源。
-- **看动漫**还可以用 [AnimeJaNai](/zh/upscaling#animejanai更重的动漫网络)，这是一个专为手绘线条制作、更重的网络。
+- **看动漫**还可以用 [AnimeJaNai](/zh/upscaling#animejanai运算量更大的动漫神经网络)，这是专为手绘线条打造的神经网络，运算量更大。
 
 没有 RTX 显卡时：VLC 的 Super Resolution 从 3.0.19 起支持 Intel 显卡，从 3.0.21 起支持 AMD 显卡；Frame Player 2 在驱动支持时提供 Intel 的超分辨率，但我们还没能在 Intel 显卡上验证它。

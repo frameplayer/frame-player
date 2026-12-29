@@ -17,11 +17,11 @@ faq:
   - q: "Which graphics cards have RTX Video Super Resolution?"
     a: "NVIDIA's RTX cards from the 20 series on. It came with the 30 and 40 series in February 2023, and the 20 series was added that October. GTX cards do not have it."
   - q: "Does it work in VLC?"
-    a: "Yes, on Windows, from VLC 3.0.19. In all settings open Video, Output modules, Direct3D11 and set Video Upscaling Mode to Super Resolution. Super Resolution has to be on in the NVIDIA app as well."
+    a: "Yes, on Windows, from VLC 3.0.19. In Preferences show all settings, open Video → Output modules → Direct3D11 and set Video Upscaling Mode to Super Resolution. Super Resolution has to be on in the NVIDIA app as well."
   - q: "Why does nothing change when I turn it on?"
     a: "Usually one of four things: the player does not ask for it, the switch in the NVIDIA app is off, there is nothing to enlarge (1080p on a 1080p screen, where the driver at most cleans up compression), or the source is outside what the driver takes, such as 4K."
   - q: "Can a 1080p film be upscaled to 4K?"
-    a: "Yes, that is the case it suits best. On an RTX 5080, 1080p at 24 frames a second to 4K took 16 % of the card's 3D engine and 27 W."
+    a: "Yes, that is the case it suits best. On an RTX 5080, 1080p at 24 frames a second to 4K took 16% of the card's 3D engine and 27 W."
   - q: "Is RTX Video HDR the same thing?"
     a: "No. It turns an ordinary SDR picture into a brighter one for an HDR display. It has a switch of its own, and the two can work together."
 ---
@@ -46,7 +46,7 @@ It is one switch for every program.
 |---|---|
 | **VLC** 3.0.19 or later | Tools → Preferences, show **All** settings → Video → Output modules → Direct3D11 → **Video Upscaling Mode**: Super Resolution |
 | **mpv** | `vf=d3d11vpp=scaling-mode=nvidia:scale=2` in mpv.conf |
-| **MPC-BE** with MPC Video Renderer (x64) | The renderer's properties: Direct3D 11 and **Use for resizing** on, then **Request Super Resolution** → up to 1440p |
+| **MPC-BE** with MPC Video Renderer (x64) | The renderer's properties: **Use Direct3D 11** and **Use for resizing** on, then **Request Super Resolution** → **for ≤ 1440p** |
 | **Frame Player 2** | Right-click the picture → **Picture** → Upscaling → **RTX** |
 | **Chrome, Edge** | Usually nothing. In Edge, turn off Microsoft's own video enhancement if it takes over |
 
@@ -67,8 +67,7 @@ vf=d3d11vpp=scaling-mode=nvidia:scale=2
 every file, a 4K film included, so put them in a profile if you watch both.
 
 **Frame Player 2** works the factor out for each file and shows the choice only on a computer that
-has the feature. If it is off in the NVIDIA app, the menu says so and, where the driver lets it, has a **Turn on** button: it flips the same switch, at once, for every program. Where
-it cannot, with two NVIDIA cards for one, the menu says where the switch is.
+has the feature. If it is off in the NVIDIA app, the menu says so and, where the driver lets it, has a **Turn on** button: it flips the same switch, at once, for every program. Where it cannot, for example with two NVIDIA cards, the menu says where the switch is.
 
 <Try only="windows" v2>
   **Frame Player 2 has RTX in its Picture menu**, kept for one file or the whole playlist, and says when the driver is not
@@ -79,8 +78,8 @@ it cannot, with two NVIDIA cards for one, the menu says where the switch is.
 
 What we found on an RTX 5080, passing it sources of different sizes:
 
-- **Height from about 310 to 1440 lines, and no wider than 2560.** Outside that the
-  driver enlarges plainly. A 4K film gets nothing from it, and neither does a 240p clip. Frame Player 2 asks for it from 320 lines.
+- **Height from about 310 to 1440 lines, and no wider than 2560.** Outside that range
+  the driver only does ordinary scaling. A 4K film gets nothing from it, and neither does a 240p clip. Frame Player 2 asks for it from 320 lines.
 - **A screen larger than the film.** For 1080p on a 1080p screen there is nothing to enlarge. Since version 1.5 the driver can also clean up
   compression at the video's own size, in programs that ask for that; Frame Player 2 asks only when the screen is at least a quarter larger than the picture.
 - **SDR.** Frame Player 2 asks for it for SDR video only: in our tests HDR10 through the same path gave wrong colors. Other players differ; MPC
@@ -95,7 +94,7 @@ laptop with two graphics chips, make sure the player runs on the NVIDIA one.
 
 ## What it costs
 
-Going from 1080p at 24 frames a second to 4K took **16 % of an RTX 5080's 3D engine and 27 W**. That is one card, a fast one; we
+Going from 1080p at 24 frames a second to 4K took **16% of an RTX 5080's 3D engine and 27 W**. That is one card, a fast one; we
 have not measured the others. On a laptop those watts come out of the battery.
 
 Super Resolution also sharpens film grain and noise along with the picture. If that is distracting, try a lower level in the NVIDIA app.

@@ -52,7 +52,7 @@ your films and series in a video player that also opens everything else.
 
 A browser plays only what it has decoders for. By
 [Jellyfin's own codec table](https://jellyfin.org/docs/general/clients/codec-support/)
-no browser plays DTS, and Firefox and Safari do not get MKV. For those the server converts the sound or repackages the
+no browser plays DTS, and the server does not hand MKV to Firefox and Safari as it is. For those the server converts the sound or repackages the
 file, which is light work. The heavy case is the picture: a video codec the browser lacks, or subtitles that have to be burned in,
 makes the server encode the whole film again while you watch, and a small NAS may not keep up with that in 4K.
 
