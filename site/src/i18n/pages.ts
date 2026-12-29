@@ -11,6 +11,7 @@
   Not importable by the worker: this module reads the content collection.
 */
 import { getCollection, type CollectionEntry } from 'astro:content'
+import { listedPlugins } from '../plugins.ts'
 import { everyLanguage } from './index.ts'
 import { DEFAULT_LOCALE, LOCALES, enabledLocales, type Locale } from './locales.ts'
 
@@ -32,10 +33,10 @@ let all: Promise<PageEntry[]> | null = null
 
 /** Every page this build writes: English, and the translations of the languages it carries. */
 export function allPages(): Promise<PageEntry[]> {
-  all ??= getCollection('pages').then((pages) => {
+  all ??= Promise.all([getCollection('pages'), listedPlugins()]).then(([pages, plugins]) => {
     const enabled = enabledLocales()
     const kept = pages.filter((p) => enabled.includes(entryLang(p)))
-    check(pages)
+    check(pages, new Set(plugins.map((p) => p.id)))
     return kept
   })
   return all
@@ -71,7 +72,7 @@ export async function pagesIn(lang: Locale): Promise<PageEntry[]> {
     be the translation's address, and a link under the prefix must lead to a
     translation that exists.
 */
-function check(pages: PageEntry[]): void {
+function check(pages: PageEntry[], plugins: Set<string>): void {
   const ids = new Set(pages.map((p) => p.id))
   const english = new Map(pages.filter((p) => entryLang(p) === DEFAULT_LOCALE).map((p) => [p.id, p]))
   const errors: string[] = []
@@ -102,7 +103,13 @@ function check(pages: PageEntry[]): void {
     const here = (path: string): boolean => everyLanguage(path) || ids.has(`${lang}${path}`)
     for (const raw of links) {
       const link = raw === '' ? '/' : raw
-      if (/\.[a-z0-9]+$/i.test(link)) continue
+      // A plugin's id holds dots, so it is told from a file before the extension is looked at.
+      const plugin = link.match(/^(?:\/[a-z]{2})?\/plugins\/(?!docs(?:\/|$))([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:\/install)?$/)?.[1]
+      if (plugin && !plugins.has(plugin)) {
+        errors.push(`${page.id}: links to ${link}, which is not in the catalog`)
+        continue
+      }
+      if (!plugin && /\.[a-z0-9]+$/i.test(link)) continue
       if (link === prefix || link.startsWith(`${prefix}/`)) {
         const path = link === prefix ? '/' : link.slice(prefix.length)
         if (!here(path)) errors.push(`${page.id}: links to ${link}, which is not translated — link to ${path}`)

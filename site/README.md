@@ -439,7 +439,7 @@ worker's address.
 
 Clicks are counted as events, through `data-rybbit-event` attributes:
 `download` (with the `platform` of the installer and the `place` of the button: `nav`, `hero`, `guide`, `final`),
-`download_v2` (the same for the beta page), `open_v2` (the home page's ways to
+`download_v2` (the same for the beta: its page, and `nav`, `guide` and `final` on a guide about version 2), `open_v2` (the home page's ways to
 that page: `hero`, `banner`, `footer`), `open_discord` (the links to `/discord`), `open_github` (the star count and the requests
 for a star: `nav`, `final`, `sky`, `download`) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
 so a new download button carries the same attributes, and renaming one means

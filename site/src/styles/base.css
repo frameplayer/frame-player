@@ -84,7 +84,7 @@ section[id], #download { scroll-margin-top: 72px; }
   line height of 1.02 lets two lines of them touch. Every heading and every
   tracked label gets both back in Chinese.
 */
-:root:lang(zh) :is(h1, h2, h3, .brand, .btn, .upd-t, .rn-t, .upd-sum) { letter-spacing: 0; }
+:root:lang(zh) :is(h1, h2, h3, .brand, .btn, .upd-t, .rn-t, .gd-t, .upd-sum) { letter-spacing: 0; }
 :root:lang(zh) :is(h1, h2) { line-height: 1.25; }
 
 /* A heading breaks after its punctuation, never inside a word: Chinese has no

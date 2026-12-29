@@ -11,7 +11,12 @@ const { lang, s, home, href } = useLocale(Astro)
 
 /* The system pages and the main features; the rest are one step further, on `/guides`. */
 const SHOWN = ['mac', 'windows', 'torrent-streaming', 'cast-to-tv', 'upscaling', 'watch-together']
-const guides = (await pagesIn(lang)).filter((p) => SHOWN.includes(baseId(p)))
+const pages = await pagesIn(lang)
+const guides = SHOWN.map((id) => {
+  const page = pages.find((p) => baseId(p) === id)
+  if (!page) throw new Error(`Footer.astro names ${id}, which is not a page`)
+  return page
+})
 
 const heart = html(`<svg class="ic heart" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-heart"></use></svg><span class="vh">${rich(s.footer.love)}</span>`)
 const author = html('<a href="https://risen.dev" target="_blank">Risen</a>')
