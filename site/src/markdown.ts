@@ -18,6 +18,7 @@ import type { CollectionEntry } from 'astro:content'
 import { fill, strings } from './i18n/index.ts'
 import { entryLang } from './i18n/pages.ts'
 import { DOWNLOAD_PATHS } from './release.ts'
+import { DOWNLOAD_PATHS_V2 } from './release-v2.ts'
 
 /** `<Tag …>body</Tag>` → whatever `render` makes of the body. */
 function component(text: string, tag: string, render: (body: string, attrs: string) => string): string {
@@ -29,7 +30,7 @@ export function pageMarkdown(entry: CollectionEntry<'pages'>, site: URL): string
   const d = entry.data
   const url = new URL(`/${entry.id}`, site).href
   /* The words around the page's own text, in the page's language. */
-  const { markdown: s, download } = strings(entryLang(entry))
+  const { markdown: s, download, v2 } = strings(entryLang(entry))
 
   let body = entry.body ?? ''
   body = body.replace(/^import .*$/gm, '')
@@ -37,9 +38,10 @@ export function pageMarkdown(entry: CollectionEntry<'pages'>, site: URL): string
   body = component(body, 'PieceMap', (caption) => `*${fill(s.diagram, { caption })}*`)
   body = component(body, 'Note', (note) => `> **${s.note}** ${note}`)
   body = component(body, 'Try', (say, attrs) => {
+    const [label, paths] = /\bv2\b/.test(attrs) ? [v2.download, DOWNLOAD_PATHS_V2] : [download, DOWNLOAD_PATHS]
     const links = [
-      ...(attrs.includes('"macos"') ? [] : [`[${download.windows}](${DOWNLOAD_PATHS.windows})`]),
-      ...(attrs.includes('"windows"') ? [] : [`[${download.macos}](${DOWNLOAD_PATHS.macos})`]),
+      ...(attrs.includes('"macos"') ? [] : [`[${label.windows}](${paths.windows})`]),
+      ...(attrs.includes('"windows"') ? [] : [`[${label.macos}](${paths.macos})`]),
     ]
     return `${say}\n\n${links.join(' · ')}`
   })

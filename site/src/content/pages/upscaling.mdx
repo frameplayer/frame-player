@@ -5,9 +5,11 @@ heading: Neural-network upscaling, without writing a config file
 lede: An old 480p series or a 720p anime on a large screen looks soft, because ordinary scaling can only spread the pixels it has. Frame Player can enlarge it with a neural network instead — ArtCNN for filmed video, Anime4K for animation — chosen from a menu for one file or a whole season, and only ever run when the picture is actually being enlarged.
 eyebrow: Upscaling
 short: Upscaling
-updated: 2026-11-30
+updated: 2026-12-29
 order: 25
+topic: picture
 related:
+  - guides/rtx-video-super-resolution
   - guides/remove-black-bars
   - guides/darker-than-quicktime
   - compare/iina
@@ -29,6 +31,7 @@ faq:
 
 import Mock from '../../components/prose/Mock.astro'
 import Note from '../../components/prose/Note.astro'
+import Try from '../../components/prose/Try.astro'
 
 Ordinary scaling, however good, can only interpolate: it decides what goes between
 two pixels from the pixels around them, which is why an enlarged 480p picture
@@ -190,6 +193,30 @@ A switch that is on and doing nothing would look broken, so the panel says which
 it is: **"Active: the picture is 1.6× its own size"**, **"Not active now: the
 picture is barely enlarged"**, or **"Not needed: the video is no smaller than the
 screen"**.
+
+## AnimeJaNai, the heavier network for anime
+
+[Frame Player 2](/v2), which is in beta, has one more network for animation. On a computer that can run it, it is **Anime, best** in the list of upscalers; the light Anime4K model is **Anime, fast**, and what this page calls Strong is **Anime,
+detailed**.
+
+[AnimeJaNai](https://github.com/the-database/mpv-AnimeJaNai) redraws the lines of every frame and doubles its size. Of the ten networks we looked at on
+television animation it is the one we chose, by eye: in measured similarity to the original they were within
+a decibel of each other, too close to choose by.
+
+- **It is a separate download**, about 4 MB, or 13 MB if your Windows also needs Microsoft's DirectML. Its license
+  allows non-commercial use only, so it is not part of the player: the Picture menu shows the author and
+  the license and fetches it when you ask.
+- **SDR video up to 1080p.** For HDR and for larger video the fast model is used.
+- **It works the computer much harder** than the shaders above. The player measures the computer and picks the version it can
+  keep up with; if none is fast enough, it goes back to the fast model and says so.
+
+It is not a shader, so it cannot go into `glsl-shaders` of a plain mpv. The author publishes a build of mpv for Windows and Linux
+with everything it needs, the Linux one for NVIDIA cards.
+
+<Try v2>
+  **Frame Player 2 has ArtCNN, Anime4K and AnimeJaNai in one menu**, and [RTX Video Super Resolution](/guides/rtx-video-super-resolution)
+  on a computer with an RTX card. It installs beside version 1.
+</Try>
 
 ## This file, or the whole season
 

@@ -286,6 +286,7 @@ export const en = {
     docs: 'Documentation',
     license: 'License',
     guides: 'Guides',
+    allGuides: 'All guides',
     built: 'built on libmpv, FFmpeg and librqbit',
     /* `{heart}` is the drawn heart, `{author}` the link to its author. */
     made: 'Made with {heart} by {author}',
@@ -298,6 +299,24 @@ export const en = {
     questions: 'Questions',
     readNext: 'Read next',
     kind: { feature: 'Feature', guide: 'Guide', comparison: 'Comparison' },
+  },
+
+  /* `/guides`: every guide, comparison and feature page, by topic (views/Guides.astro). */
+  guides: {
+    title: 'Guides — video formats, picture, subtitles, casting',
+    description:
+      'Guides for Frame Player on Windows and Mac: files that will not open, HDR and upscaling, subtitles, casting to a TV, torrents, and how it compares with other players.',
+    h: 'Guides',
+    lede: 'What the player does and how to fix what goes wrong with a film. Every page carries the day it was last checked.',
+    /* The mark on a guide about version 2. */
+    v2: 'Version 2',
+    topics: {
+      features: 'Features',
+      files: 'Formats and codecs',
+      picture: 'Picture',
+      subtitles: 'Subtitles and TV',
+      compare: 'Comparisons',
+    },
   },
 
   updates: {
@@ -383,6 +402,7 @@ export const en = {
     home: '[Home]({url}): what the player is, with every feature in short.',
     v2: '[Frame Player 2 beta]({url}): the next version, a native app that installs beside version 1. The download links below are version 1.',
     updates: '[Updates]({url}): what every release changed, newest first.',
+    guidesPage: '[Guides]({url}): every guide, comparison and feature page, by topic.',
     plugins: '[Plugins]({url}): reviewed plugins for Frame Player 2, and how to make and list one.',
     pluginDocs: 'Writing a plugin',
     pluginDocsAll: '[The whole plugin documentation in one file]({url})',

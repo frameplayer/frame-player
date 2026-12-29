@@ -17,6 +17,7 @@
   the home page is `/ru`.
 */
 import { GITHUB, downloads } from '../release.ts'
+import { downloadsV2 } from '../release-v2.ts'
 import T from '../i18n/T.astro'
 import Langs from './Langs.astro'
 import ThemeSwitch from './ThemeSwitch.astro'
@@ -27,11 +28,15 @@ import { useLocale } from '../i18n/index.ts'
 
 interface Props {
   download?: string
+  /** A page about version 2 hands out its beta. */
+  v2?: boolean
 }
 
-const { download = '#download' } = Astro.props
-const { windows, windowsArm, macos } = await downloads()
+const { download = '#download', v2 = false } = Astro.props
+const { windows, windowsArm, macos } = v2 ? { ...(await downloadsV2()), windowsArm: null } : await downloads()
+const event = v2 ? 'download_v2' : 'download'
 const { s, home, href } = useLocale(Astro)
+const label = v2 ? s.v2.nav.cta : s.nav.download
 const section = (id: string) => (home ? `#${id}` : href(`/#${id}`))
 ---
 
@@ -56,9 +61,9 @@ const section = (id: string) => (home ? `#${id}` : href(`/#${id}`))
       <a class="btn btn-ghost btn-sm nav-ghost" href={GITHUB} data-rybbit-event="open_github" data-rybbit-prop-place="nav">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-github"/></svg><Stars />
       </a>
-      <a class="btn btn-primary btn-sm nav-dl" href={download}><T s={s.nav.download} /></a>
-      <a class="btn btn-primary btn-sm nav-dl nav-dl-windows" href={windows} data-arm={windowsArm} data-rybbit-event="download" data-rybbit-prop-platform="windows" data-rybbit-prop-place="nav"><T s={s.nav.download} /></a>
-      <a class="btn btn-primary btn-sm nav-dl nav-dl-macos" href={macos} data-rybbit-event="download" data-rybbit-prop-platform="macos" data-rybbit-prop-place="nav"><T s={s.nav.download} /></a>
+      <a class="btn btn-primary btn-sm nav-dl" href={download}><T s={label} /></a>
+      <a class="btn btn-primary btn-sm nav-dl nav-dl-windows" href={windows} data-arm={windowsArm} data-rybbit-event={event} data-rybbit-prop-platform="windows" data-rybbit-prop-place="nav"><T s={label} /></a>
+      <a class="btn btn-primary btn-sm nav-dl nav-dl-macos" href={macos} data-rybbit-event={event} data-rybbit-prop-platform="macos" data-rybbit-prop-place="nav"><T s={label} /></a>
     </div>
   </div>
 </header>

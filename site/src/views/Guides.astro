@@ -1,0 +1,98 @@
+---
+/*
+  Every guide, comparison and feature page in one list, by topic: `/guides`, `/ru/guides`, `/zh/guides`.
+  A page gets here by existing (src/guides.ts); its topic is in its frontmatter.
+*/
+import Page from '../layouts/Page.astro'
+import Icons from '../components/Icons.astro'
+import Nav from '../components/Nav.astro'
+import Footer from '../components/Footer.astro'
+import FinalCta from '../components/FinalCta.astro'
+import T from '../i18n/T.astro'
+import { guidesByTopic } from '../guides.ts'
+import { useLocale } from '../i18n/index.ts'
+
+const { lang, s, meta, href } = useLocale(Astro)
+const topics = await guidesByTopic(lang)
+
+const url = new URL(href('/guides'), Astro.site).href
+const home = new URL(href('/'), Astro.site).href
+const schema = [
+  {
+    '@type': 'CollectionPage',
+    '@id': `${url}#guides`,
+    name: s.guides.h,
+    description: s.guides.description,
+    url,
+    inLanguage: meta.hreflang,
+    isPartOf: { '@id': `${new URL('/', Astro.site).href}#website` },
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: topics
+        .flatMap((t) => t.pages)
+        .map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.data.short, url: new URL(`/${p.id}`, Astro.site).href })),
+    },
+  },
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Frame Player', item: home },
+      { '@type': 'ListItem', position: 2, name: s.guides.h, item: url },
+    ],
+  },
+]
+---
+
+<Page title={s.guides.title} description={s.guides.description} schema={schema} markdown={`${href('/guides')}.md`}>
+  <Icons />
+  <Nav />
+  <main id="top">
+    <header class="art-head">
+      <div class="hero-light" aria-hidden="true"></div>
+      <div class="wrap art-head-in upd-head">
+        <nav class="crumbs" aria-label={s.article.breadcrumb}>
+          <a href={href('/')}>Frame Player</a><span class="slash" aria-hidden="true">/</span><span aria-current="page"><T s={s.guides.h} /></span>
+        </nav>
+        <h1><T s={s.guides.h} /></h1>
+        <p class="lede"><T s={s.guides.lede} /></p>
+      </div>
+    </header>
+
+    <div class="wrap upd-list">
+      {topics.map(({ topic, pages }) => (
+        <section class="upd-rel gd-topic" id={topic} aria-labelledby={`${topic}-h`}>
+          <h2 id={`${topic}-h`}>{s.guides.topics[topic]}</h2>
+          <ul class="gd-list">
+            {pages.map((p) => (
+              <li>
+                <a href={`/${p.id}`}>
+                  <span class="gd-t">{p.data.short}{p.data.v2 && <span class="gd-v2">{s.guides.v2}</span>}</span>
+                  <span class="gd-d">{p.data.description}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+
+    <div id="download">
+      <FinalCta />
+    </div>
+  </main>
+  <Footer />
+
+  <script>
+    import { initTheme } from '../scripts/theme.ts'
+    import { initMotion } from '../scripts/motion.ts'
+    import { initNav } from '../scripts/nav.ts'
+    import { initPointer } from '../scripts/pointer.ts'
+    import { initLang } from '../scripts/lang.ts'
+
+    initTheme()
+    initLang()
+    initNav()
+    initPointer()
+    initMotion()
+  </script>
+</Page>

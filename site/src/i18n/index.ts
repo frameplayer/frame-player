@@ -150,10 +150,10 @@ export function fill(text: string, values: Record<string, string | number> = {})
  * page by page as they are translated. `/v2` is the version 2 beta's page,
  * and beside it its joke edition, which alone is out of the index and the sitemap.
  */
-const EVERY_LANGUAGE = new Set(['/', '/updates', '/support', '/v2', V2_ALT_PATH, '/plugins'])
+const EVERY_LANGUAGE = new Set(['/', '/updates', '/guides', '/support', '/v2', V2_ALT_PATH, '/plugins'])
 /** A listed plugin's page and its `/install` are among them too: the catalog is the same in every language. The plugin documentation
     (`/plugins/docs`, src/plugin-docs.ts) is not: it is in English only. */
-const everyLanguage = (path: string): boolean => EVERY_LANGUAGE.has(path) || (/^\/plugins\/(?!docs(?:\/|$))[a-z0-9.-]+(?:\/install)?$/.test(path))
+export const everyLanguage = (path: string): boolean => EVERY_LANGUAGE.has(path) || (/^\/plugins\/(?!docs(?:\/|$))[a-z0-9.-]+(?:\/install)?$/.test(path))
 
 /*
   Which guides are translated, known without loading one: a translation is the

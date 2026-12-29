@@ -1,0 +1,91 @@
+---
+title: "Windows 和 Mac 上的 Jellyfin 客户端：浏览器、应用还是播放器"
+description: "在电脑上观看自己 Jellyfin 服务器的三种方式：浏览器、Jellyfin Desktop，以及 Frame Player 2 的插件。哪些内容无需转码即可直接播放。也包括 Plex。"
+heading: "Windows 和 Mac 上的 Jellyfin 客户端"
+lede: "在电脑上，用浏览器访问 Jellyfin 服务器最省事，但也最容易让服务器转码。自带解码器的客户端可以直接播放原文件。一个是项目自己的 Jellyfin Desktop，另一个是在 Frame Player 2 里打开你服务器的插件。"
+eyebrow: 指南
+short: "Windows 和 Mac 的 Jellyfin 客户端"
+updated: 2026-12-29
+translated: 2026-12-29
+order: 36
+v2: true
+related:
+  - compare/plex-jellyfin
+  - watch-together
+  - guides/play-mkv-on-mac
+faq:
+  - q: "Jellyfin Media Player 和 Jellyfin Desktop 是同一个应用吗？"
+    a: "是。项目在 2.0 版将它改名。Jellyfin Media Player 的设置不会迁移，需要重新添加服务器。"
+  - q: "还需要 Jellyfin 服务器吗？"
+    a: "需要。这里的每个客户端，包括这个插件，显示的都是一台已在运行的服务器上的媒体库。如果电影就在这台电脑上，就不需要服务器，直接打开文件即可。"
+  - q: "插件能用于 Frame Player 1 吗？"
+    a: "不能，插件需要 Frame Player 2，它目前是测试版。它与第 1 版并存安装，不会取代第 1 版。"
+  - q: "观看进度会同步到其他设备吗？"
+    a: "会。播放时插件会向服务器报告进度，所以电视或手机可以从同一位置继续播放；已观看标记也保存在服务器上。"
+  - q: "有 Plex 客户端吗？"
+    a: "有，是另一个插件，叫 Frame Player for Plex。它通过在 plex.tv/link 输入代码登录，因此看不到你的密码。和 Jellyfin 插件一样，它也是非官方的。"
+---
+
+import Note from '../../../../components/prose/Note.astro'
+import Try from '../../../../components/prose/Try.astro'
+
+**简单来说**：只是偶尔看看，而且服务器有足够的性能转码，用浏览器；想要完整的 Jellyfin 界面，包括音乐、电视直播和服务器设置，用 Jellyfin Desktop；想在一个什么都能打开的视频播放器里看自己的电影和剧集，用 [Frame Player 2](/zh/v2) 的 [Jellyfin 插件](/zh/plugins/frameplayer.jellyfin)。
+
+## 三种方式对比
+
+| | 浏览器 | Jellyfin Desktop | Frame Player 2 加插件 |
+|---|---|---|---|
+| 由什么播放影片 | 浏览器 | 应用内的 mpv | 播放器内的 mpv |
+| MKV、DTS、ASS 和 PGS 字幕 | 取决于浏览器，常由服务器转码 | 通常直接播放 | 通常直接播放 |
+| 电影和剧集 | 有 | 有 | 有 |
+| 音乐、电视直播、服务器设置 | 有 | 有 | 无 |
+| 媒体库以外的文件、链接、种子 | 不支持 | 不支持 | 支持 |
+| Windows 和 Mac 版本 | 无需安装 | 见下文 | Windows 10 和 11（x64），Apple Silicon 上的 macOS 15 及以上 |
+| 开发者 | Jellyfin 项目 | Jellyfin 项目 | 我们；与 Jellyfin 项目无关联 |
+
+<p class="table-note">2026 年 12 月：Jellyfin 插件 0.5.0，在 Jellyfin 12.4 上测试。</p>
+
+## 为什么浏览器会加重服务器负担
+
+浏览器只能播放它有解码器的内容。根据 [Jellyfin 自己的编解码器表](https://jellyfin.org/docs/general/clients/codec-support/)，没有任何浏览器能播放 DTS，服务器也不会向 Firefox 和 Safari 直接发送 MKV。这时服务器会转换音频或重新封装文件，负担不大。真正吃力的是画面：浏览器不支持视频编码，或者字幕必须烧录进画面时，服务器就要边播边把整部影片重新编码，小型 NAS 在 4K 下可能跟不上。
+
+基于 mpv 的客户端几乎都能自己解码，所以服务器通常只需从磁盘读取文件并发送。只有当你为较慢的网络设置了上限，或者文件无法直接播放时，服务器才会转码。
+
+## Jellyfin Desktop：项目自己的客户端
+
+2.0 版之前，它叫 Jellyfin Media Player。它把 Jellyfin 的网页界面放进独立窗口，底层用 mpv 播放，因此服务器的所有功能都在。它的设置与旧应用相互独立，需要重新添加服务器。
+
+<Note>
+  下载时请留意版本。在项目的[发布页面](https://github.com/jellyfin/jellyfin-desktop/releases)上，未标为预发布的最新 Windows 和 Mac 版本仍是 2025 年 3 月的 1.12.0，用的还是旧名称。适用于 Windows 和 Apple Silicon 的 2.1.0 是预发布版（2026 年 12 月）。
+</Note>
+
+## 在 Frame Player 2 中使用 Jellyfin
+
+1. 安装 [Frame Player 2](/zh/v2)，然后打开[插件的安装页面](/zh/plugins/frameplayer.jellyfin/install)。播放器在安装任何内容之前都会先询问：选择**安装并开启**。
+2. 点击开始界面上的插件按钮，输入服务器地址，可以用它在你网络中的名称（`http://nas:8096`），也可以用数字地址（`192.168.1.20:8096`）。播放器会询问是否允许插件连接该地址。
+3. 用 Jellyfin 用户名和密码登录，或者选择**使用快速连接**，在已登录的设备上输入代码。密码不会保留，访问令牌保存在系统的凭据存储中。
+
+登录后可以看到“继续观看”和“接下来播放”，可排序和筛选的媒体库，还有收藏、合集和搜索。在影片页面上，可以在播放前选好版本、音轨和字幕。
+
+- **原文件直接播放**，只要播放器能够解码。插件的**画质**设置是为较慢的网络准备的：超过上限的影片由服务器转码。
+- **整部剧集就是播放队列**，一季接一季，下一集会自动开始，除非你关闭自动播放。
+- **可以跳过片头和片尾**，前提是服务器上有标记，这需要 Jellyfin 10.10 以及服务器端用于检测的插件。没有标记时，播放器会从开放的 AniSkip 和 IntroDB 数据库中查找，查找过程在你的电脑上完成。
+- **一起看**适用于在同一服务器上有账户的人：每个人都通过自己的插件打开影片，房间不会得知服务器地址。
+
+<Try v2>
+  **Frame Player 2 可以打开你的 Jellyfin 服务器**，也能打开你自己的文件、链接和种子。免费开源，适用于 Windows 10 和 11（x64）以及 Apple Silicon 上的 macOS 15 及以上，目前是测试版。
+</Try>
+
+### 插件不做什么
+
+它没有音乐、电视直播和服务器设置，也不会把影片下载保存到电脑：这些请用浏览器或 Jellyfin Desktop。它只连接你输入并允许的地址。
+
+## Plex 呢？
+
+[Frame Player for Plex](/zh/plugins/frameplayer.plex) 为 Plex Media Server 做同样的事：继续观看、媒体库、播放列表、原文件直接播放，进度保存在服务器上。在 plex.tv/link 输入代码登录，然后选择账户中的一台服务器。
+
+它不包含音乐、照片、电视直播和 Plex 自己的免费影片，也不能切换 Plex Home 的用户。出门在外时播放可能需要 Plex 的付费方案：如果服务器拒绝，插件会显示服务器的答复，不会另寻办法绕过。Plex 也有自己的桌面应用，同样用 mpv 播放，需要这些功能时请用它。
+
+## 如果你还没有服务器
+
+当几个人或几块屏幕共用一个媒体库时，服务器才值得搭建。如果影片就在这台电脑上，或者在它能打开的网络文件夹里，一个播放器就够了：[Plex、Jellyfin，还是一个播放器就够？](/zh/compare/plex-jellyfin)专门讨论了这个选择。

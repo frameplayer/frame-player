@@ -86,7 +86,8 @@ const schema: Record<string, unknown>[] = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Frame Player', item: home },
-      { '@type': 'ListItem', position: 2, name: d.short, item: url },
+      { '@type': 'ListItem', position: 2, name: s.guides.h, item: new URL(href('/guides'), Astro.site).href },
+      { '@type': 'ListItem', position: 3, name: d.short, item: url },
     ],
   },
 ]
@@ -129,14 +130,14 @@ if (d.faq.length > 0) {
   os={os}
 >
   <Icons />
-  <Nav />
+  <Nav v2={d.v2} />
   <main id="top">
     <article>
       <header class="art-head">
         <div class="hero-light" aria-hidden="true"></div>
         <div class="wrap art-head-in">
           <nav class="crumbs" aria-label={s.article.breadcrumb}>
-            <a href={href('/')}>Frame Player</a><span class="slash" aria-hidden="true">/</span><span aria-current="page">{d.short}</span>
+            <a href={href('/')}>Frame Player</a><span class="slash" aria-hidden="true">/</span><a href={href('/guides')}><T s={s.guides.h} /></a><span class="slash" aria-hidden="true">/</span><span aria-current="page">{d.short}</span>
           </nav>
           <h1>{d.heading}</h1>
           <p class="lede">{d.lede}</p>
@@ -177,7 +178,7 @@ if (d.faq.length > 0) {
     )}
 
     <div id="download">
-      <FinalCta />
+      <FinalCta v2={d.v2} />
     </div>
   </main>
   <Footer />

@@ -4,6 +4,7 @@ import { listedPlugins } from '../plugins.ts'
 import { DOCS, docPath } from '../plugin-docs.ts'
 import { LOCALE_META, alternatesOf, multilingual, type Locale } from '../i18n/index.ts'
 import { englishPages, pageIn } from '../i18n/pages.ts'
+import { guidesUpdated } from '../guides.ts'
 import { V2_UPDATED } from '../v2-md.ts'
 
 /*
@@ -19,6 +20,8 @@ import { V2_UPDATED } from '../v2-md.ts'
   links in the page's head, which a crawler reads without fetching the page.
 */
 export const GET: APIRoute = async ({ site }) => {
+  const listed = new Map<Locale, Date>()
+  for (const l of Object.keys(alternatesOf('/guides')) as Locale[]) listed.set(l, await guidesUpdated(l))
   /* By the English page: `url` writes each of its languages. */
   const pages = await englishPages()
   // The home page and `/updates` both show the last releases, so a release is what changes them.
@@ -46,6 +49,7 @@ export const GET: APIRoute = async ({ site }) => {
 ${[
   url('/', () => (latest ? lastmod(latest.data.date) : '')),
   url('/updates', () => (latest ? lastmod(latest.data.date) : '')),
+  url('/guides', (l) => lastmod(listed.get(l)!)),
   url('/v2', () => lastmod(V2_UPDATED)),
   url('/plugins'),
   ...(await listedPlugins()).map((p) => url(`/plugins/${p.id}`)),

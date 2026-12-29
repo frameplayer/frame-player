@@ -332,8 +332,14 @@ A new page is the file and nothing else. The frontmatter is checked by
 `src/content.config.ts` (title, description, heading, lede, eyebrow, the short
 name used in links, `related`, `faq`); `[...slug].astro` renders it in
 `layouts/Article.astro`, which adds the breadcrumbs, the questions, "Read next",
-the download block and the structured data; the footer and the sitemap list it
+the download block and the structured data; `/guides` and the sitemap list it
 by themselves. A `related` entry that names no page fails the build.
+
+`/guides` (`views/Guides.astro`, `src/guides.ts`) lists every page by topic: the
+English page's `topic`, one of `src/topics.ts`, without which the build fails.
+The footer names only the system pages and the main features and leads there for
+the rest. `v2: true`, in every language of a page, marks it as one about version 2:
+its header and closing block then hand out the beta.
 
 What a page can put in its text, from `src/components/prose/`:
 
@@ -341,6 +347,7 @@ What a page can put in its text, from `src/components/prose/`:
 |---|---|
 | `<Mock kind>` | One of the home page's own mocks, from `src/components/mocks/` — the same components the sections use. `torrent`, `cast`, `room`, `subs` and `picture` are the sections' own; `playing`, `preview` and `audio` are the hero's player window (`PlayerMock`) showing one thing each: a torrent's readout, a hover preview, the audio menu. `upscale` is the picture panel's upscaling row stepped through its modes (`UpscaleMock`); `mini` is a whole desktop with the mini player dragged to its edges (`MiniMock`). A guide shows the player as a mock, never as a screenshot, so every picture of it on the site is the same drawing |
 | `<Note>` | An aside with an accent rule |
+| `<Try only? v2?>` | What the player does about the page's problem, with its download buttons; `only` keeps one system's, `v2` hands out version 2's beta |
 | `<PieceMap>` | The torrent piece diagram |
 
 Markdown tables get readable column widths and scroll sideways when that is wider than the column, with a fade on the side that has more and a thin bar under it (`scripts/pan.ts`, the same arrangement as the architecture figure on risen.dev). Anything wider
@@ -432,7 +439,7 @@ worker's address.
 
 Clicks are counted as events, through `data-rybbit-event` attributes:
 `download` (with the `platform` of the installer and the `place` of the button: `nav`, `hero`, `guide`, `final`),
-`download_v2` (the same for the beta page), `open_v2` (the home page's ways to
+`download_v2` (the same for the beta: its page, and `nav`, `guide` and `final` on a guide about version 2), `open_v2` (the home page's ways to
 that page: `hero`, `banner`, `footer`), `open_discord` (the links to `/discord`), `open_github` (the star count and the requests
 for a star: `nav`, `final`, `sky`, `download`) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
 so a new download button carries the same attributes, and renaming one means
