@@ -109,6 +109,7 @@ libplacebo_patches=(
 ffmpeg_patches=(
   "$repo_root"/src-skathi/patches/ffmpeg-libdav1d-skip-frame.diff
   "$repo_root"/src-skathi/patches/ffmpeg-hevc-hwaccel-no-mvf.diff
+  "$repo_root"/src-skathi/patches/ffmpeg-videotoolbox-async.diff
 )
 
 case "$(uname -m)" in

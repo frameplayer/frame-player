@@ -33,6 +33,7 @@ on:
       - 'src-skathi/patches/libplacebo-*.diff'
       - 'src-skathi/patches/ffmpeg-libdav1d-skip-frame.diff'
       - 'src-skathi/patches/ffmpeg-hevc-hwaccel-no-mvf.diff'
+      - 'src-skathi/patches/ffmpeg-videotoolbox-async.diff'
       - 'src-skathi/scripts/libs-v2.mjs'
       - 'src-skathi/scripts/libmpv-smoke.py'
       - '.github/workflows/macos-libs-v2.yml'
