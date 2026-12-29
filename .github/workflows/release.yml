@@ -140,6 +140,7 @@ jobs:
         if: matrix.arch != 'arm64'
         uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
+          proto-version: '0.65.2'
           # Node and bun at exactly the versions `.prototools` pins — the file
           # proto reads on a developer's machine, so CI cannot drift from it.
           auto-install: true
