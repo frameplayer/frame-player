@@ -672,10 +672,9 @@ function renderV2() {
   w('Windows set from the sources `src-skathi/patches/windows-libmpv.txt` and');
   w('`src-skathi/patches/windows/libs.lock` pin.');
   w();
-  w('**Modifications to mpv, libplacebo and FFmpeg.** mpv is built from');
-  w('the head of its pull request #18845 with patches of ours, and libplacebo on macOS');
-  w('with one; FFmpeg is built with one change to a source file, and on Windows its meson');
-  w('build is given three changes to its build file. All of them are published in');
+  w('**Modifications to mpv, libplacebo and FFmpeg.** mpv, libplacebo');
+  w('and FFmpeg are built with patches of ours: changes to their source files and, on');
+  w('Windows, to the build files of FFmpeg\'s meson port. All of them are published in');
   w('`src-skathi/patches/` of the repository:');
   w();
   for (const x of spec.patches) {

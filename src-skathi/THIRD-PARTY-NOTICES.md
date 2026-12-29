@@ -22,10 +22,9 @@ configure flags, and `src-skathi/scripts/build-windows-libs.ps1` builds the
 Windows set from the sources `src-skathi/patches/windows-libmpv.txt` and
 `src-skathi/patches/windows/libs.lock` pin.
 
-**Modifications to mpv, libplacebo and FFmpeg.** mpv is built from
-the head of its pull request #18845 with patches of ours, and libplacebo on macOS
-with one; FFmpeg is built with one change to a source file, and on Windows its meson
-build is given three changes to its build file. All of them are published in
+**Modifications to mpv, libplacebo and FFmpeg.** mpv, libplacebo
+and FFmpeg are built with patches of ours: changes to their source files and, on
+Windows, to the build files of FFmpeg's meson port. All of them are published in
 `src-skathi/patches/` of the repository:
 
 - `mpv-vulkan-render-api.diff` (macOS), against mpv master at 58b912f0c0eeb94e29d81883a1859aa8f42feeaf (v0.42.0-319-g58b912f0c); scripts/build-macos-libs-v2.sh applies it. Adds MPV_RENDER_API_TYPE_VULKAN to the render API (include/mpv/render_vk.h, video/out/vulkan/libmpv_vk.c): mpv renders with the gpu-next renderer into Vulkan images the host application owns, on MoltenVK. It also adds an overlay target, so that subtitles and the OSD can be drawn apart from the picture, and a picture layout in which the whole of the element's layout is scaled to the picture image. Files changed: `include/mpv/render_vk.h`, `meson.build`, `video/out/gpu/libmpv_gpu.c`, `video/out/gpu/libmpv_gpu.h`, `video/out/gpu_next/context.c`, `video/out/gpu_next/libmpv_gpu_next.c`, `video/out/gpu_next/video.c`, `video/out/gpu_next/video.h`, `video/out/vulkan/libmpv_vk.c`.
