@@ -84,12 +84,15 @@ Measured on an M3 Max (macOS 26.5), an offscreen harness that drives the Vulkan 
 | 4K 30 fps HEVC, HDR10 | 4.84–4.95 M | 3.31–3.32 M |
 | 1080p 30 fps H.264 | 4.08–4.11 M | 2.67–2.68 M |
 
-Memory does not change. The passes of a frame share memory for their vertices, so the change was
-checked for passes drawn with each other's: a still 1080p
-picture enlarged to 5120×2880 with a line of text over it, 18,000 frames at 30 fps, every eighth row
-of each frame compared with the first: none differed. On Windows
-only the timers go (D3D11 has no command buffers of its own here), and their cost there is not
-measured.
+In the player itself, a 4K HDR10 film with subtitles in a 1136×639 window, the whole process: 272–275
+million instructions a second before, 200–208 with both. Memory does not change.
+
+Each pass has its vertices in a buffer that is given back when its command has finished, so a buffer
+given back early draws one pass with another's vertices. Checked with a still 1080p picture enlarged to
+5120×2880 with a line of text over it, every eighth row of each frame compared with the first: none of
+18,000 frames at 30 fps differed. The same check with vertex buffers given back at once, on purpose,
+found 297 frames of 300. On Windows only the timers go (the batch is Vulkan's), and what that saves
+there is not measured.
 
 `libplacebo-vulkan-frame-batch.diff` depends on libplacebo reading the driver of an imported
 device (its `317e7fd1`, in the pin): that is what makes it wait on a fence per command on MoltenVK,

@@ -4,4 +4,4 @@
 
 Playback asks less of the processor
 
-Showing a film takes about a third less work from the processor on a Mac, which helps the battery most, and 4K HEVC films decoded by the graphics hardware take about 60 MB less memory.
+While a film plays on a Mac, the player asks about a quarter less of the processor, which helps the battery most. On both systems, 4K HEVC films decoded by the graphics hardware take about 60 MB less memory.
