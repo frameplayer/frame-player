@@ -1,0 +1,504 @@
+diff --git a/libavcodec/avcodec.h b/libavcodec/avcodec.h
+index bb654ec..38c0836 100644
+--- a/libavcodec/avcodec.h
++++ b/libavcodec/avcodec.h
+@@ -2050,6 +2050,18 @@ typedef struct AVHWAccel {
+  */
+ #define AV_HWACCEL_FLAG_UNSAFE_OUTPUT (1 << 3)
+ 
++/**
++ * Let the hardware work on several frames at once: a frame is waited for when
++ * the decoder outputs it, not when its packet is decoded. An error of the
++ * hardware is then returned in place of the frame it belongs to.
++ *
++ * How many frames are under way follows from the decoder's own delay, which is
++ * its reordering and its frame threads.
++ *
++ * @note Only VideoToolbox obeys this flag; the others ignore it.
++ */
++#define AV_HWACCEL_FLAG_ASYNC (1 << 4)
++
+ /**
+  * @}
+  */
+diff --git a/libavcodec/options_table.h b/libavcodec/options_table.h
+index 862b450..63b07f9 100644
+--- a/libavcodec/options_table.h
++++ b/libavcodec/options_table.h
+@@ -413,6 +413,7 @@ static const AVOption avcodec_options[] = {
+ {"allow_high_depth", "allow to output YUV pixel formats with a different chroma sampling than 4:2:0 and/or other than 8 bits per component", 0, AV_OPT_TYPE_CONST, {.i64 = AV_HWACCEL_FLAG_ALLOW_HIGH_DEPTH }, INT_MIN, INT_MAX, V | D, .unit = "hwaccel_flags"},
+ {"allow_profile_mismatch", "attempt to decode anyway if HW accelerated decoder's supported profiles do not exactly match the stream", 0, AV_OPT_TYPE_CONST, {.i64 = AV_HWACCEL_FLAG_ALLOW_PROFILE_MISMATCH }, INT_MIN, INT_MAX, V | D, .unit = "hwaccel_flags"},
+ {"unsafe_output", "allow potentially unsafe hwaccel frame output that might require special care to process successfully", 0, AV_OPT_TYPE_CONST, {.i64 = AV_HWACCEL_FLAG_UNSAFE_OUTPUT }, INT_MIN, INT_MAX, V | D, .unit = "hwaccel_flags"},
++{"async", "let the hardware decode several frames at once", 0, AV_OPT_TYPE_CONST, {.i64 = AV_HWACCEL_FLAG_ASYNC }, INT_MIN, INT_MAX, V | D, .unit = "hwaccel_flags"},
+ {"extra_hw_frames", "Number of extra hardware frames to allocate for the user", OFFSET(extra_hw_frames), AV_OPT_TYPE_INT, { .i64 = -1 }, -1, INT_MAX, V|D },
+ {"discard_damaged_percentage", "Percentage of damaged samples to discard a frame", OFFSET(discard_damaged_percentage), AV_OPT_TYPE_INT, {.i64 = 95 }, 0, 100, V|D },
+ {"side_data_prefer_packet", "Comma-separated list of side data types for which user-supplied (container) data is preferred over coded bytestream",
+diff --git a/libavcodec/videotoolbox.c b/libavcodec/videotoolbox.c
+index 8df8a32..126d314 100644
+--- a/libavcodec/videotoolbox.c
++++ b/libavcodec/videotoolbox.c
+@@ -26,11 +26,13 @@
+ #include "libavutil/attributes.h"
+ #include "libavutil/hwcontext_videotoolbox.h"
+ #include "libavutil/mem.h"
++#include "libavutil/refstruct.h"
+ #include "vt_internal.h"
+ #include "libavutil/avutil.h"
+ #include "libavutil/hwcontext.h"
+ #include "libavutil/pixdesc.h"
+ #include "bytestream.h"
++#include "codec_desc.h"
+ #include "decode.h"
+ #include "internal.h"
+ #include "h264dec.h"
+@@ -67,13 +69,27 @@ enum { kCMVideoCodecType_AV1 = 'av01' };
+ typedef struct VTHWFrame {
+     CVPixelBufferRef pixbuf;
+     AVBufferRef *hw_frames_ctx;
++
++    // Set while VideoToolbox works on the frame asynchronously; the fields
++    // above and "pending" are then guarded by async->mutex.
++    VTAsync *async;
++    bool pending;
++    OSStatus status;
+ } VTHWFrame;
+ 
++// A bound on the frames under way for streams that decode without output.
++#define VIDEOTOOLBOX_MAX_IN_FLIGHT 16
++
++static int videotoolbox_update_frames_ctx(AVBufferRef **cached,
++                                          VTHWFrame *ref,
++                                          enum AVColorRange color_range);
++
+ static void videotoolbox_buffer_release(void *opaque, uint8_t *data)
+ {
+     VTHWFrame *ref = (VTHWFrame *)data;
+     av_buffer_unref(&ref->hw_frames_ctx);
+     CVPixelBufferRelease(ref->pixbuf);
++    av_refstruct_unref(&ref->async);
+ 
+     av_free(data);
+ }
+@@ -123,6 +139,24 @@ static int videotoolbox_postproc_frame(void *avctx, AVFrame *frame)
+     int ret;
+     VTHWFrame *ref = (VTHWFrame *)frame->buf[0]->data;
+ 
++    if (ref->async) {
++        VTAsync *async = ref->async;
++
++        ret = 0;
++        pthread_mutex_lock(&async->mutex);
++        while (ref->pending)
++            pthread_cond_wait(&async->cond, &async->mutex);
++        if (!ref->pixbuf)
++            av_log(avctx, ref->status ? AV_LOG_WARNING : AV_LOG_DEBUG,
++                   "vt decoder cb: output image buffer is null: %i\n", (int)ref->status);
++        else if (!ref->hw_frames_ctx)
++            ret = videotoolbox_update_frames_ctx(&async->cached_hw_frames_ctx, ref,
++                                                 frame->color_range);
++        pthread_mutex_unlock(&async->mutex);
++        if (ret < 0)
++            return ret;
++    }
++
+     if (!ref->pixbuf) {
+         av_log(avctx, AV_LOG_ERROR, "No frame decoded?\n");
+         av_frame_unref(frame);
+@@ -516,6 +550,8 @@ static void videotoolbox_stop(AVCodecContext *avctx)
+     }
+ 
+     if (videotoolbox->session) {
++        // Every frame under way comes back before its session goes.
++        VTDecompressionSessionWaitForAsynchronousFrames(videotoolbox->session);
+         VTDecompressionSessionInvalidate(videotoolbox->session);
+         CFRelease(videotoolbox->session);
+         videotoolbox->session = NULL;
+@@ -535,43 +571,26 @@ int ff_videotoolbox_uninit(AVCodecContext *avctx)
+     if (vtctx->vt_ctx)
+         videotoolbox_stop(avctx);
+ 
++    av_refstruct_unref(&vtctx->async);
+     av_buffer_unref(&vtctx->cached_hw_frames_ctx);
+     av_freep(&vtctx->vt_ctx);
+ 
+     return 0;
+ }
+ 
+-static int videotoolbox_buffer_create(AVCodecContext *avctx, AVFrame *frame)
++// Gives the frame a frames context that matches its pixel buffer.
++static int videotoolbox_update_frames_ctx(AVBufferRef **cached,
++                                          VTHWFrame *ref,
++                                          enum AVColorRange color_range)
+ {
+-    VTContext *vtctx = avctx->internal->hwaccel_priv_data;
+-    CVPixelBufferRef pixbuf = (CVPixelBufferRef)vtctx->frame;
++    CVPixelBufferRef pixbuf = ref->pixbuf;
+     OSType pixel_format = CVPixelBufferGetPixelFormatType(pixbuf);
+     enum AVPixelFormat sw_format = av_map_videotoolbox_format_to_pixfmt(pixel_format);
+     int width = CVPixelBufferGetWidth(pixbuf);
+     int height = CVPixelBufferGetHeight(pixbuf);
+-    AVHWFramesContext *cached_frames;
+-    VTHWFrame *ref;
++    AVHWFramesContext *cached_frames = (AVHWFramesContext*)(*cached)->data;
+     int ret;
+ 
+-    if (!frame->buf[0] || frame->data[3]) {
+-        av_log(avctx, AV_LOG_ERROR, "videotoolbox: invalid state\n");
+-        av_frame_unref(frame);
+-        return AVERROR_EXTERNAL;
+-    }
+-
+-    ref = (VTHWFrame *)frame->buf[0]->data;
+-
+-    if (ref->pixbuf)
+-        CVPixelBufferRelease(ref->pixbuf);
+-    ref->pixbuf = vtctx->frame;
+-    vtctx->frame = NULL;
+-
+-    // Old API code path.
+-    if (!vtctx->cached_hw_frames_ctx)
+-        return 0;
+-
+-    cached_frames = (AVHWFramesContext*)vtctx->cached_hw_frames_ctx->data;
+-
+     if (cached_frames->sw_format != sw_format ||
+         cached_frames->width != width ||
+         cached_frames->height != height) {
+@@ -587,7 +606,7 @@ static int videotoolbox_buffer_create(AVCodecContext *avctx, AVFrame *frame)
+         hw_frames->width = width;
+         hw_frames->height = height;
+         hw_ctx = hw_frames->hwctx;
+-        hw_ctx->color_range = avctx->color_range;
++        hw_ctx->color_range = color_range;
+ 
+         ret = av_hwframe_ctx_init(hw_frames_ctx);
+         if (ret < 0) {
+@@ -595,18 +614,44 @@ static int videotoolbox_buffer_create(AVCodecContext *avctx, AVFrame *frame)
+             return ret;
+         }
+ 
+-        av_buffer_unref(&vtctx->cached_hw_frames_ctx);
+-        vtctx->cached_hw_frames_ctx = hw_frames_ctx;
++        av_buffer_unref(cached);
++        *cached = hw_frames_ctx;
+     }
+ 
+     av_buffer_unref(&ref->hw_frames_ctx);
+-    ref->hw_frames_ctx = av_buffer_ref(vtctx->cached_hw_frames_ctx);
++    ref->hw_frames_ctx = av_buffer_ref(*cached);
+     if (!ref->hw_frames_ctx)
+         return AVERROR(ENOMEM);
+ 
+     return 0;
+ }
+ 
++static int videotoolbox_buffer_create(AVCodecContext *avctx, AVFrame *frame)
++{
++    VTContext *vtctx = avctx->internal->hwaccel_priv_data;
++    VTHWFrame *ref;
++
++    if (!frame->buf[0] || frame->data[3]) {
++        av_log(avctx, AV_LOG_ERROR, "videotoolbox: invalid state\n");
++        av_frame_unref(frame);
++        return AVERROR_EXTERNAL;
++    }
++
++    ref = (VTHWFrame *)frame->buf[0]->data;
++
++    if (ref->pixbuf)
++        CVPixelBufferRelease(ref->pixbuf);
++    ref->pixbuf = vtctx->frame;
++    vtctx->frame = NULL;
++
++    // Old API code path.
++    if (!vtctx->cached_hw_frames_ctx)
++        return 0;
++
++    return videotoolbox_update_frames_ctx(&vtctx->cached_hw_frames_ctx, ref,
++                                          avctx->color_range);
++}
++
+ static void videotoolbox_write_mp4_descr_length(PutByteContext *pb, int length)
+ {
+     int i;
+@@ -674,7 +719,8 @@ static CFDataRef videotoolbox_esds_extradata_create(AVCodecContext *avctx)
+ 
+ static CMSampleBufferRef videotoolbox_sample_buffer_create(CMFormatDescriptionRef fmt_desc,
+                                                            void *buffer,
+-                                                           int size)
++                                                           int size,
++                                                           bool copy)
+ {
+     OSStatus status;
+     CMBlockBufferRef  block_buf;
+@@ -684,15 +730,18 @@ static CMSampleBufferRef videotoolbox_sample_buffer_create(CMFormatDescriptionRe
+     sample_buf = NULL;
+ 
+     status = CMBlockBufferCreateWithMemoryBlock(kCFAllocatorDefault,// structureAllocator
+-                                                buffer,             // memoryBlock
++                                                copy ? NULL : buffer, // memoryBlock
+                                                 size,               // blockLength
+-                                                kCFAllocatorNull,   // blockAllocator
++                                                copy ? kCFAllocatorDefault : kCFAllocatorNull, // blockAllocator
+                                                 NULL,               // customBlockSource
+                                                 0,                  // offsetToData
+                                                 size,               // dataLength
+-                                                0,                  // flags
++                                                copy ? kCMBlockBufferAssureMemoryNowFlag : 0, // flags
+                                                 &block_buf);
+ 
++    if (!status && copy)
++        status = CMBlockBufferReplaceDataBytes(buffer, block_buf, 0, size);
++
+     if (!status) {
+         status = CMSampleBufferCreate(kCFAllocatorDefault,  // allocator
+                                       block_buf,            // dataBuffer
+@@ -724,6 +773,30 @@ static void videotoolbox_decoder_callback(void *opaque,
+ {
+     VTContext *vtctx = opaque;
+ 
++    if (sourceFrameRefCon) {
++        AVBufferRef *buf = sourceFrameRefCon;
++        VTHWFrame *ref = (VTHWFrame *)buf->data;
++        VTAsync *async = vtctx->async;
++
++        // Not logged here: this may run while the decoder closes, when the
++        // frame thread's context that logctx points to is already freed.
++        pthread_mutex_lock(&async->mutex);
++        if (image_buffer) {
++            CVPixelBufferRelease(ref->pixbuf);
++            ref->pixbuf = CVPixelBufferRetain(image_buffer);
++        } else if (status != -17694) { // see below
++            async->reconfig_needed = true;
++        }
++        ref->status  = status;
++        ref->pending = false;
++        async->in_flight--;
++        pthread_cond_broadcast(&async->cond);
++        pthread_mutex_unlock(&async->mutex);
++
++        av_buffer_unref(&buf);
++        return;
++    }
++
+     if (vtctx->frame) {
+         CVPixelBufferRelease(vtctx->frame);
+         vtctx->frame = NULL;
+@@ -752,7 +825,8 @@ static OSStatus videotoolbox_session_decode_frame(AVCodecContext *avctx)
+ 
+     sample_buf = videotoolbox_sample_buffer_create(videotoolbox->cm_fmt_desc,
+                                                    vtctx->bitstream,
+-                                                   vtctx->bitstream_size);
++                                                   vtctx->bitstream_size,
++                                                   false);
+ 
+     if (!sample_buf)
+         return -1;
+@@ -770,6 +844,61 @@ static OSStatus videotoolbox_session_decode_frame(AVCodecContext *avctx)
+     return status;
+ }
+ 
++// Sends the frame and returns; videotoolbox_postproc_frame() waits for it.
++static OSStatus videotoolbox_session_send_frame(AVCodecContext *avctx, AVFrame *frame)
++{
++    AVVideotoolboxContext *videotoolbox = videotoolbox_get_context(avctx);
++    VTContext *vtctx = avctx->internal->hwaccel_priv_data;
++    VTAsync *async = vtctx->async;
++    VTHWFrame *ref = (VTHWFrame *)frame->buf[0]->data;
++    CMSampleBufferRef sample_buf;
++    AVBufferRef *buf;
++    OSStatus status;
++
++    buf = av_buffer_ref(frame->buf[0]);
++    if (!buf)
++        return -1;
++
++    // The decoder reads the data after this returns, so it gets a copy.
++    sample_buf = videotoolbox_sample_buffer_create(videotoolbox->cm_fmt_desc,
++                                                   vtctx->bitstream,
++                                                   vtctx->bitstream_size,
++                                                   true);
++    if (!sample_buf) {
++        av_buffer_unref(&buf);
++        return -1;
++    }
++
++    pthread_mutex_lock(&async->mutex);
++    // The second field goes after the first one is back: both write one frame.
++    while (ref->pending || async->in_flight >= VIDEOTOOLBOX_MAX_IN_FLIGHT)
++        pthread_cond_wait(&async->cond, &async->mutex);
++    if (!ref->async)
++        ref->async = av_refstruct_ref(async);
++    ref->pending = true;
++    async->in_flight++;
++    pthread_mutex_unlock(&async->mutex);
++
++    status = VTDecompressionSessionDecodeFrame(videotoolbox->session,
++                                               sample_buf,
++                                               kVTDecodeFrame_EnableAsynchronousDecompression,
++                                               buf,     // sourceFrameRefCon
++                                               NULL);   // infoFlagsOut
++    CFRelease(sample_buf);
++
++    // The callback is not called for a frame that was refused.
++    if (status != noErr) {
++        pthread_mutex_lock(&async->mutex);
++        ref->pending = false;
++        async->in_flight--;
++        pthread_cond_broadcast(&async->cond);
++        pthread_mutex_unlock(&async->mutex);
++        av_buffer_unref(&buf);
++    }
++
++    return status;
++}
++
+ static CMVideoFormatDescriptionRef videotoolbox_format_desc_create(CMVideoCodecType codec_type,
+                                                                    CFDictionaryRef decoder_spec,
+                                                                    int width,
+@@ -1059,10 +1188,27 @@ int ff_videotoolbox_common_end_frame(AVCodecContext *avctx, AVFrame *frame)
+     AVVideotoolboxContext *videotoolbox = videotoolbox_get_context(avctx);
+     VTContext *vtctx = avctx->internal->hwaccel_priv_data;
+ 
++    if (vtctx->async) {
++        pthread_mutex_lock(&vtctx->async->mutex);
++        // An error is known before the next keyframe goes out, also after a
++        // seek: a session that has failed fails later frames too, and a new
++        // one costs nothing only where no frame refers to an earlier one.
++        // H.264 flags only an IDR picture here; an open GOP begins with an I one.
++        if ((frame->flags & AV_FRAME_FLAG_KEY || frame->pict_type == AV_PICTURE_TYPE_I) &&
++            !(avctx->codec_descriptor->props & AV_CODEC_PROP_INTRA_ONLY))
++            while (vtctx->async->in_flight)
++                pthread_cond_wait(&vtctx->async->cond, &vtctx->async->mutex);
++        vtctx->reconfig_needed |= vtctx->async->reconfig_needed;
++        pthread_mutex_unlock(&vtctx->async->mutex);
++    }
++
+     if (vtctx->reconfig_needed == true) {
+         vtctx->reconfig_needed = false;
+         av_log(avctx, AV_LOG_VERBOSE, "VideoToolbox decoder needs reconfig, restarting..\n");
+         videotoolbox_stop(avctx);
++        // The frames of the old session are all back.
++        if (vtctx->async)
++            vtctx->async->reconfig_needed = false;
+         if (videotoolbox_start(avctx) != 0) {
+             return AVERROR_EXTERNAL;
+         }
+@@ -1071,7 +1217,10 @@ int ff_videotoolbox_common_end_frame(AVCodecContext *avctx, AVFrame *frame)
+     if (!videotoolbox->session || !vtctx->bitstream || !vtctx->bitstream_size)
+         return AVERROR_INVALIDDATA;
+ 
+-    status = videotoolbox_session_decode_frame(avctx);
++    if (vtctx->async)
++        status = videotoolbox_session_send_frame(avctx, frame);
++    else
++        status = videotoolbox_session_decode_frame(avctx);
+     if (status != noErr) {
+         if (status == kVTVideoDecoderMalfunctionErr || status == kVTInvalidSessionErr)
+             vtctx->reconfig_needed = true;
+@@ -1079,6 +1228,9 @@ int ff_videotoolbox_common_end_frame(AVCodecContext *avctx, AVFrame *frame)
+         return AVERROR_UNKNOWN;
+     }
+ 
++    if (vtctx->async)
++        return 0;
++
+     if (!vtctx->frame)
+         return AVERROR_UNKNOWN;
+ 
+@@ -1284,6 +1436,39 @@ static AVVideotoolboxContext *videotoolbox_alloc_context_with_pix_fmt(enum AVPix
+     return ret;
+ }
+ 
++static void videotoolbox_async_free(AVRefStructOpaque unused, void *obj)
++{
++    VTAsync *async = obj;
++
++    av_buffer_unref(&async->cached_hw_frames_ctx);
++    if (async->ready) {
++        pthread_cond_destroy(&async->cond);
++        pthread_mutex_destroy(&async->mutex);
++    }
++}
++
++static int videotoolbox_async_init(VTContext *vtctx)
++{
++    VTAsync *async = vtctx->async = av_refstruct_alloc_ext(sizeof(*async), 0, NULL,
++                                                           videotoolbox_async_free);
++
++    if (!async)
++        return AVERROR(ENOMEM);
++    if (pthread_mutex_init(&async->mutex, NULL))
++        return AVERROR(ENOMEM);
++    if (pthread_cond_init(&async->cond, NULL)) {
++        pthread_mutex_destroy(&async->mutex);
++        return AVERROR(ENOMEM);
++    }
++    async->ready = true;
++
++    async->cached_hw_frames_ctx = av_buffer_ref(vtctx->cached_hw_frames_ctx);
++    if (!async->cached_hw_frames_ctx)
++        return AVERROR(ENOMEM);
++
++    return 0;
++}
++
+ int ff_videotoolbox_common_init(AVCodecContext *avctx)
+ {
+     VTContext *vtctx = avctx->internal->hwaccel_priv_data;
+@@ -1340,6 +1525,12 @@ int ff_videotoolbox_common_init(AVCodecContext *avctx)
+         goto fail;
+     }
+ 
++    if (avctx->hwaccel_flags & AV_HWACCEL_FLAG_ASYNC) {
++        err = videotoolbox_async_init(vtctx);
++        if (err < 0)
++            goto fail;
++    }
++
+     full_range = avctx->color_range == AVCOL_RANGE_JPEG;
+     vtctx->vt_ctx->cv_pix_fmt_type =
+         av_map_videotoolbox_format_from_pixfmt2(hw_frames->sw_format, full_range);
+diff --git a/libavcodec/vt_internal.h b/libavcodec/vt_internal.h
+index b1eb073..9e97b23 100644
+--- a/libavcodec/vt_internal.h
++++ b/libavcodec/vt_internal.h
+@@ -19,9 +19,28 @@
+ #ifndef AVCODEC_VT_INTERNAL_H
+ #define AVCODEC_VT_INTERNAL_H
+ 
++#include <pthread.h>
++
+ #include "avcodec.h"
+ #include "videotoolbox.h"
+ 
++// Shared by a decoder and the frames it has sent with AV_HWACCEL_FLAG_ASYNC;
++// a frame may outlive the decoder. RefStruct reference.
++typedef struct VTAsync {
++    pthread_mutex_t             mutex;
++    pthread_cond_t              cond;
++    bool                        ready;
++
++    // Frames sent and not yet given back by the VideoToolbox callback.
++    int                         in_flight;
++
++    // The callback asked for a new session.
++    bool                        reconfig_needed;
++
++    // As VTContext.cached_hw_frames_ctx, for the frames completed on output.
++    struct AVBufferRef         *cached_hw_frames_ctx;
++} VTAsync;
++
+ typedef struct VTContext {
+     // The current bitstream buffer.
+     uint8_t                     *bitstream;
+@@ -46,6 +65,9 @@ typedef struct VTContext {
+     uint8_t                     sps[3];
+     bool                        reconfig_needed;
+ 
++    // Non-NULL if frames are decoded asynchronously.
++    VTAsync                    *async;
++
+     void *logctx;
+ } VTContext;
+ 

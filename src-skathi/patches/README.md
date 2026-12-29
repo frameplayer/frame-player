@@ -100,12 +100,13 @@ whose timeline semaphores are reported reached too early (KhronosGroup/MoltenVK#
 
 Drop the first two when libplacebo times passes on request; the third when it batches them.
 
-And two patches to FFmpeg itself, in both sets:
+And three patches to FFmpeg itself, the first two in both sets, the third on macOS:
 
 | Patch | Platform | What it changes |
 |---|---|---|
 | `ffmpeg-libdav1d-skip-frame.diff` | both | The libdav1d wrapper obeys `skip_frame` as it changes during decoding, not only as it was at `avcodec_open2`. 1 file: `libavcodec/libdav1d.c` |
 | `ffmpeg-hevc-hwaccel-no-mvf.diff` | both | The HEVC decoder allocates a frame's table of motion vectors only when it decodes in software. 2 files: `libavcodec/hevc/refs.c`, `libavcodec/hevc/hevcdec.c` |
+| `ffmpeg-videotoolbox-async.diff` | macOS | VideoToolbox works on several frames at once when `hwaccel_flags` has the new `async`, which the player sets. 4 files: `libavcodec/{videotoolbox.c,vt_internal.h,avcodec.h,options_table.h}` |
 
 ### `ffmpeg-libdav1d-skip-frame.diff`, why
 
@@ -164,6 +165,79 @@ Measured on an M3 Max, a 4K HDR10 film in the harness above: the process takes 6
 that is not HEVC, or that is decoded in software, gains nothing.
 
 Drop it when FFmpeg does the same.
+
+### `ffmpeg-videotoolbox-async.diff`, why
+
+FFmpeg sends VideoToolbox a frame and waits for it before it parses the next packet, so the decoder
+stands idle between frames. An exact seek and a step back decode from the previous keyframe, and
+that wait is most of their time. The scrub engine (`../scrub`) covers only local H.264 and HEVC;
+links, torrents, filtered films, VP9 and AV1 go through mpv.
+
+**How it works.** With `AV_HWACCEL_FLAG_ASYNC` a frame is sent with
+`kVTDecodeFrame_EnableAsynchronousDecompression` and waited for in FFmpeg's own hook for that
+(`hwaccel_priv_post_process`), which runs when the frame leaves the decoder. No output is delayed for
+it: the frames under way are those the decoder holds anyway, for reordering and in its frame threads
+(mpv's `hwdec-threads`, 4 by default), and never more than 16.
+
+- The callback runs on VideoToolbox's thread and holds a reference to the frame's buffer, so a flush
+  or a close with frames under way is safe. A session is waited for before it is invalidated.
+- An error comes from `avcodec_receive_frame` in place of its frame, which mpv counts toward its
+  software fallback as it does one from `avcodec_send_packet`. An error of a frame nobody is given
+  (after a seek into the middle of a group) is not reported.
+- Before a keyframe everything under way is waited for, and a session that failed is replaced there,
+  as in the synchronous path. Without this one bad packet before a seek cost the frames after it:
+  VideoToolbox failed frames already queued behind the new keyframe. An I picture counts too: H.264
+  flags only an IDR one at that point, and in an open GOP one bad packet right before the I picture
+  cost the whole group behind it (175 frames of 200 against 198; 199 with the wait). Codecs with
+  keyframes only (ProRes) skip the wait.
+- The callback logs nothing: it may run while the decoder closes, after its frame threads' contexts,
+  the log's among them, are freed. The status is kept with the frame and logged when it is output.
+- The data is copied for each frame, because the decoder reads it after the call returns.
+- A second field waits for the first. That path has not run: an M3 Max refuses a session for
+  interlaced H.264, with the flag or without, and FFmpeg decodes it in software.
+
+**How it is turned on.** `init` in `../src/macos/mpv.rs` sets `vd-lavc-o=hwaccel_flags=+async`, and the
+preview core takes it from there (`preview_host.rs`, `carried`). A viewer's own `vd-lavc-o` replaces it.
+For `ffmpeg` it is `-hwaccel_flags +async`. mpv needs no patch.
+
+Measured on an M3 Max, macOS 26.5, FFmpeg 9.1, mpv at the pin, in an offscreen harness that draws
+through the Vulkan render API: time from the command to the frame on a paused film, 12–14
+`absolute+exact` seeks to random places and as many `frame-back-step`s, medians in ms. Two numbers are
+two runs, in the order off, on, on, off:
+
+| Clip | Seek, off | Seek, on | Step back, off | Step back, on |
+|---|---|---|---|---|
+| H.264 1080p30, keyframe every 2 s | 118, 127 | 49, 49 | 185, 128 | 83, 62 |
+| H.264 1080p30, every 20 s | 605 | 303 | 1964 | 754 |
+| HEVC 2160p30 HDR10, every 2 s | 63, 73 | 39, 40 | 97, 92 | 60, 56 |
+| HEVC 2160p30 HDR10, every 10 s | 156, 206 | 99, 104 | 681, 621 | 308, 305 |
+| VP9 2160p60, every 2 s | 476 | 210, 221 | 790 | 313, 318 |
+| AV1 1080p30, every 5 s | 393 | 216 | 337 | 193 |
+
+Decoding alone (`ffmpeg`, 4 threads): H.264 334 → 769 fps, HEVC 464 → 695, VP9 80 → 170. With one
+thread the reordering alone gives 554, 632 and 85. More than 4 threads add nothing to decoding.
+`hwdec=videotoolbox-copy` gains the same on H.264 (111 → 47 ms). Playing at normal speed costs the
+same: 4.0–4.1 million instructions a frame for H.264 either way, 4.7 against 4.7–4.9 for HEVC, 3.9–4.0
+for VP9; the process's memory is within 10 MB in all of them.
+
+In the player, over HTTP from the same machine (ten exact seeks on a paused film, medians): VP9 2160p60
+546 → 295 ms, HEVC 2160p HDR10 with a keyframe every 10 s 210 → 115, H.264 1080p with one every 20 s
+667 → 221. The exact frame of a hover (`--preview-selftest --playback`, H.264 1080p) 101 → 36 ms. A
+stepping session of the page still decodes in software (`app/src/lib/frame-step.svelte.ts`), so a step
+back there gains nothing from this.
+
+Checked against the synchronous path: `framemd5` equal on H.264 (B-frames, none, open GOP, a change of
+resolution), HEVC, VP9, AV1, ProRes and a cut file; random seeks in libavcodec and in libmpv land on
+the same pictures; no leak and no hang in seeks, flushes and closes with frames under way; no report
+from ThreadSanitizer. In an H.264 file with overwritten bytes 8 more frames came out than without the
+flag, all equal to the undamaged file's, and none fewer.
+
+Not checked: other chips (M1, M2, Intel), macOS 15, sleep with frames under way,
+an hour of playback. A frame VideoToolbox took and never returned would be waited for without end, as
+the synchronous path waits for it.
+
+Drop it when FFmpeg has an asynchronous VideoToolbox of its own (not in its master at the time of
+writing; the one from 2015 on its mailing list was for the API before `hw_device_ctx`).
 
 The macOS build links libplacebo and MoltenVK. `scripts/build-macos-libs-v2.sh` builds this
 libmpv and its whole closure from pinned sources into `src-skathi/lib`, applying the macOS

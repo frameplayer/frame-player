@@ -235,7 +235,9 @@ fn machine() -> String {
         }
         String::from_utf8_lossy(&buf[..len.min(buf.len())]).trim_end_matches('\0').to_string()
     };
-    format!("{gpu} / macOS {} ({})", sysctl(c"kern.osproductversion"), sysctl(c"kern.osversion"))
+    // "async": verdicts measured with a decoder that took one frame at a time (`vd-lavc-o` in mpv.rs) are
+    // not this one's.
+    format!("{gpu} / macOS {} ({}) / async", sysctl(c"kern.osproductversion"), sysctl(c"kern.osversion"))
 }
 
 impl Host {

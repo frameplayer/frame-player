@@ -1830,6 +1830,11 @@ impl Core {
         if !all.iter().any(|(k, _)| k == "load-stats-overlay") {
             all.push(("load-stats-overlay".into(), "no".into()));
         }
+        // VideoToolbox decodes several frames at once (patches/ffmpeg-videotoolbox-async.diff): an exact
+        // seek and a step back decode a whole group of pictures. A viewer's own `vd-lavc-o` replaces it.
+        if !all.iter().any(|(k, _)| k == "vd-lavc-o") {
+            all.push(("vd-lavc-o".into(), "hwaccel_flags=+async".into()));
+        }
         if self.mute {
             for (k, v) in [("ao", "null"), ("mute", "yes")] {
                 all.push((k.into(), v.into()));

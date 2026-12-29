@@ -547,6 +547,14 @@
       "base": "FFmpeg 9.1, after ffmpeg-libdav1d-skip-frame.diff",
       "build": "scripts/build-macos-libs-v2.sh applies it, and src-skathi/scripts/build-windows-libs.ps1",
       "summary": "The HEVC decoder allocates a frame's table of motion vectors only when it decodes in software (libavcodec/hevc/refs.c, hevcdec.c); a hardware decoder never reads it."
+    },
+    {
+      "file": "ffmpeg-videotoolbox-async.diff",
+      "project": "FFmpeg",
+      "platform": "macOS",
+      "base": "FFmpeg 9.1, after the two above",
+      "build": "scripts/build-macos-libs-v2.sh applies it",
+      "summary": "A new value of hwaccel_flags, async: VideoToolbox is given several frames at once and each is waited for when the decoder outputs it, not when its packet is sent (libavcodec/videotoolbox.c, vt_internal.h, avcodec.h, options_table.h). Off unless the flag is set; the player sets it."
     }
   ],
   "buildEdits": [

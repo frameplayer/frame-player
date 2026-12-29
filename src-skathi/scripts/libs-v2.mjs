@@ -51,6 +51,7 @@ const SETS = {
       readFileSync(join(skathi, 'patches/libplacebo-vulkan-frame-batch.diff')),
       readFileSync(join(skathi, 'patches/ffmpeg-libdav1d-skip-frame.diff')),
       readFileSync(join(skathi, 'patches/ffmpeg-hevc-hwaccel-no-mvf.diff')),
+      readFileSync(join(skathi, 'patches/ffmpeg-videotoolbox-async.diff')),
     ],
     dirs: ['lib', 'ffmpeg-macos'],
     marker: 'lib/libmpv.dylib',
