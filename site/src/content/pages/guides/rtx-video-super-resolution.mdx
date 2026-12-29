@@ -19,7 +19,7 @@ faq:
   - q: "Does it work in VLC?"
     a: "Yes, on Windows, from VLC 3.0.19. In all settings open Video, Output modules, Direct3D11 and set Video Upscaling Mode to Super Resolution. Super Resolution has to be on in the NVIDIA app as well."
   - q: "Why does nothing change when I turn it on?"
-    a: "Usually one of four things: the player does not ask for it, the switch in the NVIDIA app is off, the picture is not being enlarged (1080p on a 1080p screen), or the source is outside what the driver takes, such as 4K."
+    a: "Usually one of four things: the player does not ask for it, the switch in the NVIDIA app is off, there is nothing to enlarge (1080p on a 1080p screen, where the driver at most cleans up compression), or the source is outside what the driver takes, such as 4K."
   - q: "Can a 1080p film be upscaled to 4K?"
     a: "Yes, that is the case it suits best. On an RTX 5080, 1080p at 24 frames a second to 4K took 16 % of the card's 3D engine and 27 W."
   - q: "Is RTX Video HDR the same thing?"
@@ -30,8 +30,7 @@ import Note from '../../../components/prose/Note.astro'
 import Try from '../../../components/prose/Try.astro'
 
 You need three things: an RTX card, the feature switched on in the NVIDIA app, and **a
-player that asks the driver for it**. Chrome and Edge ask by themselves, which is why it seems to
-work only on YouTube. For a file on your disk the player has to be set up.
+player that asks the driver for it**. Chrome and Edge normally ask by themselves, which is why it seems to work only on YouTube. For a file on your disk the player has to be set up.
 
 ## 1. Switch it on in the driver
 
@@ -47,9 +46,9 @@ It is one switch for every program.
 |---|---|
 | **VLC** 3.0.19 or later | Tools → Preferences, show **All** settings → Video → Output modules → Direct3D11 → **Video Upscaling Mode**: Super Resolution |
 | **mpv** | `vf=d3d11vpp=scaling-mode=nvidia:scale=2` in mpv.conf |
-| **MPC-BE** with MPC Video Renderer | The renderer's properties → **Request Super Resolution** |
+| **MPC-BE** with MPC Video Renderer (x64) | The renderer's properties: Direct3D 11 and **Use for resizing** on, then **Request Super Resolution** → up to 1440p |
 | **Frame Player 2** | Right-click the picture → **Picture** → Upscaling → **RTX** |
-| **Chrome, Edge** | Nothing to set |
+| **Chrome, Edge** | Usually nothing. In Edge, turn off Microsoft's own video enhancement if it takes over |
 
 <p class="table-note">December 2026. VLC by its 3.0 source and release notes, mpv by the 0.42 manual, MPC Video Renderer by its source.</p>
 
@@ -68,8 +67,8 @@ vf=d3d11vpp=scaling-mode=nvidia:scale=2
 every file, a 4K film included, so put them in a profile if you watch both.
 
 **Frame Player 2** works the factor out for each file and shows the choice only on a computer that
-has the feature. If it is off in the NVIDIA app, the menu says so and has a **Turn on** button: it flips the same switch, at once, for every program. The
-button is not offered on a computer with two NVIDIA cards.
+has the feature. If it is off in the NVIDIA app, the menu says so and, where the driver lets it, has a **Turn on** button: it flips the same switch, at once, for every program. Where
+it cannot, with two NVIDIA cards for one, the menu says where the switch is.
 
 <Try only="windows" v2>
   **Frame Player 2 has RTX in its Picture menu**, kept for one file or the whole playlist, and says when the driver is not
@@ -78,29 +77,28 @@ button is not offered on a computer with two NVIDIA cards.
 
 ## When the driver does nothing
 
-What we found on an RTX 5080 with driver 621.47, passing it sources of different sizes:
+What we found on an RTX 5080, passing it sources of different sizes:
 
 - **Height from about 310 to 1440 lines, and no wider than 2560.** Outside that the
-  picture comes back as it was. A 4K film is left alone, and so is a 240p clip.
-- **Only when the picture is enlarged.** A 1080p film on a 1080p screen, or in a small window on a large
-  one, gives it nothing to enlarge.
+  driver enlarges plainly. A 4K film gets nothing from it, and neither does a 240p clip. Frame Player 2 asks for it from 320 lines.
+- **A screen larger than the film.** For 1080p on a 1080p screen there is nothing to enlarge. Since version 1.5 the driver can also clean up
+  compression at the video's own size, in programs that ask for that; Frame Player 2 asks only when the screen is at least a quarter larger than the picture.
 - **SDR.** Frame Player 2 asks for it for SDR video only: in our tests HDR10 through the same path gave wrong colors. Other players differ; MPC
   Video Renderer allows it with HDR from driver 572.
 
 The driver also answers "success" when the feature is switched off, so a player that reports it as on may simply be
 repeating that. Frame Player 2 puts a test picture through and looks at what comes out.
 
-**To check any player yourself**, play a 720p or 1080p film in full screen on a larger display and watch the graphics
-card in Task Manager while you turn Super Resolution off and on in the NVIDIA app. The load should
-change. If it does not, the player is not asking for it.
+**To check any player yourself**, play a 720p or 1080p film in full screen on a larger display and look at the status in the NVIDIA app, under
+**System → Video**: it shows whether the feature is active now. After changing the switch, start the film again, because a player may keep the old setting until then. On a
+laptop with two graphics chips, make sure the player runs on the NVIDIA one.
 
 ## What it costs
 
 Going from 1080p at 24 frames a second to 4K took **16 % of an RTX 5080's 3D engine and 27 W**. That is one card, a fast one; we
 have not measured the others. On a laptop those watts come out of the battery.
 
-Super Resolution also sharpens what you would rather not see: film grain, and the blocks of a badly
-compressed file. If that is distracting, try a lower level in the NVIDIA app.
+Super Resolution also sharpens film grain and noise along with the picture. If that is distracting, try a lower level in the NVIDIA app.
 
 ## RTX Video HDR is another switch
 

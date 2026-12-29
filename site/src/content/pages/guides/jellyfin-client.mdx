@@ -39,11 +39,11 @@ your films and series in a video player that also opens everything else.
 | | Browser | Jellyfin Desktop | Frame Player 2 with the plugin |
 |---|---|---|---|
 | What plays the film | The browser | mpv, inside the app | mpv, inside the player |
-| MKV, DTS, ASS and PGS subtitles | Depends on the browser; often converted by the server | As they are | As they are |
+| MKV, DTS, ASS and PGS subtitles | Depends on the browser; often converted by the server | Usually as they are | Usually as they are |
 | Films and series | Yes | Yes | Yes |
 | Music, live TV, server settings | Yes | Yes | No |
 | Files outside the library, links, torrents | No | No | Yes |
-| Windows and Mac builds | Nothing to install | See below | Windows 10 and 11, Mac with Apple silicon |
+| Windows and Mac builds | Nothing to install | See below | Windows 10 and 11 (x64), macOS 15 or later on Apple silicon |
 | Made by | The Jellyfin project | The Jellyfin project | Us; not affiliated with Jellyfin |
 
 <p class="table-note">December 2026: Jellyfin plugin 0.5.0, tested on Jellyfin 12.4.</p>
@@ -52,12 +52,12 @@ your films and series in a video player that also opens everything else.
 
 A browser plays only what it has decoders for. By
 [Jellyfin's own codec table](https://jellyfin.org/docs/general/clients/codec-support/)
-no browser plays DTS, Firefox and Safari do not open MKV, and ASS and PGS subtitles often
-have to be burned into the picture. The server then converts the film while you watch: its processor or graphics card is busy,
-and a small NAS may not keep up with 4K.
+no browser plays DTS, and Firefox and Safari do not get MKV. For those the server converts the sound or repackages the
+file, which is light work. The heavy case is the picture: a video codec the browser lacks, or subtitles that have to be burned in,
+makes the server encode the whole film again while you watch, and a small NAS may not keep up with that in 4K.
 
-A client built on mpv decodes all of that itself, so the server only has to read the file from its disk
-and send it. Conversion is then left for one case: a connection too slow for the original.
+A client built on mpv decodes nearly all of that itself, so usually the server only reads the file from its disk
+and sends it. It still converts when you set a limit for a slow connection, or when a file did not play as it is.
 
 ## Jellyfin Desktop, the project's own
 
@@ -86,7 +86,7 @@ you choose the version, the soundtrack and the subtitles before it starts.
 
 - **The file plays as it is** whenever the player can decode it. The plugin's **Quality** setting is for a slow
   connection: a film heavier than the limit is converted by the server.
-- **A whole series is the queue**, and the next episode starts by itself.
+- **The whole series is the queue**, season after season, and the next episode starts by itself unless you turn that off.
 - **Openings and credits can be skipped** where the server has them marked, which needs Jellyfin 10.10 and a plugin on the server that
   finds them. Where it does not, the player looks in the open AniSkip and IntroDB databases, on your
   computer.
@@ -94,8 +94,7 @@ you choose the version, the soundtrack and the subtitles before it starts.
   the room is never told the server's address.
 
 <Try v2>
-  **Frame Player 2 opens your Jellyfin server beside your own files**, links and torrents. It is free and open source, for
-  Windows 10 and 11 and for Macs with Apple silicon, and is in beta.
+  **Frame Player 2 opens your Jellyfin server beside your own files**, links and torrents. It is free and open source, for Windows 10 and 11 (x64) and for macOS 15 or later on Apple silicon, and is in beta.
 </Try>
 
 ### What the plugin does not do

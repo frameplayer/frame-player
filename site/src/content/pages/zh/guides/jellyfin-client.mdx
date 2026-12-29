@@ -36,20 +36,20 @@ import Try from '../../../../components/prose/Try.astro'
 | | 浏览器 | Jellyfin Desktop | Frame Player 2 加插件 |
 |---|---|---|---|
 | 由什么播放影片 | 浏览器 | 应用内的 mpv | 播放器内的 mpv |
-| MKV、DTS、ASS 和 PGS 字幕 | 取决于浏览器，常由服务器转码 | 直接播放 | 直接播放 |
+| MKV、DTS、ASS 和 PGS 字幕 | 取决于浏览器，常由服务器转码 | 通常直接播放 | 通常直接播放 |
 | 电影和剧集 | 有 | 有 | 有 |
 | 音乐、电视直播、服务器设置 | 有 | 有 | 无 |
 | 媒体库以外的文件、链接、种子 | 不支持 | 不支持 | 支持 |
-| Windows 和 Mac 版本 | 无需安装 | 见下文 | Windows 10 和 11，Apple Silicon Mac |
+| Windows 和 Mac 版本 | 无需安装 | 见下文 | Windows 10 和 11（x64），Apple Silicon 上的 macOS 15 及以上 |
 | 开发者 | Jellyfin 项目 | Jellyfin 项目 | 我们；与 Jellyfin 项目无关联 |
 
 <p class="table-note">2026 年 12 月：Jellyfin 插件 0.5.0，在 Jellyfin 12.4 上测试。</p>
 
 ## 为什么浏览器会加重服务器负担
 
-浏览器只能播放它有解码器的内容。根据 [Jellyfin 自己的编解码器表](https://jellyfin.org/docs/general/clients/codec-support/)，没有任何浏览器能播放 DTS，Firefox 和 Safari 打不开 MKV，ASS 和 PGS 字幕往往得烧录进画面。这时服务器就要边播边转码：处理器或显卡一直被占用，小型 NAS 可能跟不上 4K。
+浏览器只能播放它有解码器的内容。根据 [Jellyfin 自己的编解码器表](https://jellyfin.org/docs/general/clients/codec-support/)，没有任何浏览器能播放 DTS，Firefox 和 Safari 也收不到 MKV。这时服务器会转换音频或重新封装文件，负担不大。真正吃力的是画面：浏览器不支持视频编码，或者字幕必须烧录进画面时，服务器就要边播边把整部影片重新编码，小型 NAS 在 4K 下可能跟不上。
 
-基于 mpv 的客户端会自己解码这些内容，服务器只需从磁盘读取文件并发送。只有一种情况仍需要转码：网络太慢，传不了原文件。
+基于 mpv 的客户端几乎都能自己解码，所以服务器通常只需从磁盘读取文件并发送。只有当你为较慢的网络设置了上限，或者文件无法直接播放时，服务器才会转码。
 
 ## Jellyfin Desktop：项目自己的客户端
 
@@ -68,12 +68,12 @@ import Try from '../../../../components/prose/Try.astro'
 登录后可以看到“继续观看”和“接下来播放”，可排序和筛选的媒体库，还有收藏、合集和搜索。在影片页面上，可以在播放前选好版本、音轨和字幕。
 
 - **原文件直接播放**，只要播放器能够解码。插件的**画质**设置是为较慢的网络准备的：超过上限的影片由服务器转码。
-- **整部剧集就是播放队列**，下一集会自动开始。
+- **整部剧集就是播放队列**，一季接一季，下一集会自动开始，除非你关闭自动播放。
 - **可以跳过片头和片尾**，前提是服务器上有标记，这需要 Jellyfin 10.10 以及服务器端用于检测的插件。没有标记时，播放器会在你的电脑上查找开放的 AniSkip 和 IntroDB 数据库。
 - **一起看**适用于在同一服务器上有账户的人：每个人都通过自己的插件打开影片，房间不会得知服务器地址。
 
 <Try v2>
-  **Frame Player 2 可以打开你的 Jellyfin 服务器**，也能打开你自己的文件、链接和种子。免费开源，适用于 Windows 10 和 11 以及 Apple Silicon Mac，目前是测试版。
+  **Frame Player 2 可以打开你的 Jellyfin 服务器**，也能打开你自己的文件、链接和种子。免费开源，适用于 Windows 10 和 11（x64）以及 Apple Silicon 上的 macOS 15 及以上，目前是测试版。
 </Try>
 
 ### 插件不做什么
