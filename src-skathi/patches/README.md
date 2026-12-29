@@ -184,8 +184,9 @@ it: the frames under way are those the decoder holds anyway, for reordering and 
 - An error comes from `avcodec_receive_frame` in place of its frame, which mpv counts toward its
   software fallback as it does one from `avcodec_send_packet`. An error of a frame nobody is given
   (after a seek into the middle of a group) is not reported.
-- Before a keyframe everything under way is waited for, and a session that failed is replaced there,
-  as in the synchronous path. Without this one bad packet before a seek cost the frames after it:
+- A session that failed is replaced before the next frame of any kind, as in the synchronous path.
+  Before a keyframe everything under way is waited for first, so that an earlier frame's failure is
+  known by then. Without this one bad packet before a seek cost the frames after it:
   VideoToolbox failed frames already queued behind the new keyframe. An I picture counts too: H.264
   flags only an IDR one at that point, and in an open GOP one bad packet right before the I picture
   cost the whole group behind it (175 frames of 200 against 198; 199 with the wait). Codecs with
@@ -193,7 +194,8 @@ it: the frames under way are those the decoder holds anyway, for reordering and 
 - The callback logs nothing: it may run while the decoder closes, after its frame threads' contexts,
   the log's among them, are freed. The status is kept with the frame and logged when it is output.
 - The data is copied for each frame, because the decoder reads it after the call returns.
-- A second field waits for the first. That path has not run: an M3 Max refuses a session for
+- A second field waits for the first. When only the second fails the first one's picture is output, as
+  in the synchronous path. That path has not run: an M3 Max refuses a session for
   interlaced H.264, with the flag or without, and FFmpeg decodes it in software.
 
 **How it is turned on.** `init` in `../src/macos/mpv.rs` sets `vd-lavc-o=hwaccel_flags=+async`, and the
