@@ -31,7 +31,7 @@
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=ST4mPw3EGD8"><img src="docs/intro-v2-zh.webp" width="900"
-       alt="Frame Player 2 的窗口：画面中是一个黑洞，顶部是影片标题和窗口按钮，底部是悬浮的玻璃控制栏，模糊着它身后的画面；指针停在进度条上，上方显示“日全食”章节的预览"></a>
+       alt="Frame Player 2 的窗口：画面中是一个环绕着炽热红色吸积盘的黑洞，顶部是影片标题和窗口按钮，底部是悬浮的玻璃控制栏，模糊着它身后的画面；指针停在进度条上，上方显示“太阳耀斑”章节的预览"></a>
 </p>
 
 <p align="center">
