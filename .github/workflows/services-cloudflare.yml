@@ -41,6 +41,7 @@ jobs:
 
       - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
+          proto-version: '0.65.2'
           auto-install: true
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -79,6 +80,7 @@ jobs:
 
       - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
+          proto-version: '0.65.2'
           auto-install: true
 
       - run: bun install --frozen-lockfile

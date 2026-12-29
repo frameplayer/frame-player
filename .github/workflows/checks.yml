@@ -20,6 +20,8 @@ jobs:
       - name: Setup toolchain
         uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
+          # Pinned in every workflow: unpinned, a release of proto reaches all of them at once.
+          proto-version: '0.65.2'
           # Node and bun as `.prototools` pins them.
           auto-install: true
 
@@ -40,6 +42,7 @@ jobs:
       - name: Setup toolchain
         uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
         with:
+          proto-version: '0.65.2'
           auto-install: true
 
       # Skathi's packages come from npm at the version of the crate (src-skathi/app/package.json).
