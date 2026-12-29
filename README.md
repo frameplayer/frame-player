@@ -31,7 +31,7 @@
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=ST4mPw3EGD8"><img src="docs/intro-v2.webp" width="900"
-       alt="The Frame Player 2 window: a black hole on the screen, the film’s title and the window buttons on top, and a floating glass control bar that blurs the picture behind it; the pointer is on the timeline, with a preview of the chapter “Totality” above it"></a>
+       alt="The Frame Player 2 window: a black hole with a glowing red disk on the screen, the film’s title and the window buttons on top, and a floating glass control bar that blurs the picture behind it; the pointer is on the timeline, with a preview of the chapter “Solar Flare” above it"></a>
 </p>
 
 <p align="center">
