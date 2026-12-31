@@ -101,16 +101,22 @@ struct DlnaState {
 /// or an end in between would hand the start of the film back.
 struct StartAt {
     target: f64,
-    /// Reports of `PLAYING` somewhere before the target.
+    /// The last position reported.
+    last: f64,
+    /// Reports of `PLAYING` before the target, and those of them that had moved on: a film that
+    /// plays from the wrong place, not one buffering at the right one, nor a renderer whose
+    /// position is always zero.
+    seen: u32,
     short: u32,
 }
 
-/// Reports of `PLAYING` short of the target before the first repeated `Seek`: one may be from before
+/// Moving reports of `PLAYING` short of the target before the first repeated `Seek`: one may be from before
 /// a seek that worked.
 const START_FIRST: u32 = 2;
-/// Reports between repeats: a renderer buffering at the new place goes on reporting the old one.
+/// Moving reports between repeats: a renderer buffering at the new place goes on reporting the old one.
 const START_EVERY: u32 = 4;
-/// Reports after which the renderer's own position is taken: five repeats, some twenty seconds.
+/// Reports of any kind after which the renderer's own position is taken: five repeats at most, some
+/// twenty seconds.
 const START_GIVE_UP: u32 = 22;
 /// A position this little before the target is the target: a renderer seeks to a keyframe.
 const START_SLACK: f64 = 15.0;
@@ -128,7 +134,11 @@ enum Start {
 
 impl StartAt {
     fn new(position: f64) -> Option<Self> {
-        (position > 1.0).then_some(Self { target: position, short: 0 })
+        (position > 1.0).then(|| Self::at(position))
+    }
+
+    fn at(target: f64) -> Self {
+        Self { target, last: 0.0, seen: 0, short: 0 }
     }
 
     fn report(&mut self, time: f64, playing: bool) -> Start {
@@ -140,10 +150,17 @@ impl StartAt {
         if !playing {
             return Start::Pending;
         }
+        self.seen += 1;
+        let moved = time > self.last;
+        self.last = time;
+        if self.seen >= START_GIVE_UP {
+            return Start::Settled;
+        }
+        if !moved {
+            return Start::Pending;
+        }
         self.short += 1;
-        if self.short >= START_GIVE_UP {
-            Start::Settled
-        } else if self.short >= START_FIRST && (self.short - START_FIRST).is_multiple_of(START_EVERY) {
+        if self.short >= START_FIRST && (self.short - START_FIRST).is_multiple_of(START_EVERY) {
             Start::Again
         } else {
             Start::Pending
@@ -181,6 +198,33 @@ const PLAY_BUDGET: Duration = Duration::from_secs(12);
 /// Between `Play` attempts: a renderer still bringing its player up refuses at once.
 const PLAY_RETRY: Duration = Duration::from_millis(1200);
 
+/// The turns seeks take on one renderer.
+#[derive(Default)]
+struct Seeks {
+    /// One on the wire at a time: the viewer's waits for a repeated start (`StartAt`) under way, so
+    /// the renderer gets it last. A load takes it to begin, so a seek of the film before is over by
+    /// then.
+    turn: tokio::sync::Mutex<()>,
+    /// The number of the newest one asked for, a load counting as one: an older one still waiting is
+    /// dropped, or a held key would queue a television's timeouts.
+    asked: std::sync::atomic::AtomicU64,
+}
+
+impl Seeks {
+    fn ask(&self) -> u64 {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+    }
+
+    fn newest(&self, ticket: u64) -> bool {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst) == ticket
+    }
+}
+
+/// A renderer that has not answered for this long, over this many polls, is gone (switched off, off
+/// the network): the session ends, or it would hold this machine awake for nothing.
+const LOST_AFTER: Duration = Duration::from_secs(60);
+const LOST_POLLS: u32 = 3;
+
 struct DlnaSession {
     device: DlnaDeviceInfo,
     state: Arc<Mutex<DlnaState>>,
@@ -188,10 +232,7 @@ struct DlnaSession {
     /// One mute at a time, from the optimistic value to the renderer's answer and the rollback: two
     /// overlapping presses would each capture the other's unconfirmed value and roll back to it.
     mute: Arc<tokio::sync::Mutex<()>>,
-    /// One seek on the wire at a time: the viewer's waits for a repeated start (`StartAt`) under way,
-    /// so the renderer gets it last. A load takes it to begin, so a seek of the film before is over
-    /// by then, and one still waiting sees another `media` and is not sent.
-    seeks: Arc<tokio::sync::Mutex<()>>,
+    seeks: Arc<Seeks>,
 }
 
 /// The list a search fills as it goes.
@@ -337,7 +378,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
         ..Default::default()
     }));
     let poll_state = state.clone();
-    let seeks: Arc<tokio::sync::Mutex<()>> = Arc::default();
+    let seeks: Arc<Seeks> = Arc::default();
     let poll_seeks = seeks.clone();
     let control = device.control_url.clone();
     let rendering = device.rendering_url.clone();
@@ -345,6 +386,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
     // for a position that arrives once a second either way.
     let poll = crate::net_runtime::spawn(async move {
         let client = http();
+        let mut silent: Option<(std::time::Instant, u32)> = None;
         loop {
             tokio::time::sleep(Duration::from_millis(900)).await;
             let (loaded, media) = {
@@ -354,10 +396,30 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 (!matches!(s.state.as_str(), "connecting" | "loading" | "stopped" | "error"), s.media)
             };
             if !loaded {
+                silent = None;
                 continue;
             }
             let mut playing = false;
-            if let Ok(info) = soap(client, &control, AVTRANSPORT, "GetTransportInfo", "").await {
+            let info = soap(client, &control, AVTRANSPORT, "GetTransportInfo", "").await;
+            silent = match &info {
+                Err(e) if !control::answered(e) => {
+                    let (since, polls) = silent.unwrap_or((std::time::Instant::now(), 0));
+                    Some((since, polls + 1))
+                }
+                _ => None,
+            };
+            if silent.is_some_and(|(since, polls)| polls >= LOST_POLLS && since.elapsed() >= LOST_AFTER) {
+                eprintln!("[dlna] the renderer has not answered for {} s", LOST_AFTER.as_secs());
+                set_state(&poll_state, |s| {
+                    if s.media == media {
+                        s.state = "error".into();
+                        s.error = Some("unreachable".into());
+                        s.settle_until = None;
+                    }
+                });
+                continue;
+            }
+            if let Ok(info) = info {
                 if crate::logs::verbose() {
                     eprintln!("[dlna] GetTransportInfo -> {}", info.replace('\n', " "));
                 }
@@ -464,11 +526,11 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                     }
                 });
                 if let Some(target) = seek_again {
-                    let _one_at_a_time = poll_seeks.lock().await;
+                    let _one_at_a_time = poll_seeks.turn.lock().await;
                     // The viewer's seek or another load replaced the start while this waited.
                     let due = {
                         let s = poll_state.lock().unwrap_or_else(|p| p.into_inner());
-                        s.media == media && s.start_at.is_some()
+                        s.media == media && s.start_at.as_ref().is_some_and(|at| at.target == target)
                     };
                     if !due {
                         continue;
@@ -704,24 +766,36 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
         }
         "seek" => {
             let target = value.unwrap_or(0.0).max(0.0);
+            let ticket = seek_gate.ask();
             // Claimed before the call, as above, or a poll in the gap drags the knob back.
-            let was_paused = {
-                let s = state.lock().unwrap_or_else(|p| p.into_inner());
-                s.state == "paused"
-            };
-            set_state(&state, |s| {
+            let (media, loading) = {
+                let mut s = state.lock().unwrap_or_else(|p| p.into_inner());
                 s.time = target;
-                s.reported_at = Some(std::time::Instant::now());
-                s.settle_until = Some(std::time::Instant::now() + SETTLE);
-                // The viewer's own place replaces the one the film was to begin at.
-                s.start_at = None;
-            });
-            let media = state.lock().unwrap_or_else(|p| p.into_inner()).media;
-            let _one_at_a_time = seek_gate.lock().await;
-            // Another film, or the session's end, came while this waited.
-            let current = service.inner.lock().unwrap_or_else(|p| p.into_inner()).session.as_ref().is_some_and(|s| Arc::ptr_eq(&s.state, &state))
-                && state.lock().unwrap_or_else(|p| p.into_inner()).media == media;
-            if !current {
+                let loading = s.state == "loading";
+                if loading || s.start_at.is_some() {
+                    // The film has not begun where it was to: it begins here instead, checked the
+                    // same way.
+                    s.start_at = Some(StartAt::at(target));
+                }
+                if !loading {
+                    s.reported_at = Some(std::time::Instant::now());
+                    s.settle_until = Some(std::time::Instant::now() + SETTLE);
+                }
+                (s.media, loading)
+            };
+            // The load sends it when the renderer has the film.
+            if loading {
+                return Ok(());
+            }
+            let _one_at_a_time = seek_gate.turn.lock().await;
+            // A newer seek, another film or the session's end came while this waited.
+            let current = service.inner.lock().unwrap_or_else(|p| p.into_inner()).session.as_ref().is_some_and(|s| Arc::ptr_eq(&s.state, &state));
+            // Read in turn: the seek before may have paused the renderer, or the viewer played it.
+            let (same, was_paused) = {
+                let s = state.lock().unwrap_or_else(|p| p.into_inner());
+                (s.media == media, s.state == "paused")
+            };
+            if !current || !same || !seek_gate.newest(ticket) {
                 return Ok(());
             }
             if was_paused {

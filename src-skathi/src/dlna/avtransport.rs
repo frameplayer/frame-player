@@ -125,7 +125,8 @@ pub(super) async fn load_url(
         (session.state.clone(), session.seeks.clone())
     };
     // A seek of the film before, already on the wire, is waited for; one that waits finds this film.
-    let before = seeks.lock().await;
+    seeks.ask();
+    let before = seeks.turn.lock().await;
     if let Some(e) = superseded() {
         return Err(e);
     }
@@ -256,29 +257,32 @@ pub(super) async fn load_url(
             });
         }
     }
-    if position > 1.0 {
-        // A first try: a renderer still `TRANSITIONING` has not read the container's index and
-        // refuses, or accepts and ignores it, so the poll asks again until it is there
-        // (`StartAt`). A refusal here means "too early", not "wrong unit": `seek_to` remembers only
-        // what succeeded.
-        if let Some(e) = superseded() {
-            return Err(e);
-        }
-        let _one_at_a_time = seeks.lock().await;
-        // Not over a seek the viewer made meanwhile, nor for a load replaced while this waited.
-        let due = superseded().is_none() && state.lock().unwrap_or_else(|p| p.into_inner()).start_at.is_some();
-        if due {
-            let _ = seek_to(client, control, &state, position).await;
-        }
+    // Where the film is to begin, which the viewer may move while the load runs. A first try: a
+    // renderer still `TRANSITIONING` has not read the container's index and refuses, or accepts and
+    // ignores it, so the poll asks again until it is there (`StartAt`). A refusal here means "too
+    // early", not "wrong unit": `seek_to` remembers only what succeeded.
+    let mut sent = None;
+    loop {
         // A newer load or a disconnect asked for while the seek was on the wire owns the state.
         if let Some(e) = superseded() {
             return Err(e);
         }
+        let target = {
+            let mut s = state.lock().unwrap_or_else(|p| p.into_inner());
+            let wanted = s.start_at.as_ref().map(|at| at.target);
+            if wanted == sent {
+                // "buffering", not "playing": accepting `Play` says nothing about decoding what was
+                // fetched, and claiming playback here would hide a television that takes the file and
+                // shows nothing. The poll reports the truth a second later.
+                s.state = "buffering".into();
+            }
+            if wanted == sent { None } else { wanted }
+        };
+        let Some(target) = target else { break };
+        let _one_at_a_time = seeks.turn.lock().await;
+        let _ = seek_to(client, control, &state, target).await;
+        sent = Some(target);
     }
-    // "buffering", not "playing": accepting `Play` says nothing about decoding what was fetched, and
-    // claiming playback here would hide a television that takes the file and shows nothing. The poll
-    // reports the truth a second later.
-    set_state(&state, |s| s.state = "buffering".into());
     Ok(())
 }
 

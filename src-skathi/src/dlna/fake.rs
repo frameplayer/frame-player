@@ -32,7 +32,7 @@ pub(crate) struct Habits {
     /// `Seek` is refused with 710 in every unit.
     pub no_seek: bool,
     /// `Seek` is answered with success and ignored this many times, as a renderer still opening the
-    /// file does.
+    /// file does. Its clock runs, a second for every position asked for.
     pub deaf_seeks: u32,
     /// The stream is given up on: `GetTransportInfo` reports `ERROR_OCCURRED` beside whatever
     /// state the transport is in.
@@ -349,7 +349,10 @@ async fn handle(req: Request<hyper::body::Incoming>, state: Arc<Mutex<State>>, l
             ))
         }
         ("/av", "GetPositionInfo") => {
-            let s = state.lock().unwrap();
+            let mut s = state.lock().unwrap();
+            if s.habits.deaf_seeks > 0 && s.transport == "PLAYING" {
+                s.time += 1.0;
+            }
             answer(&action, &service, &format!(
                 "<Track>1</Track><TrackDuration>{}</TrackDuration><RelTime>{}</RelTime><AbsTime>NOT_IMPLEMENTED</AbsTime>",
                 hms(s.duration), hms(s.time)

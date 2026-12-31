@@ -738,13 +738,13 @@ async fn a_repeat_already_due_yields_to_the_viewers_seek() {
         let session = inner.session.as_ref().unwrap();
         (session.state.clone(), session.seeks.clone())
     };
-    let gate = seeks.lock().await;
+    let gate = seeks.turn.lock().await;
     wait_for("the repeat to be due", 10, || state.lock().unwrap().start_at.as_ref().is_some_and(|at| at.short == START_FIRST)).await;
     let viewer = tokio::spawn({
         let service = service.clone();
         async move { control(&service, "seek".into(), Some(100.0)).await }
     });
-    wait_for("the viewer's seek", 5, || state.lock().unwrap().start_at.is_none()).await;
+    wait_for("the viewer's seek", 5, || state.lock().unwrap().start_at.as_ref().is_some_and(|at| at.target == 100.0)).await;
     drop(gate);
     viewer.await.unwrap().unwrap();
     tokio::time::sleep(Duration::from_secs(2)).await;
@@ -776,7 +776,7 @@ async fn a_seek_does_not_outlive_its_film() {
     let sent = commands();
 
     // The viewer's seek waits, and the film changes under it.
-    let gate = seeks.lock().await;
+    let gate = seeks.turn.lock().await;
     let viewer = tokio::spawn({
         let service = service.clone();
         async move { control(&service, "seek".into(), Some(100.0)).await }
@@ -789,7 +789,7 @@ async fn a_seek_does_not_outlive_its_film() {
     assert_eq!(commands(), sent);
 
     // A load sends nothing while a seek is on the wire.
-    let gate = seeks.lock().await;
+    let gate = seeks.turn.lock().await;
     let next = tokio::spawn({
         let (service, cast) = (service.clone(), cast.clone());
         async move { load(&service, &cast, path, 0.0, None, false, None).await }
@@ -822,16 +822,79 @@ async fn a_stop_while_the_start_is_pending_is_not_the_end() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The viewer seeks while the renderer is still opening the film: it begins there, not at zero and
+/// not where the load was asked to begin.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seek_during_a_load_moves_the_start() {
+    let dir = scratch("dlna-seek-loading");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let tv = fake::start(Habits { play_refusals: 2, deaf_seeks: 1, ..Default::default() }).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    let loading = tokio::spawn({
+        let (service, cast, path) = (service.clone(), cast.clone(), film.to_string_lossy().into_owned());
+        async move { load(&service, &cast, path, 664.0, None, false, None).await }
+    });
+    wait_for("a refused Play", 10, || tv.actions().iter().any(|a| a == "Play")).await;
+    control(&service, "seek".into(), Some(100.0)).await.unwrap();
+    loading.await.unwrap().unwrap();
+    wait_for("the second seek", 10, || tv.actions().iter().filter(|a| a.starts_with("Seek")).count() == 2).await;
+    let sent: Vec<String> = tv.actions().into_iter().filter(|a| a.starts_with("Seek")).collect();
+    assert_eq!(sent, ["Seek REL_TIME 0:01:40", "Seek REL_TIME 0:01:40"]);
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Of the seeks that wait their turn only the newest is sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn waiting_seeks_give_way_to_the_newest() {
+    let dir = scratch("dlna-seek-queue");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let tv = fake::start(Habits::default()).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, film.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, &cast, "playing").await;
+    let (state, seeks) = {
+        let inner = service.inner.lock().unwrap();
+        let session = inner.session.as_ref().unwrap();
+        (session.state.clone(), session.seeks.clone())
+    };
+    let gate = seeks.turn.lock().await;
+    let mut asked = Vec::new();
+    for at in [100.0, 110.0, 120.0] {
+        let own = service.clone();
+        asked.push(tokio::spawn(async move { control(&own, "seek".into(), Some(at)).await }));
+        wait_for("the seek to be asked for", 5, || state.lock().unwrap().time >= at).await;
+    }
+    drop(gate);
+    for seek in asked {
+        seek.await.unwrap().unwrap();
+    }
+    let sent: Vec<String> = tv.actions().into_iter().filter(|a| a.starts_with("Seek")).collect();
+    assert_eq!(sent, ["Seek REL_TIME 0:02:00"]);
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
-fn a_pending_start_gives_up_and_never_seeks_a_renderer_that_is_not_playing() {
+fn a_pending_start_is_repeated_only_for_a_film_that_plays_elsewhere() {
+    let again = |said: &[Start]| said.iter().filter(|s| **s == Start::Again).count();
+    // Playing from the beginning: five repeats, then the renderer's own position.
     let mut at = StartAt::new(600.0).unwrap();
     assert!((0..100).all(|_| at.report(0.0, false) == Start::Pending));
-    let said: Vec<Start> = (0..START_GIVE_UP).map(|_| at.report(3.0, true)).collect();
-    assert_eq!(said.iter().filter(|s| **s == Start::Again).count(), 5);
-    assert_eq!(said.last(), Some(&Start::Settled));
+    let said: Vec<Start> = (1..=START_GIVE_UP).map(|t| at.report(t.into(), true)).collect();
+    assert_eq!((again(&said), said.last()), (5, Some(&Start::Settled)));
+    // Buffering, or a renderer whose position is always zero: nothing is repeated.
+    let mut at = StartAt::new(600.0).unwrap();
+    let said: Vec<Start> = (0..START_GIVE_UP).map(|_| at.report(0.0, true)).collect();
+    assert_eq!((again(&said), said.last()), (0, Some(&Start::Settled)));
     // A keyframe before the target is the target; a start near zero is not settled by zero.
     assert_eq!(StartAt::new(600.0).unwrap().report(592.0, true), Start::Settled);
     assert_eq!(StartAt::new(10.0).unwrap().report(0.0, true), Start::Pending);
+    assert_eq!(StartAt::at(0.0).report(0.0, true), Start::Settled);
     assert!(StartAt::new(0.0).is_none());
 }
 
