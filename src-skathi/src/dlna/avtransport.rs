@@ -116,14 +116,20 @@ pub(super) async fn load_url(
     if let Some(e) = superseded() {
         return Err(e);
     }
-    let state = {
+    let (state, seeks) = {
         let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
         let session = inner.session.as_ref().ok_or("not connected")?;
         if session.device.control_url != control {
             return Err("the renderer changed during the load".into());
         }
-        session.state.clone()
+        (session.state.clone(), session.seeks.clone())
     };
+    // A seek of the film before, already on the wire, is waited for; one that waits finds this film.
+    seeks.ask();
+    let before = seeks.turn.lock().await;
+    if let Some(e) = superseded() {
+        return Err(e);
+    }
     // What belongs to the film is reset for the next episode; what belongs to the renderer stays:
     // the seek unit it answered to and what it says of its volume.
     set_state(&state, |s| {
@@ -134,9 +140,11 @@ pub(super) async fn load_url(
         s.duration = duration.unwrap_or(0.0);
         s.saw_playing = false;
         s.seek_target = None;
+        s.start_at = super::StartAt::new(position);
         s.settle_until = None;
         s.media += 1;
     });
+    drop(before);
 
     let client = http();
     // Stop before Set, always: a renderer already playing refuses a new URI (measured: UPnP 701
@@ -249,23 +257,32 @@ pub(super) async fn load_url(
             });
         }
     }
-    if position > 1.0 {
-        // Best-effort: a renderer still `TRANSITIONING` has not read the container's index and
-        // refuses, and losing the resume point is no reason to refuse the load. Such a refusal means
-        // "too early", not "wrong unit": `seek_to` remembers only what succeeded.
-        if let Some(e) = superseded() {
-            return Err(e);
-        }
-        let _ = seek_to(client, control, &state, position).await;
+    // Where the film is to begin, which the viewer may move while the load runs. A first try: a
+    // renderer still `TRANSITIONING` has not read the container's index and refuses, or accepts and
+    // ignores it, so the poll asks again until it is there (`StartAt`). A refusal here means "too
+    // early", not "wrong unit": `seek_to` remembers only what succeeded.
+    let mut sent = None;
+    loop {
         // A newer load or a disconnect asked for while the seek was on the wire owns the state.
         if let Some(e) = superseded() {
             return Err(e);
         }
+        let target = {
+            let mut s = state.lock().unwrap_or_else(|p| p.into_inner());
+            let wanted = s.start_at.as_ref().map(|at| at.target);
+            if wanted == sent {
+                // "buffering", not "playing": accepting `Play` says nothing about decoding what was
+                // fetched, and claiming playback here would hide a television that takes the file and
+                // shows nothing. The poll reports the truth a second later.
+                s.state = "buffering".into();
+            }
+            if wanted == sent { None } else { wanted }
+        };
+        let Some(target) = target else { break };
+        let _one_at_a_time = seeks.turn.lock().await;
+        let _ = seek_to(client, control, &state, target).await;
+        sent = Some(target);
     }
-    // "buffering", not "playing": accepting `Play` says nothing about decoding what was fetched, and
-    // claiming playback here would hide a television that takes the file and shows nothing. The poll
-    // reports the truth a second later.
-    set_state(&state, |s| s.state = "buffering".into());
     Ok(())
 }
 

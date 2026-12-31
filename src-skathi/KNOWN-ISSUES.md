@@ -133,8 +133,9 @@ page reports as the firewall's.
 
 **Not checked:** a real television over either transport; everything an AirPlay receiver decides (the list's place, the
 route going external, a refused rendition and the fallback, tracks, sleep); the firewall's question on a copy that
-never served one; the local-network prompt of a packaged Mac copy. A computer that goes to sleep takes the server with
-it. Ending a session during its prepare puts the local film back where the session began.
+never served one; the local-network prompt of a packaged Mac copy. A computer put to sleep by
+hand or by its lid takes the server with it; by itself it stays awake for the session,
+unless the film has been paused for 30 minutes. Ending a session during its prepare puts the local film back where the session began.
 
 ## 16. The traffic lights (macOS)
 

@@ -1654,3 +1654,28 @@ describe('a first Cast load overtaken by a track pick', () => {
     expect(session.pollTimer).not.toBeNull();
   });
 });
+
+describe('a television that goes away', () => {
+  /// A cast of a film that was playing here, and the state each poll finds.
+  async function polled(states: { state: string; error: string | null }[]) {
+    player.filename = 'film.avi';
+    player.paused = false;
+    player.tracksOf = player.filePath;
+    expect(await castCurrentFile(renderer)).toBe(true);
+    for (const said of states) {
+      vi.mocked(hostCast.transportStatus).mockResolvedValueOnce({ ...said, time: 200, duration: 600, volume: 1, muted: false, volume_known: true, volume_fixed: false, fetches: 1, device: null });
+    }
+    await vi.waitFor(() => expect(cast.active).toBe(false), { timeout: 4000 });
+    await settle();
+    player.filename = null;
+    return vi.mocked(mpv.setProperty).mock.calls.filter(([name, value]) => name === 'pause' && value === false).length;
+  }
+
+  it('mid-film leaves the film paused here', async () => {
+    expect(await polled([{ state: 'playing', error: null }, { state: 'error', error: 'unreachable' }])).toBe(0);
+  });
+
+  it('before it ever played gives the film back playing', async () => {
+    expect(await polled([{ state: 'error', error: 'unreachable' }])).toBe(1);
+  });
+});

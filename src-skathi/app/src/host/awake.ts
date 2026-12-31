@@ -1,5 +1,7 @@
-// The display kept on: Skathi's `navigator.wakeLock` (the `power` feature of Cargo.toml). Skathi lets it go
+// The display kept on, and the machine kept awake. The display: Skathi's `navigator.wakeLock` (the `power` feature of Cargo.toml). Skathi lets it go
 // by itself when the window is minimized, and refuses a new one until the window is back (`document.hidden`).
+
+import { power } from 'skathi:power';
 
 import { call, count } from './calls';
 
@@ -20,6 +22,25 @@ export async function holdDisplay(onGone: () => void): Promise<AwakeHold> {
       count('awake.release');
       ours = true;
       void lock.release();
+    },
+  };
+}
+
+/**
+ * The machine kept from falling asleep by itself, its display free to go dark; the window may be minimized.
+ * `reason` is shown by the system's power tools.
+ */
+export async function holdSystem(reason: string, onGone: () => void): Promise<AwakeHold> {
+  const hold = await call('awake.holdSystem', () => power.keepAwake({ reason, level: 'system' }));
+  let ours = false;
+  hold.addEventListener('release', () => {
+    if (!ours) onGone();
+  });
+  return {
+    release() {
+      count('awake.release');
+      ours = true;
+      hold.release();
     },
   };
 }
