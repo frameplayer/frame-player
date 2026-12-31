@@ -134,6 +134,7 @@ pub(super) async fn load_url(
         s.duration = duration.unwrap_or(0.0);
         s.saw_playing = false;
         s.seek_target = None;
+        s.start_at = super::StartAt::new(position);
         s.settle_until = None;
         s.media += 1;
     });
@@ -250,9 +251,10 @@ pub(super) async fn load_url(
         }
     }
     if position > 1.0 {
-        // Best-effort: a renderer still `TRANSITIONING` has not read the container's index and
-        // refuses, and losing the resume point is no reason to refuse the load. Such a refusal means
-        // "too early", not "wrong unit": `seek_to` remembers only what succeeded.
+        // A first try: a renderer still `TRANSITIONING` has not read the container's index and
+        // refuses, or accepts and ignores it, so the poll asks again until it is there
+        // (`StartAt`). A refusal here means "too early", not "wrong unit": `seek_to` remembers only
+        // what succeeded.
         if let Some(e) = superseded() {
             return Err(e);
         }

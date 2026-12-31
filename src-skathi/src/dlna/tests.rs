@@ -679,6 +679,63 @@ async fn a_refused_paused_seek_is_not_held() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A renderer that answers the first seeks with success and begins at zero is asked again, and until
+/// it is there the status, and so a hand-back, keeps the place the film was to begin at.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_the_renderer_ignored_is_asked_again() {
+    let dir = scratch("dlna-deaf-seek");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let tv = fake::start(Habits { deaf_seeks: 2, ..Default::default() }).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    let seeks = || tv.actions().iter().filter(|a| a.starts_with("Seek")).count();
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, film.to_string_lossy().into_owned(), 664.0, None, false, None).await.unwrap();
+    state_is(&service, &cast, "playing").await;
+    assert_eq!(status(&service, &cast).time, 664.0);
+    wait_for("the third seek", 20, || {
+        assert!(status(&service, &cast).time >= 664.0);
+        seeks() == 3
+    })
+    .await;
+    let state = service.inner.lock().unwrap().session.as_ref().unwrap().state.clone();
+    wait_for("the start settled", 5, || state.lock().unwrap().start_at.is_none()).await;
+    assert_eq!(seeks(), 3);
+    assert!(disconnect(&service, &cast).await.unwrap() >= 664.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The viewer's own seek replaces a start still pending: nothing drags the film back to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seek_of_the_viewers_replaces_a_pending_start() {
+    let dir = scratch("dlna-start-replaced");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let tv = fake::start(Habits { deaf_seeks: 1, ..Default::default() }).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, film.to_string_lossy().into_owned(), 664.0, None, false, None).await.unwrap();
+    control(&service, "seek".into(), Some(100.0)).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let seeks: Vec<String> = tv.actions().into_iter().filter(|a| a.starts_with("Seek")).collect();
+    assert_eq!(seeks, ["Seek REL_TIME 0:11:04", "Seek REL_TIME 0:01:40"]);
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_pending_start_gives_up_and_never_seeks_a_renderer_that_is_not_playing() {
+    let mut at = StartAt::new(600.0).unwrap();
+    assert!((0..100).all(|_| at.report(0.0, false) == Start::Pending));
+    let said: Vec<Start> = (0..START_GIVE_UP).map(|_| at.report(3.0, true)).collect();
+    assert_eq!(said.iter().filter(|s| **s == Start::Again).count(), 5);
+    assert_eq!(said.last(), Some(&Start::Settled));
+    // A keyframe before the target is the target; a start near zero is not settled by zero.
+    assert_eq!(StartAt::new(600.0).unwrap().report(592.0, true), Start::Settled);
+    assert_eq!(StartAt::new(10.0).unwrap().report(0.0, true), Start::Pending);
+    assert!(StartAt::new(0.0).is_none());
+}
+
 /// The viewer's own subtitle is sent as it is and never deleted, whatever its folder is called.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_viewers_subtitle_outlives_the_session() {

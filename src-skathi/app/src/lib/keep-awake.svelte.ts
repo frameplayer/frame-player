@@ -3,10 +3,13 @@
  * and here it draws into the page. Only once the tracks say there is a picture, which a link's
  * address does not tell; not on pause, a sound file, the start screen, a minimized window or a film
  * a television plays.
+ *
+ * While a television plays, the machine stays awake instead, whatever the window does: the file is
+ * read from here. The display may go dark.
  */
-import { holdDisplay, onWindowSeen, windowSeen } from '$host/awake';
+import { holdDisplay, holdSystem, onWindowSeen, windowSeen } from '$host/awake';
 
-import { AwakeKeeper } from './keep-awake';
+import { AwakeKeeper, CastHold } from './keep-awake';
 import { cast } from './cast.svelte';
 import { demo } from './demo.svelte';
 import { hasPicture, player } from './player.svelte';
@@ -21,4 +24,8 @@ export function initKeepAwake() {
     keeper.want(wanted);
   });
   $effect(() => () => keeper.want(false));
+
+  const session = new CastHold(new AwakeKeeper((onGone) => holdSystem('Casting to a TV', onGone)));
+  $effect(() => session.follow(cast.active, cast.paused));
+  $effect(() => () => session.follow(false, false));
 }

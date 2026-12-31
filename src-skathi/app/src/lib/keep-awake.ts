@@ -1,4 +1,4 @@
-/// One hold on the display, following what is wanted of it. The answer to a request comes later, so
+/// One hold on the display or on the machine, following what is wanted of it. The answer to a request comes later, so
 /// each step looks at what is wanted now.
 import type { AwakeHold } from '$host/awake';
 
@@ -37,11 +37,38 @@ export class AwakeKeeper {
       this.#held = hold;
     } catch (e) {
       // Not asked again until something changes: a system that refuses would be asked in a loop.
-      console.warn('the display is not kept on:', e);
+      console.warn('the system refused to stay awake:', e);
     } finally {
       this.#asking = false;
     }
     if (!this.#wanted) this.#let();
     else if (this.#anew) void this.#take();
+  }
+}
+
+/// A session paused for longer than this lets the machine sleep: a forgotten one must not hold a
+/// laptop awake until its battery is empty.
+export const PAUSED_CAST_HOLD_MS = 30 * 60_000;
+
+/// The machine held awake for a session on a television, which reads the film from here.
+export class CastHold {
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #pausedLong = false;
+
+  constructor(private readonly keeper: AwakeKeeper) {}
+
+  follow(active: boolean, paused: boolean): void {
+    if (!active || !paused) {
+      if (this.#timer !== null) clearTimeout(this.#timer);
+      this.#timer = null;
+      this.#pausedLong = false;
+    } else if (this.#timer === null && !this.#pausedLong) {
+      this.#timer = setTimeout(() => {
+        this.#timer = null;
+        this.#pausedLong = true;
+        this.keeper.want(false);
+      }, PAUSED_CAST_HOLD_MS);
+    }
+    this.keeper.want(active && !this.#pausedLong);
   }
 }

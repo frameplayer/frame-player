@@ -189,6 +189,8 @@ The same code in version 1's `src-tauri/src/{cast,dlna}/`, `airplay*.rs` and `sr
 - A poll that comes back during a load is applied to the new film.
 - A stop at the very end does not advance the queue.
 - The mute always reads "not muted" (`muted: false` in `dlna/mod.rs`).
+- A renderer that accepts the first `Seek` and ignores it plays from the beginning (version 2: `StartAt`), and nothing
+  keeps the machine awake during a cast (version 2: `holdSystem`).
 - A disconnect during a load leaves the server running.
 - The last renderer never leaves the picker.
 - A cut-off SOAP answer counts as success, and a refused `GetProtocolInfo` lists formats.

@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AwakeKeeper } from './keep-awake';
+import { AwakeKeeper, CastHold, PAUSED_CAST_HOLD_MS } from './keep-awake';
 
 /// A system that answers when it is told to.
 const asked: { grant: () => void; refuse: () => void; gone: () => void; release: ReturnType<typeof vi.fn<() => void>> }[] = [];
@@ -83,6 +83,43 @@ describe('the display kept on', () => {
     expect(asked).toHaveLength(2);
     asked[1].refuse();
     await settle();
+    expect(asked).toHaveLength(2);
+  });
+});
+
+describe('the machine held awake for a television', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const grant = async (i: number) => {
+    asked[i].grant();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  it('for the length of the session, a short pause included', async () => {
+    const s = new CastHold(new AwakeKeeper(ask));
+    s.follow(false, false);
+    expect(asked).toHaveLength(0);
+    s.follow(true, false);
+    await grant(0);
+    s.follow(true, true);
+    await vi.advanceTimersByTimeAsync(PAUSED_CAST_HOLD_MS - 1);
+    s.follow(true, false);
+    await vi.advanceTimersByTimeAsync(PAUSED_CAST_HOLD_MS);
+    expect(asked).toHaveLength(1);
+    expect(asked[0].release).not.toHaveBeenCalled();
+    s.follow(false, false);
+    expect(asked[0].release).toHaveBeenCalledOnce();
+  });
+
+  it('not for one paused for long, until it plays again', async () => {
+    const s = new CastHold(new AwakeKeeper(ask));
+    s.follow(true, true);
+    await grant(0);
+    await vi.advanceTimersByTimeAsync(PAUSED_CAST_HOLD_MS);
+    expect(asked[0].release).toHaveBeenCalledOnce();
+    s.follow(true, true);
+    expect(asked).toHaveLength(1);
+    s.follow(true, false);
     expect(asked).toHaveLength(2);
   });
 });

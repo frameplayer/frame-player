@@ -80,6 +80,8 @@ struct DlnaState {
     /// answer. Measured: a paused renderer keeps reporting the position from before the seek until
     /// playback resumes.
     seek_target: Option<(f64, std::time::Instant)>,
+    /// Where the film is to begin, until the renderer is seen there (see [`StartAt`]).
+    start_at: Option<StartAt>,
     /// Which `Seek` unit this renderer answered to, once one has (see [`seek_to`]).
     seek_unit: Option<&'static str>,
     /// Whether the renderer has reported `PLAYING` for this film. Until it has, `ERROR_OCCURRED` is a
@@ -91,6 +93,62 @@ struct DlnaState {
     /// The mute this player last set and the renderer accepted. The poll does not ask `GetMute`, so
     /// this is what the status reports.
     muted: bool,
+}
+
+/// The place a load asked for. A renderer still opening the file may answer that `Seek` with success
+/// and begin at zero all the same (seen on a Hisense), so it is checked against the position
+/// reported while playing, and asked again. Until it is settled the status keeps the place asked for,
+/// or an end in between would hand the start of the film back.
+struct StartAt {
+    target: f64,
+    /// Reports of `PLAYING` somewhere before the target.
+    short: u32,
+}
+
+/// Reports of `PLAYING` short of the target before the first repeated `Seek`: one may be from before
+/// a seek that worked.
+const START_FIRST: u32 = 2;
+/// Reports between repeats: a renderer buffering at the new place goes on reporting the old one.
+const START_EVERY: u32 = 4;
+/// Reports after which the renderer's own position is taken: five repeats, some twenty seconds.
+const START_GIVE_UP: u32 = 22;
+/// A position this little before the target is the target: a renderer seeks to a keyframe.
+const START_SLACK: f64 = 15.0;
+
+/// What a position reported while a start is pending means.
+#[derive(Debug, PartialEq, Eq)]
+enum Start {
+    /// The renderer is there, or was asked often enough: its position is the film's.
+    Settled,
+    /// Not there: the report is not shown.
+    Pending,
+    /// Not there, and the `Seek` is due again.
+    Again,
+}
+
+impl StartAt {
+    fn new(position: f64) -> Option<Self> {
+        (position > 1.0).then_some(Self { target: position, short: 0 })
+    }
+
+    fn report(&mut self, time: f64, playing: bool) -> Start {
+        // For a target inside the slack, only a position after zero says that the seek took.
+        if time >= (self.target - START_SLACK).max(self.target / 2.0) {
+            return Start::Settled;
+        }
+        // A renderer that is not playing refuses a seek or drops it.
+        if !playing {
+            return Start::Pending;
+        }
+        self.short += 1;
+        if self.short >= START_GIVE_UP {
+            Start::Settled
+        } else if self.short >= START_FIRST && (self.short - START_FIRST).is_multiple_of(START_EVERY) {
+            Start::Again
+        } else {
+            Start::Pending
+        }
+    }
 }
 
 /// How long an optimistic state outranks the renderer's own report: over the measured lag, and
@@ -292,6 +350,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
             if !loaded {
                 continue;
             }
+            let mut playing = false;
             if let Ok(info) = soap(client, &control, AVTRANSPORT, "GetTransportInfo", "").await {
                 if crate::logs::verbose() {
                     eprintln!("[dlna] GetTransportInfo -> {}", info.replace('\n', " "));
@@ -301,6 +360,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 // state of `STOPPED` or even `PLAYING`. Before the first `PLAYING` without the error
                 // it is a load that died; afterwards, a device that stumbled and recovered.
                 let failed = avtransport::errored(&info);
+                playing = transport == "PLAYING" && !failed;
                 // A stop is judged by where the film was, asked now: the last poll's position lags the
                 // end, and the page acts on `stopped` the moment it is published. The later of the two
                 // counts, since a renderer may report 0 once stopped. Its length comes from the same
@@ -323,7 +383,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         s.settle_until = None;
                         return;
                     }
-                    if transport == "PLAYING" && !failed {
+                    if playing {
                         s.saw_playing = true;
                     }
                     if s.settle_until.map(|t| t > std::time::Instant::now()).unwrap_or(false) {
@@ -353,6 +413,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 // carries the same number on a single-track stream.
                 let time = position_of(&pos);
                 let dur = tag(&pos, "TrackDuration").and_then(parse_hms);
+                let mut seek_again = None;
                 set_state(&poll_state, |s| {
                     if s.media != media {
                         return;
@@ -371,7 +432,19 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                             }
                             None => false,
                         };
-                        if !stale {
+                        let starting = match s.start_at.as_mut().map(|at| (at.target, at.report(t, playing))) {
+                            Some((target, Start::Again)) => {
+                                seek_again = Some(target);
+                                true
+                            }
+                            Some((_, Start::Pending)) => true,
+                            Some((_, Start::Settled)) => {
+                                s.start_at = None;
+                                false
+                            }
+                            None => false,
+                        };
+                        if !stale && !starting {
                             s.time = t;
                             s.reported_at = Some(std::time::Instant::now());
                         }
@@ -382,6 +455,10 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         }
                     }
                 });
+                if let Some(target) = seek_again {
+                    eprintln!("[dlna] the renderer plays from {:.0} s, not from {target:.0} s: Seek again", time.unwrap_or(0.0));
+                    let _ = seek_to(client, &control, &poll_state, target).await;
+                }
             }
             if let Some(rc) = &rendering {
                 // A renderer having RenderingControl does not mean it lets us use it: the LG answers
@@ -618,6 +695,8 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
                 s.time = target;
                 s.reported_at = Some(std::time::Instant::now());
                 s.settle_until = Some(std::time::Instant::now() + SETTLE);
+                // The viewer's own place replaces the one the film was to begin at.
+                s.start_at = None;
             });
             if was_paused {
                 // The measured renderer refuses to seek while paused (UPnP 501 "Action Failed"):

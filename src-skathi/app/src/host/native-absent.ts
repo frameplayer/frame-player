@@ -25,6 +25,10 @@ export const network = Object.assign(new EventTarget(), {
   roaming: null as boolean | null,
   overDataLimit: null as boolean | null,
 });
+/** The system refuses; a test mocks `$host/awake`. */
+export const power = {
+  keepAwake: (_options: unknown): Promise<never> => Promise.reject(new Error('no host')),
+};
 /** No level is available; a test spies on `create`. */
 export const isolator = {
   supports: (_level: string) => ({ available: false, reason: 'no host', jit: false, wasm: false, memoryLimit: 'none', taskTime: false }),

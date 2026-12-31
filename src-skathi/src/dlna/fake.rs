@@ -31,6 +31,9 @@ pub(crate) struct Habits {
     pub closed_volume: bool,
     /// `Seek` is refused with 710 in every unit.
     pub no_seek: bool,
+    /// `Seek` is answered with success and ignored this many times, as a renderer still opening the
+    /// file does.
+    pub deaf_seeks: u32,
     /// The stream is given up on: `GetTransportInfo` reports `ERROR_OCCURRED` beside whatever
     /// state the transport is in.
     pub gives_up: bool,
@@ -61,6 +64,7 @@ struct State {
     duration: f64,
     volume: u32,
     refusals_left: u32,
+    deaf_left: u32,
 }
 
 pub(crate) struct FakeRenderer {
@@ -184,6 +188,7 @@ pub(crate) async fn start(habits: Habits) -> FakeRenderer {
         duration: 0.0,
         volume: 30,
         refusals_left: habits.play_refusals,
+        deaf_left: habits.deaf_seeks,
     }));
     let sink = log.clone();
     let task = tokio::spawn(async move {
@@ -319,6 +324,10 @@ async fn handle(req: Request<hyper::body::Incoming>, state: Arc<Mutex<State>>, l
                 }
                 if s.habits.no_seek || (s.habits.abs_time_only && arg("Unit") == "REL_TIME") {
                     return fault(710, "Seek mode not supported");
+                }
+                if s.deaf_left > 0 {
+                    s.deaf_left -= 1;
+                    return answer(&action, &service, "");
                 }
                 s.time = super::avtransport::parse_hms(&arg("Target")).unwrap_or(0.0);
                 let share = if s.duration > 0.0 { (s.time / s.duration).clamp(0.0, 0.99) } else { 0.0 };
