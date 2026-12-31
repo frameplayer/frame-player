@@ -103,11 +103,12 @@ struct StartAt {
     target: f64,
     /// The last position reported.
     last: f64,
-    /// Reports of `PLAYING` before the target, and those of them that had moved on: a film that
-    /// plays from the wrong place, not one buffering at the right one, nor a renderer whose
-    /// position is always zero.
-    seen: u32,
+    /// Reports of `PLAYING` before the target that had moved on: a film that plays from the wrong
+    /// place.
     short: u32,
+    /// Those that had not: a film still opening or buffering, or a renderer whose position is always
+    /// zero.
+    still: u32,
 }
 
 /// Moving reports of `PLAYING` short of the target before the first repeated `Seek`: one may be from before
@@ -115,9 +116,11 @@ struct StartAt {
 const START_FIRST: u32 = 2;
 /// Moving reports between repeats: a renderer buffering at the new place goes on reporting the old one.
 const START_EVERY: u32 = 4;
-/// Reports of any kind after which the renderer's own position is taken: five repeats at most, some
-/// twenty seconds.
+/// Moving reports after which the renderer's own position is taken: five repeats, some twenty
+/// seconds.
 const START_GIVE_UP: u32 = 22;
+/// The same for reports that do not move, some sixty seconds: a large file is slow to open.
+const START_STILL: u32 = 66;
 /// A position this little before the target is the target: a renderer seeks to a keyframe.
 const START_SLACK: f64 = 15.0;
 
@@ -138,7 +141,7 @@ impl StartAt {
     }
 
     fn at(target: f64) -> Self {
-        Self { target, last: 0.0, seen: 0, short: 0 }
+        Self { target, last: 0.0, short: 0, still: 0 }
     }
 
     fn report(&mut self, time: f64, playing: bool) -> Start {
@@ -150,17 +153,16 @@ impl StartAt {
         if !playing {
             return Start::Pending;
         }
-        self.seen += 1;
         let moved = time > self.last;
         self.last = time;
-        if self.seen >= START_GIVE_UP {
-            return Start::Settled;
-        }
         if !moved {
-            return Start::Pending;
+            self.still += 1;
+            return if self.still >= START_STILL { Start::Settled } else { Start::Pending };
         }
         self.short += 1;
-        if self.short >= START_FIRST && (self.short - START_FIRST).is_multiple_of(START_EVERY) {
+        if self.short >= START_GIVE_UP {
+            Start::Settled
+        } else if self.short >= START_FIRST && (self.short - START_FIRST).is_multiple_of(START_EVERY) {
             Start::Again
         } else {
             Start::Pending

@@ -893,7 +893,8 @@ async function pollOnce(mine: number) {
         : kind === 'load_timeout' ? 'cast.err_load_timeout'
         : kind === 'not_started' ? 'cast.airplay_not_started'
         : 'cast.err_closed';
-      await endCast({ osd: t(key), resumeLocal: true });
+      // A television switched off mid-film: the film is not started aloud here in its place.
+      await endCast({ osd: t(key), resumeLocal: true, resumePaused: kind === 'unreachable' && sawPlayback });
       return;
     }
     default:

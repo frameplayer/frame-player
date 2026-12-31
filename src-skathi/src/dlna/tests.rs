@@ -889,8 +889,12 @@ fn a_pending_start_is_repeated_only_for_a_film_that_plays_elsewhere() {
     assert_eq!((again(&said), said.last()), (5, Some(&Start::Settled)));
     // Buffering, or a renderer whose position is always zero: nothing is repeated.
     let mut at = StartAt::new(600.0).unwrap();
-    let said: Vec<Start> = (0..START_GIVE_UP).map(|_| at.report(0.0, true)).collect();
+    let said: Vec<Start> = (0..START_STILL).map(|_| at.report(0.0, true)).collect();
     assert_eq!((again(&said), said.last()), (0, Some(&Start::Settled)));
+    // Half a minute of opening the file, and then from the beginning: repeated all the same.
+    let mut at = StartAt::new(600.0).unwrap();
+    assert!((0..33).all(|_| at.report(0.0, true) == Start::Pending));
+    assert_eq!([at.report(1.0, true), at.report(2.0, true)], [Start::Pending, Start::Again]);
     // A keyframe before the target is the target; a start near zero is not settled by zero.
     assert_eq!(StartAt::new(600.0).unwrap().report(592.0, true), Start::Settled);
     assert_eq!(StartAt::new(10.0).unwrap().report(0.0, true), Start::Pending);
