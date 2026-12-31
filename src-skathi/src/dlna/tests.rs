@@ -723,6 +723,56 @@ async fn a_seek_of_the_viewers_replaces_a_pending_start() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A repeat that was due when the viewer sought is not sent after the viewer's seek.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repeat_already_due_yields_to_the_viewers_seek() {
+    let dir = scratch("dlna-start-race");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let tv = fake::start(Habits { deaf_seeks: 1, ..Default::default() }).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, film.to_string_lossy().into_owned(), 664.0, None, false, None).await.unwrap();
+    let (state, seeks) = {
+        let inner = service.inner.lock().unwrap();
+        let session = inner.session.as_ref().unwrap();
+        (session.state.clone(), session.seeks.clone())
+    };
+    let gate = seeks.lock().await;
+    wait_for("the repeat to be due", 10, || state.lock().unwrap().start_at.as_ref().is_some_and(|at| at.short == START_FIRST)).await;
+    let viewer = tokio::spawn({
+        let service = service.clone();
+        async move { control(&service, "seek".into(), Some(100.0)).await }
+    });
+    wait_for("the viewer's seek", 5, || state.lock().unwrap().start_at.is_none()).await;
+    drop(gate);
+    viewer.await.unwrap().unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let sent: Vec<String> = tv.actions().into_iter().filter(|a| a.starts_with("Seek")).collect();
+    assert_eq!(sent, ["Seek REL_TIME 0:11:04", "Seek REL_TIME 0:01:40"]);
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A film asked to begin near its end and stopped before it got there has not ended.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_while_the_start_is_pending_is_not_the_end() {
+    let dir = scratch("dlna-start-stop");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let tv = fake::start(Habits { deaf_seeks: 9, ..Default::default() }).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, film.to_string_lossy().into_owned(), 664.0, None, false, None).await.unwrap();
+    let state = service.inner.lock().unwrap().session.as_ref().unwrap().state.clone();
+    state.lock().unwrap().duration = 666.0;
+    // The television's own remote.
+    soap(http(), &tv.device().control_url, AVTRANSPORT, "Stop", "").await.unwrap();
+    state_is(&service, &cast, "stopped").await;
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_pending_start_gives_up_and_never_seeks_a_renderer_that_is_not_playing() {
     let mut at = StartAt::new(600.0).unwrap();

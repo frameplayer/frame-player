@@ -188,6 +188,9 @@ struct DlnaSession {
     /// One mute at a time, from the optimistic value to the renderer's answer and the rollback: two
     /// overlapping presses would each capture the other's unconfirmed value and roll back to it.
     mute: Arc<tokio::sync::Mutex<()>>,
+    /// One seek on the wire at a time: the viewer's waits for a repeated start (`StartAt`) under way,
+    /// so the renderer gets it last.
+    seeks: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// The list a search fills as it goes.
@@ -333,6 +336,8 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
         ..Default::default()
     }));
     let poll_state = state.clone();
+    let seeks: Arc<tokio::sync::Mutex<()>> = Arc::default();
+    let poll_seeks = seeks.clone();
     let control = device.control_url.clone();
     let rendering = device.rendering_url.clone();
     // Polled rather than subscribed to: GENA eventing would mean running a callback HTTP server
@@ -400,7 +405,9 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                             if s.duration <= 0.0 {
                                 s.duration = length_at_stop.unwrap_or(0.0);
                             }
-                            let last = s.time.max(at_stop.unwrap_or(0.0));
+                            // A start still pending is a place asked for, not one the film was at.
+                            let shown = if s.start_at.is_some() { 0.0 } else { s.time };
+                            let last = shown.max(at_stop.unwrap_or(0.0));
                             let finished = s.duration > 0.0 && last >= s.duration - end_slack(s.duration);
                             if finished { "ended".into() } else { "stopped".into() }
                         }
@@ -456,6 +463,15 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                     }
                 });
                 if let Some(target) = seek_again {
+                    let _one_at_a_time = poll_seeks.lock().await;
+                    // The viewer's seek or another load replaced the start while this waited.
+                    let due = {
+                        let s = poll_state.lock().unwrap_or_else(|p| p.into_inner());
+                        s.media == media && s.start_at.is_some()
+                    };
+                    if !due {
+                        continue;
+                    }
                     eprintln!("[dlna] the renderer plays from {:.0} s, not from {target:.0} s: Seek again", time.unwrap_or(0.0));
                     let _ = seek_to(client, &control, &poll_state, target).await;
                 }
@@ -497,7 +513,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
             }
         }
     });
-    inner.session = Some(DlnaSession { device, state, poll, mute: Arc::default() });
+    inner.session = Some(DlnaSession { device, state, poll, mute: Arc::default(), seeks });
     Ok(())
 }
 
@@ -654,7 +670,7 @@ pub fn status(service: &Arc<DlnaService>, cast_service: &Arc<crate::cast::CastSe
 }
 
 pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f64>) -> Result<(), String> {
-    let (control, rendering, state, mute_gate) = {
+    let (control, rendering, state, mute_gate, seek_gate) = {
         let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
         let session = inner.session.as_ref().ok_or("not connected")?;
         (
@@ -662,6 +678,7 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
             session.device.rendering_url.clone(),
             session.state.clone(),
             session.mute.clone(),
+            session.seeks.clone(),
         )
     };
     let client = http();
@@ -698,6 +715,7 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
                 // The viewer's own place replaces the one the film was to begin at.
                 s.start_at = None;
             });
+            let _one_at_a_time = seek_gate.lock().await;
             if was_paused {
                 // The measured renderer refuses to seek while paused (UPnP 501 "Action Failed"):
                 // resume, seek, pause again, at the price of a fraction of a second of playback.
