@@ -116,14 +116,19 @@ pub(super) async fn load_url(
     if let Some(e) = superseded() {
         return Err(e);
     }
-    let state = {
+    let (state, seeks) = {
         let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
         let session = inner.session.as_ref().ok_or("not connected")?;
         if session.device.control_url != control {
             return Err("the renderer changed during the load".into());
         }
-        session.state.clone()
+        (session.state.clone(), session.seeks.clone())
     };
+    // A seek of the film before, already on the wire, is waited for; one that waits finds this film.
+    let before = seeks.lock().await;
+    if let Some(e) = superseded() {
+        return Err(e);
+    }
     // What belongs to the film is reset for the next episode; what belongs to the renderer stays:
     // the seek unit it answered to and what it says of its volume.
     set_state(&state, |s| {
@@ -138,6 +143,7 @@ pub(super) async fn load_url(
         s.settle_until = None;
         s.media += 1;
     });
+    drop(before);
 
     let client = http();
     // Stop before Set, always: a renderer already playing refuses a new URI (measured: UPnP 701
@@ -258,7 +264,12 @@ pub(super) async fn load_url(
         if let Some(e) = superseded() {
             return Err(e);
         }
-        let _ = seek_to(client, control, &state, position).await;
+        let _one_at_a_time = seeks.lock().await;
+        // Not over a seek the viewer made meanwhile, nor for a load replaced while this waited.
+        let due = superseded().is_none() && state.lock().unwrap_or_else(|p| p.into_inner()).start_at.is_some();
+        if due {
+            let _ = seek_to(client, control, &state, position).await;
+        }
         // A newer load or a disconnect asked for while the seek was on the wire owns the state.
         if let Some(e) = superseded() {
             return Err(e);

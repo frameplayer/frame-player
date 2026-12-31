@@ -189,7 +189,8 @@ struct DlnaSession {
     /// overlapping presses would each capture the other's unconfirmed value and roll back to it.
     mute: Arc<tokio::sync::Mutex<()>>,
     /// One seek on the wire at a time: the viewer's waits for a repeated start (`StartAt`) under way,
-    /// so the renderer gets it last.
+    /// so the renderer gets it last. A load takes it to begin, so a seek of the film before is over
+    /// by then, and one still waiting sees another `media` and is not sent.
     seeks: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -715,7 +716,14 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
                 // The viewer's own place replaces the one the film was to begin at.
                 s.start_at = None;
             });
+            let media = state.lock().unwrap_or_else(|p| p.into_inner()).media;
             let _one_at_a_time = seek_gate.lock().await;
+            // Another film, or the session's end, came while this waited.
+            let current = service.inner.lock().unwrap_or_else(|p| p.into_inner()).session.as_ref().is_some_and(|s| Arc::ptr_eq(&s.state, &state))
+                && state.lock().unwrap_or_else(|p| p.into_inner()).media == media;
+            if !current {
+                return Ok(());
+            }
             if was_paused {
                 // The measured renderer refuses to seek while paused (UPnP 501 "Action Failed"):
                 // resume, seek, pause again, at the price of a fraction of a second of playback.

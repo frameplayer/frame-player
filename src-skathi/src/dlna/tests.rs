@@ -754,6 +754,55 @@ async fn a_repeat_already_due_yields_to_the_viewers_seek() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A seek of one film never reaches the next: a load waits for the one on the wire, and one still
+/// waiting when the film changed is dropped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seek_does_not_outlive_its_film() {
+    let dir = scratch("dlna-seek-film");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let path = film.to_string_lossy().into_owned();
+    let tv = fake::start(Habits::default()).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, path.clone(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, &cast, "playing").await;
+    let (state, seeks) = {
+        let inner = service.inner.lock().unwrap();
+        let session = inner.session.as_ref().unwrap();
+        (session.state.clone(), session.seeks.clone())
+    };
+    let commands = || tv.actions().into_iter().filter(|a| !a.starts_with("Get")).collect::<Vec<_>>();
+    let sent = commands();
+
+    // The viewer's seek waits, and the film changes under it.
+    let gate = seeks.lock().await;
+    let viewer = tokio::spawn({
+        let service = service.clone();
+        async move { control(&service, "seek".into(), Some(100.0)).await }
+    });
+    wait_for("the seek to be asked for", 5, || state.lock().unwrap().time == 100.0).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    state.lock().unwrap().media += 1;
+    drop(gate);
+    viewer.await.unwrap().unwrap();
+    assert_eq!(commands(), sent);
+
+    // A load sends nothing while a seek is on the wire.
+    let gate = seeks.lock().await;
+    let next = tokio::spawn({
+        let (service, cast) = (service.clone(), cast.clone());
+        async move { load(&service, &cast, path, 0.0, None, false, None).await }
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(commands(), sent);
+    drop(gate);
+    next.await.unwrap().unwrap();
+    assert_eq!(commands()[sent.len()..], ["Stop", "SetAVTransportURI", "Play"]);
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A film asked to begin near its end and stopped before it got there has not ended.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_while_the_start_is_pending_is_not_the_end() {
