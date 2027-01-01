@@ -51,7 +51,7 @@ import { adoptAirPlayHls, airplayFallback, dropRendition, airplayNeedsCopy, airp
 import { deviceKind, dlnaDeliveryExt, dlnaRefusal, dlnaRefused, dlnaSoundFor, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, asIsKey, servedAsIs, transportFor } from './devices';
 import { endCast, endSettled, stillOn, stopPoll } from './handback';
 import { cannotOpenText, convertAudioIndex, convertFailureText, convertTarget } from './conversion';
-import { feedLink } from './link.svelte';
+import { feedLink, nextLink } from './link.svelte';
 import { allowConversion, conversionAllowed, convertSignature, type ConvertScope, type ConvertSignature } from './convert-memory';
 import { airplayVerdict, castVerdict, conversionLimit, resolveCastSource } from './ladder';
 import { castMode } from './prefs';
@@ -990,6 +990,7 @@ export async function castFollow(entry: PlaylistEntry): Promise<boolean> {
     if (!live(mine) || !cast.active) return false;
     // A new item of the session: the report describes it, not the previous one.
     noteNextItem();
+    nextLink();
     // The next file may fall back by itself, even after the previous one did.
     fellBack = false;
     // A start that fails without ending the session would leave the television on the previous

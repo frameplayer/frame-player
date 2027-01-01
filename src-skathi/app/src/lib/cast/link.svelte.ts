@@ -39,16 +39,22 @@ const NEAR_EVERY_MS = 4_000;
 const NEAR_RENEW_MS = 30_000;
 const NEAR_FRESH_MS = 60_000;
 
-export function resetLink(): void {
+/// The queue's next film: nothing said of the last one holds. The sheet stays, and so does what is known
+/// of this machine's own link.
+export function nextLink(): void {
   watch.reset();
-  castLink.open = false;
   castLink.known = false;
   castLink.cause = null;
   castLink.rate = null;
   castLink.totals = null;
   castLink.need = null;
-  castLink.near = null;
   castLink.swarm = false;
+}
+
+export function resetLink(): void {
+  nextLink();
+  castLink.open = false;
+  castLink.near = null;
   castLink.held = false;
   askedAt = 0;
   nearAt = 0;

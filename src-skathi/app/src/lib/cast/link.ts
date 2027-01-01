@@ -151,7 +151,7 @@ export class LinkWatch {
     this.noteLag(point, heard, tail);
     this.stalls = this.stalls.filter((s) => s === this.stall || s === this.lag || point.wall - s.to < REPEAT_MS);
     // Over the stall alone: before it the buffer may have been full.
-    const held = this.stall ? this.totals(this.stall.from) : this.lag && this.totals(this.lag.from);
+    const held = this.stall ? this.totals(this.stall.from) : this.lag?.to === point.wall ? this.totals(this.lag.from) : null;
     if (held) {
       this.cause = blame(held, need, source);
       this.evidence = this.cause && held;
@@ -167,7 +167,9 @@ export class LinkWatch {
       return;
     }
     const reports = this.reports;
-    if (heard > (reports.at(-1)?.heard ?? 0)) reports.push({ heard, time: point.time });
+    // Without a new report nothing more is known, and the stretch does not grow.
+    if (heard <= (reports.at(-1)?.heard ?? 0)) return;
+    reports.push({ heard, time: point.time });
     while (reports.length > 2 && heard - reports[1].heard >= LAG_WINDOW_MS) reports.shift();
     const first = reports[0];
     const last = reports[reports.length - 1];
@@ -175,10 +177,14 @@ export class LinkWatch {
     const lost = lostSince(first);
     // Still losing, over the window a cause is read from: after that there is nothing to read it from.
     const lately = lostSince(reports.find((r) => heard - r.heard <= WINDOW_MS) ?? last);
+    // What one stop took: between the reports on either side of a place, since it began and ended
+    // somewhere between two of them.
     let stop = 0;
-    for (let i = 1, from = 0; i < reports.length; i++) {
-      if (reports[i].time - reports[from].time > 0.05) from = i;
-      stop = Math.max(stop, reports[i].heard - reports[from].heard);
+    for (let from = 0, to = 0; from < reports.length; from = ++to) {
+      while (to + 1 < reports.length && reports[to + 1].time - reports[from].time <= 0.05) to++;
+      const before = reports[Math.max(0, from - 1)];
+      const after = reports[Math.min(reports.length - 1, to + 1)];
+      stop = Math.max(stop, after.heard - before.heard - (after.time - before.time) * 1000);
     }
     if (lost < LAG_MS || lost - stop < LAG_REST_MS || lately < LAG_REST_MS) {
       this.lag = null;
