@@ -77,9 +77,9 @@ import {
   chapterTitle,
   jumpChapter,
   player,
-  pointAtExternalTracks,
   positionNow,
   seekChapter,
+  setDubMatching,
   setVolume as mpvSetVolume,
   toggleMute as mpvToggleMute,
   unmute as mpvUnmute,
@@ -378,7 +378,7 @@ export function advance(dir: 1 | -1) {
   // Dark first, then the command: see curtain.svelte.ts.
   // How mpv looks for a dub depends on the file it is about to open.
   const next = neighbor(dir);
-  void Promise.all([raiseCurtain(), next && pointAtExternalTracks(next.path)]).then(() =>
+  void Promise.all([raiseCurtain(), next && setDubMatching(next.path)]).then(() =>
     command(dir === 1 ? 'playlist-next' : 'playlist-prev', []),
   );
 }

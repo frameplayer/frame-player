@@ -95,6 +95,12 @@ export function dubMatching(path: string): 'exact' | 'fuzzy' {
   return stem.length < 4 || !/\p{L}/u.test(stem) ? 'exact' : 'fuzzy';
 }
 
+/// Belongs to the file, not to its folder, so every step to another entry sets it before mpv opens it.
+export async function setDubMatching(path: string) {
+  if (isNetworkSource(path) || isUserConfKey('audio-file-auto')) return;
+  await command('set', ['audio-file-auto', dubMatching(path)]).catch(() => {});
+}
+
 /**
  * Point mpv's own search for external tracks at the folders this release keeps
  * them in, before the file is opened.
@@ -107,16 +113,14 @@ export function dubMatching(path: string): 'exact' | 'fuzzy' {
  * itself is given a language from its file name and takes part in `alang`/
  * `slang` selection; one added after the load does neither.
  *
- * The answer belongs to the folder, not to the episode, so a queue moving on
+ * The list of folders belongs to the folder, not to the episode, so a queue moving on
  * inside one folder needs no new answer — which is why advancing the queue
  * does not wait for this. Names are relative to the video's folder, so a stale
  * list for another folder is harmless: mpv skips a directory that is not there.
  */
 export async function pointAtExternalTracks(path: string) {
   if (isNetworkSource(path)) return;
-  if (!isUserConfKey('audio-file-auto')) {
-    await command('set', ['audio-file-auto', dubMatching(path)]).catch(() => {});
-  }
+  await setDubMatching(path);
   const found = await invoke<{ subs: string[]; audio: string[] }>('external_track_dirs', { path }).catch(
     () => null,
   );

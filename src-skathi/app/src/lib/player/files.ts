@@ -79,20 +79,24 @@ export function dubMatching(path: string): 'exact' | 'fuzzy' {
   return stem.length < 4 || !/\p{L}/u.test(stem) ? 'exact' : 'fuzzy';
 }
 
+/// Belongs to the file, not to its folder, so every step to another entry sets it before mpv opens it.
+export async function setDubMatching(path: string) {
+  if (isNetworkSource(path) || isUserConfKey('audio-file-auto')) return;
+  await command('set', ['audio-file-auto', dubMatching(path)]).catch(() => {});
+}
+
 /**
  * Point mpv's own search for external tracks at the folders this release keeps them in, before the
  * file is opened: mpv does not descend, and releases nest one folder per studio. mpv's search
  * rather than a `sub-add`, because only a track mpv finds itself gets a language from its file name
  * and takes part in `alang`/`slang`.
  *
- * Names are relative to the video's folder, so moving on inside one folder needs no new answer, and
- * a stale list for another is harmless.
+ * Names are relative to the video's folder, so moving on inside one folder needs no new list, and a
+ * stale one for another is harmless; only `setDubMatching` is per file.
  */
 export async function pointAtExternalTracks(path: string) {
   if (isNetworkSource(path)) return;
-  if (!isUserConfKey('audio-file-auto')) {
-    await command('set', ['audio-file-auto', dubMatching(path)]).catch(() => {});
-  }
+  await setDubMatching(path);
   const found = await externalTrackDirs({ path }).catch(
     () => null,
   );
