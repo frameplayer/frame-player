@@ -3,7 +3,7 @@
  * read, and the session's own bookkeeping, which several modules beside this one write.
  */
 
-import type { ConvertInfo } from '$host/cast';
+import type { ConvertInfo, LinkReading } from '$host/cast';
 
 import type { PictureKind } from '../airplay-choice';
 import type { ConvertSignature } from './convert-memory';
@@ -90,6 +90,7 @@ export interface CastStatusMsg {
   peer?: string | null;
   /// AirPlay only: that receiver's `model`, from its own announcement.
   model?: string | null;
+  link?: LinkReading | null;
 }
 
 export type DeviceKind = 'tv' | 'box' | 'speaker';

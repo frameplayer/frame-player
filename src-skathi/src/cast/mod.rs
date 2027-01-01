@@ -20,6 +20,7 @@ use tokio::sync::mpsc;
 mod castv2;
 pub mod convert;
 pub mod discovery;
+pub mod link;
 mod prepare;
 mod server;
 mod util;
@@ -377,7 +378,7 @@ pub async fn load(
     let replaced = {
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         let old = reg.take();
-        *reg = Some(Registered { token: token.clone(), path: serve_root.clone(), mime, dir: is_hls, caption: None, torrent: None });
+        *reg = Some(Registered { token: token.clone(), path: serve_root.clone(), mime, dir: is_hls, caption: None, torrent: None, meter: Default::default() });
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
         shared.remote_hits.store(0, Ordering::Relaxed);
@@ -507,6 +508,7 @@ pub async fn serve_torrent(
             dir: false,
             caption: None,
             torrent: Some(TorrentSource { hash: info_hash.to_ascii_lowercase(), index, name, mime: None }),
+            meter: Default::default(),
         });
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();

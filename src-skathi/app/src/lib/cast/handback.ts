@@ -8,6 +8,7 @@ import { showOsd } from '../osd.svelte';
 import { player } from '../player.svelte';
 import { suspendThumbs } from '../thumbs.svelte';
 import { t } from '../i18n.svelte';
+import { resetLink } from './link.svelte';
 import { castCacheCapGb } from './prefs';
 import { castRecord, noteSession } from './record';
 import { cast, session, type Admitted } from './state.svelte';
@@ -110,6 +111,7 @@ export async function endCast(opts: {
   session.airplayHls = null;
   cast.airplayTracks = false;
   cast.notice = null;
+  resetLink();
   session.airplayReceiver = null;
   session.currentDevice = null;
   cast.transport = 'cast';

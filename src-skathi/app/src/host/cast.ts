@@ -50,6 +50,35 @@ export interface TransportStatus {
   peer?: string | null;
   /** AirPlay only: that receiver's model, from its own announcement. */
   model?: string | null;
+  link?: LinkReading | null;
+}
+
+/**
+ * The LAN server's traffic for the file it serves (`Reading` of cast/link.rs). The counters grow while `id`
+ * stays; `at` is their clock in ms.
+ */
+export interface LinkReading {
+  id: number;
+  at: number;
+  sent: number;
+  /** The file's length, 0 while unknown. */
+  size: number;
+  /** Time the connection waited for our side. */
+  source_ms: number;
+  /** `idle`: nothing asked for. `full`: the television has no room. `net`: at the network's pace. `source`: nothing to send yet. */
+  now: 'idle' | 'full' | 'net' | 'source';
+  /** TCP's own round trip, ms. */
+  rtt: number | null;
+  /** Bytes TCP sent again. */
+  resent: number;
+}
+
+/** From this machine to its router (`Near` of cast/link.rs). `rssi` in dBm, macOS only; `router_ms` null when it does not answer. */
+export interface NearLink {
+  wifi: boolean | null;
+  mbps: number | null;
+  rssi: number | null;
+  router_ms: number | null;
 }
 
 /** One line of the device check: an id the page has words for. */
@@ -367,6 +396,10 @@ export function dlnaDisconnect(): Promise<number> {
 export function transportStatus<R = TransportStatus>(transport: Transport): Promise<R> {
   if (transport === 'airplay') return job('cast.status:airplay', (m, n) => m.airplayStatus(n));
   return call(`cast.status:${transport}`, () => (transport === 'dlna' ? cast?.dlnaStatus() : cast?.castStatus()) ?? null) as Promise<R>;
+}
+/** Asks the router, so the answer may take two seconds. */
+export function castNear(): Promise<NearLink | null> {
+  return job('cast.near', (m, n) => m.castNear(n), null);
 }
 export function transportControl(transport: Transport, arg: { action: string; value: number | null }): Promise<void> {
   const value = typeof arg.value === 'number' ? arg.value : null;

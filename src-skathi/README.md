@@ -368,7 +368,7 @@ of the files `open:` names; no comma or `@` inside a step):
 | `win:top`, `win:untop` | the window over other apps' without being made active: a run with `SK_WINDOW_FOCUS=never` opens behind everything and Skathi keeps such a window drawing while covered, which hides what a covered window does (KNOWN-ISSUES 63) |
 | `queue:<add=…\|save=…\|play=<n>\|entry=<n>\|next\|prev\|log>` | the queue and the saved playlists, through their buttons' functions |
 | `link:<url>`, `tlog:<ms>`, `thost:<fn>\|<json>` | a link as the link box submits it; a `[torrent-seq]` line of the torrent's state every `<ms>`; a call of `host/torrents.ts` (`;` for a comma) |
-| `cast:<to=cast\|to=dlna\|toggle\|seek=<s>\|state\|end>` | casting through the page's own functions, starting no search; `[cast-seq]` lines |
+| `cast:<to=cast\|to=dlna\|toggle\|seek=<s>\|link\|link=<cause>\|state\|end>` | casting through the page's own functions, starting no search; `[cast-seq]` lines |
 | `airplay:probe` (macOS) | the route picker made and placed over `[data-cast-anchor]`, never pressed, read back and taken away: one `[airplay-seq] probe` line. Nothing is detected or browsed |
 
 ## The settings in a window of their own

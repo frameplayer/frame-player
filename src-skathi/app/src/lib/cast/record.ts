@@ -24,6 +24,8 @@ export interface CastRecord {
   mime: string | null;
   /// The conversion, when the picture was converted: encoder, shape, speed.
   conversion: string | null;
+  /// The television fell behind: what the server's traffic said of it.
+  link: string | null;
   state: string;
   error: string | null;
   fetches: number;
@@ -74,6 +76,7 @@ export function noteSession(status: Pick<CastStatusMsg, 'state' | 'error' | 'fet
       verdict: null,
       mime: null,
       conversion: null,
+      link: null,
       state: status.state,
       error: null,
       fetches: 0,
@@ -110,6 +113,7 @@ export function noteNextItem(): void {
   if (!castRecord || castRecord.endedAt !== null) return;
   castRecord.mime = null;
   castRecord.conversion = null;
+  castRecord.link = null;
   castRecord.error = null;
 }
 
@@ -124,6 +128,11 @@ export function noteMime(mime: string | null): void {
 export function noteConversion(info: ConvertInfo, speed: number): void {
   if (!castRecord || castRecord.endedAt !== null) noteSession({ state: cast.state, error: null, fetches: 0 });
   if (castRecord) castRecord.conversion = conversionText(info, speed);
+}
+
+/// Why the television fell behind, as last judged.
+export function noteLink(text: string): void {
+  if (castRecord && castRecord.endedAt === null) castRecord.link = text;
 }
 
 /// A DLNA load the renderer refused: where (`set_uri`, `play`) and the MIME type it was offered.

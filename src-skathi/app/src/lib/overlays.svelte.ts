@@ -8,7 +8,7 @@
 import { untrack } from 'svelte';
 import { FULLSCREEN_TAKES_SETTINGS, playerMinimized, restorePlayer } from '$host/settings-window';
 
-import { cast, declineConversion } from './cast.svelte';
+import { cast, castLink, declineConversion } from './cast.svelte';
 import { pluginNotice } from './plugins/notice.svelte';
 import { diag } from './cast-diagnosis.svelte';
 import { whatsNew } from './whats-new.svelte';
@@ -327,6 +327,10 @@ export function closeTopmost() {
   if (opening.updateFor) {
     // A swap under way is seen through, as its × says too.
     if (!opening.updateBusy) opening.updateFor = null;
+    return;
+  }
+  if (castLink.open) {
+    castLink.open = false;
     return;
   }
   if (diag.open) {

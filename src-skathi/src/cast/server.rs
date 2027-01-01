@@ -17,14 +17,14 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::net::TcpListener;
 use tokio_util::io::ReaderStream;
 
-use super::CastService;
+use super::{link, CastService};
 
 // ---- The LAN file server ---------------------------------------------------
 
 /// Read size for one body chunk, matching torrent/http.rs.
 const STREAM_CHUNK: usize = 65536;
 
-type Body = BoxBody<Bytes, std::io::Error>;
+pub(super) type Body = BoxBody<Bytes, std::io::Error>;
 
 /// What the server will answer for. The route matches on the token alone; the rest of the URL is
 /// display only, and a private file's is the token again. For an HLS session `path` is the session
@@ -40,6 +40,8 @@ pub(super) struct Registered {
     /// A torrent still downloading, served through librqbit's blocking stream
     /// (`TorrentService::serve_file`) rather than from `path`.
     pub(super) torrent: Option<TorrentSource>,
+    /// What is known of its traffic (`link.rs`).
+    pub(super) meter: Arc<link::Meter>,
 }
 
 /// What a torrent registration serves.
@@ -98,7 +100,7 @@ impl ServeShared {
 }
 
 pub(super) struct Server {
-    ip: IpAddr,
+    pub(super) ip: IpAddr,
     port: u16,
     pub(super) shared: Arc<ServeShared>,
     task: crate::net_runtime::JoinHandle<()>,
@@ -182,9 +184,9 @@ fn simple(status: StatusCode) -> Response<Body> {
 /// The one route: `/c/<token>/<anything>`; everything else is 404. A wrapper, so that every answer
 /// is logged in one place: *what the TV asked for* tells a playlist it could not parse from a
 /// segment it could not decode, and both from a firewall.
-async fn serve_cast(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming>, peer: IpAddr) -> Response<Body> {
+async fn serve_cast(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming>, peer: IpAddr, conn: &link::Conn) -> Response<Body> {
     if !crate::logs::verbose() {
-        return serve_cast_inner(shared, req, peer).await;
+        return serve_cast_inner(shared, req, peer, conn).await;
     }
     let line = format!(
         "{peer} {} {} range={} timeseek={}",
@@ -200,7 +202,7 @@ async fn serve_cast(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming
             .and_then(|v| v.to_str().ok())
             .unwrap_or("-"),
     );
-    let res = serve_cast_inner(shared, req, peer).await;
+    let res = serve_cast_inner(shared, req, peer, conn).await;
     // What a renderer that refuses a file was actually told it is.
     let content_type = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("-");
     eprintln!("[cast] http {line} -> {} type={content_type}", res.status().as_u16());
@@ -220,7 +222,7 @@ fn count_peer(shared: &ServeShared, peer: IpAddr) {
     }
 }
 
-async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming>, peer: IpAddr) -> Response<Body> {
+async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming>, peer: IpAddr, conn: &link::Conn) -> Response<Body> {
     if req.method() == Method::OPTIONS {
         return simple(StatusCode::NO_CONTENT);
     }
@@ -234,19 +236,25 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
         return simple(StatusCode::NOT_FOUND);
     };
 
-    let (base, base_mime, is_dir, torrent, caption) = {
+    let (base, base_mime, is_dir, torrent, caption, meter) = {
         let reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         match reg.as_ref() {
             Some(r) if r.token == token => {
                 count_peer(&shared, peer);
-                (r.path.clone(), r.mime, r.dir, r.torrent.clone(), r.caption.as_ref().map(|c| c.url.clone()))
+                (r.path.clone(), r.mime, r.dir, r.torrent.clone(), r.caption.as_ref().map(|c| c.url.clone()), Some(r.meter.clone()))
             }
             Some(Registered { caption: Some(c), .. }) if c.token == token => {
                 count_peer(&shared, peer);
-                (c.path.clone(), caption_mime(&c.path), false, None, None)
+                (c.path.clone(), caption_mime(&c.path), false, None, None, None)
             }
             _ => return simple(StatusCode::NOT_FOUND),
         }
+    };
+    // The film's own answers, to the television: AirPlay's player on this machine fetches it too.
+    let meter = meter.filter(|_| peer != shared.own_ip || peer.is_loopback());
+    let measure = |res| match &meter {
+        Some(meter) => link::metered(res, meter, conn),
+        None => res,
     };
     // **Samsung asks for the subtitle in a request header**: a set that sends `getcaptionInfo.sec: 1`
     // with its request for the video reads the subtitle's URL off `CaptionInfo.sec` in the answer.
@@ -270,7 +278,7 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
         if let Some(value) = caption_header.and_then(|u| hyper::header::HeaderValue::from_str(&u).ok()) {
             res.headers_mut().insert("CaptionInfo.sec", value);
         }
-        return res;
+        return measure(res);
     }
     let live = shared
         .live
@@ -282,7 +290,7 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
     if let Some(conversion) = &live {
         if !is_dir {
             shared.hits.fetch_add(1, Ordering::Relaxed);
-            return serve_growing(conversion.clone(), base, base_mime, &req).await;
+            return measure(serve_growing(conversion.clone(), base, base_mime, &req).await);
         }
     }
     let (file_path, mime) = if is_dir {
@@ -302,6 +310,13 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
             let ready = if req.method() == Method::HEAD { conversion.probe_segment(index).await } else { conversion.wait_segment(index).await };
             if !ready {
                 return simple(StatusCode::SERVICE_UNAVAILABLE);
+            }
+        }
+        // A rendition made whole is as large as its files; a segment's own length says nothing.
+        if let Some(meter) = meter.as_ref().filter(|m| live.is_none() && !m.has_size()) {
+            let dir = base.clone();
+            if let Ok(size) = tokio::task::spawn_blocking(move || super::util::dir_size(&dir)).await {
+                meter.set_size(size);
             }
         }
         (base.join(name), hls_mime(name))
@@ -374,7 +389,7 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
     let body = StreamBody::new(
         ReaderStream::with_capacity(file.take(len), STREAM_CHUNK).map(|r| r.map(Frame::data)),
     );
-    res.body(BoxBody::new(body)).unwrap()
+    measure(res.body(BoxBody::new(body)).unwrap())
 }
 
 /// `cast_mime` by path, for callers outside this module.
@@ -421,6 +436,7 @@ pub(crate) async fn serve_dir(
         dir: true,
         caption: None,
         torrent: None,
+        meter: Default::default(),
     });
     shared.hits.store(0, Ordering::Relaxed);
     shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
@@ -592,6 +608,7 @@ pub(crate) async fn serve_one_file(
             dir: false,
             caption: None,
             torrent: None,
+            meter: Default::default(),
         });
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
@@ -628,7 +645,7 @@ pub(crate) async fn serve_conversion(
             return false;
         }
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
-        *reg = Some(Registered { token: token.clone(), path, mime, dir: hls, caption: None, torrent: None });
+        *reg = Some(Registered { token: token.clone(), path, mime, dir: hls, caption: None, torrent: None, meter: Default::default() });
         *shared.live.lock().unwrap_or_else(|p| p.into_inner()) = Some((token, conversion));
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
@@ -843,8 +860,10 @@ pub(super) async fn ensure_server_for(
             while connections.try_join_next().is_some() {}
             let shared = serve_shared.clone();
             connections.spawn(async move {
+                let socket = link::socket(&stream);
+                let conn = &link::Conn::default();
                 let io = TokioIo::new(stream);
-                let _ = hyper::server::conn::http1::Builder::new()
+                let serving = hyper::server::conn::http1::Builder::new()
                     .serve_connection(
                         io,
                         service_fn(move |req| {
@@ -854,11 +873,20 @@ pub(super) async fn ensure_server_for(
                                 if shared.stopped.load(Ordering::SeqCst) {
                                     return Err("stopped");
                                 }
-                                Ok(serve_cast(shared, req, peer.ip()).await)
+                                Ok(serve_cast(shared, req, peer.ip(), conn).await)
                             }
                         }),
-                    )
-                    .await;
+                    );
+                tokio::pin!(serving);
+                let mut tick = tokio::time::interval(link::TICK);
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                loop {
+                    tokio::select! {
+                        _ = &mut serving => break,
+                        // `serving` holds the stream, so the socket is still this connection's.
+                        _ = tick.tick() => conn.tick(link::tcp(socket)),
+                    }
+                }
             });
         }
     });
