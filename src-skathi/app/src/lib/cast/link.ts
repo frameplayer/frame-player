@@ -65,6 +65,13 @@ const CALM_MS = 90_000;
 /// The last seconds of a film: a television has it all and drains its buffer.
 const TAIL_S = 15;
 
+/// A television short of data may never say so: "playing", with stops too short to be seen one by one.
+/// Its clock shows it, this far behind in `LAG_WINDOW_MS`, and by more than its longest stop alone.
+/// Reports are in whole seconds, so a second is not a loss.
+const LAG_MS = 4_000;
+const LAG_REST_MS = 1_500;
+const LAG_WINDOW_MS = 60_000;
+
 interface Stall {
   from: number;
   to: number;
@@ -74,6 +81,10 @@ export class LinkWatch {
   private points: LinkPoint[] = [];
   private stalls: Stall[] = [];
   private stall: Stall | null = null;
+  /// The stretch over which the clock falls behind, while it does.
+  private lag: Stall | null = null;
+  /// The television's own reports since it last started, was paused or moved.
+  private reports: { heard: number; time: number }[] = [];
   private calmUntil = 0;
   /// When the television was last heard to have moved, and whether it ever has for this file.
   private movedAt = 0;
@@ -89,6 +100,8 @@ export class LinkWatch {
     this.points = [];
     this.stalls = [];
     this.stall = null;
+    this.lag = null;
+    this.reports = [];
     this.calmUntil = 0;
     this.moved = false;
     this.sought = false;
@@ -135,12 +148,45 @@ export class LinkWatch {
       this.stall = { from: point.wall, to: point.wall };
       this.stalls.push(this.stall);
     }
-    this.stalls = this.stalls.filter((s) => s === this.stall || point.wall - s.to < REPEAT_MS);
+    this.noteLag(point, heard, tail);
+    this.stalls = this.stalls.filter((s) => s === this.stall || s === this.lag || point.wall - s.to < REPEAT_MS);
     // Over the stall alone: before it the buffer may have been full.
-    const held = this.stall && this.totals(this.stall.from);
+    const held = this.stall ? this.totals(this.stall.from) : this.lag && this.totals(this.lag.from);
     if (held) {
       this.cause = blame(held, need, source);
       this.evidence = this.cause && held;
+    }
+  }
+
+  private noteLag(point: LinkPoint, heard: number, tail: boolean): void {
+    // A stop long enough to count has been counted.
+    const counted = this.stall && this.stall.to - this.stall.from >= SHORT_STALL_MS;
+    if (!this.moved || counted || tail || point.state === 'paused' || point.wall < this.calmUntil) {
+      this.reports = [];
+      this.lag = null;
+      return;
+    }
+    const reports = this.reports;
+    if (heard > (reports.at(-1)?.heard ?? 0)) reports.push({ heard, time: point.time });
+    while (reports.length > 2 && heard - reports[1].heard >= LAG_WINDOW_MS) reports.shift();
+    const first = reports[0];
+    const last = reports[reports.length - 1];
+    const lostSince = (r: { heard: number; time: number }) => last.heard - r.heard - (last.time - r.time) * 1000;
+    const lost = lostSince(first);
+    // Still losing, over the window a cause is read from: after that there is nothing to read it from.
+    const lately = lostSince(reports.find((r) => heard - r.heard <= WINDOW_MS) ?? last);
+    let stop = 0;
+    for (let i = 1, from = 0; i < reports.length; i++) {
+      if (reports[i].time - reports[from].time > 0.05) from = i;
+      stop = Math.max(stop, reports[i].heard - reports[from].heard);
+    }
+    if (lost < LAG_MS || lost - stop < LAG_REST_MS || lately < LAG_REST_MS) {
+      this.lag = null;
+    } else if (this.lag) {
+      this.lag.to = point.wall;
+    } else {
+      this.lag = { from: first.heard, to: point.wall };
+      this.stalls.push(this.lag);
     }
   }
 
@@ -188,15 +234,19 @@ export function filmRate(size: number, duration: number): number | null {
 
 export type LinkLevel = 'ok' | 'warn' | 'bad' | 'unknown';
 
-/// A Wi-Fi link carries about half of the rate it was made at.
+/// A Wi-Fi link carries about half of the rate it was made at, and can carry more: 131 of 216 Mbit/s
+/// measured. Blamed only when the film is over the most of it.
 const WIFI_SHARE = 0.5;
+const WIFI_MOST = 0.65;
+const CABLE_SHARE = 0.94;
 
 /** This machine's stretch: by the signal, and by whether the link is wide enough for the film. */
 export function nearLevel(near: NearLink | null, need: number | null): LinkLevel {
   if (!near || near.wifi === null) return 'unknown';
-  const room = near.mbps === null ? null : near.mbps * 1e6 * (near.wifi ? WIFI_SHARE : 0.94);
+  const room = near.mbps === null ? null : near.mbps * 1e6 * (near.wifi ? WIFI_SHARE : CABLE_SHARE);
+  const most = near.mbps === null ? null : near.mbps * 1e6 * (near.wifi ? WIFI_MOST : CABLE_SHARE);
   const weak = near.rssi !== null && near.rssi < -75;
-  if (weak || (need && room !== null && room < need)) return 'bad';
+  if (weak || (need && most !== null && most < need)) return 'bad';
   const faint = near.rssi !== null && near.rssi < -67;
   if (faint || (need && room !== null && room < need * 1.5) || (near.router_ms ?? 0) > 50) return 'warn';
   return near.mbps === null && near.rssi === null && near.router_ms === null ? 'unknown' : 'ok';

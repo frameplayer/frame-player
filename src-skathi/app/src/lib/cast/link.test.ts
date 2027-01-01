@@ -16,7 +16,7 @@ function run(source: LinkSource = 'disk') {
   /// The television's last report, renewed every `every` seconds or at each poll.
   let told = { time, heard: wall };
   const r: LinkReading = { id: 1, at: 0, sent: 0, size: 1e9, source_ms: 0, now: 'full', rtt: 3, resent: 0 };
-  const go = (seconds: number, o: { state?: string; now?: LinkReading['now']; mbit?: number; runs?: boolean; every?: number } = {}) => {
+  const go = (seconds: number, o: { state?: string; now?: LinkReading['now']; mbit?: number; runs?: boolean; every?: number; speed?: number } = {}) => {
     const state = o.state ?? 'playing';
     for (let i = 0; i < seconds * 2; i++) {
       wall += 500;
@@ -25,7 +25,7 @@ function run(source: LinkSource = 'disk') {
       const bytes = ((o.mbit ?? 20) * 1e6) / 16;
       r.sent += bytes;
       if (r.now === 'source') r.source_ms += 500;
-      if (o.runs ?? state === 'playing') time += 0.5;
+      if (o.runs ?? state === 'playing') time += 0.5 * (o.speed ?? 1);
       if (!o.every || i % (o.every * 2) === 0) told = { time, heard: wall };
       watch.note({ wall, state, ...told, duration: 6000, reading: { ...r } }, NEED, source);
     }
@@ -96,6 +96,25 @@ describe('a television falling behind', () => {
     tv.go(14, { now: 'net', mbit: 10, runs: false });
     expect(tv.behind()).toBe(true);
     expect(tv.watch.cause).toBe('network');
+  });
+
+  // Measured on an LG (webOS, DLNA): 79 Mbit/s over a link that carried 70, always "playing".
+  it('sees a television that says it plays and falls behind the clock', () => {
+    const tv = run();
+    tv.go(30);
+    tv.go(45, { now: 'net', mbit: 17, speed: 0.87 });
+    expect(tv.behind()).toBe(true);
+    expect(tv.watch.cause).toBe('network');
+    tv.go(150);
+    expect(tv.behind()).toBe(false);
+  });
+
+  it('does not take one short stop for a clock that falls behind', () => {
+    const tv = run();
+    tv.go(30);
+    tv.go(5, { runs: false });
+    tv.go(60);
+    expect(tv.behind()).toBe(false);
   });
 
   it('does not take slow answers for a clock that stands', () => {
@@ -184,6 +203,7 @@ describe('the levels', () => {
     expect(nearLevel(near({ rssi: -80 }), NEED)).toBe('bad');
     expect(nearLevel(near({ rssi: -70 }), NEED)).toBe('warn');
     expect(nearLevel(near({ mbps: 30 }), NEED)).toBe('bad');
+    expect(nearLevel(near({ mbps: 216 }), 109e6)).toBe('warn');
     expect(nearLevel(near({ wifi: false, mbps: 100, rssi: null }), 60e6)).toBe('ok');
     expect(nearLevel(near({ wifi: false, mbps: 100, rssi: null }), 110e6)).toBe('bad');
     // A router may leave the question unanswered.

@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
@@ -217,12 +217,15 @@ pub fn reading(service: &Arc<CastService>) -> Option<Reading> {
 pub(super) struct Conn {
     carries: Mutex<Option<(Weak<Meter>, u64)>>,
     resent: AtomicU64,
+    /// The most room the television has had on it.
+    widest: AtomicU32,
 }
 
 impl Conn {
     pub(super) fn tick(&self, tcp: Option<Tcp>) {
         let Some(tcp) = tcp else { return };
         let resent = tcp.resent.saturating_sub(self.resent.swap(tcp.resent, Ordering::Relaxed));
+        let widest = self.widest.fetch_max(tcp.window, Ordering::Relaxed).max(tcp.window);
         let carried = self.carries.lock().unwrap_or_else(|p| p.into_inner()).clone();
         let Some((meter, body)) = carried.and_then(|(m, b)| Some((m.upgrade()?, b))) else { return };
         let mut flow = meter.flow();
@@ -230,9 +233,10 @@ impl Conn {
         // A short answer is often over before the tick.
         flow.rtt_ms = Some(tcp.rtt_ms);
         let Some(sending) = flow.bodies.get_mut(&body) else { return };
-        // Four segments, and no more than 16 KB: one segment of Windows' loopback is 64 KB, as much as
-        // an open window.
-        sending.full = tcp.window < (4 * tcp.mss).clamp(2048, 16 * 1024);
+        // A television with enough takes what it plays and keeps its window narrow, not shut: an LG has
+        // 0 to 0.5 MB of room then, and 3 MB while it waits for the network. Four segments are no room
+        // whatever it had, and no more than 16 KB: one segment of Windows' loopback is 64 KB.
+        sending.full = tcp.window < (4 * tcp.mss).clamp(2048, 16 * 1024).max(widest / 4);
     }
 }
 
@@ -575,6 +579,21 @@ mod tests {
         drop(metered(body(1, Duration::ZERO), &meter, &conn));
         conn.tick(Some(Tcp { window: 65535, mss: 1460, rtt_ms: 7.0, resent: 0 }));
         assert_eq!(meter.read().rtt, Some(7.0));
+    }
+
+    /// The windows an LG (webOS, DLNA) gave: opening, waiting for the network, then with enough.
+    #[test]
+    fn a_narrow_window_is_a_full_television() {
+        let meter = Arc::new(Meter::default());
+        let conn = Conn::default();
+        let _body = metered(body(1, Duration::ZERO), &meter, &conn);
+        let now = |kb: u32| {
+            conn.tick(Some(Tcp { window: kb * 1024, mss: 1448, rtt_ms: 20.0, resent: 0 }));
+            meter.read().now
+        };
+        assert_eq!([62, 625, 2145, 3072, 1711].map(now), [Now::Net; 5]);
+        assert_eq!([541, 0, 260, 1].map(now), [Now::Full; 4]);
+        assert_eq!(now(2400), Now::Net);
     }
 
     /// A reader that stops reading closes its window: the connection is full, not slow.
