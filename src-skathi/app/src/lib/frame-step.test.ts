@@ -619,6 +619,17 @@ describe('leaving a session', () => {
     expect(sent).toEqual([]);
   });
 
+  it('does not give the old track back over a newer choice', async () => {
+    await frameStepBy(-1);
+    await frameStepBy(-1);
+    const first = fs.frameStepBeforeAudio();
+    const second = fs.frameStepBeforeAudio();
+    await second;
+    sent.length = 0;
+    await (await first)?.();
+    expect(sent).toEqual([]);
+  });
+
   it('never gives the sound back before turning forward', async () => {
     await frameStepBy(-1);
     await frameStepBy(-1);
