@@ -639,6 +639,18 @@ export function frameStepBeforePlay(): Promise<void> | null {
   })();
 }
 
+/**
+ * Before an audio track is chosen in the middle of a session: the track switched off for stepping is not given
+ * back over the choice, and mpv is turned forward first, for the reason in `restoreTrack`. Null when there is
+ * nothing to wait for.
+ */
+export function frameStepBeforeAudio(): Promise<void> | null {
+  if (!frameStep.reverse && !leaving && audioFrom === null) return null;
+  session++;
+  audioFrom = null;
+  return leaveReverse(false);
+}
+
 /// A new file: mpv has already put the file-local options back.
 export function frameStepFileChanged() {
   session++;

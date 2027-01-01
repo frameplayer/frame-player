@@ -1248,7 +1248,7 @@ export const en = {
   'onb.import_none_picked': 'Importing nothing',
   'onb.import_go_done': 'Import and start',
   'onb.habits_title': 'Habits',
-  'onb.habits_history_note': 'Kept on this computer only.',
+  'onb.habits_history_note': 'Your place in a film and the tracks you chose. Kept on this computer only.',
   'onb.home_center': 'Center',
   'onb.home_columns': 'Columns',
   'onb.home_classic': 'As before',
@@ -1504,7 +1504,7 @@ export const en = {
   'set.skip_databases_hint':
     'When nothing is found in the file itself, the “Skip” button uses the open IntroDB and AniSkip databases. They are downloaded whole and searched on this computer, so they never learn what you watch. Files need “Look up covers”; for an episode from a plugin, the plugin says which one it is. Times from AniSkip can skip an intro or a recap by themselves, if set to; the rest only show the button.',
   'set.history': 'Watch history',
-  'set.history_hint': 'Playback position, the “Continue watching” list and thumbnails on disk.',
+  'set.history_hint': 'Playback position, chosen tracks, the “Continue watching” list and thumbnails on disk.',
   'set.home_layout': 'Layout',
   'set.home_layout_hint': 'Where the name, the recent videos and the torrents stand on the home screen.',
   'set.home_layout_center': 'Center and rail',

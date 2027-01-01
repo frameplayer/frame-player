@@ -591,6 +591,19 @@ describe('leaving a session', () => {
     expect(frameStepBeforeSeek()).toBeNull();
   });
 
+  it('never gives the old track back over one chosen while stepping', async () => {
+    await frameStepBy(-1);
+    await frameStepBy(-1);
+    expect(frameStep.reverse).toBe(true);
+    sent.length = 0;
+    await fs.frameStepBeforeAudio();
+    expect(sent).toEqual(['set file-local-options/play-direction=forward']);
+    await fs.frameStepBeforePlay();
+    await frameStepBeforeSeek();
+    expect(sent.filter((line) => line.includes('/aid='))).toEqual([]);
+    expect(fs.frameStepBeforeAudio()).toBeNull();
+  });
+
   it('never gives the sound back before turning forward', async () => {
     await frameStepBy(-1);
     await frameStepBy(-1);

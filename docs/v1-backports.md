@@ -90,6 +90,11 @@ byte is inside a letter: `E:\电影\a.mkv`, once there is an excluded folder to 
 **Port.** `get(..7)`, as `file_url_path` in version 2's `thumbs.rs`, with its test
 `a_name_that_cannot_be_decoded_or_cut_at_a_byte_is_still_compared`.
 
+### 26. An audio track chosen while stepping back
+
+`restoreTrack` in `src/lib/frame-step.svelte.ts` writes the track from before the session at the next play or seek, over
+one chosen meanwhile. **Port** `frameStepBeforeAudio` and its callers in `tracks.svelte.ts`, with its test.
+
 ## Torrents
 
 ### 6. The prune leaves the torrent's metadata copy

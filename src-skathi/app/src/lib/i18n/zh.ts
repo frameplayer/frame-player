@@ -1179,7 +1179,7 @@ export const zh = {
   'onb.import_none_picked': '不导入任何内容',
   'onb.import_go_done': '导入并开始',
   'onb.habits_title': '使用习惯',
-  'onb.habits_history_note': '仅保存在这台电脑上。',
+  'onb.habits_history_note': '影片的播放位置和所选轨道。仅保存在这台电脑上。',
   'onb.home_center': '居中',
   'onb.home_columns': '两栏',
   'onb.home_classic': '与以前相同',
@@ -1417,7 +1417,7 @@ export const zh = {
   'set.skip_databases_hint':
     '文件本身未识别出片头或片尾时，“跳过”按钮会使用开放数据库 IntroDB 和 AniSkip 中的时间。数据库会完整下载并在本机查找，因此这些数据库不会知道您在看什么。本地文件需要开启“查找封面”；插件中的剧集由插件说明是哪一集。若已设置自动跳过，AniSkip 的时间可自动跳过片头和前情提要；其他情况仅显示按钮。',
   'set.history': '观看历史',
-  'set.history_hint': '播放位置、“继续观看”列表以及磁盘上的缩略图。',
+  'set.history_hint': '播放位置、所选轨道、“继续观看”列表以及磁盘上的缩略图。',
   'set.home_layout': '布局',
   'set.home_layout_hint': '主页上名称、最近观看和种子的位置。',
   'set.home_layout_center': '居中与横排',
