@@ -338,6 +338,28 @@ describe('the window follows the picture', () => {
       expect(size()).toEqual(fitted);
     });
 
+    it('keeps the size the viewer gave it for the next film, past the start screen', async () => {
+      Object.assign(win, { w: 360, h: 640 });
+      page.resting = true;
+      await settle();
+      page.resting = false;
+      show('/film.mkv', 1920, 1080);
+      await settle();
+      expect(win.w * win.h).toBeLessThan(360 * 640 * 1.03);
+    });
+
+    it('has the usual minimum again after a film of another shape in the mini player', async () => {
+      await toggleMini();
+      show('/film.mkv', 1920, 1080);
+      await settle();
+      await toggleMini();
+      await settle();
+      expect(ratio()).toBeCloseTo(16 / 9, 2);
+      windowPrefs.fitToVideo = false;
+      await settle();
+      expect(win.min).toEqual({ w: 480, h: 320 });
+    });
+
     it('is widened around its center on the start screen, and the next film has its area still', async () => {
       const mid = center().x;
       page.resting = true;
@@ -1282,6 +1304,23 @@ describe('the mini player put away past an edge', () => {
     openEdges = { left: true, right: false };
     await vi.advanceTimersByTimeAsync(3000);
     expect({ stashed: mini.stashed, x: win.x, w: win.w }).toEqual({ stashed: null, x: 1284, w: 420 });
+  });
+
+  it('leaves for the shape of the picture, not of the frame with its invisible border', async () => {
+    const was = { dpr: win.dpr, border: win.border, min: win.min, work: win.work };
+    try {
+      if (mini.on) await toggle();
+      windowPrefs.fitToVideo = true;
+      Object.assign(win, { dpr: 1.5, w: 1650, h: 990, x: 300, y: 200, border: { w: 22, h: 12 }, min: { w: 720, h: 480 }, work: { w: 1920, h: 1080 } });
+      await toggle();
+      show('/phone.mov', 1080, 1920);
+      await settle();
+      await toggle();
+      expect(win.w / win.h).toBeCloseTo(9 / 16, 2);
+    } finally {
+      if (mini.on) await toggle();
+      Object.assign(win, was);
+    }
   });
 
   it('counts the picture, not the invisible border of Windows, at any scale', async () => {

@@ -659,7 +659,7 @@ export function writeUpscale(path: string, scope: UpscaleScope, value: UpscaleMo
 }
 
 /// Whether `trackWishFor` answers with a choice made in this very file, not one from its folder.
-export function pickedHere(path: string, kind: 'audio' | 'sub'): boolean {
+export function pickedHere(path: string, kind: 'audio' | 'sub' | 'sub2'): boolean {
   return !refuses(path) && !!entriesLoad(TRACKS_KEY)[sourceId(path)]?.[kind];
 }
 

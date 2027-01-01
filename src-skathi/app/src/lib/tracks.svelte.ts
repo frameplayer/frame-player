@@ -71,7 +71,7 @@ type PendingTracks = {
   /// whatever it scored.
   fell?: { audio: boolean; sub: boolean };
   /// The wish was made in this very file (`matchTrack`); never for a plugin's film, whose streams share one record.
-  same: { audio: boolean; sub: boolean };
+  same: { audio: boolean; sub: boolean; sub2: boolean };
   /// Legacy ids, exact in the file they were stored for.
   aid?: string;
   sid?: string;
@@ -271,6 +271,7 @@ export function restoreTrackChoice() {
     same: {
       audio: !film && pickedHere(path, 'audio'),
       sub: !film && pickedHere(path, 'sub'),
+      sub2: !film && pickedHere(path, 'sub2'),
     },
     // An id kept for the address from before is not put over the plugin's choice.
     aid: film?.audio != null ? undefined : legacy?.aid,
@@ -309,12 +310,16 @@ function applyPending(audioList: Track[], subList: Track[]) {
   // comes from the same match and not from `selected`, which is stale until the list is read again.
   const firstWish = subWish && subWish !== 'no' ? matchTrack(subList, subWish, want.same.sub)?.track : undefined;
   const first = firstWish ?? subList.find((track) => track.selected);
+  // Its place is counted in the whole list, and it is looked for in one without the first.
+  const before = first ? subList.indexOf(first) : -1;
+  const second = want.sub2 && want.sub2 !== 'no' && before >= 0 && before < want.sub2.index ? { ...want.sub2, index: want.sub2.index - 1 } : want.sub2;
   const sub2Score = applySavedTrack(
     'secondary-sid',
-    want.sub2,
+    second,
     undefined,
     subList.filter((track) => track !== first),
     want.applied.sub2,
+    want.same.sub2,
   );
   if (
     audioScore === want.applied.audio &&
@@ -566,7 +571,7 @@ export function followRoomTrack(kind: TrackKind, wish: TrackWish) {
     audio: kind === 'audio' ? wish : mine?.audio,
     sub: kind === 'sub' ? wish : mine?.sub,
     sub2: mine?.sub2,
-    same: { audio: kind !== 'audio' && !!mine?.same.audio, sub: kind !== 'sub' && !!mine?.same.sub },
+    same: { audio: kind !== 'audio' && !!mine?.same.audio, sub: kind !== 'sub' && !!mine?.same.sub, sub2: !!mine?.same.sub2 },
     aid: kind === 'audio' ? undefined : mine?.aid,
     sid: kind === 'sub' ? undefined : mine?.sid,
     applied: {

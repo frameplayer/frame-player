@@ -300,18 +300,19 @@ function minIn(shape: Size, dpr: number, room: Size | null): Size {
 /**
  * The frame the way out goes to, at the picture's shape when that is held and changed in the mini player: the same
  * area as `fitToShape` would keep, around the frame's center, inside the work area. Marked as fitted, so the
- * shape's effect has nothing to do after. Physical px.
+ * shape's effect has nothing to do after. Physical px; `chrome` is the frame around the content (`chromeOf`).
  */
-function backAtShape(back: MiniFrame, dpr: number, area: Rect | null): MiniFrame {
+function backAtShape(back: MiniFrame, dpr: number, area: Rect | null, chrome: { w: number; h: number }): MiniFrame {
   const shape = windowPrefs.fitToVideo && !windowPrefs.videoSize ? currentShape() : null;
   if (!shape || fitKey(shape) === fittedFor) return back;
   const pad = SCREEN_PADDING * dpr;
-  const room = area ? { w: area.w - pad * 2, h: area.h - pad * 2 } : null;
-  const untouched = lastFit !== null && Math.abs(back.w - lastFit.w) <= 2 && Math.abs(back.h - lastFit.h) <= 2;
-  const wanted = untouched && lastFit ? lastFit.area : back.w * back.h;
+  const room = area ? { w: area.w - pad * 2 - chrome.w, h: area.h - pad * 2 - chrome.h } : null;
+  const inner = { w: back.w - chrome.w, h: back.h - chrome.h };
+  const untouched = lastFit !== null && Math.abs(inner.w - lastFit.w) <= 2 && Math.abs(inner.h - lastFit.h) <= 2;
+  const wanted = untouched && lastFit ? lastFit.area : inner.w * inner.h;
   const fit = fitWindow({ shape, area: wanted, min: minIn(shape, dpr, room), room, heldRounding: windowFitLocked() });
-  if (fit.held && fit.w < MIN_WINDOW_W * dpr) narrow = true;
-  const to = placeAround({ x: back.x, y: back.y, w: back.w, h: back.h }, { w: fit.w, h: fit.h }, area, pad);
+  narrow = fit.held && fit.w < MIN_WINDOW_W * dpr;
+  const to = placeAround({ x: back.x, y: back.y, w: back.w, h: back.h }, { w: fit.w + chrome.w, h: fit.h + chrome.h }, area, pad);
   lastFit = { w: fit.w, h: fit.h, area: wanted };
   fittedFor = fitKey(shape);
   return to;
@@ -338,7 +339,7 @@ async function leaveMini(win: MainWindow) {
       const wa = mon?.workArea;
       const area = wa ? { x: wa.position.x, y: wa.position.y, w: wa.size.width, h: wa.size.height } : null;
       const kept = toPhysical(back.frame, dpr);
-      const to = backAtShape(area ? fitFrame(kept, area) : kept, dpr, area);
+      const to = backAtShape(area ? fitFrame(kept, area) : kept, dpr, area, chrome);
       const fromMenu = popupClosedAgo() < POPUP_GONE_MS;
       await windowShapeLock({ width: 0, height: 0 });
       if (fromMenu) {
@@ -1350,7 +1351,7 @@ async function setHeight(win: MainWindow, to: Rect, inner: number) {
 
 /**
  * The start screen needs the whole `MIN_WINDOW_W`: a narrower window is grown to it around its center. The next film
- * still aims for the area the last fit did, as this is no size of the viewer's.
+ * still aims for the area from before, the last fit's or the viewer's own: this size is nobody's choice.
  */
 async function widen(win: MainWindow, run: Attempt) {
   const { dpr, now, inner, frame, pad, area } = await measure(win);
@@ -1365,7 +1366,7 @@ async function widen(win: MainWindow, run: Attempt) {
       if (run.stale) return;
     }
     await moveFrame(win, placeAround(now, { w: w + frame.w, h: now.h }, area, pad), run, 0);
-    if (ours && lastFit) lastFit = { w, h: inner.height, area: lastFit.area };
+    lastFit = { w, h: inner.height, area: ours && lastFit ? lastFit.area : inner.width * inner.height };
     if (run.stale) return;
   }
   narrow = false;
