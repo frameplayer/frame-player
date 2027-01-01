@@ -26,6 +26,7 @@ import {
 import { withPicked } from './plugins/handover';
 import { pluginSourceOf, pluginTrackPicked, subtitleAttached, type CarriedTracks, type TrackChoice } from './plugins/sources';
 import { onDeviceOffset, output } from './audio-output.svelte';
+import { frameStepBeforeAudio } from './frame-step.svelte';
 import { locale, t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { validPlace, type LinePlace } from './second-line';
@@ -369,7 +370,11 @@ function applySavedTrack(
         if (prop === 'sid' && found.track.secondary) {
           await command('set', ['secondary-sid', 'no']).catch(() => {});
         }
-        await command('set', [prop, String(found.track.id)]).catch(() => {});
+        const turned = prop === 'aid' ? frameStepBeforeAudio() : null;
+        const path = player.filePath;
+        const giveBack = turned && (await turned);
+        if (player.filePath !== path) return;
+        await command('set', [prop, String(found.track.id)]).catch(() => giveBack?.());
       })();
     }
     return found.score;
@@ -399,17 +404,21 @@ export function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { 
   // is what stays on screen.
   const quiet = opts.osd === false || (kind === 'audio' && track !== null && castRefusesAudio(track));
   // mpv ignores `aid` for as long as a graph is set, and answers success.
-  if (kind === 'audio' && mixing()) {
+  const unmix = kind === 'audio' && mixing();
+  if (unmix) {
     audioMix.multi = false;
     audioMix.ticked = [];
     graphIds = [];
-    void (async () => {
-      await clearMixGraph();
-      await mpvSelectTrack(kind, track, { osd: !quiet });
-    })();
-  } else {
-    void mpvSelectTrack(kind, track, { osd: !quiet });
   }
+  const path = player.filePath;
+  const turned = kind === 'audio' ? frameStepBeforeAudio() : null;
+  void (async () => {
+    const giveBack = turned && (await turned);
+    // The id is of the file it was chosen in.
+    if (player.filePath !== path) return;
+    if (unmix) await clearMixGraph();
+    if (!(await mpvSelectTrack(kind, track, { osd: !quiet }))) await giveBack?.();
+  })();
   const wish = player.filePath
     ? track
       ? describeTrack(track, kind === 'audio' ? player.audioTracks : player.subTracks)

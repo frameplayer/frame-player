@@ -591,6 +591,45 @@ describe('leaving a session', () => {
     expect(frameStepBeforeSeek()).toBeNull();
   });
 
+  it('never gives the old track back over one chosen while stepping', async () => {
+    await frameStepBy(-1);
+    await frameStepBy(-1);
+    expect(frameStep.reverse).toBe(true);
+    sent.length = 0;
+    await fs.frameStepBeforeAudio();
+    expect(sent).toEqual(['set file-local-options/play-direction=forward']);
+    await fs.frameStepBeforePlay();
+    await frameStepBeforeSeek();
+    expect(sent.filter((line) => line.includes('/aid='))).toEqual([]);
+    expect(fs.frameStepBeforeAudio()).toBeNull();
+  });
+
+  it('gives the old track back where mpv refused the one chosen, and not to the next file', async () => {
+    await frameStepBy(-1);
+    await frameStepBy(-1);
+    const giveBack = await fs.frameStepBeforeAudio();
+    await giveBack?.();
+    expect(sent.at(-1)).toBe('set file-local-options/aid=1');
+    await frameStepBy(-1);
+    await frameStepBy(-1);
+    const late = await fs.frameStepBeforeAudio();
+    expect(late).toBeTypeOf('function');
+    open('/films/next.webm');
+    await late?.();
+    expect(sent).toEqual([]);
+  });
+
+  it('does not give the old track back over a newer choice', async () => {
+    await frameStepBy(-1);
+    await frameStepBy(-1);
+    const first = fs.frameStepBeforeAudio();
+    const second = fs.frameStepBeforeAudio();
+    await second;
+    sent.length = 0;
+    await (await first)?.();
+    expect(sent).toEqual([]);
+  });
+
   it('never gives the sound back before turning forward', async () => {
     await frameStepBy(-1);
     await frameStepBy(-1);
