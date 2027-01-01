@@ -40,6 +40,8 @@ export interface TransportStatus {
   time: number;
   /** Cast and DLNA: the last position the television itself gave, where `time` runs on from it. */
   reported?: number;
+  /** How long ago, ms; null before the first. A renderer may take seconds to answer. */
+  reported_ago?: number | null;
   duration: number;
   volume: number;
   muted: boolean;

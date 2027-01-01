@@ -362,6 +362,8 @@ pub struct DlnaStatus {
     pub time: f64,
     /// The last position the television itself gave; `time` runs on from it.
     pub reported: f64,
+    /// How long ago it gave it, in ms; none before the first.
+    pub reported_ago: Option<f64>,
     pub duration: f64,
     pub volume: f64,
     pub muted: bool,
@@ -726,6 +728,7 @@ pub fn status(service: &Arc<DlnaService>, cast_service: &Arc<crate::cast::CastSe
         error: s.error.clone(),
         time,
         reported: s.time,
+        reported_ago: s.reported_at.map(|at| at.elapsed().as_secs_f64() * 1000.0),
         duration: s.duration,
         volume: s.volume,
         muted: s.muted,

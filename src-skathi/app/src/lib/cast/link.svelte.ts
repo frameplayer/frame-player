@@ -59,15 +59,15 @@ export function linkSought(): void {
   watch.sought = true;
 }
 
-/// One poll of a session: what our server saw, and where the television itself says it is. Not
-/// `cast.time`, which runs on by itself while a television stands.
-export function feedLink(reading: LinkReading | null | undefined, time: number, now = Date.now()): void {
+/// One poll of a session: what our server saw, and where the television itself said it is, `ago` ms
+/// before (null: not yet). Not `cast.time`, which runs on by itself while a television stands.
+export function feedLink(reading: LinkReading | null | undefined, time: number, ago: number | null, now = Date.now()): void {
   if (castLink.held || !reading) return;
   castLink.swarm = session.castDiskPath !== null || session.castFolderUnknown;
   const source: LinkSource = session.conversion ? 'convert' : castLink.swarm ? 'swarm' : 'disk';
   // A conversion has no length until it ends; its sound is a small part of it.
   const need = session.conversion ? session.conversion.bitrate * 1000 : filmRate(reading.size, cast.duration);
-  watch.note({ wall: now, state: cast.state, time, duration: cast.duration, reading }, need, source);
+  watch.note({ wall: now, state: cast.state, time, heard: ago === null ? null : now - ago, duration: cast.duration, reading }, need, source);
   castLink.need = need;
   castLink.known = reading.sent > 0;
   castLink.totals = watch.totals();
@@ -78,8 +78,8 @@ export function feedLink(reading: LinkReading | null | undefined, time: number, 
   const near = now - nearAt < NEAR_FRESH_MS ? castLink.near : null;
   if (cause === 'network' && nearLevel(near, need) === 'bad') cause = 'computer';
   castLink.cause = cause;
-  castLink.rate = cause ? watch.rate : null;
-  if (cause) noteLink(linkText(cause, castLink.totals, need, near));
+  castLink.rate = cause ? (watch.evidence?.rate ?? null) : null;
+  if (cause) noteLink(linkText(cause, watch.evidence, need, near));
 }
 
 async function askNear(now: number): Promise<void> {

@@ -13,8 +13,10 @@ function run(source: LinkSource = 'disk') {
   const watch = new LinkWatch();
   let wall = 1_000_000;
   let time = 100;
+  /// The television's last report, renewed every `every` seconds or at each poll.
+  let told = { time, heard: wall };
   const r: LinkReading = { id: 1, at: 0, sent: 0, size: 1e9, source_ms: 0, now: 'full', rtt: 3, resent: 0 };
-  const go = (seconds: number, o: { state?: string; now?: LinkReading['now']; mbit?: number; runs?: boolean } = {}) => {
+  const go = (seconds: number, o: { state?: string; now?: LinkReading['now']; mbit?: number; runs?: boolean; every?: number } = {}) => {
     const state = o.state ?? 'playing';
     for (let i = 0; i < seconds * 2; i++) {
       wall += 500;
@@ -24,7 +26,8 @@ function run(source: LinkSource = 'disk') {
       r.sent += bytes;
       if (r.now === 'source') r.source_ms += 500;
       if (o.runs ?? state === 'playing') time += 0.5;
-      watch.note({ wall, state, time, duration: 6000, reading: { ...r } }, NEED, source);
+      if (!o.every || i % (o.every * 2) === 0) told = { time, heard: wall };
+      watch.note({ wall, state, ...told, duration: 6000, reading: { ...r } }, NEED, source);
     }
     return watch;
   };
@@ -57,7 +60,12 @@ describe('a television falling behind', () => {
     tv.go(3, slow);
     expect(tv.behind()).toBe(true);
     expect(tv.watch.cause).toBe('network');
-    expect(tv.watch.rate).toBeLessThan(NEED);
+    expect(tv.watch.evidence?.rate).toBeLessThan(NEED);
+    // Kept as they were: the calm after it is no evidence.
+    tv.go(60, { mbit: 40 });
+    expect(tv.behind()).toBe(true);
+    expect(tv.watch.evidence?.rate).toBeLessThan(NEED);
+    expect(tv.watch.evidence?.net).toBe(1);
   });
 
   it('speaks on one long stall, and falls silent after a calm stretch', () => {
@@ -88,6 +96,16 @@ describe('a television falling behind', () => {
     tv.go(14, { now: 'net', mbit: 10, runs: false });
     expect(tv.behind()).toBe(true);
     expect(tv.watch.cause).toBe('network');
+  });
+
+  it('does not take slow answers for a clock that stands', () => {
+    const tv = run();
+    tv.go(30);
+    tv.go(60, { every: 6 });
+    expect(tv.behind()).toBe(false);
+    expect(tv.watch.cause).toBeNull();
+    tv.go(30, { every: 6, runs: false });
+    expect(tv.behind()).toBe(true);
   });
 
   it('does not judge a renderer that never tells its position', () => {
@@ -128,7 +146,7 @@ describe('a television falling behind', () => {
     tv.go(12, { state: 'buffering', now: 'net', mbit: 200 });
     expect(tv.behind()).toBe(true);
     expect(tv.watch.cause).toBeNull();
-    expect(tv.watch.rate).toBeNull();
+    expect(tv.watch.evidence).toBeNull();
   });
 
   it('waits after a one-second step made here', () => {

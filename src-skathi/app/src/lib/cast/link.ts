@@ -30,6 +30,8 @@ export interface LinkPoint {
   state: string;
   /// As the television last reported it.
   time: number;
+  /// When it did, on the page's clock; null before its first report.
+  heard: number | null;
   duration: number;
   reading: LinkReading;
 }
@@ -73,15 +75,15 @@ export class LinkWatch {
   private stalls: Stall[] = [];
   private stall: Stall | null = null;
   private calmUntil = 0;
-  /// When the television's clock last moved, and whether it ever has for this file.
+  /// When the television was last heard to have moved, and whether it ever has for this file.
   private movedAt = 0;
   private moved = false;
   /// A seek made here, since the last point.
   sought = false;
   /// What held the film back the last time it stood still; null when that stall says nothing.
   cause: LinkCause | null = null;
-  /// Bits a second the television got while it stood still, as of that cause.
-  rate: number | null = null;
+  /// What that was read from.
+  evidence: LinkTotals | null = null;
 
   reset(): void {
     this.points = [];
@@ -91,10 +93,12 @@ export class LinkWatch {
     this.moved = false;
     this.sought = false;
     this.cause = null;
-    this.rate = null;
+    this.evidence = null;
   }
 
   note(point: LinkPoint, need: number | null, source: LinkSource): void {
+    // An old report says nothing of now: a clock stands only when a later one gives the same place.
+    const heard = point.heard ?? this.movedAt;
     const last = this.points.at(-1);
     if (last && last.reading.id !== point.reading.id) {
       this.reset();
@@ -106,13 +110,13 @@ export class LinkWatch {
     } else {
       const step = point.time - last.time;
       // Away from where the clock would have gone: a seek, from here or from the remote.
-      const jumped = this.sought || step < -2 || step > (point.wall - this.movedAt) / 1000 + 3;
+      const jumped = this.sought || step < -2 || step > (heard - this.movedAt) / 1000 + 3;
       if (jumped || (last.state === 'paused' && point.state !== 'paused')) {
         this.stall = null;
         this.calmUntil = point.wall + GRACE_MS;
         this.movedAt = point.wall;
       } else if (step > 0.05) {
-        this.movedAt = point.wall;
+        this.movedAt = heard;
         if (point.state === 'playing') this.moved = true;
       }
     }
@@ -121,7 +125,7 @@ export class LinkWatch {
     while (this.points.length > 2 && point.wall - this.points[1].wall >= WINDOW_MS) this.points.shift();
 
     const stands =
-      point.state === 'buffering' || (point.state === 'playing' && point.wall - this.movedAt >= FROZEN_MS);
+      point.state === 'buffering' || (point.state === 'playing' && heard - this.movedAt >= FROZEN_MS);
     const tail = point.duration > 0 && point.time > point.duration - TAIL_S;
     if (!this.moved || !stands || tail || point.wall < this.calmUntil) {
       this.stall = null;
@@ -136,7 +140,7 @@ export class LinkWatch {
     const held = this.stall && this.totals(this.stall.from);
     if (held) {
       this.cause = blame(held, need, source);
-      this.rate = this.cause && held.rate;
+      this.evidence = this.cause && held;
     }
   }
 

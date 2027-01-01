@@ -93,9 +93,39 @@ pub(crate) fn dir_size(path: &std::path::Path) -> u64 {
     entries.flatten().map(|e| dir_size(&e.path())).sum()
 }
 
+/// What a television takes of a whole HLS rendition: one of its audio tracks (`a0_…`, `a1_…`, as
+/// `airplay_hls.rs` names them), the largest, since which one plays is not known here.
+pub(crate) fn rendition_size(dir: &std::path::Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    let mut rest = 0;
+    let mut tracks = std::collections::HashMap::<String, u64>::new();
+    for entry in entries.flatten() {
+        let size = entry.metadata().map_or(0, |m| m.len());
+        let name = entry.file_name().to_string_lossy().into_owned();
+        match name.split_once('_') {
+            Some((track, _)) if track.strip_prefix('a').is_some_and(|k| k.parse::<u32>().is_ok()) => {
+                *tracks.entry(track.to_string()).or_default() += size;
+            }
+            _ => rest += size,
+        }
+    }
+    rest + tracks.into_values().max().unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rendition_counts_one_of_its_audio_tracks() {
+        let dir = std::env::temp_dir().join(format!("frameplayer2-rendition-size-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, size) in [("video_00000.m4s", 1000), ("video_00001.m4s", 500), ("a0_00000.m4s", 100), ("a0_00001.m4s", 50), ("a1_00000.m4s", 120)] {
+            std::fs::write(dir.join(name), vec![0u8; size]).unwrap();
+        }
+        assert_eq!(rendition_size(&dir), 1650);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_private_name_leaves_only_its_extension() {

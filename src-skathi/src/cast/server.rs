@@ -315,10 +315,10 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
                 return simple(StatusCode::SERVICE_UNAVAILABLE);
             }
         }
-        // A rendition made whole is as large as its files; a segment's own length says nothing.
+        // A rendition made whole is as large as what is played of it; a segment's own length says nothing.
         if let Some(meter) = meter.as_ref().filter(|m| live.is_none() && !m.has_size()) {
             let dir = base.clone();
-            if let Ok(size) = tokio::task::spawn_blocking(move || super::util::dir_size(&dir)).await {
+            if let Ok(size) = tokio::task::spawn_blocking(move || super::util::rendition_size(&dir)).await {
                 meter.set_size(size);
             }
         }

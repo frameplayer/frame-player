@@ -81,6 +81,8 @@ export interface CastStatusMsg {
   time: number;
   /// Cast and DLNA: the last position the television itself gave.
   reported?: number;
+  /// How long ago, ms; null before the first.
+  reported_ago?: number | null;
   duration: number;
   volume: number;
   muted: boolean;
