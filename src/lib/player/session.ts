@@ -141,6 +141,7 @@ export async function initPlayer(config: PlayerHooks): Promise<Array<() => void>
     // ships its dub as `<episode>.mka` beside the video had to be added by hand
     // every episode. `fuzzy` for the reason `sub-auto` is: the file is named
     // after the episode, with a studio or a language after it.
+    // `pointAtExternalTracks` narrows it for a name too short to match by (`dubMatching`).
     'audio-file-auto': 'fuzzy',
     // Cover art is the web view's to show (audio-screen.svelte.ts). Drawn by
     // mpv it would be the video: the window took its square shape at its own

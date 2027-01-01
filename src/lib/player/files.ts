@@ -9,6 +9,7 @@ import { command } from 'tauri-plugin-libmpv-api';
 
 import tauriConf from '../../../src-tauri/tauri.conf.json';
 import { IS_MAC } from '../platform';
+import { isUserConfKey } from './filters';
 
 /// **One list, the file associations'.** What the player registers itself for
 /// (Windows' shell registration and the macOS bundle are both written from
@@ -82,6 +83,19 @@ export const SUB_DIRS = ['Subs', 'subs', 'Subtitles', 'subtitles'];
 export const PATH_LIST_SEP = IS_MAC ? ':' : ';';
 
 /**
+ * How loosely mpv may match an external dub to this video (`audio-file-auto`). `fuzzy` takes every
+ * sound file with the video's name anywhere in its own, and mpv plays what it took over the film's
+ * own track: beside `3.mp4` that is any song with a 3 in its name. So a name too short to tell, or
+ * with no letter in it, is matched whole, a language behind it allowed.
+ */
+export function dubMatching(path: string): 'exact' | 'fuzzy' {
+  const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+  const dot = name.lastIndexOf('.');
+  const stem = (dot > 0 ? name.slice(0, dot) : name).trim();
+  return stem.length < 4 || !/\p{L}/u.test(stem) ? 'exact' : 'fuzzy';
+}
+
+/**
  * Point mpv's own search for external tracks at the folders this release keeps
  * them in, before the file is opened.
  *
@@ -100,6 +114,9 @@ export const PATH_LIST_SEP = IS_MAC ? ':' : ';';
  */
 export async function pointAtExternalTracks(path: string) {
   if (isNetworkSource(path)) return;
+  if (!isUserConfKey('audio-file-auto')) {
+    await command('set', ['audio-file-auto', dubMatching(path)]).catch(() => {});
+  }
   const found = await invoke<{ subs: string[]; audio: string[] }>('external_track_dirs', { path }).catch(
     () => null,
   );

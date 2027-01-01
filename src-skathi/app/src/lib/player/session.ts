@@ -230,6 +230,7 @@ async function createPlayer(): Promise<boolean> {
     'sub-file-paths': SUB_DIRS.join(PATH_LIST_SEP),
     // External dubs: mpv's default is `no`, and they are named after the episode with a studio or a
     // language behind it.
+    // `pointAtExternalTracks` narrows it for a name too short to match by (`dubMatching`).
     'audio-file-auto': 'fuzzy',
     // Cover art is the web view's to show (audio-screen.svelte.ts). Drawn by mpv it would be the
     // video, and the window would take its shape and size.

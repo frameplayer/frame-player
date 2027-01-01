@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AUDIO_EXTENSIONS, isAudioPath, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS } from './files';
+import { AUDIO_EXTENSIONS, dubMatching, isAudioPath, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS } from './files';
 
 describe('the extension lists', () => {
   it('are the file associations, so a format is never queued without being associated', () => {
@@ -27,5 +27,19 @@ describe('the extension lists', () => {
   it('decide which files are audio', () => {
     expect(isAudioPath('/books/Chapter 1.m4b')).toBe(true);
     expect(isAudioPath('/films/Film.RMVB')).toBe(false);
+  });
+});
+
+describe('dubMatching', () => {
+  it('matches a name too short to tell, or without letters, whole', () => {
+    for (const path of ['/v/3.mp4', 'D:\\v\\01.mkv', '/v/ep1.mp4', '/v/2024-12-31 (1).mp4', '/v/第1集.mp4']) {
+      expect(dubMatching(path)).toBe('exact');
+    }
+  });
+
+  it('lets a real name carry a studio behind it', () => {
+    for (const path of ['/v/Show - 01.mkv', 'D:\\v\\Movie.2019.mkv', '/v/S01E01.mkv', '/v/流浪地球.mp4']) {
+      expect(dubMatching(path)).toBe('fuzzy');
+    }
   });
 });

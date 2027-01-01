@@ -77,13 +77,14 @@ import {
   chapterTitle,
   jumpChapter,
   player,
+  pointAtExternalTracks,
   positionNow,
   seekChapter,
   setVolume as mpvSetVolume,
   toggleMute as mpvToggleMute,
   unmute as mpvUnmute,
 } from './player.svelte';
-import { type PlaylistEntry, playEntry } from './playlist.svelte';
+import { neighbor, type PlaylistEntry, playEntry } from './playlist.svelte';
 import { seek, seekPercent, seekRelative } from './seek.svelte';
 import { stepBy, togglePlayback } from './step-engine.svelte';
 
@@ -375,7 +376,11 @@ export function advance(dir: 1 | -1) {
     return;
   }
   // Dark first, then the command: see curtain.svelte.ts.
-  void raiseCurtain().then(() => command(dir === 1 ? 'playlist-next' : 'playlist-prev', []));
+  // How mpv looks for a dub depends on the file it is about to open.
+  const next = neighbor(dir);
+  void Promise.all([raiseCurtain(), next && pointAtExternalTracks(next.path)]).then(() =>
+    command(dir === 1 ? 'playlist-next' : 'playlist-prev', []),
+  );
 }
 
 /// Open a specific queue entry — the panel's rows, and Enter on the end screen.
