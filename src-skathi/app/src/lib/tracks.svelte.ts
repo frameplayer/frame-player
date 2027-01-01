@@ -15,6 +15,7 @@ import { publishTrack, wire } from './sync/wire.svelte';
 import { withFileDialog } from './chrome.svelte';
 import {
   delaysFor,
+  pickedHere,
   rememberDelay,
   rememberSubSpeed,
   rememberTrack,
@@ -69,6 +70,8 @@ type PendingTracks = {
   /// The kinds `orAudio` and `orSub` stand in for now: the viewer's own track, once there, is taken over them
   /// whatever it scored.
   fell?: { audio: boolean; sub: boolean };
+  /// The wish was made in this very file (`matchTrack`).
+  same: { audio: boolean; sub: boolean };
   /// Legacy ids, exact in the file they were stored for.
   aid?: string;
   sid?: string;
@@ -265,6 +268,10 @@ export function restoreTrackChoice() {
     sub2: sub2 ?? undefined,
     orAudio: (carried?.audio && audioHere) || undefined,
     orSub: (carried?.sub && subHere) || undefined,
+    same: {
+      audio: !carried?.audio && film?.audio == null && pickedHere(path, 'audio'),
+      sub: !carried?.sub && film?.subtitle == null && pickedHere(path, 'sub'),
+    },
     // An id kept for the address from before is not put over the plugin's choice.
     aid: film?.audio != null ? undefined : legacy?.aid,
     sid: film?.subtitle != null ? undefined : legacy?.sid,
@@ -296,11 +303,11 @@ function applyPending(audioList: Track[], subList: Track[]) {
   if (want.fell?.audio && !fell.audio) want.applied.audio = 0;
   if (want.fell?.sub && !fell.sub) want.applied.sub = 0;
   want.fell = fell;
-  const audioScore = applySavedTrack('aid', audioWish, want.aid, audioList, want.applied.audio);
-  const subScore = applySavedTrack('sid', subWish, want.sid, subList, want.applied.sub);
+  const audioScore = applySavedTrack('aid', audioWish, want.aid, audioList, want.applied.audio, want.same.audio);
+  const subScore = applySavedTrack('sid', subWish, want.sid, subList, want.applied.sub, want.same.sub);
   // The second slot may not take the track the first one is getting: mpv would show one subtitle. Which that is
   // comes from the same match and not from `selected`, which is stale until the list is read again.
-  const firstWish = subWish && subWish !== 'no' ? matchTrack(subList, subWish)?.track : undefined;
+  const firstWish = subWish && subWish !== 'no' ? matchTrack(subList, subWish, want.same.sub)?.track : undefined;
   const first = firstWish ?? subList.find((track) => track.selected);
   const sub2Score = applySavedTrack(
     'secondary-sid',
@@ -340,6 +347,7 @@ function applySavedTrack(
   legacyId: string | undefined,
   list: Track[],
   already: number,
+  same = false,
 ): number | null {
   if (wish === 'no') {
     if (already > 0) return already;
@@ -347,7 +355,7 @@ function applySavedTrack(
     return Number.MAX_SAFE_INTEGER;
   }
   if (wish) {
-    const found = matchTrack(list, wish);
+    const found = matchTrack(list, wish, same);
     if (!found || found.score <= already) return already || null;
     const second = prop === 'secondary-sid';
     if (second ? !found.track.secondary : !found.track.selected) {
@@ -558,6 +566,7 @@ export function followRoomTrack(kind: TrackKind, wish: TrackWish) {
     audio: kind === 'audio' ? wish : mine?.audio,
     sub: kind === 'sub' ? wish : mine?.sub,
     sub2: mine?.sub2,
+    same: { audio: kind !== 'audio' && !!mine?.same.audio, sub: kind !== 'sub' && !!mine?.same.sub },
     aid: kind === 'audio' ? undefined : mine?.aid,
     sid: kind === 'sub' ? undefined : mine?.sid,
     applied: {

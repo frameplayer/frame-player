@@ -85,12 +85,17 @@ export function floorForShape(shape: Size, min: Size): Size {
   return { w, h: Math.max(Math.ceil(min.h), Math.round(w / ratio)) };
 }
 
-/**
- * Whether the shape can be had on this screen at all: an upright 9:16 clip needs 480×853, more than a 13-inch
- * laptop has. `room` is null when the screen is unknown.
- */
+/** Whether a window of this size fits the screen. `room` is null when the screen is unknown. */
 export function shapeFits(floor: Size, room: Size | null): boolean {
   return !room || (floor.w <= room.w && floor.h <= room.h);
+}
+
+/**
+ * The window's minimum for a picture of `shape`: `min`, or one as narrow as `narrow` where the shape does not fit
+ * the screen otherwise. An upright 9:16 clip at 480 wide is 853 tall, more than a laptop's screen has.
+ */
+export function minForShape(shape: Size, min: Size, narrow: number, room: Size | null): Size {
+  return shapeFits(floorForShape(shape, min), room) ? min : { w: Math.min(min.w, narrow), h: min.h };
 }
 
 export interface FitInput {

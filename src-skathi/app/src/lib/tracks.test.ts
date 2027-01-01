@@ -64,6 +64,24 @@ beforeEach(() => {
   load++;
 });
 
+describe('a file opened again', () => {
+  it('plays the nameless track picked in it, and its neighbor in the folder does not', () => {
+    const list = [track(1, null, { selected: true }), track(2, null)];
+    const open = (path: string) => {
+      commands.length = 0;
+      player.filePath = player.tracksOf = path;
+      player.audioTracks = list;
+      player.subTracks = [];
+      restoreTrackChoice();
+      return commands.filter(([name, args]) => name === 'set' && (args as string[])[0] === 'aid').map(([, args]) => (args as string[])[1]);
+    };
+    expect(open('/films/one.mkv')).toEqual([]);
+    selectTrack('audio', list[1]);
+    expect(open('/films/one.mkv')).toEqual(['2']);
+    expect(open('/films/two.mkv')).toEqual([]);
+  });
+});
+
 describe('the tracks a stream hands on', () => {
   it('are described, none of a kind counting as none, and the viewer’s own files with them', () => {
     player.filePath = player.tracksOf = URL;

@@ -658,6 +658,11 @@ export function writeUpscale(path: string, scope: UpscaleScope, value: UpscaleMo
   return entriesSave(key, map, limit as number);
 }
 
+/// Whether `trackWishFor` answers with a choice made in this very file, not one from its folder.
+export function pickedHere(path: string, kind: 'audio' | 'sub'): boolean {
+  return !refuses(path) && !!entriesLoad(TRACKS_KEY)[sourceId(path)]?.[kind];
+}
+
 /// What was picked here before, or failing that in this folder.
 export function trackWishFor(path: string, kind: 'audio' | 'sub' | 'sub2'): TrackWish | null {
   if (refuses(path)) return null;

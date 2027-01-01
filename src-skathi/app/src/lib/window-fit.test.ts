@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodedShape, fitWindow, floorForShape, pictureShape, pinchResizes, placeAround, shapeFits, shapeKey, shapeToggled, videoPixel } from './window-fit';
+import { decodedShape, fitWindow, floorForShape, minForShape, pictureShape, pinchResizes, placeAround, shapeFits, shapeKey, shapeToggled, videoPixel } from './window-fit';
 
 const MIN = { w: 480, h: 320 };
 const HD = { w: 1920, h: 1080 };
@@ -149,6 +149,23 @@ describe('shapeFits', () => {
     expect(shapeFits({ w: 480, h: 853 }, { w: 1392, h: 757 })).toBe(false);
     expect(shapeFits({ w: 569, h: 320 }, { w: 1392, h: 757 })).toBe(true);
     expect(shapeFits({ w: 480, h: 853 }, null)).toBe(true);
+  });
+});
+
+describe('minForShape', () => {
+  const small = { w: 1392, h: 784 };
+
+  it('lets an upright picture be narrower where the screen is too low for it, and no other', () => {
+    const min = minForShape(UPRIGHT, MIN, 320, small);
+    expect(min).toEqual({ w: 320, h: 320 });
+    const fit = fitWindow({ shape: UPRIGHT, area: 1100 * 660, min, room: small });
+    expect(fit).toMatchObject({ w: 441, h: 784, held: true });
+    expect(minForShape(HD, MIN, 320, small)).toEqual(MIN);
+  });
+
+  it('leaves the minimum alone where the picture fits at it, or the screen is unknown', () => {
+    expect(minForShape(UPRIGHT, MIN, 320, { w: 1728, h: 1000 })).toEqual(MIN);
+    expect(minForShape(UPRIGHT, MIN, 320, null)).toEqual(MIN);
   });
 });
 

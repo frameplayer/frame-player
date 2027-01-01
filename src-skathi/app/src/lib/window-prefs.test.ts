@@ -288,6 +288,20 @@ describe('the window follows the picture', () => {
     expect(locked).toEqual({ width: 1080, height: 1920 });
   });
 
+  it('fits an upright clip on a laptop screen too low for it at the usual width', async () => {
+    win.work = { w: 1470, h: 832 };
+    show('/phone.mov', 1080, 1920);
+    await settle();
+    expect(ratio()).toBeCloseTo(9 / 16, 2);
+    expect(win.w).toBeLessThan(480);
+    expect(win.min).toEqual({ w: 320, h: 569 });
+    expect(locked).toEqual({ width: 1080, height: 1920 });
+    show('/film.mkv', 1920, 1080);
+    await settle();
+    expect(ratio()).toBeCloseTo(16 / 9, 2);
+    expect(win.min.w).toBeGreaterThanOrEqual(480);
+  });
+
   it('gives a film its shape back after an upright clip', async () => {
     show('/phone.mov', 1080, 1920);
     await settle();
@@ -613,9 +627,9 @@ describe('the way back from the mini player', () => {
 
 describe('where the shape cannot be had', () => {
   it('lets the window go rather than hold it to a size off the screen', async () => {
-    // A 13-inch laptop: 9:16 needs 853 and 757 is what there is.
+    // A strip 1:3 needs 960 even at the narrowest window, and 757 is what there is.
     win.work = { w: 1440, h: 805 };
-    show('/phone.mov', 1080, 1920);
+    show('/strip.mov', 640, 1920);
     await settle();
     expect(locked).toBeNull();
     expect(win.min).toEqual({ w: 480, h: 320 });

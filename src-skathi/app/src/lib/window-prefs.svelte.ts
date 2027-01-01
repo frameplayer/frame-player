@@ -26,6 +26,7 @@ import {
   decodedShape,
   fitWindow,
   floorForShape,
+  minForShape,
   PINCH_CHOICES,
   pictureShape,
   pinchResizes,
@@ -47,6 +48,8 @@ export { PINCH_CHOICES, type PinchAction };
 /// be read back from the window, and fitting to the video has to respect them itself. Changed together.
 const MIN_WINDOW_W = 480;
 const MIN_WINDOW_H = 320;
+/// The minimum width for an upright picture on a screen too low for it at `MIN_WINDOW_W` (`minForShape`).
+const NARROW_WINDOW_W = 320;
 
 /// Margin between a fitted window and the edge of the work area, in logical pixels.
 const SCREEN_PADDING = 24;
@@ -279,6 +282,11 @@ function chromeOf(outer: PhysicalSize, inner: PhysicalSize, always = false): { w
   return windowBorder() ?? { w: outer.width - inner.width, h: outer.height - inner.height };
 }
 
+/// The window's minimum for a picture of `shape`, in physical pixels as `room` is.
+function minIn(shape: Size, dpr: number, room: Size | null): Size {
+  return minForShape(shape, { w: MIN_WINDOW_W * dpr, h: MIN_WINDOW_H * dpr }, NARROW_WINDOW_W * dpr, room);
+}
+
 /**
  * The frame the way out goes to, at the picture's shape when that is held and changed in the mini player: the same
  * area as `fitToShape` would keep, around the frame's center, inside the work area. Marked as fitted, so the
@@ -291,7 +299,7 @@ function backAtShape(back: MiniFrame, dpr: number, area: Rect | null): MiniFrame
   const room = area ? { w: area.w - pad * 2, h: area.h - pad * 2 } : null;
   const untouched = lastFit !== null && Math.abs(back.w - lastFit.w) <= 2 && Math.abs(back.h - lastFit.h) <= 2;
   const wanted = untouched && lastFit ? lastFit.area : back.w * back.h;
-  const fit = fitWindow({ shape, area: wanted, min: { w: MIN_WINDOW_W * dpr, h: MIN_WINDOW_H * dpr }, room, heldRounding: windowFitLocked() });
+  const fit = fitWindow({ shape, area: wanted, min: minIn(shape, dpr, room), room, heldRounding: windowFitLocked() });
   const to = placeAround({ x: back.x, y: back.y, w: back.w, h: back.h }, { w: fit.w, h: fit.h }, area, pad);
   lastFit = { w: fit.w, h: fit.h, area: wanted };
   fittedFor = fitKey(shape);
@@ -1288,9 +1296,7 @@ async function measure(win: MainWindow) {
     ? { x: work.position.x, y: work.position.y, w: work.size.width, h: work.size.height }
     : null;
   const room = area ? { w: area.w - pad * 2 - frame.w, h: area.h - pad * 2 - frame.h } : null;
-  // In PHYSICAL pixels, the logical minimum times the screen's scale.
-  const min = { w: MIN_WINDOW_W * dpr, h: MIN_WINDOW_H * dpr };
-  return { dpr, inner, now, frame, pad, area, room, min };
+  return { dpr, inner, now, frame, pad, area, room };
 }
 
 /**
@@ -1353,8 +1359,9 @@ async function holdShape(shape: Size | null, run: Attempt) {
   if (shape && !mini.on) {
     const { dpr, room } = await measure(win);
     if (run.stale) return;
-    const wanted = floorForShape(shape, floor);
-    if (shapeFits(wanted, room && { w: room.w / dpr, h: room.h / dpr })) floor = wanted;
+    const space = room && { w: room.w / dpr, h: room.h / dpr };
+    const wanted = floorForShape(shape, minForShape(shape, floor, NARROW_WINDOW_W, space));
+    if (shapeFits(wanted, space)) floor = wanted;
     // The shape cannot be had on this screen at a size the controls fit in.
     else held = null;
   }
@@ -1433,7 +1440,8 @@ async function fitToShape(
     if ((await win.isFullscreen()) || (await win.isMaximized())) return 'away';
     const seen = await measure(win);
     if (run.stale) return 'stale';
-    const { dpr, frame, pad, area, room, min } = seen;
+    const { dpr, frame, pad, area, room } = seen;
+    const min = minIn(shape, dpr, room);
     // A loan just given back (`ungrowWindow`) reaches the window some frames after it was asked for (over 130 ms,
     // measured): the fit starts from the frame the window is on its way to, or a film opened over onboarding would
     // keep the panel's area.
@@ -1470,7 +1478,7 @@ async function fitToShape(
     // to it. So it goes down first and up to the new shape's once the size has landed (`holdShape`): raised before,
     // the window would be grown to meet it and then shrunk again.
     holding = '';
-    await win.setMinSize(new LogicalSize(MIN_WINDOW_W, MIN_WINDOW_H));
+    await win.setMinSize(new LogicalSize(min.w / dpr, min.h / dpr));
     if (run.stale) return 'stale';
     // The hold of the shape before goes down with its minimum: the platform answers a move at the ratio it holds
     // (measured on macOS).
