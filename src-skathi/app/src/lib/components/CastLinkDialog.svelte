@@ -38,7 +38,7 @@
       level: nearLevel(near, need),
       facts: near
         ? [
-            near.wifi === null ? null : near.wifi ? 'Wi-Fi' : t('cast.link_cable'),
+            near.wifi === null ? null : t(near.wifi ? 'cast.link_wifi' : 'cast.link_cable'),
             near.mbps === null ? null : t('info.mbps', { value: Math.round(near.mbps) }),
             near.rssi === null ? null : t('cast.link_signal', { value: near.rssi }),
             near.router_ms === null ? null : delay(near.router_ms),

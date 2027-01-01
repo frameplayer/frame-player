@@ -360,6 +360,8 @@ pub struct DlnaStatus {
     pub state: String,
     pub error: Option<String>,
     pub time: f64,
+    /// The last position the television itself gave; `time` runs on from it.
+    pub reported: f64,
     pub duration: f64,
     pub volume: f64,
     pub muted: bool,
@@ -723,6 +725,7 @@ pub fn status(service: &Arc<DlnaService>, cast_service: &Arc<crate::cast::CastSe
         state: s.state.clone(),
         error: s.error.clone(),
         time,
+        reported: s.time,
         duration: s.duration,
         volume: s.volume,
         muted: s.muted,

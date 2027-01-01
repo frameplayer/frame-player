@@ -634,6 +634,7 @@ export const zh = {
   'cast.link_bad': '较差',
   'cast.link_unknown': '暂无数据',
   'cast.link_measuring': '正在测量…',
+  'cast.link_wifi': 'Wi-Fi',
   'cast.link_cable': '有线',
   'cast.link_signal': '信号 {value} dBm',
   'cast.link_delay': '延迟 {value} 毫秒',

@@ -79,6 +79,8 @@ export interface CastStatusMsg {
   state: string;
   error: string | null;
   time: number;
+  /// Cast and DLNA: the last position the television itself gave.
+  reported?: number;
   duration: number;
   volume: number;
   muted: boolean;

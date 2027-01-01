@@ -28,6 +28,7 @@ export interface LinkPoint {
   /// The page's clock, ms.
   wall: number;
   state: string;
+  /// As the television last reported it.
   time: number;
   duration: number;
   reading: LinkReading;
@@ -52,6 +53,8 @@ const GRACE_MS = 10_000;
 /// A renderer that says "playing" while its clock stands.
 const FROZEN_MS = 4_000;
 const SHORT_STALL_MS = 1_500;
+/// Enough to read a cause from: the shortest stall that counts, less what two polls may drift.
+const MIN_SPAN_MS = SHORT_STALL_MS - 200;
 /// One stall this long is enough; shorter ones have to repeat within `REPEAT_MS`.
 const LONG_STALL_MS = 8_000;
 const REPEAT_MS = 180_000;
@@ -73,7 +76,9 @@ export class LinkWatch {
   /// When the television's clock last moved, and whether it ever has for this file.
   private movedAt = 0;
   private moved = false;
-  /// The last cause found while the film stood still.
+  /// A seek made here, since the last point.
+  sought = false;
+  /// What held the film back the last time it stood still; null when that stall says nothing.
   cause: LinkCause | null = null;
   /// Bits a second the television got while it stood still, as of that cause.
   rate: number | null = null;
@@ -84,6 +89,7 @@ export class LinkWatch {
     this.stall = null;
     this.calmUntil = 0;
     this.moved = false;
+    this.sought = false;
     this.cause = null;
     this.rate = null;
   }
@@ -100,7 +106,7 @@ export class LinkWatch {
     } else {
       const step = point.time - last.time;
       // Away from where the clock would have gone: a seek, from here or from the remote.
-      const jumped = step < -2 || step > (point.wall - last.wall) / 1000 + 3;
+      const jumped = this.sought || step < -2 || step > (point.wall - this.movedAt) / 1000 + 3;
       if (jumped || (last.state === 'paused' && point.state !== 'paused')) {
         this.stall = null;
         this.calmUntil = point.wall + GRACE_MS;
@@ -110,6 +116,7 @@ export class LinkWatch {
         if (point.state === 'playing') this.moved = true;
       }
     }
+    this.sought = false;
     this.points.push(point);
     while (this.points.length > 2 && point.wall - this.points[1].wall >= WINDOW_MS) this.points.shift();
 
@@ -127,10 +134,9 @@ export class LinkWatch {
     this.stalls = this.stalls.filter((s) => s === this.stall || point.wall - s.to < REPEAT_MS);
     // Over the stall alone: before it the buffer may have been full.
     const held = this.stall && this.totals(this.stall.from);
-    const cause = held && blame(held, need, source);
-    if (cause) {
-      this.cause = cause;
-      this.rate = held.rate;
+    if (held) {
+      this.cause = blame(held, need, source);
+      this.rate = this.cause && held.rate;
     }
   }
 
@@ -149,7 +155,7 @@ export class LinkWatch {
     const last = points.at(-1);
     if (!first || !last) return null;
     const span = last.reading.at - first.reading.at;
-    if (span < 2_000) return null;
+    if (span < MIN_SPAN_MS) return null;
     const over = points.slice(1);
     const share = (...now: LinkReading['now'][]) => over.filter((p) => now.includes(p.reading.now)).length / over.length;
     const sent = last.reading.sent - first.reading.sent;

@@ -110,6 +110,36 @@ describe('a television falling behind', () => {
     expect(tv.watch.cause).toBe('tv');
   });
 
+  it('has a cause for the shortest stalls that count', () => {
+    const tv = run();
+    tv.go(30);
+    tv.go(2, slow);
+    tv.go(20);
+    tv.go(2, slow);
+    expect(tv.behind()).toBe(true);
+    expect(tv.watch.cause).toBe('network');
+  });
+
+  it('does not explain a stall by the one before it', () => {
+    const tv = run();
+    tv.go(30);
+    tv.go(3, slow);
+    tv.go(100);
+    tv.go(12, { state: 'buffering', now: 'net', mbit: 200 });
+    expect(tv.behind()).toBe(true);
+    expect(tv.watch.cause).toBeNull();
+    expect(tv.watch.rate).toBeNull();
+  });
+
+  it('waits after a one-second step made here', () => {
+    const tv = run();
+    tv.go(30);
+    tv.go(6, slow);
+    tv.watch.sought = true;
+    tv.go(9, slow);
+    expect(tv.behind()).toBe(false);
+  });
+
   it('blames nothing while data arrives well over what the film takes', () => {
     const tv = run();
     tv.go(30);

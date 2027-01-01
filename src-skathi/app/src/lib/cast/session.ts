@@ -823,7 +823,7 @@ async function pollOnce(mine: number) {
   cast.volumeKnown = status.volume_known;
   cast.volumeFixed = status.volume_fixed;
   if (status.device) cast.deviceName = status.device;
-  feedLink(status.link);
+  feedLink(status.link, (status.reported ?? status.time) + session.convertOffset);
   if (cast.transport === 'airplay') {
     // The handover: the route is external, so the television plays and mpv stands down.
     if (!session.airplayLive && ['playing', 'paused', 'buffering'].includes(status.state)) {

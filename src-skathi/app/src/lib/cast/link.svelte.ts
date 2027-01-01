@@ -33,7 +33,11 @@ const watch = new LinkWatch();
 /// A question to the router under way, and when the last was asked.
 let asking = false;
 let askedAt = 0;
+let nearAt = 0;
 const NEAR_EVERY_MS = 4_000;
+/// While a television falls behind the answer is renewed this often, and it blames nothing once it is older.
+const NEAR_RENEW_MS = 30_000;
+const NEAR_FRESH_MS = 60_000;
 
 export function resetLink(): void {
   watch.reset();
@@ -47,27 +51,35 @@ export function resetLink(): void {
   castLink.swarm = false;
   castLink.held = false;
   askedAt = 0;
+  nearAt = 0;
 }
 
-/// One poll of a session: what the television says, and what our server saw.
-export function feedLink(reading: LinkReading | null | undefined, now = Date.now()): void {
+/// The viewer moved the film: the television fills its buffer anew, however short the step.
+export function linkSought(): void {
+  watch.sought = true;
+}
+
+/// One poll of a session: what our server saw, and where the television itself says it is. Not
+/// `cast.time`, which runs on by itself while a television stands.
+export function feedLink(reading: LinkReading | null | undefined, time: number, now = Date.now()): void {
   if (castLink.held || !reading) return;
   castLink.swarm = session.castDiskPath !== null || session.castFolderUnknown;
   const source: LinkSource = session.conversion ? 'convert' : castLink.swarm ? 'swarm' : 'disk';
   // A conversion has no length until it ends; its sound is a small part of it.
   const need = session.conversion ? session.conversion.bitrate * 1000 : filmRate(reading.size, cast.duration);
-  watch.note({ wall: now, state: cast.state, time: cast.time, duration: cast.duration, reading }, need, source);
+  watch.note({ wall: now, state: cast.state, time, duration: cast.duration, reading }, need, source);
   castLink.need = need;
   castLink.known = reading.sent > 0;
   castLink.totals = watch.totals();
   const behind = watch.behind(now);
   // The router is asked while somebody looks, and once a stall wants explaining.
-  if ((castLink.open || (behind && !castLink.near)) && !asking && now - askedAt > NEAR_EVERY_MS) void askNear(now);
+  if ((castLink.open || (behind && (!castLink.near || now - nearAt > NEAR_RENEW_MS))) && !asking && now - askedAt > NEAR_EVERY_MS) void askNear(now);
   let cause = behind ? watch.cause : null;
-  if (cause === 'network' && nearLevel(castLink.near, need) === 'bad') cause = 'computer';
+  const near = now - nearAt < NEAR_FRESH_MS ? castLink.near : null;
+  if (cause === 'network' && nearLevel(near, need) === 'bad') cause = 'computer';
   castLink.cause = cause;
   castLink.rate = cause ? watch.rate : null;
-  if (cause) noteLink(linkText(cause, castLink.totals, need, castLink.near));
+  if (cause) noteLink(linkText(cause, castLink.totals, need, near));
 }
 
 async function askNear(now: number): Promise<void> {
@@ -76,7 +88,10 @@ async function askNear(now: number): Promise<void> {
   const mine = session.attempt;
   const near = await castNear().catch(() => null);
   asking = false;
-  if (mine === session.attempt && cast.active && !castLink.held) castLink.near = near;
+  if (mine === session.attempt && cast.active && !castLink.held) {
+    castLink.near = near;
+    nearAt = now;
+  }
 }
 
 /// Above this a cable may not help: many televisions have a 100 Mbit/s port.

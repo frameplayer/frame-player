@@ -138,7 +138,8 @@ export function initOverlays() {
       (plugins.ask !== null && !overlays.settingsApart) ||
       net.ask !== null ||
       share.dialog !== null ||
-      cast.offer !== null;
+      cast.offer !== null ||
+      castLink.open;
   });
 }
 

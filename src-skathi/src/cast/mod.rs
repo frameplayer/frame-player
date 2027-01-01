@@ -50,6 +50,8 @@ pub struct CastStatus {
     pub state: String,
     pub error: Option<String>,
     pub time: f64,
+    /// The last position the television itself gave; `time` runs on from it.
+    pub reported: f64,
     pub duration: f64,
     pub volume: f64,
     pub muted: bool,
@@ -547,6 +549,7 @@ pub fn status(service: &Arc<CastService>) -> CastStatus {
         state: status.state.clone(),
         error: status.error.clone(),
         time,
+        reported: status.media_time,
         duration: status.duration,
         volume: status.volume,
         muted: status.muted,

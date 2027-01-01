@@ -38,6 +38,8 @@ export interface TransportStatus {
   state: string;
   error: string | null;
   time: number;
+  /** Cast and DLNA: the last position the television itself gave, where `time` runs on from it. */
+  reported?: number;
   duration: number;
   volume: number;
   muted: boolean;
@@ -63,7 +65,7 @@ export interface LinkReading {
   sent: number;
   /** The file's length, 0 while unknown. */
   size: number;
-  /** Time the connection waited for our side. */
+  /** Time something asked for waited for our side. */
   source_ms: number;
   /** `idle`: nothing asked for. `full`: the television has no room. `net`: at the network's pace. `source`: nothing to send yet. */
   now: 'idle' | 'full' | 'net' | 'source';

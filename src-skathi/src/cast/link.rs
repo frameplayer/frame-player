@@ -41,14 +41,56 @@ pub(super) struct Meter {
 #[derive(Default)]
 struct Flow {
     next: u64,
-    /// The bodies being sent now.
+    /// The bodies being sent now, and the answers being made.
     bodies: HashMap<u64, Sending>,
-    /// Time some body waited for our side, over the bodies already past that wait.
+    /// Time something waited for our side: settled, and the spells an open wait may still overlap.
     waited: Duration,
+    spells: Spells,
     rtt_ms: Option<f64>,
     /// Over every connection, closed ones too.
     resent: u64,
     logged: Option<Instant>,
+}
+
+/// Spells apart from each other, oldest first. Waits side by side are one spell, not two.
+#[derive(Clone, Default)]
+struct Spells(Vec<(Instant, Instant)>);
+
+impl Spells {
+    /// `to` is no earlier than any spell's end.
+    fn add(&mut self, mut from: Instant, to: Instant) {
+        while let Some((start, _)) = self.0.pop_if(|(_, end)| *end >= from) {
+            from = from.min(start);
+        }
+        self.0.push((from, to));
+    }
+
+    fn total(&self) -> Duration {
+        self.0.iter().map(|(from, to)| *to - *from).sum()
+    }
+}
+
+impl Flow {
+    /// A wait that began at `from` is over.
+    fn waited_since(&mut self, from: Option<Instant>) {
+        let now = Instant::now();
+        if let Some(from) = from.filter(|t| now - *t >= SOURCE_WAIT) {
+            self.spells.add(from, now);
+        }
+        // What ended before every wait still open can meet none of them.
+        let open = self.bodies.values().filter_map(|b| b.waiting).min().unwrap_or(now);
+        let settled = self.spells.0.partition_point(|(_, end)| *end < open);
+        self.waited += self.spells.0.drain(..settled).map(|(from, to)| to - from).sum::<Duration>();
+    }
+
+    /// Everything waited so far, the waits still open included once they count as waits.
+    fn waited(&self, now: Instant) -> Duration {
+        let mut spells = self.spells.clone();
+        for from in self.bodies.values().filter_map(|b| b.waiting).filter(|t| now - *t >= SOURCE_WAIT) {
+            spells.add(from, now);
+        }
+        self.waited + spells.total()
+    }
 }
 
 #[derive(Default)]
@@ -113,6 +155,19 @@ impl Meter {
         self.size.load(Ordering::Relaxed) > 0
     }
 
+    /// An answer being made: until it is dropped, the connection waits for our side.
+    pub(super) fn answering(self: &Arc<Self>) -> Held {
+        self.hold(Sending { waiting: Some(Instant::now()), full: false })
+    }
+
+    fn hold(self: &Arc<Self>, sending: Sending) -> Held {
+        let mut flow = self.flow();
+        flow.next += 1;
+        let id = flow.next;
+        flow.bodies.insert(id, sending);
+        Held { meter: self.clone(), id }
+    }
+
     pub(super) fn read(&self) -> Reading {
         let mut flow = self.flow();
         let now = Instant::now();
@@ -131,7 +186,7 @@ impl Meter {
             at: (now - self.born).as_secs_f64() * 1000.0,
             sent: self.sent.load(Ordering::Relaxed),
             size: self.size.load(Ordering::Relaxed),
-            source_ms: (flow.waited + longest).as_secs_f64() * 1000.0,
+            source_ms: flow.waited(now).as_secs_f64() * 1000.0,
             now: held,
             rtt: flow.rtt_ms,
             resent: flow.resent,
@@ -172,11 +227,12 @@ impl Conn {
         let Some((meter, body)) = carried.and_then(|(m, b)| Some((m.upgrade()?, b))) else { return };
         let mut flow = meter.flow();
         flow.resent += resent;
+        // A short answer is often over before the tick.
+        flow.rtt_ms = Some(tcp.rtt_ms);
         let Some(sending) = flow.bodies.get_mut(&body) else { return };
         // Four segments, and no more than 16 KB: one segment of Windows' loopback is 64 KB, as much as
         // an open window.
         sending.full = tcp.window < (4 * tcp.mss).clamp(2048, 16 * 1024);
-        flow.rtt_ms = Some(tcp.rtt_ms);
     }
 }
 
@@ -189,15 +245,9 @@ pub(super) fn metered(res: Response<Body>, meter: &Arc<Meter>, conn: &Conn) -> R
     if let Some(total) = total_of(&res).filter(|_| !meter.has_size()) {
         meter.set_size(total);
     }
-    let id = {
-        let mut flow = meter.flow();
-        flow.next += 1;
-        let id = flow.next;
-        flow.bodies.insert(id, Sending::default());
-        id
-    };
-    *conn.carries.lock().unwrap_or_else(|p| p.into_inner()) = Some((Arc::downgrade(meter), id));
-    res.map(|inner| BodyExt::boxed(Metered { inner, meter: meter.clone(), id }))
+    let held = meter.hold(Sending::default());
+    *conn.carries.lock().unwrap_or_else(|p| p.into_inner()) = Some((Arc::downgrade(meter), held.id));
+    res.map(|inner| BodyExt::boxed(Metered { inner, held }))
 }
 
 /// The length of the file an answer is a part of: `bytes a-b/total`, or a whole answer's own.
@@ -210,10 +260,23 @@ fn total_of(res: &Response<Body>) -> Option<u64> {
     }
 }
 
-struct Metered {
-    inner: Body,
+/// One entry among a meter's bodies, for as long as it is kept.
+pub(super) struct Held {
     meter: Arc<Meter>,
     id: u64,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let mut flow = self.meter.flow();
+        let waiting = flow.bodies.remove(&self.id).and_then(|b| b.waiting);
+        flow.waited_since(waiting);
+    }
+}
+
+struct Metered {
+    inner: Body,
+    held: Held,
 }
 
 impl hyper::body::Body for Metered {
@@ -222,17 +285,19 @@ impl hyper::body::Body for Metered {
 
     fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, std::io::Error>>> {
         let polled = Pin::new(&mut self.inner).poll_frame(cx);
-        let mut flow = self.meter.flow();
-        let Some(sending) = flow.bodies.get_mut(&self.id) else { return polled };
+        let meter = &self.held.meter;
+        let mut flow = meter.flow();
+        let Some(sending) = flow.bodies.get_mut(&self.held.id) else { return polled };
         match &polled {
             Poll::Pending => {
                 sending.waiting.get_or_insert_with(Instant::now);
             }
             Poll::Ready(frame) => {
-                let waited = sending.waiting.take().map(|t| t.elapsed()).filter(|w| *w >= SOURCE_WAIT);
-                flow.waited += waited.unwrap_or_default();
+                if let Some(from) = sending.waiting.take() {
+                    flow.waited_since(Some(from));
+                }
                 if let Some(Ok(frame)) = frame {
-                    self.meter.sent.fetch_add(frame.data_ref().map_or(0, |d| d.len() as u64), Ordering::Relaxed);
+                    meter.sent.fetch_add(frame.data_ref().map_or(0, |d| d.len() as u64), Ordering::Relaxed);
                 }
             }
         }
@@ -246,14 +311,6 @@ impl hyper::body::Body for Metered {
 
     fn size_hint(&self) -> SizeHint {
         self.inner.size_hint()
-    }
-}
-
-impl Drop for Metered {
-    fn drop(&mut self) {
-        let mut flow = self.meter.flow();
-        let waited = flow.bodies.remove(&self.id).and_then(|b| b.waiting).map(|t| t.elapsed()).filter(|w| *w >= SOURCE_WAIT);
-        flow.waited += waited.unwrap_or_default();
     }
 }
 
@@ -471,6 +528,53 @@ mod tests {
         reading.await.unwrap().unwrap();
         assert!(meter.read().source_ms >= 350.0);
         assert_eq!(meter.read().sent, 4000);
+    }
+
+    /// Waits side by side are one wait, and one inside another adds nothing.
+    #[test]
+    fn waits_side_by_side_are_counted_once() {
+        let t = Instant::now();
+        let at = |s| t + Duration::from_secs(s);
+        let mut spells = Spells::default();
+        spells.add(at(0), at(2));
+        spells.add(at(4), at(5));
+        spells.add(at(6), at(8));
+        assert_eq!(spells.total(), Duration::from_secs(5));
+        spells.add(at(3), at(9));
+        assert_eq!(spells.0, [(at(0), at(2)), (at(3), at(9))]);
+    }
+
+    /// The count never goes back, whichever of two waits ends first and however short a third is.
+    #[tokio::test]
+    async fn an_answer_being_made_is_our_wait() {
+        let meter = Arc::new(Meter::default());
+        let first = meter.answering();
+        assert_eq!(meter.read().source_ms, 0.0);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let second = meter.answering();
+        assert_eq!(meter.read().now, Now::Net);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let open = meter.read();
+        assert_eq!(open.now, Now::Source);
+        drop(first);
+        let one = meter.read();
+        drop(second);
+        drop(meter.answering());
+        let none = meter.read();
+        assert!(open.source_ms >= 400.0 && one.source_ms >= open.source_ms && none.source_ms >= one.source_ms);
+        // Both counted apart would be past this by the 200 ms they shared.
+        assert!(none.source_ms <= none.at, "{none:?}");
+        assert_eq!(none.now, Now::Idle);
+    }
+
+    /// A short answer is over before the tick, and its connection still has a round trip.
+    #[test]
+    fn a_finished_answer_leaves_the_round_trip() {
+        let meter = Arc::new(Meter::default());
+        let conn = Conn::default();
+        drop(metered(body(1, Duration::ZERO), &meter, &conn));
+        conn.tick(Some(Tcp { window: 65535, mss: 1460, rtt_ms: 7.0, resent: 0 }));
+        assert_eq!(meter.read().rtt, Some(7.0));
     }
 
     /// A reader that stops reading closes its window: the connection is full, not slow.

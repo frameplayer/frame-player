@@ -703,7 +703,7 @@ export function installSeq(): void {
             } else if (what === 'toggle') c.castTogglePause();
             else if (what.startsWith('seek=')) c.castSeek(Number(what.slice(5)));
             else if (what === 'end') await c.disconnectCast();
-            else if (what === 'link') c.castLink.open = true;
+            else if (what === 'link') Object.assign(c.castLink, { held: false, open: true });
             else if (what.startsWith('link=')) {
               const cause = what.slice(5);
               const fine = cause === 'fine';

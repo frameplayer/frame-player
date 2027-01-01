@@ -691,6 +691,7 @@ export const en = {
   'cast.link_bad': 'Poor',
   'cast.link_unknown': 'No data',
   'cast.link_measuring': 'Measuring…',
+  'cast.link_wifi': 'Wi-Fi',
   'cast.link_cable': 'Cable',
   'cast.link_signal': 'Signal {value} dBm',
   'cast.link_delay': 'Delay {value} ms',

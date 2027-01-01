@@ -697,6 +697,7 @@ export const ru = {
   'cast.link_bad': 'Плохо',
   'cast.link_unknown': 'Нет данных',
   'cast.link_measuring': 'Измеряем…',
+  'cast.link_wifi': 'Wi-Fi',
   'cast.link_cable': 'Кабель',
   'cast.link_signal': 'Сигнал {value} дБм',
   'cast.link_delay': 'Задержка {value} мс',

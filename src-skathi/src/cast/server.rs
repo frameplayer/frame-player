@@ -252,6 +252,9 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
     };
     // The film's own answers, to the television: AirPlay's player on this machine fetches it too.
     let meter = meter.filter(|_| peer != shared.own_ip || peer.is_loopback());
+    // A segment the encoder has not made, a piece the swarm has not brought, a disk waking up: all of
+    // it is waited for before there is a body. A `HEAD` is no part of the film.
+    let _answering = meter.as_ref().filter(|_| req.method() != Method::HEAD).map(|m| m.answering());
     let measure = |res| match &meter {
         Some(meter) => link::metered(res, meter, conn),
         None => res,
