@@ -20,6 +20,7 @@ use tokio::sync::mpsc;
 mod castv2;
 pub mod convert;
 pub mod discovery;
+pub mod link;
 mod prepare;
 mod server;
 mod util;
@@ -49,6 +50,10 @@ pub struct CastStatus {
     pub state: String,
     pub error: Option<String>,
     pub time: f64,
+    /// The last position the television itself gave; `time` runs on from it.
+    pub reported: f64,
+    /// How long ago it gave it, in ms; none before the first.
+    pub reported_ago: Option<f64>,
     pub duration: f64,
     pub volume: f64,
     pub muted: bool,
@@ -377,7 +382,7 @@ pub async fn load(
     let replaced = {
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         let old = reg.take();
-        *reg = Some(Registered { token: token.clone(), path: serve_root.clone(), mime, dir: is_hls, caption: None, torrent: None });
+        *reg = Some(Registered { token: token.clone(), path: serve_root.clone(), mime, dir: is_hls, caption: None, torrent: None, meter: Default::default() });
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
         shared.remote_hits.store(0, Ordering::Relaxed);
@@ -507,6 +512,7 @@ pub async fn serve_torrent(
             dir: false,
             caption: None,
             torrent: Some(TorrentSource { hash: info_hash.to_ascii_lowercase(), index, name, mime: None }),
+            meter: Default::default(),
         });
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
@@ -545,6 +551,8 @@ pub fn status(service: &Arc<CastService>) -> CastStatus {
         state: status.state.clone(),
         error: status.error.clone(),
         time,
+        reported: status.media_time,
+        reported_ago: status.reported_at.map(|at| at.elapsed().as_secs_f64() * 1000.0),
         duration: status.duration,
         volume: status.volume,
         muted: status.muted,

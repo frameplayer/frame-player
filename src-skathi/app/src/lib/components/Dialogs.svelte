@@ -14,6 +14,7 @@
   import ContextMenu from '$lib/components/ContextMenu.svelte';
   import type { MenuActions } from '$lib/components/ContextRows.svelte';
   import PopupContextMenu from '$lib/components/PopupContextMenu.svelte';
+  import CastLinkDialog from '$lib/components/CastLinkDialog.svelte';
   import DiagnosisDialog from '$lib/components/DiagnosisDialog.svelte';
   import FeedPickDialog from '$lib/components/FeedPickDialog.svelte';
   import LicensesDialog from '$lib/components/LicensesDialog.svelte';
@@ -32,7 +33,7 @@
   import PostDialog from '$lib/components/announce/PostDialog.svelte';
   import { announce } from '$lib/announce.svelte';
   import { closeWhatsNew, whatsNew } from '$lib/whats-new.svelte';
-  import { acceptConversion, cast, convertKind, declineConversion } from '$lib/cast.svelte';
+  import { acceptConversion, cast, castLink, convertKind, declineConversion } from '$lib/cast.svelte';
   import { copyDiagnosis, diag } from '$lib/cast-diagnosis.svelte';
   import { catalog, closeCatalog } from '$lib/catalog.svelte';
   import { chrome, toggleFullscreen } from '$lib/chrome.svelte';
@@ -113,6 +114,10 @@
 
 {#if announce.post}
   <PostDialog shown={announce.post} />
+{/if}
+
+{#if castLink.open}
+  <CastLinkDialog />
 {/if}
 
 {#if diag.open}

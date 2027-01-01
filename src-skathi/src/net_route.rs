@@ -30,6 +30,57 @@ pub struct NetIface {
     rank: u32,
     #[serde(skip)]
     ips: Vec<IpAddr>,
+    #[serde(skip)]
+    link: Link,
+}
+
+/// What an interface's link is, for the casting screen (`cast/link.rs`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Link {
+    pub router: Option<std::net::Ipv4Addr>,
+    pub wifi: bool,
+    /// The rate the link was made at, Mbit/s.
+    pub mbps: Option<f64>,
+    /// Wi-Fi's signal, dBm. Windows tells it only to an app allowed the location.
+    pub rssi: Option<i64>,
+}
+
+/// The link of the interface that holds `ip`.
+pub fn link_of(ip: IpAddr) -> Option<Link> {
+    let found = interfaces().into_iter().find(|i| i.ips.contains(&ip))?;
+    #[cfg(target_os = "macos")]
+    return Some(mac_link(&found.name, found.link.router));
+    #[cfg(not(target_os = "macos"))]
+    Some(found.link)
+}
+
+/// The rate and the signal by the interface's name, asked only when one link is wanted.
+#[cfg(target_os = "macos")]
+fn mac_link(name: &str, router: Option<std::net::Ipv4Addr>) -> Link {
+    unsafe extern "C" {
+        fn fp_wifi_link(name: *const std::ffi::c_char, mbps: *mut f64, rssi: *mut i64) -> bool;
+    }
+    let (mut mbps, mut rssi) = (0.0, 0);
+    let c = std::ffi::CString::new(name).unwrap_or_default();
+    // SAFETY: a NUL-terminated name and two locals, all alive for the call (macos/wifi.m).
+    if unsafe { fp_wifi_link(c.as_ptr(), &mut mbps, &mut rssi) } {
+        // Zero is "not associated", or not told.
+        return Link { router, wifi: true, mbps: (mbps > 0.0).then_some(mbps), rssi: (rssi < 0).then_some(rssi) };
+    }
+    let mbps = IfAddrs::new().and_then(|list| {
+        list.iter().find_map(|ifa| {
+            // SAFETY: a name as long-lived as the list; an entry's address is null or a sockaddr, and a
+            // link-level entry's data is null or an `if_data`.
+            unsafe {
+                let ours = std::ffi::CStr::from_ptr(ifa.ifa_name) == c.as_c_str();
+                let link = ifa.ifa_addr.as_ref().is_some_and(|a| i32::from(a.sa_family) == libc::AF_LINK);
+                let data = (ours && link).then(|| ifa.ifa_data.cast::<libc::if_data>().as_ref()).flatten()?;
+                // 32 bits: a faster link reads as the most they hold.
+                (data.ifi_baudrate > 0 && data.ifi_baudrate < u32::MAX).then(|| f64::from(data.ifi_baudrate) / 1e6)
+            }
+        })
+    });
+    Link { router, wifi: false, mbps, rssi: None }
 }
 
 /// What the page asked for; persisted in localStorage, so the spelling is ours.
@@ -195,7 +246,8 @@ pub fn interfaces() -> Vec<NetIface> {
                 gateway: sc.routed.contains_key(&name),
                 // Service order first (what System Settings shows as the
                 // order of networks), the index as the tie-break.
-                rank: sc.routed.get(&name).copied().unwrap_or(1000) * 1000 + index,
+                rank: sc.routed.get(&name).map_or(1000, |(rank, _)| *rank) * 1000 + index,
+                link: Link { router: sc.routed.get(&name).and_then(|(_, router)| *router), ..Link::default() },
                 vpn,
                 ips,
                 name,
@@ -298,7 +350,7 @@ mod mac_sc {
         pub labels: HashMap<String, String>,
         /// BSD name → position of its service in the service order, for every
         /// interface whose IPv4 state names a router.
-        pub routed: HashMap<String, u32>,
+        pub routed: HashMap<String, (u32, Option<std::net::Ipv4Addr>)>,
     }
 
     /// A string SystemConfiguration lends (the get rule), copied out.
@@ -407,7 +459,7 @@ mod mac_sc {
                     continue;
                 };
                 let Some(d) = store.dict(&key) else { continue };
-                let (Some(iface), Some(_router)) =
+                let (Some(iface), Some(router)) =
                     (dict_string(&d, "InterfaceName"), dict_string(&d, "Router"))
                 else {
                     continue;
@@ -416,8 +468,10 @@ mod mac_sc {
                     .trim_start_matches("State:/Network/Service/")
                     .trim_end_matches("/IPv4");
                 let rank = order.iter().position(|s| s == id).unwrap_or(999) as u32;
-                let e = sc.routed.entry(iface).or_insert(rank);
-                *e = (*e).min(rank);
+                let e = sc.routed.entry(iface).or_insert((rank, router.parse().ok()));
+                if rank < e.0 {
+                    *e = (rank, router.parse().ok());
+                }
             }
         }
         sc
@@ -545,6 +599,23 @@ pub fn interfaces() -> Vec<NetIface> {
             continue;
         }
         let gateway = !a.FirstGatewayAddress.is_null();
+        let mut router = None;
+        let mut g = a.FirstGatewayAddress;
+        while !g.is_null() && router.is_none() {
+            // SAFETY: as for the adapter, a node inside `buf`.
+            let ga = unsafe { &*g };
+            if let Some(IpAddr::V4(ip)) = ip_of(ga.Address.lpSockaddr) {
+                router = Some(ip);
+            }
+            g = ga.Next;
+        }
+        let link = Link {
+            router,
+            wifi: a.IfType == IF_WIFI,
+            // All ones is "not known".
+            mbps: (a.TransmitLinkSpeed > 0 && a.TransmitLinkSpeed != u64::MAX).then(|| a.TransmitLinkSpeed as f64 / 1e6),
+            rssi: None,
+        };
         let description = wide(a.Description).to_lowercase();
         let vpn = matches!(a.IfType, IF_PPP | IF_VIRTUAL | IF_TUNNEL)
             || VPN_WORDS.iter().any(|w| description.contains(w));
@@ -561,6 +632,7 @@ pub fn interfaces() -> Vec<NetIface> {
             // Windows' own choice between two ways out is the metric.
             rank: a.Ipv4Metric.saturating_mul(1000).saturating_add(index),
             ips,
+            link,
             name,
         });
     }
@@ -604,6 +676,16 @@ pub fn scope_client(builder: reqwest::ClientBuilder, device: Option<&str>) -> re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every address the list names is found again with its link, whatever the machine has.
+    #[test]
+    fn every_listed_address_has_a_link() {
+        for iface in interfaces() {
+            let link = link_of(iface.ips[0]).expect("the interface listed a moment ago");
+            eprintln!("{}: router {} wifi {} mbps {:?} rssi {:?}", iface.name, link.router.is_some(), link.wifi, link.mbps, link.rssi);
+            assert!(link.mbps.is_none_or(|m| m > 0.0));
+        }
+    }
 
     #[test]
     fn route_wire_format() {

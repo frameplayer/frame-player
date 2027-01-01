@@ -5,7 +5,7 @@
   import { formatTime } from '$lib/format';
   import { t } from '$lib/i18n.svelte';
   import { fadeTo } from '$lib/loop';
-  import { cast, disconnectCast, castStateLabel } from '$lib/cast.svelte';
+  import { cast, castLink, castLinkLine, disconnectCast, castStateLabel } from '$lib/cast.svelte';
   import { seek } from '$lib/seek.svelte';
   import { mini } from '$lib/window-prefs.svelte';
   import CastIcon from './CastIcon.svelte';
@@ -34,6 +34,11 @@
     e.stopPropagation();
     void disconnectCast();
   }
+  function showLink(e: MouseEvent) {
+    e.stopPropagation();
+    castLink.open = true;
+  }
+  const linkLine = $derived(castLinkLine());
   const stop = (e: Event) => e.stopPropagation();
 </script>
 
@@ -86,16 +91,25 @@
         <i class="castscreen-dot {dot}" {@attach dot === 'wait' ? dotWait : null}></i>
         <Parts line={stateLine} wrap center />
       </span>
-      <button
-        class="btn-outline castscreen-off"
-        data-tip={t('cast.disconnect')}
-        aria-label={t('cast.disconnect')}
-        onclick={endCast}
-        ondblclick={stop}
-      >
-        <Glyph name="here" />
-        {t('cast.continue_here')}
-      </button>
+      <span class="castscreen-acts" data-drag-surface>
+        <button
+          class="btn-outline castscreen-off"
+          data-tip={t('cast.disconnect')}
+          aria-label={t('cast.disconnect')}
+          onclick={endCast}
+          ondblclick={stop}
+        >
+          <Glyph name="here" />
+          {t('cast.continue_here')}
+        </button>
+        {#if castLink.known}
+          <button class="btn-outline castscreen-link" onclick={showLink} ondblclick={stop}>
+            <Glyph name={linkLine ? 'warn' : 'signal'} />
+            {t('cast.link')}
+          </button>
+        {/if}
+      </span>
+      {#if linkLine}<span class="castscreen-note castscreen-slow">{linkLine}</span>{/if}
       {#if cast.volumeFixed}<span class="castscreen-note">{t('cast.volume_fixed')}</span>{/if}
       {#if cast.notice}<span class="castscreen-note">{cast.notice}</span>{/if}
     </div>
@@ -195,8 +209,16 @@
   }
 
   /* A quiet outlined button (`.btn-outline`), the glyph before the words. */
-  button.castscreen-off {
+  .castscreen-acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
     margin-top: 12px;
+  }
+
+  button.castscreen-off,
+  button.castscreen-link {
     padding-left: 13px;
   }
 
@@ -205,6 +227,10 @@
     color: var(--fg2);
     font-size: 13px;
     line-height: 18px;
+  }
+
+  .castscreen-slow {
+    color: var(--fg);
   }
 
   @media (max-width: 639px) {
@@ -224,16 +250,38 @@
       line-clamp: 2;
     }
 
-    button.castscreen-off {
+    .castscreen-acts {
       margin-top: 4px;
+    }
+
+    /* The whole of it is in the sheet. */
+    .castscreen-slow {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    button.castscreen-off,
+    button.castscreen-link {
       min-height: 30px;
       padding: 4px 12px 4px 10px;
       font-size: 13px;
     }
 
-    button.castscreen-off :global(.glyph) {
+    button.castscreen-off :global(.glyph),
+    button.castscreen-link :global(.glyph) {
       width: 16px;
       height: 16px;
+    }
+  }
+
+  /* No room over the bar: the button's glyph says it, and the sheet the rest. */
+  @media (max-height: 379px) {
+    .castscreen-slow {
+      display: none;
     }
   }
 

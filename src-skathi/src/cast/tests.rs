@@ -106,6 +106,8 @@ async fn a_session_serves_the_file_and_is_controlled() {
     assert_eq!((got[2].status, got[2].bytes, got[2].hash), (200, 300_000, fnv(&bytes)));
     let st = status(&service);
     assert_eq!(st.fetches, 3);
+    let traffic = link::reading(&service).unwrap();
+    assert_eq!((traffic.sent, traffic.size, traffic.now), (300_100, 300_000, link::Now::Idle));
     assert_eq!(st.device.as_deref(), Some("Test receiver"));
     assert_eq!(st.duration, 100.0);
     assert!(st.time >= 12.0 && st.time < 20.0, "{}", st.time);
