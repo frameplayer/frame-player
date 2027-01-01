@@ -39,7 +39,6 @@ export {
   SONG_MAX_S,
   soundOnly,
   pointAtExternalTracks,
-  setDubMatching,
   SUBTITLE_EXTENSIONS,
   VIDEO_EXTENSIONS,
 } from './player/files';

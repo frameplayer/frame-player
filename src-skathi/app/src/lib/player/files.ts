@@ -9,7 +9,6 @@ import { command } from '$host/mpv';
 import { IS_MAC } from '../platform';
 
 import { AUDIO_EXTENSIONS } from '../media-extensions';
-import { isUserConfKey } from './filters';
 
 export { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from '../media-extensions';
 
@@ -67,36 +66,16 @@ export const SUB_DIRS = ['Subs', 'subs', 'Subtitles', 'subtitles'];
 export const PATH_LIST_SEP = IS_MAC ? ':' : ';';
 
 /**
- * How loosely mpv may match an external dub to this video (`audio-file-auto`). `fuzzy` takes every
- * sound file with the video's name anywhere in its own, and mpv plays what it took over the film's
- * own track: beside `3.mp4` that is any song with a 3 in its name. So a name too short to tell, or
- * with no letter in it, is matched whole, a language behind it allowed.
- */
-export function dubMatching(path: string): 'exact' | 'fuzzy' {
-  const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
-  const dot = name.lastIndexOf('.');
-  const stem = (dot > 0 ? name.slice(0, dot) : name).trim();
-  return stem.length < 4 || !/\p{L}/u.test(stem) ? 'exact' : 'fuzzy';
-}
-
-/// Belongs to the file, not to its folder, so every step to another entry sets it before mpv opens it.
-export async function setDubMatching(path: string) {
-  if (isNetworkSource(path) || isUserConfKey('audio-file-auto')) return;
-  await command('set', ['audio-file-auto', dubMatching(path)]).catch(() => {});
-}
-
-/**
  * Point mpv's own search for external tracks at the folders this release keeps them in, before the
  * file is opened: mpv does not descend, and releases nest one folder per studio. mpv's search
  * rather than a `sub-add`, because only a track mpv finds itself gets a language from its file name
  * and takes part in `alang`/`slang`.
  *
- * Names are relative to the video's folder, so moving on inside one folder needs no new list, and a
- * stale one for another is harmless; only `setDubMatching` is per file.
+ * Names are relative to the video's folder, so moving on inside one folder needs no new answer, and
+ * a stale list for another is harmless.
  */
 export async function pointAtExternalTracks(path: string) {
   if (isNetworkSource(path)) return;
-  await setDubMatching(path);
   const found = await externalTrackDirs({ path }).catch(
     () => null,
   );

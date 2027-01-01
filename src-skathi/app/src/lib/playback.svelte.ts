@@ -48,7 +48,6 @@ import {
   player,
   positionNow,
   seekChapter,
-  setDubMatching,
   setVolume as mpvSetVolume,
   toggleMute as mpvToggleMute,
   unmute as mpvUnmute,
@@ -320,7 +319,7 @@ export function advance(dir: 1 | -1) {
     return;
   }
   const wanted = target ? claimStep(target.index) : () => true;
-  const step = () => void Promise.all([raiseCurtain(), beforeClose(), target && setDubMatching(target.path)]).then(() => (wanted() ? command(dir === 1 ? 'playlist-next' : 'playlist-prev', []) : undefined));
+  const step = () => void Promise.all([raiseCurtain(), beforeClose()]).then(() => (wanted() ? command(dir === 1 ? 'playlist-next' : 'playlist-prev', []) : undefined));
   if (!target || queueFrom() !== 'chosen') return step();
   queueAim.path = target.path;
   void goneFromChosen(target.path).then((gone) => {

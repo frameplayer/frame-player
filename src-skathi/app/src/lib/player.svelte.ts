@@ -17,7 +17,6 @@ export {
   isSong,
   SONG_MAX_S,
   pointAtExternalTracks,
-  setDubMatching,
   SUBTITLE_EXTENSIONS,
   VIDEO_EXTENSIONS,
 } from './player/files';

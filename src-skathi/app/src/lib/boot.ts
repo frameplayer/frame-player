@@ -46,7 +46,7 @@ import { IS_MAC } from './platform';
 import { answerWindowRequests, windowAsked } from '$host/new-window';
 import { keepGuestChanges, sendGuestChangesNow, startGuestSaving } from './guest-save';
 import { arrivalsGoToNewWindow, isGuestWindow, openInNewWindow } from './new-window.svelte';
-import { initPlayer, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
+import { initPlayer, isUserConfKey, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
 import { loadPlaylistPrefs } from './playlist.svelte';
 import { initPortable } from './portable.svelte';
 import { initWhatsNew } from './whats-new.svelte';
@@ -190,6 +190,12 @@ async function mpvStarted() {
     secondSub.drawer = true;
   } catch (e) {
     console.warn('sublines.lua not loaded, no second subtitle:', e);
+  }
+  // Without it mpv keeps `exact`: a dub named after the film and a studio is not found.
+  if (!isUserConfKey('audio-file-auto')) {
+    await command('load-script', [await join(await resourceDir(), 'lua', 'dubs.lua')]).catch((e) =>
+      console.warn('dubs.lua not loaded:', e),
+    );
   }
   initUpscale(await join(await resourceDir(), 'shaders'));
 
