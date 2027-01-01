@@ -174,6 +174,13 @@ async function mpvStarted() {
   // Now that mpv can say which device it opened; until then the system's default stands in.
   void refreshAudioOutput();
 
+  // First, because a script starts on its own thread and its hook has to be there for the first
+  // file. Without it mpv keeps `exact`: a dub named after the film and a studio is not found.
+  if (!isUserConfKey('audio-file-auto')) {
+    await command('load-script', [await join(await resourceDir(), 'lua', 'dubs.lua')]).catch((e) =>
+      console.warn('dubs.lua not loaded:', e),
+    );
+  }
   // Atomic zoom+pan. Loaded at runtime because, unlike the init option, this returns an error if
   // the build has no Lua or the path is wrong.
   try {
@@ -190,12 +197,6 @@ async function mpvStarted() {
     secondSub.drawer = true;
   } catch (e) {
     console.warn('sublines.lua not loaded, no second subtitle:', e);
-  }
-  // Without it mpv keeps `exact`: a dub named after the film and a studio is not found.
-  if (!isUserConfKey('audio-file-auto')) {
-    await command('load-script', [await join(await resourceDir(), 'lua', 'dubs.lua')]).catch((e) =>
-      console.warn('dubs.lua not loaded:', e),
-    );
   }
   initUpscale(await join(await resourceDir(), 'shaders'));
 
