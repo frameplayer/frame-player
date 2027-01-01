@@ -282,6 +282,16 @@ function chromeOf(outer: PhysicalSize, inner: PhysicalSize, always = false): { w
   return windowBorder() ?? { w: outer.width - inner.width, h: outer.height - inner.height };
 }
 
+/// The window was fitted under `NARROW_WINDOW_W` and may still be narrower than `MIN_WINDOW_W`. The platform grows a
+/// window that is under a new minimum, from its corner, so the narrow one stands between files, without a hold and
+/// through the mini player, until a fit to a wider shape has landed or the start screen has the window (`widen`).
+let narrow = false;
+
+/// The window's minimum with no shape held, in logical pixels.
+function freeMin(): Size {
+  return { w: narrow ? NARROW_WINDOW_W : MIN_WINDOW_W, h: MIN_WINDOW_H };
+}
+
 /// The window's minimum for a picture of `shape`, in physical pixels as `room` is.
 function minIn(shape: Size, dpr: number, room: Size | null): Size {
   return minForShape(shape, { w: MIN_WINDOW_W * dpr, h: MIN_WINDOW_H * dpr }, NARROW_WINDOW_W * dpr, room);
@@ -300,6 +310,7 @@ function backAtShape(back: MiniFrame, dpr: number, area: Rect | null): MiniFrame
   const untouched = lastFit !== null && Math.abs(back.w - lastFit.w) <= 2 && Math.abs(back.h - lastFit.h) <= 2;
   const wanted = untouched && lastFit ? lastFit.area : back.w * back.h;
   const fit = fitWindow({ shape, area: wanted, min: minIn(shape, dpr, room), room, heldRounding: windowFitLocked() });
+  if (fit.held && fit.w < MIN_WINDOW_W * dpr) narrow = true;
   const to = placeAround({ x: back.x, y: back.y, w: back.w, h: back.h }, { w: fit.w, h: fit.h }, area, pad);
   lastFit = { w: fit.w, h: fit.h, area: wanted };
   fittedFor = fitKey(shape);
@@ -366,7 +377,7 @@ async function leaveMini(win: MainWindow) {
       await floatOverFullscreen(false);
     }
     // Logical, as sk.config.json states it: physical would be half of it on a Retina screen.
-    await win.setMinSize(new LogicalSize(MIN_WINDOW_W, MIN_WINDOW_H));
+    await win.setMinSize(new LogicalSize(freeMin().w, freeMin().h));
   } catch (e) {
     // Leave the mode anyway: a small window with the full chrome can be resized by hand.
     console.warn('leaving mini failed:', e);
@@ -468,7 +479,7 @@ async function enterMini(win: MainWindow) {
     if (!mini.on) {
       // Undo what may already have landed, so an ordinary window is not left resizable down to nothing.
       try {
-        await win.setMinSize(new LogicalSize(MIN_WINDOW_W, MIN_WINDOW_H));
+        await win.setMinSize(new LogicalSize(freeMin().w, freeMin().h));
       } catch {
         // nothing further to do
       }
@@ -1338,6 +1349,29 @@ async function setHeight(win: MainWindow, to: Rect, inner: number) {
 }
 
 /**
+ * The start screen needs the whole `MIN_WINDOW_W`: a narrower window is grown to it around its center. The next film
+ * still aims for the area the last fit did, as this is no size of the viewer's.
+ */
+async function widen(win: MainWindow, run: Attempt) {
+  const { dpr, now, inner, frame, pad, area } = await measure(win);
+  if (run.stale) return;
+  const w = Math.round(MIN_WINDOW_W * dpr);
+  if (inner.width < w) {
+    const ours = lastFit !== null && Math.abs(inner.width - lastFit.w) <= 2 && Math.abs(inner.height - lastFit.h) <= 2;
+    if (shapeLocked) {
+      await windowShapeLock({ width: 0, height: 0 });
+      shapeLocked = false;
+      holding = '';
+      if (run.stale) return;
+    }
+    await moveFrame(win, placeAround(now, { w: w + frame.w, h: now.h }, area, pad), run, 0);
+    if (ours && lastFit) lastFit = { w, h: inner.height, area: lastFit.area };
+    if (run.stale) return;
+  }
+  narrow = false;
+}
+
+/**
  * The minimum size and the resize constraint that go with a shape, or with none. In the mini player the minimum
  * stays the mode's: a window under a new minimum is grown to it, and the floor of an upright clip's shape would
  * stretch a corner window on the spot.
@@ -1355,12 +1389,16 @@ async function holdShape(shape: Size | null, run: Attempt) {
   }
   const win = mainWindow;
   let held = shape;
-  let floor: Size = mini.on ? { w: MINI_MIN_W, h: MINI_MIN_H } : { w: MIN_WINDOW_W, h: MIN_WINDOW_H };
+  if (!shape && narrow && !mini.on && hooks.resting() && !hooks.sizeOwned()) {
+    await widen(win, run);
+    if (run.stale) return;
+  }
+  let floor: Size = mini.on ? { w: MINI_MIN_W, h: MINI_MIN_H } : freeMin();
   if (shape && !mini.on) {
     const { dpr, room } = await measure(win);
     if (run.stale) return;
     const space = room && { w: room.w / dpr, h: room.h / dpr };
-    const wanted = floorForShape(shape, minForShape(shape, floor, NARROW_WINDOW_W, space));
+    const wanted = floorForShape(shape, minForShape(shape, { w: MIN_WINDOW_W, h: MIN_WINDOW_H }, NARROW_WINDOW_W, space));
     if (shapeFits(wanted, space)) floor = wanted;
     // The shape cannot be had on this screen at a size the controls fit in.
     else held = null;
@@ -1478,7 +1516,10 @@ async function fitToShape(
     // to it. So it goes down first and up to the new shape's once the size has landed (`holdShape`): raised before,
     // the window would be grown to meet it and then shrunk again.
     holding = '';
-    await win.setMinSize(new LogicalSize(min.w / dpr, min.h / dpr));
+    // The lower of the two shapes' minimums: a narrow window would be grown before its way begins.
+    const slim = min.w < MIN_WINDOW_W * dpr;
+    if (slim) narrow = true;
+    await win.setMinSize(new LogicalSize(freeMin().w, freeMin().h));
     if (run.stale) return 'stale';
     // The hold of the shape before goes down with its minimum: the platform answers a move at the ratio it holds
     // (measured on macOS).
@@ -1512,6 +1553,7 @@ async function fitToShape(
       landed();
     }
     if (run.stale) return 'stale';
+    narrow = slim;
     void captureGeometry();
     return 'done';
   } catch (e) {

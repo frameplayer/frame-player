@@ -166,6 +166,8 @@ describe('minForShape', () => {
   it('leaves the minimum alone where the picture fits at it, or the screen is unknown', () => {
     expect(minForShape(UPRIGHT, MIN, 320, { w: 1728, h: 1000 })).toEqual(MIN);
     expect(minForShape(UPRIGHT, MIN, 320, null)).toEqual(MIN);
+    // Not had at the narrow one either.
+    expect(minForShape({ w: 1080, h: 2340 }, MIN, 320, { w: 1318, h: 672 })).toEqual(MIN);
   });
 });
 

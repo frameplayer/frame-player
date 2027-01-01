@@ -302,6 +302,56 @@ describe('the window follows the picture', () => {
     expect(win.min.w).toBeGreaterThanOrEqual(480);
   });
 
+  describe('a window narrower than the usual minimum', () => {
+    const size = () => ({ w: win.w, h: win.h });
+    let fitted: { w: number; h: number };
+    beforeEach(async () => {
+      win.work = { w: 1470, h: 832 };
+      show('/phone.mov', 1080, 1920);
+      await settle();
+      fitted = size();
+      expect(fitted.w).toBeLessThan(480);
+    });
+
+    it('stays as it is between two clips of one shape', async () => {
+      const x = win.x;
+      show('/next.mov', 0, 0);
+      await settle();
+      expect(size()).toEqual(fitted);
+      show('/next.mov', 1080, 1920);
+      await settle();
+      expect({ ...size(), x: win.x }).toEqual({ ...fitted, x });
+      expect(locked).toEqual({ width: 1080, height: 1920 });
+    });
+
+    it('stays as it is when the hold is turned off', async () => {
+      windowPrefs.fitToVideo = false;
+      await settle();
+      expect(size()).toEqual(fitted);
+    });
+
+    it('comes back from the mini player as it was', async () => {
+      await toggleMini();
+      await settle();
+      await toggleMini();
+      await settle();
+      expect(size()).toEqual(fitted);
+    });
+
+    it('is widened around its center on the start screen, and the next film has its area still', async () => {
+      const mid = center().x;
+      page.resting = true;
+      await settle();
+      expect(win.w).toBe(480);
+      expect(Math.abs(center().x - mid)).toBeLessThanOrEqual(1);
+      expect(win.min).toEqual({ w: 480, h: 320 });
+      page.resting = false;
+      show('/film.mkv', 1920, 1080);
+      await settle();
+      expect(win.w * win.h).toBeGreaterThan(1100 * 660 * 0.97);
+    });
+  });
+
   it('gives a film its shape back after an upright clip', async () => {
     show('/phone.mov', 1080, 1920);
     await settle();

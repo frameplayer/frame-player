@@ -70,7 +70,7 @@ type PendingTracks = {
   /// The kinds `orAudio` and `orSub` stand in for now: the viewer's own track, once there, is taken over them
   /// whatever it scored.
   fell?: { audio: boolean; sub: boolean };
-  /// The wish was made in this very file (`matchTrack`).
+  /// The wish was made in this very file (`matchTrack`); never for a plugin's film, whose streams share one record.
   same: { audio: boolean; sub: boolean };
   /// Legacy ids, exact in the file they were stored for.
   aid?: string;
@@ -269,8 +269,8 @@ export function restoreTrackChoice() {
     orAudio: (carried?.audio && audioHere) || undefined,
     orSub: (carried?.sub && subHere) || undefined,
     same: {
-      audio: !carried?.audio && film?.audio == null && pickedHere(path, 'audio'),
-      sub: !carried?.sub && film?.subtitle == null && pickedHere(path, 'sub'),
+      audio: !film && pickedHere(path, 'audio'),
+      sub: !film && pickedHere(path, 'sub'),
     },
     // An id kept for the address from before is not put over the plugin's choice.
     aid: film?.audio != null ? undefined : legacy?.aid,

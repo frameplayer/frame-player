@@ -91,11 +91,12 @@ export function shapeFits(floor: Size, room: Size | null): boolean {
 }
 
 /**
- * The window's minimum for a picture of `shape`: `min`, or one as narrow as `narrow` where the shape does not fit
- * the screen otherwise. An upright 9:16 clip at 480 wide is 853 tall, more than a laptop's screen has.
+ * The window's minimum for a picture of `shape`: `min`, or one as narrow as `narrow` where that alone lets the shape
+ * fit the screen. An upright 9:16 clip at 480 wide is 853 tall, more than a laptop's screen has.
  */
 export function minForShape(shape: Size, min: Size, narrow: number, room: Size | null): Size {
-  return shapeFits(floorForShape(shape, min), room) ? min : { w: Math.min(min.w, narrow), h: min.h };
+  const less = { w: Math.min(min.w, narrow), h: min.h };
+  return !shapeFits(floorForShape(shape, min), room) && shapeFits(floorForShape(shape, less), room) ? less : min;
 }
 
 export interface FitInput {
