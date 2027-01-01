@@ -427,6 +427,9 @@
     font-size: 12.5px;
     line-height: 1.4;
     color: var(--fg3);
+    /* As `.cast-hint`: without a width of its own its line count follows the layout pass, and the panel jumped by a
+       line under the pointer (css.md). */
+    max-width: 300px;
   }
 
   .tv-block {
@@ -454,6 +457,7 @@
   .tv-trouble-q {
     font-size: 12.5px;
     color: var(--fg3);
+    max-width: 210px;
   }
 
   /* Two classes, to win over `.menu-item`'s `display: block`. */

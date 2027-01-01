@@ -288,6 +288,92 @@ describe('the window follows the picture', () => {
     expect(locked).toEqual({ width: 1080, height: 1920 });
   });
 
+  it('fits an upright clip on a laptop screen too low for it at the usual width', async () => {
+    win.work = { w: 1470, h: 832 };
+    show('/phone.mov', 1080, 1920);
+    await settle();
+    expect(ratio()).toBeCloseTo(9 / 16, 2);
+    expect(win.w).toBeLessThan(480);
+    expect(win.min).toEqual({ w: 320, h: 569 });
+    expect(locked).toEqual({ width: 1080, height: 1920 });
+    show('/film.mkv', 1920, 1080);
+    await settle();
+    expect(ratio()).toBeCloseTo(16 / 9, 2);
+    expect(win.min.w).toBeGreaterThanOrEqual(480);
+  });
+
+  describe('a window narrower than the usual minimum', () => {
+    const size = () => ({ w: win.w, h: win.h });
+    let fitted: { w: number; h: number };
+    beforeEach(async () => {
+      win.work = { w: 1470, h: 832 };
+      show('/phone.mov', 1080, 1920);
+      await settle();
+      fitted = size();
+      expect(fitted.w).toBeLessThan(480);
+    });
+
+    it('stays as it is between two clips of one shape', async () => {
+      const x = win.x;
+      show('/next.mov', 0, 0);
+      await settle();
+      expect(size()).toEqual(fitted);
+      show('/next.mov', 1080, 1920);
+      await settle();
+      expect({ ...size(), x: win.x }).toEqual({ ...fitted, x });
+      expect(locked).toEqual({ width: 1080, height: 1920 });
+    });
+
+    it('stays as it is when the hold is turned off', async () => {
+      windowPrefs.fitToVideo = false;
+      await settle();
+      expect(size()).toEqual(fitted);
+    });
+
+    it('comes back from the mini player as it was', async () => {
+      await toggleMini();
+      await settle();
+      await toggleMini();
+      await settle();
+      expect(size()).toEqual(fitted);
+    });
+
+    it('keeps the size the viewer gave it for the next film, past the start screen', async () => {
+      Object.assign(win, { w: 360, h: 640 });
+      page.resting = true;
+      await settle();
+      page.resting = false;
+      show('/film.mkv', 1920, 1080);
+      await settle();
+      expect(win.w * win.h).toBeLessThan(360 * 640 * 1.03);
+    });
+
+    it('has the usual minimum again after a film of another shape in the mini player', async () => {
+      await toggleMini();
+      show('/film.mkv', 1920, 1080);
+      await settle();
+      await toggleMini();
+      await settle();
+      expect(ratio()).toBeCloseTo(16 / 9, 2);
+      windowPrefs.fitToVideo = false;
+      await settle();
+      expect(win.min).toEqual({ w: 480, h: 320 });
+    });
+
+    it('is widened around its center on the start screen, and the next film has its area still', async () => {
+      const mid = center().x;
+      page.resting = true;
+      await settle();
+      expect(win.w).toBe(480);
+      expect(Math.abs(center().x - mid)).toBeLessThanOrEqual(1);
+      expect(win.min).toEqual({ w: 480, h: 320 });
+      page.resting = false;
+      show('/film.mkv', 1920, 1080);
+      await settle();
+      expect(win.w * win.h).toBeGreaterThan(1100 * 660 * 0.97);
+    });
+  });
+
   it('gives a film its shape back after an upright clip', async () => {
     show('/phone.mov', 1080, 1920);
     await settle();
@@ -613,9 +699,9 @@ describe('the way back from the mini player', () => {
 
 describe('where the shape cannot be had', () => {
   it('lets the window go rather than hold it to a size off the screen', async () => {
-    // A 13-inch laptop: 9:16 needs 853 and 757 is what there is.
+    // A strip 1:3 needs 960 even at the narrowest window, and 757 is what there is.
     win.work = { w: 1440, h: 805 };
-    show('/phone.mov', 1080, 1920);
+    show('/strip.mov', 640, 1920);
     await settle();
     expect(locked).toBeNull();
     expect(win.min).toEqual({ w: 480, h: 320 });
@@ -1218,6 +1304,23 @@ describe('the mini player put away past an edge', () => {
     openEdges = { left: true, right: false };
     await vi.advanceTimersByTimeAsync(3000);
     expect({ stashed: mini.stashed, x: win.x, w: win.w }).toEqual({ stashed: null, x: 1284, w: 420 });
+  });
+
+  it('leaves for the shape of the picture, not of the frame with its invisible border', async () => {
+    const was = { dpr: win.dpr, border: win.border, min: win.min, work: win.work };
+    try {
+      if (mini.on) await toggle();
+      windowPrefs.fitToVideo = true;
+      Object.assign(win, { dpr: 1.5, w: 1650, h: 990, x: 300, y: 200, border: { w: 22, h: 12 }, min: { w: 720, h: 480 }, work: { w: 1920, h: 1080 } });
+      await toggle();
+      show('/phone.mov', 1080, 1920);
+      await settle();
+      await toggle();
+      expect(win.w / win.h).toBeCloseTo(9 / 16, 2);
+    } finally {
+      if (mini.on) await toggle();
+      Object.assign(win, was);
+    }
   });
 
   it('counts the picture, not the invisible border of Windows, at any scale', async () => {

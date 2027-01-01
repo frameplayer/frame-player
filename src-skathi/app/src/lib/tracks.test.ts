@@ -38,7 +38,7 @@ vi.mock('$host/mpv', async (orig) => ({
 import { player, type Track } from '$lib/player.svelte';
 
 import { addPluginSource, type CarriedTracks, type PluginSource } from './plugins/sources';
-import { namedAgain, restoreTrackChoice, selectTrack, tracksToCarry, viewerAttaches } from './tracks.svelte';
+import { namedAgain, restoreTrackChoice, selectSecondTrack, selectTrack, tracksToCarry, viewerAttaches } from './tracks.svelte';
 
 const URL = 'https://media.example.org/1.mkv#fp-film-x';
 const track = (id: number, lang: string | null, over: Partial<Track> = {}): Track => ({ id, lang, title: null, codec: 'aac', forced: false, selected: false, secondary: false, label: `${id}`, external: false, path: null, channels: 2, ...over });
@@ -62,6 +62,39 @@ beforeEach(() => {
   slow = null;
   refuses = null;
   load++;
+});
+
+describe('a file opened again', () => {
+  it('plays the nameless track picked in it, and its neighbor in the folder does not', () => {
+    const list = [track(1, null, { selected: true }), track(2, null)];
+    const open = (path: string) => {
+      commands.length = 0;
+      player.filePath = player.tracksOf = path;
+      player.audioTracks = list;
+      player.subTracks = [];
+      restoreTrackChoice();
+      return commands.filter(([name, args]) => name === 'set' && (args as string[])[0] === 'aid').map(([, args]) => (args as string[])[1]);
+    };
+    expect(open('/films/one.mkv')).toEqual([]);
+    selectTrack('audio', list[1]);
+    expect(open('/films/one.mkv')).toEqual(['2']);
+    expect(open('/films/two.mkv')).toEqual([]);
+  });
+});
+
+describe('a second subtitle with no name', () => {
+  it('goes back into its slot in the file it was picked in, beside the first', () => {
+    const list = [track(1, null), track(2, null), track(3, null)];
+    player.filePath = player.tracksOf = '/films/two-lines.mkv';
+    player.audioTracks = [];
+    player.subTracks = list;
+    selectTrack('sub', list[0]);
+    selectSecondTrack(list[2]);
+    commands.length = 0;
+    restoreTrackChoice();
+    expect(commands).toContainEqual(['set', ['sid', '1']]);
+    expect(commands.filter(([, args]) => (args as string[])[0] === 'secondary-sid')).toEqual([['set', ['secondary-sid', '3']]]);
+  });
 });
 
 describe('the tracks a stream hands on', () => {

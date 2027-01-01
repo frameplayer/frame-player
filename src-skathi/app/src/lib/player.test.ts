@@ -32,6 +32,15 @@ describe('matchTrack', () => {
     expect(found?.track.id).toBe(3);
   });
 
+  it('knows a nameless track by its place in the very file it was picked in, and nowhere else', () => {
+    const list = [track({ id: 1 }), track({ id: 2 })];
+    const want = { lang: null, title: null, codec: list[1].codec, forced: false, index: 1 };
+    expect(matchTrack(list, want, true)?.track.id).toBe(2);
+    expect(matchTrack(list, want)).toBeNull();
+    // The file was replaced by another with the same name.
+    expect(matchTrack([list[0], track({ id: 2, lang: 'eng' })], want, true)).toBeNull();
+  });
+
   it('treats the 639-1 and 639-2 spellings as one language', () => {
     // `jpn` and `ja` share one letter, so a prefix comparison would be wrong.
     const list = [track({ id: 1, lang: 'ja' })];

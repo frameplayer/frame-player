@@ -184,8 +184,11 @@ const MATCH_FLOOR = 60;
 /**
  * Best match for a remembered track in another file's list. Scored rather than compared, because
  * any of the fields may be missing, and two tracks of one language may differ only by codec.
+ *
+ * `same`: the wish was made in this very file, where a track with neither a language nor a title is
+ * known by its place and its codec.
  */
-export function matchTrack(list: Track[], want: TrackDesc): { track: Track; score: number } | null {
+export function matchTrack(list: Track[], want: TrackDesc, same = false): { track: Track; score: number } | null {
   let best: { track: Track; score: number } | null = null;
   for (const [index, track] of list.entries()) {
     let score = 0;
@@ -198,7 +201,10 @@ export function matchTrack(list: Track[], want: TrackDesc): { track: Track; scor
     if (want.forced === null) score += track.forced ? 0 : 5;
     else if (want.forced !== track.forced) score -= 50;
     // Position only breaks ties; on its own it means nothing across files.
-    if (index === want.index) score += 5;
+    if (index === want.index) {
+      score += 5;
+      if (same && !a && !b && !want.title && !track.title && track.codec === want.codec) score += MATCH_FLOOR;
+    }
     if (score >= MATCH_FLOOR && (!best || score > best.score)) best = { track, score };
   }
   return best;
