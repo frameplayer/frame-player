@@ -687,6 +687,8 @@ export function installSeq(): void {
           // test's own. `to=cast` / `to=dlna` picks the first device the host lists for that transport and
           // casts the open file to it; no search is started, so the list is empty unless the host was given
           // one (FPUI_CAST_DEVICES, loopback devices only). `toggle`, `seek=<s>`, `end` ("continue here");
+          // `link=<cause>` (network, computer, swarm, convert, disk, tv, or `fine`) stands made-up figures in
+          // for the connection's and opens its sheet, `link` opens it over the real ones;
           // `state` prints the session's mirror beside the local player's.
           else if (act.startsWith('cast:')) void Promise.all([import('$lib/cast.svelte'), import('$host/cast'), import('$lib/player.svelte')]).then(async ([c, host, pl]) => {
             const what = act.slice(5);
@@ -701,9 +703,19 @@ export function installSeq(): void {
             } else if (what === 'toggle') c.castTogglePause();
             else if (what.startsWith('seek=')) c.castSeek(Number(what.slice(5)));
             else if (what === 'end') await c.disconnectCast();
+            else if (what === 'link') Object.assign(c.castLink, { held: false, open: true });
+            else if (what.startsWith('link=')) {
+              const cause = what.slice(5);
+              const fine = cause === 'fine';
+              Object.assign(c.castLink, {
+                held: true, known: true, open: true, cause: fine ? null : cause, rate: fine ? null : 38.2e6, need: 62.4e6,
+                totals: { rate: fine ? 62.1e6 : 38.2e6, net: fine ? 0.1 : 0.9, source: 0, easy: fine ? 0.9 : 0.1, rtt: fine ? 3 : 41, resent: fine ? 0 : 0.031 },
+                near: { wifi: true, mbps: cause === 'computer' ? 72 : 866, rssi: cause === 'computer' ? -79 : -54, router_ms: 4 },
+              });
+            }
             if (what === 'state' || what === 'end') {
               const m = c.cast;
-              line(`active=${m.active} remote=${m.remote} transport=${m.transport} state=${m.state} paused=${m.paused} time=${m.time.toFixed(1)} duration=${m.duration.toFixed(1)} device=${m.deviceName} | local paused=${pl.player.paused} time=${pl.player.timePos.toFixed(1)}`);
+              line(`active=${m.active} remote=${m.remote} transport=${m.transport} state=${m.state} paused=${m.paused} time=${m.time.toFixed(1)} duration=${m.duration.toFixed(1)} device=${m.deviceName} link=${JSON.stringify({ cause: c.castLink.cause, need: c.castLink.need, totals: c.castLink.totals, near: c.castLink.near, says: c.castLinkLine() })} | local paused=${pl.player.paused} time=${pl.player.timePos.toFixed(1)}`);
             }
           });
           // airplay:probe: macOS, for a check that needs no receiver. The route picker is made and placed

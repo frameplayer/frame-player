@@ -5,6 +5,7 @@ import { transportControl } from '$host/cast';
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
 import { showVolumeOsd } from '../volume-osd';
+import { linkSought } from './link.svelte';
 import { cast, session } from './state.svelte';
 
 // ---- Remote controls --------------------------------------------------------
@@ -40,6 +41,7 @@ export function castSeek(time: number) {
     return;
   }
   cast.time = clamped;
+  linkSought();
   void transportControl(cast.transport, { action: 'seek', value: clamped }).catch(reportControlFailure);
 }
 

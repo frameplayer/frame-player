@@ -180,6 +180,8 @@ declare module 'native:cast' {
     volume_fixed: boolean;
     fetches: number;
     device: string | null;
+    /** The LAN server's traffic; null with nothing served. */
+    link: unknown;
   }
   interface Track {
     file: string | null;
@@ -205,6 +207,8 @@ declare module 'native:cast' {
   export function castServeTorrent(job: number, infoHash: string, index: number, name: string, deviceIp: string, hidden: boolean): void;
   export function castControl(action: string, value: number | null): void;
   export function castStatus(): Status;
+  /** Answers `{wifi, mbps, rssi, router_ms}`. */
+  export function castNear(job: number): void;
   /** And the LAN server: where the television was. */
   export function castDisconnect(): number;
 

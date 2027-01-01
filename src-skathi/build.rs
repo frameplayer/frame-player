@@ -38,6 +38,10 @@ fn macos() {
     // The mini player moved by hand (mini_drag.m).
     println!("cargo:rerun-if-changed=src/macos/mini_drag.m");
     cc::Build::new().file("src/macos/mini_drag.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_mini_drag");
+    // The Wi-Fi link's rate and signal, while casting (net_route.rs).
+    println!("cargo:rerun-if-changed=src/macos/wifi.m");
+    cc::Build::new().file("src/macos/wifi.m").flag("-fobjc-arc").compile("fp_wifi");
+    println!("cargo:rustc-link-lib=framework=CoreWLAN");
     // The window's corners (corners.m).
     println!("cargo:rerun-if-changed=src/macos/corners.m");
     cc::Build::new().file("src/macos/corners.m").flag("-fobjc-arc").compile("fp_corners");

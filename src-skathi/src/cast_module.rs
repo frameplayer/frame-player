@@ -43,6 +43,15 @@ where
     });
 }
 
+/// A transport's status with the LAN server's traffic beside it (`cast/link.rs`).
+fn with_link<T: Serialize>(status: T) -> Value {
+    let mut status = serde_json::to_value(status).unwrap_or(Value::Null);
+    if let Some(fields) = status.as_object_mut() {
+        fields.insert("link".into(), json!(cast::link::reading(cast::service())));
+    }
+    status
+}
+
 fn parse<T: serde::de::DeserializeOwned>(what: &str, value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|e| format!("{what}: {e}"))
 }
@@ -121,7 +130,12 @@ impl CastModule {
     }
 
     pub fn cast_status(&self) -> Value {
-        serde_json::to_value(cast::status(cast::service())).unwrap_or(Value::Null)
+        with_link(cast::status(cast::service()))
+    }
+
+    /// This machine's own stretch of the way to the television: Wi-Fi or cable, the router's answer.
+    pub fn cast_near(&self, id: f64) {
+        job(id, async move { Ok(cast::link::near(cast::service()).await) });
     }
 
     /// Ends the session and the LAN server; the answer is where the television was.
@@ -170,7 +184,7 @@ impl CastModule {
     }
 
     pub fn dlna_status(&self) -> Value {
-        serde_json::to_value(dlna::status(dlna::service(), cast::service())).unwrap_or(Value::Null)
+        with_link(dlna::status(dlna::service(), cast::service()))
     }
 
     pub fn dlna_disconnect(&self, id: f64) {
@@ -207,7 +221,7 @@ impl CastModule {
     }
 
     pub fn airplay_status(&self, id: f64) {
-        job(id, async move { Ok(crate::airplay::api::status()) });
+        job(id, async move { Ok(with_link(crate::airplay::api::status())) });
     }
 
     pub fn airplay_control(&self, id: f64, action: String, value: Option<f64>) {

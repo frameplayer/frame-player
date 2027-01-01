@@ -7,7 +7,7 @@
  * mirrors, never the other way round.
  *
  * This file is the public face; the code is in `cast/`, one module per seam, each importing only
- * the ones before it in this order: state, prefs, conversion, record, devices, diagnosis, ladder,
+ * the ones before it in this order: state, prefs, conversion, record, link, devices, diagnosis, ladder,
  * discovery, prepare, controls, handback, airplay, session, tracks.
  */
 
@@ -26,6 +26,8 @@ export {
 export { castCacheCapGb, castMode, setCastCacheCapGb, setCastMode, type CastMode } from './cast/prefs';
 export { codecName, convertKind } from './cast/conversion';
 export { forgetConversions, loadAllowances, sizeLabel, type ConvertAllowance, type ConvertScope } from './cast/convert-memory';
+export { castLink, castLinkLine } from './cast/link.svelte';
+export { nearLevel, swarmLevel, tvLevel, type LinkCause, type LinkLevel } from './cast/link';
 export { lastCastSession, type CastRecord } from './cast/record';
 export {
   castStateLabel,

@@ -51,6 +51,7 @@ import { adoptAirPlayHls, airplayFallback, dropRendition, airplayNeedsCopy, airp
 import { deviceKind, dlnaDeliveryExt, dlnaRefusal, dlnaRefused, dlnaSoundFor, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, asIsKey, servedAsIs, transportFor } from './devices';
 import { endCast, endSettled, stillOn, stopPoll } from './handback';
 import { cannotOpenText, convertAudioIndex, convertFailureText, convertTarget } from './conversion';
+import { feedLink, nextLink } from './link.svelte';
 import { allowConversion, conversionAllowed, convertSignature, type ConvertScope, type ConvertSignature } from './convert-memory';
 import { airplayVerdict, castVerdict, conversionLimit, resolveCastSource } from './ladder';
 import { castMode } from './prefs';
@@ -822,6 +823,7 @@ async function pollOnce(mine: number) {
   cast.volumeKnown = status.volume_known;
   cast.volumeFixed = status.volume_fixed;
   if (status.device) cast.deviceName = status.device;
+  feedLink(status.link, (status.reported ?? status.time) + session.convertOffset, status.reported_ago === undefined ? 0 : status.reported_ago);
   if (cast.transport === 'airplay') {
     // The handover: the route is external, so the television plays and mpv stands down.
     if (!session.airplayLive && ['playing', 'paused', 'buffering'].includes(status.state)) {
@@ -988,6 +990,7 @@ export async function castFollow(entry: PlaylistEntry): Promise<boolean> {
     if (!live(mine) || !cast.active) return false;
     // A new item of the session: the report describes it, not the previous one.
     noteNextItem();
+    nextLink();
     // The next file may fall back by itself, even after the previous one did.
     fellBack = false;
     // A start that fails without ending the session would leave the television on the previous
