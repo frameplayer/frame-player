@@ -228,9 +228,8 @@ async function createPlayer(): Promise<boolean> {
     'secondary-sub-visibility': 'no',
     // Only the floor: `pointAtExternalTracks` widens it per folder before each file opens.
     'sub-file-paths': SUB_DIRS.join(PATH_LIST_SEP),
-    // External dubs: mpv's default is `no`, and they are named after the episode with a studio or a
-    // language behind it.
-    'audio-file-auto': 'fuzzy',
+    // External dubs; mpv's default is `no`. Loosened per film by dubs.lua, which says why.
+    'audio-file-auto': 'exact',
     // Cover art is the web view's to show (audio-screen.svelte.ts). Drawn by mpv it would be the
     // video, and the window would take its shape and size.
     'audio-display': 'no',

@@ -34,7 +34,7 @@ import {
 import { opening, openResumeSnapshot, refreshTorrents } from './open.svelte';
 import { dismissMenus, dismissOnOutsideClick } from './overlays.svelte';
 import { IS_MAC } from './platform';
-import { initPlayer, loadFiles, player, resyncState } from './player.svelte';
+import { initPlayer, isUserConfKey, loadFiles, player, resyncState } from './player.svelte';
 import { loadPlaylistPrefs } from './playlist.svelte';
 import { initPortable } from './portable.svelte';
 import { syncDebugLog } from './report.svelte';
@@ -208,6 +208,13 @@ export async function boot() {
   if (player.initError) return;
   void refreshLeveling();
 
+  // First, because a script starts on its own thread and its hook has to be there for the first
+  // file. Without it mpv keeps `exact`: a dub named after the film and a studio is not found.
+  if (!isUserConfKey('audio-file-auto')) {
+    await command('load-script', [await join(await resourceDir(), 'lua', 'dubs.lua')]).catch((e) =>
+      console.warn('dubs.lua not loaded:', e),
+    );
+  }
   // Atomic zoom+pan: load-script at runtime (unlike the init option it
   // returns an error if the build has no Lua or the path is wrong)
   try {

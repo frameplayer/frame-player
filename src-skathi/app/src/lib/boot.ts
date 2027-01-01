@@ -46,7 +46,7 @@ import { IS_MAC } from './platform';
 import { answerWindowRequests, windowAsked } from '$host/new-window';
 import { keepGuestChanges, sendGuestChangesNow, startGuestSaving } from './guest-save';
 import { arrivalsGoToNewWindow, isGuestWindow, openInNewWindow } from './new-window.svelte';
-import { initPlayer, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
+import { initPlayer, isUserConfKey, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
 import { loadPlaylistPrefs } from './playlist.svelte';
 import { initPortable } from './portable.svelte';
 import { initWhatsNew } from './whats-new.svelte';
@@ -174,6 +174,13 @@ async function mpvStarted() {
   // Now that mpv can say which device it opened; until then the system's default stands in.
   void refreshAudioOutput();
 
+  // First, because a script starts on its own thread and its hook has to be there for the first
+  // file. Without it mpv keeps `exact`: a dub named after the film and a studio is not found.
+  if (!isUserConfKey('audio-file-auto')) {
+    await command('load-script', [await join(await resourceDir(), 'lua', 'dubs.lua')]).catch((e) =>
+      console.warn('dubs.lua not loaded:', e),
+    );
+  }
   // Atomic zoom+pan. Loaded at runtime because, unlike the init option, this returns an error if
   // the build has no Lua or the path is wrong.
   try {

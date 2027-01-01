@@ -137,11 +137,8 @@ export async function initPlayer(config: PlayerHooks): Promise<Array<() => void>
     // A path list, so the separator is the platform's own. Only the floor:
     // `pointAtExternalTracks` widens it per folder before each file opens.
     'sub-file-paths': SUB_DIRS.join(PATH_LIST_SEP),
-    // External dubs, the same way: mpv's default is `no`, so a release that
-    // ships its dub as `<episode>.mka` beside the video had to be added by hand
-    // every episode. `fuzzy` for the reason `sub-auto` is: the file is named
-    // after the episode, with a studio or a language after it.
-    'audio-file-auto': 'fuzzy',
+    // External dubs; mpv's default is `no`. Loosened per film by dubs.lua, which says why.
+    'audio-file-auto': 'exact',
     // Cover art is the web view's to show (audio-screen.svelte.ts). Drawn by
     // mpv it would be the video: the window took its square shape at its own
     // size — 250 px for a typical release — and a cover with any other name
