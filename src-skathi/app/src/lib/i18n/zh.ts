@@ -1179,7 +1179,7 @@ export const zh = {
   'onb.import_none_picked': '不导入任何内容',
   'onb.import_go_done': '导入并开始',
   'onb.habits_title': '使用习惯',
-  'onb.habits_history_note': '影片的播放位置和所选轨道。仅保存在这台电脑上。',
+  'onb.habits_history_note': '影片的播放位置和所选轨道。观看历史仅保存在这台电脑上。',
   'onb.home_center': '居中',
   'onb.home_columns': '两栏',
   'onb.home_classic': '与以前相同',

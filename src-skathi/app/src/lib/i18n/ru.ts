@@ -1257,7 +1257,7 @@ export const ru = {
   'onb.import_none_picked': 'Ничего не переносим',
   'onb.import_go_done': 'Перенести и начать',
   'onb.habits_title': 'Привычки',
-  'onb.habits_history_note': 'Место в фильме и выбранные дорожки. Хранится только на этом компьютере.',
+  'onb.habits_history_note': 'Место в фильме и выбранные дорожки. История хранится только на этом компьютере.',
   'onb.home_center': 'Центр',
   'onb.home_columns': 'Две колонки',
   'onb.home_classic': 'Как раньше',

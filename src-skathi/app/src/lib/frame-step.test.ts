@@ -604,6 +604,21 @@ describe('leaving a session', () => {
     expect(fs.frameStepBeforeAudio()).toBeNull();
   });
 
+  it('gives the old track back where mpv refused the one chosen, and not to the next file', async () => {
+    await frameStepBy(-1);
+    await frameStepBy(-1);
+    const giveBack = await fs.frameStepBeforeAudio();
+    await giveBack?.();
+    expect(sent.at(-1)).toBe('set file-local-options/aid=1');
+    await frameStepBy(-1);
+    await frameStepBy(-1);
+    const late = await fs.frameStepBeforeAudio();
+    expect(late).toBeTypeOf('function');
+    open('/films/next.webm');
+    await late?.();
+    expect(sent).toEqual([]);
+  });
+
   it('never gives the sound back before turning forward', async () => {
     await frameStepBy(-1);
     await frameStepBy(-1);

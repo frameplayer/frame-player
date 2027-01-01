@@ -1248,7 +1248,7 @@ export const en = {
   'onb.import_none_picked': 'Importing nothing',
   'onb.import_go_done': 'Import and start',
   'onb.habits_title': 'Habits',
-  'onb.habits_history_note': 'Your place in a film and the tracks you chose. Kept on this computer only.',
+  'onb.habits_history_note': 'Your place in a film and the tracks you chose. The history is kept on this computer only.',
   'onb.home_center': 'Center',
   'onb.home_columns': 'Columns',
   'onb.home_classic': 'As before',

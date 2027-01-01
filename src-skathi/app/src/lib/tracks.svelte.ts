@@ -371,12 +371,10 @@ function applySavedTrack(
           await command('set', ['secondary-sid', 'no']).catch(() => {});
         }
         const turned = prop === 'aid' ? frameStepBeforeAudio() : null;
-        if (turned) {
-          const path = player.filePath;
-          await turned;
-          if (player.filePath !== path) return;
-        }
-        await command('set', [prop, String(found.track.id)]).catch(() => {});
+        const path = player.filePath;
+        const giveBack = turned && (await turned);
+        if (player.filePath !== path) return;
+        await command('set', [prop, String(found.track.id)]).catch(() => giveBack?.());
       })();
     }
     return found.score;
@@ -415,13 +413,11 @@ export function selectTrack(kind: 'audio' | 'sub', track: Track | null, opts: { 
   const path = player.filePath;
   const turned = kind === 'audio' ? frameStepBeforeAudio() : null;
   void (async () => {
-    if (turned) {
-      await turned;
-      // The id is of the file it was chosen in.
-      if (player.filePath !== path) return;
-    }
+    const giveBack = turned && (await turned);
+    // The id is of the file it was chosen in.
+    if (player.filePath !== path) return;
     if (unmix) await clearMixGraph();
-    await mpvSelectTrack(kind, track, { osd: !quiet });
+    if (!(await mpvSelectTrack(kind, track, { osd: !quiet }))) await giveBack?.();
   })();
   const wish = player.filePath
     ? track
