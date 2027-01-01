@@ -173,7 +173,9 @@ impl Conn {
         let mut flow = meter.flow();
         flow.resent += resent;
         let Some(sending) = flow.bodies.get_mut(&body) else { return };
-        sending.full = tcp.window < 4 * tcp.mss.max(536);
+        // Four segments, and no more than 16 KB: one segment of Windows' loopback is 64 KB, as much as
+        // an open window.
+        sending.full = tcp.window < (4 * tcp.mss).clamp(2048, 16 * 1024);
         flow.rtt_ms = Some(tcp.rtt_ms);
     }
 }
@@ -481,7 +483,7 @@ mod tests {
         let conn = Conn::default();
         let _body = metered(body(1, Duration::ZERO), &meter, &conn);
         conn.tick(tcp(socket(&stream)));
-        assert_eq!(meter.read().now, Now::Net);
+        assert_eq!(meter.read().now, Now::Net, "{:?}", tcp(socket(&stream)));
         let chunk = vec![0u8; 65536];
         while tokio::time::timeout(Duration::from_millis(500), stream.writable()).await.is_ok() {
             let _ = stream.try_write(&chunk);
